@@ -3,6 +3,7 @@ import { ParsedFrame } from '@awcit/core';
 import { DeviceRepo, KnownDevice } from '../persistence/device-repo.service';
 import { Notifier } from '../persistence/notifier.service';
 import { PositionWriter } from '../persistence/position-writer.service';
+import { VehicleProcessor } from './vehicle-processor.service';
 import { RawPackets } from '../persistence/raw-packet.service';
 import { VehicleState } from '../persistence/vehicle-state.service';
 
@@ -23,6 +24,7 @@ export class FrameHandler {
     private readonly state: VehicleState,
     private readonly notifier: Notifier,
     private readonly raw: RawPackets,
+    private readonly processor: VehicleProcessor,
   ) {}
 
   async handle(frame: ParsedFrame, device: KnownDevice | undefined, imei: string | null): Promise<HandlerResult> {
@@ -43,6 +45,10 @@ export class FrameHandler {
           await this.devices.touch(device.id);
           const latest = await this.state.update(device.vehicleId, frame.records);
           if (latest && device.vehicleId) await this.notifier.vehicleUpdated(device.vehicleId);
+          // Trip and alert rules must never block the ack: data is already safe in the database.
+          if (device.vehicleId) {
+            await this.processor.process(device.vehicleId, frame.records).catch((e: Error) => this.log.error(`Rules failed: ${e.message}`));
+          }
           // Ack only after everything is stored. No ack means the device resends.
           return { reply: frame.ack() };
         } catch (err) {
