@@ -6,9 +6,19 @@
   "scripts": {
     "generate": "prisma generate",
     "build": "prisma generate && tsc -p tsconfig.json",
-    "migrate:deploy": "prisma migrate deploy"
+    "migrate:deploy": "prisma migrate deploy",
+    "seed": "node dist/seed.js"
   },
-  "prisma": { "schema": "prisma/schema.prisma" },
-  "dependencies": { "@prisma/client": "^6.19.0" },
-  "devDependencies": { "prisma": "^6.19.0", "typescript": "^5.6.0", "@types/node": "^22.0.0" }
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "@awcit/core": "*"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
 }
