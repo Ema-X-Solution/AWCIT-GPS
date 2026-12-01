@@ -14,3 +14,9 @@ export function dayRange(date: string): { from: string; to: string } {
   const to = new Date(from.getTime() + 24 * 3600 * 1000 - 1);
   return { from: from.toISOString(), to: to.toISOString() };
 }
+
+export const REPLAY_SPEEDS = [1, 2, 4, 8] as const;
+export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
+const BASE_STEP_MS = 120;
+/** Time between two replay points at the chosen speed (1x is the base pace). */
+export const replayStepMs = (speed: ReplaySpeed): number => BASE_STEP_MS / speed;

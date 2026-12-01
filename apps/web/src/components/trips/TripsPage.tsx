@@ -5,14 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { dayRange, durationMinutes, km } from '@/lib/trip-format';
+import { dayRange, durationMinutes, km, ReplaySpeed, replayStepMs } from '@/lib/trip-format';
 import { TrackPoint, Trip, Vehicle } from '@/lib/types';
 import { TripReplayControls } from './TripReplayControls';
 
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false });
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in local time
 const field = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
-const PLAY_STEP_MS = 120;
 
 export function TripsPage() {
   const params = useSearchParams();
@@ -26,6 +25,7 @@ export function TripsPage() {
   const [points, setPoints] = useState<TrackPoint[]>([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<ReplaySpeed>(1);
 
   useEffect(() => {
     api<Vehicle[]>('/vehicles').then((v) => { setVehicles(v); setVehicleId(v.find((x) => x.id === wantedVehicle)?.id ?? v[0]?.id ?? ''); });
@@ -57,9 +57,9 @@ export function TripsPage() {
     const timer = setInterval(() => setIndex((i) => {
       if (i >= points.length - 1) { setPlaying(false); return i; }
       return i + 1;
-    }), PLAY_STEP_MS);
+    }), replayStepMs(speed));
     return () => clearInterval(timer);
-  }, [playing, points.length]);
+  }, [playing, points.length, speed]);
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -93,7 +93,8 @@ export function TripsPage() {
           <TripMap points={points} index={index} />
           {!selected && <div className="absolute inset-x-0 top-4 z-[1000] mx-auto w-fit rounded-xl bg-navy-900/90 px-4 py-2 text-sm">{t.trips.pick}</div>}
         </div>
-        {points.length > 0 && <TripReplayControls points={points} index={index} playing={playing} onIndex={setIndex} onToggle={() => setPlaying((p) => !p)} />}
+        {points.length > 0 && <TripReplayControls points={points} index={index} playing={playing} onIndex={setIndex} speed={speed} onSpeed={setSpeed}
+          onToggle={() => { if (!playing && index >= points.length - 1) setIndex(0); setPlaying((p) => !p); }} />}
       </section>
     </div>
   );
