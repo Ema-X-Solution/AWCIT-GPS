@@ -18,7 +18,7 @@ export const ar = {
   },
   trips: {
     title: 'الرحلات', vehicle: 'العربية', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
-    duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', pause: 'إيقاف', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',
+    duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',
   },
   geofences: {
     title: 'المناطق', add: 'إضافة منطقة', name: 'اسم المنطقة', radius: 'نصف القطر (متر)', vehicles: 'العربيات المرتبطة', onEnter: 'تنبيه عند الدخول', onExit: 'تنبيه عند الخروج',

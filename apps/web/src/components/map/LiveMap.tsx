@@ -2,6 +2,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { t } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
@@ -26,6 +27,7 @@ export function LiveMap() {
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
+  const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
   useEffect(() => { if (isPhone()) setListOpen(false); }, []);
@@ -41,7 +43,7 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} fitSignal={fitSignal} fences={fences} />
+      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} fitSignal={fitSignal} fences={fences} trail={trail} />
 
       {listOpen ? (
         <aside className={`absolute inset-x-0 bottom-0 z-[1000] flex h-[45%] flex-col overflow-hidden rounded-t-2xl ${floating} md:inset-x-auto md:bottom-3 md:top-3 md:h-auto md:w-80 md:rounded-2xl md:start-3`}>
