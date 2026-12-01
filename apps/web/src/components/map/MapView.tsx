@@ -2,6 +2,7 @@
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
+import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
 
 const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
@@ -12,20 +13,22 @@ const LAYERS: Record<MapLayer, { url: string; attribution: string }> = {
 };
 
 const NO_FENCES: Geofence[] = [];
+const NO_TRAIL: TrailPoint[] = [];
 
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
-  layer?: MapLayer; fitSignal?: number; fences?: Geofence[];
+  layer?: MapLayer; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
 }
 
 /** OpenStreetMap view with one marker per vehicle that has a position. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = 'street', fitSignal = 0, fences = NO_FENCES }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, layer = 'street', fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
   const fitted = useRef(false);
   const tiles = useRef<L.TileLayer | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
+  const trailLine = useRef<L.Polyline | undefined>(undefined);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -37,7 +40,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = 'stree
     // The side rail and panels resize the container; keep tiles filling it.
     const observer = new ResizeObserver(() => map.current?.invalidateSize());
     observer.observe(el.current);
-    return () => { observer.disconnect(); map.current?.remove(); map.current = undefined; markers.current.clear(); };
+    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); };
   }, []);
 
   useEffect(() => {
@@ -56,6 +59,13 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = 'stree
       L.circle([f.centerLat, f.centerLon], { radius: f.radiusM, color: '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false }).bindTooltip(f.name).addTo(g);
     }
   }, [fences]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false }).addTo(m);
+    trailLine.current.setLatLngs(trail);
+  }, [trail]);
 
   useEffect(() => {
     const m = map.current;
