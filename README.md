@@ -1,0 +1,54 @@
+# AWCIT GPS
+
+Vehicle tracking for AWCIT. Receives data from GPS devices (Teltonika FMB920 first), shows live positions on a map, keeps trip history, and raises on-screen alerts (overspeed, geofence enter/exit).
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/ingest` | NestJS TCP server (port 5027). Parses device packets, saves them, runs trip and alert rules. |
+| `apps/api` | NestJS REST + WebSocket API with JWT login. |
+| `apps/web` | Next.js dashboard, Arabic RTL, Leaflet + OpenStreetMap. |
+| `packages/core` | Shared types, the device adapter interface, geo helpers. |
+| `packages/db` | Prisma schema, migrations (positions are partitioned by month), seed. |
+
+`ingest` and `api` talk through PostgreSQL (`LISTEN/NOTIFY`), so devices keep sending if the dashboard is down.
+
+## Add a new device type
+
+1. Implement `DeviceAdapter` from `@awcit/core` in `apps/ingest/src/adapters/<name>/`. It turns the device's bytes into `NormalizedPosition` records.
+2. Register it with a TCP port in `apps/ingest/src/adapters/adapter-registry.ts`.
+
+Nothing else changes.
+
+## Develop locally
+
+```bash
+npm install
+node scripts/dev-db.mjs          # throwaway PostgreSQL, prints DATABASE_URL (keep it running)
+export DATABASE_URL=postgresql://awcit:awcit@localhost:5433/awcit
+npm run build:libs && npm run db:migrate
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=change-me SEED_DEMO=1 npm run seed -w @awcit/db
+JWT_SECRET=dev-secret-dev-secret-dev node apps/api/dist/main.js   # API on :4000
+node apps/ingest/dist/main.js                                      # TCP on :5027
+npm run dev -w @awcit/web                                          # dashboard on :3000
+node scripts/simulate.mjs 356307042441001                          # fake device driving around
+```
+
+`npm test` runs all tests (needs `DATABASE_URL` for the end-to-end ones).
+
+## Deploy
+
+Merge to `main` runs `.github/workflows/deploy.yml`: build image, push to GHCR, SSH to the server, run `deploy/deploy.sh` (pull, `docker compose up -d`, health check, automatic rollback). Migrations run in the `migrate` service before the apps start.
+
+Server setup, once: clone the repo, copy `.env.example` to `.env` and fill it in (also set `DB_PASSWORD`), put the front proxy in front of `127.0.0.1:3000` (web) and `127.0.0.1:4000` (`/api` and `/ws`). Repository secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (a key limited to this project), `DEPLOY_PATH`. No secrets live in this repo.
+
+Daily database backups go to `./backups` and are kept for `BACKUP_KEEP_DAYS` (default 14).
+
+## Retention
+
+Positions are kept 12 months (`RETENTION_MONTHS`), raw packets 14 days. Old monthly partitions are dropped automatically.
+
+## Enabling the workflows
+
+The two workflow files are in `deploy/github-workflows/` because the token used to push this branch cannot create workflows. Move them to `.github/workflows/` (GitHub web UI or a push with `workflow` permission) to turn on CI and deploy-on-merge.
