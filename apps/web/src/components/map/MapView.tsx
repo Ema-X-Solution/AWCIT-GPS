@@ -1,30 +1,68 @@
 'use client';
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
-import { Vehicle } from '@/lib/types';
+import { Geofence, Vehicle } from '@/lib/types';
 import { vehicleIcon } from './vehicle-icon';
 
 const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export type MapLayer = 'street' | 'satellite';
+const LAYERS: Record<MapLayer, { url: string; attribution: string }> = {
+  street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap' },
+  satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Imagery © Esri' },
+};
 
-interface Props { vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void }
+const NO_FENCES: Geofence[] = [];
+
+interface Props {
+  vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
+  layer?: MapLayer; fitSignal?: number; fences?: Geofence[];
+}
 
 /** OpenStreetMap view with one marker per vehicle that has a position. */
-export default function MapView({ vehicles, selectedId, onSelect }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, layer = 'street', fitSignal = 0, fences = NO_FENCES }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
   const fitted = useRef(false);
+  const tiles = useRef<L.TileLayer | undefined>(undefined);
+  const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
   useEffect(() => {
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { center: DEFAULT_CENTER, zoom: 11, zoomControl: false });
-    L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
-    L.tileLayer(TILES, { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map.current);
-    return () => { map.current?.remove(); map.current = undefined; markers.current.clear(); };
+    L.control.zoom({ position: 'topleft' }).addTo(map.current);
+    fenceLayer.current = L.layerGroup().addTo(map.current);
+    // The side rail and panels resize the container; keep tiles filling it.
+    const observer = new ResizeObserver(() => map.current?.invalidateSize());
+    observer.observe(el.current);
+    return () => { observer.disconnect(); map.current?.remove(); map.current = undefined; markers.current.clear(); };
   }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    tiles.current?.remove();
+    tiles.current = L.tileLayer(LAYERS[layer].url, { maxZoom: 19, attribution: LAYERS[layer].attribution }).addTo(m);
+    tiles.current.bringToBack();
+  }, [layer]);
+
+  useEffect(() => {
+    const g = fenceLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    for (const f of fences) {
+      L.circle([f.centerLat, f.centerLon], { radius: f.radiusM, color: '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false }).bindTooltip(f.name).addTo(g);
+    }
+  }, [fences]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || fitSignal === 0) return;
+    const pts = [...markers.current.values()].map((x) => x.getLatLng());
+    if (pts.length > 0) m.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 15 });
+  }, [fitSignal]);
 
   useEffect(() => {
     const m = map.current;
