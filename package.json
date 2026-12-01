@@ -1,0 +1,18 @@
+{
+  "name": "awcit-gps",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db",
+    "build": "npm run build:libs && npm run build -w @awcit/ingest",
+    "test": "npm run build:libs && npm test -ws --if-present",
+    "db:generate": "npm run generate -w @awcit/db",
+    "db:migrate": "npm run migrate:deploy -w @awcit/db"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20"
+  }
+}

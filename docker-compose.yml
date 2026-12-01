@@ -1,0 +1,74 @@
+# AWCIT GPS stack. Runs on its own network, separate from other projects on the server.
+# Image tag comes from IMAGE (set by the deploy script). Secrets come from .env on the server.
+name: awcit-gps
+
+x-app: &app
+  image: ${IMAGE:-awcit-gps:local}
+  restart: unless-stopped
+  env_file: .env
+  networks: [awcit]
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: awcit
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: awcit
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U awcit"]
+      interval: 5s
+      retries: 20
+    networks: [awcit]
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["npm", "run", "db:migrate"]
+    depends_on: { db: { condition: service_healthy } }
+
+  ingest:
+    <<: *app
+    command: ["node", "apps/ingest/dist/main.js"]
+    ports: ["5027:5027"] # devices connect straight to this port (TCP, not HTTP)
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    ports: ["127.0.0.1:4000:4000"] # the front proxy forwards /api and /ws here
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      retries: 6
+
+  web:
+    <<: *app
+    command: ["npm", "start", "-w", "@awcit/web"]
+    ports: ["127.0.0.1:3000:3000"] # the front proxy forwards everything else here
+    depends_on: [api]
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: "${DB_PASSWORD}" }
+    volumes: [./backups:/backups]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -h db -U awcit awcit | gzip > /backups/awcit-$$(date +%F).sql.gz
+          find /backups -name 'awcit-*.sql.gz' -mtime +$${BACKUP_KEEP_DAYS:-14} -delete
+          sleep 86400
+        done
+    depends_on: { db: { condition: service_healthy } }
+    networks: [awcit]
+
+volumes:
+  dbdata:
+
+networks:
+  awcit:

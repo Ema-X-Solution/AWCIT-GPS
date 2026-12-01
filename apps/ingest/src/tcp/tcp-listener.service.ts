@@ -1,0 +1,40 @@
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { createServer, Server } from 'node:net';
+import { buildAdapterPorts } from '../adapters/adapter-registry';
+import { ingestConfig } from '../config/ingest.config';
+import { FrameHandler } from '../processing/frame-handler.service';
+import { Connection } from './connection';
+import { IpLimiter } from './ip-limiter';
+
+@Injectable()
+export class TcpListener implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger(TcpListener.name);
+  private readonly servers: Server[] = [];
+  private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp);
+
+  constructor(private readonly handler: FrameHandler) {}
+
+  async onModuleInit(): Promise<void> {
+    for (const [port, adapter] of buildAdapterPorts(ingestConfig.port)) {
+      const server = createServer((socket) => {
+        const ip = socket.remoteAddress ?? 'unknown';
+        if (!this.limiter.tryAcquire(ip)) { socket.destroy(); return; }
+        socket.on('close', () => this.limiter.release(ip));
+        new Connection(socket, adapter, this.handler, ingestConfig.idleTimeoutMs);
+      });
+      await new Promise<void>((resolve) => server.listen(port, resolve));
+      this.servers.push(server);
+      this.log.log(`${adapter.protocol} listening on TCP ${port}`);
+    }
+  }
+
+  onApplicationShutdown(): void {
+    for (const s of this.servers) s.close();
+  }
+
+  /** For tests: the port the first server actually bound. */
+  boundPort(): number {
+    const addr = this.servers[0]?.address();
+    return typeof addr === 'object' && addr ? addr.port : 0;
+  }
+}

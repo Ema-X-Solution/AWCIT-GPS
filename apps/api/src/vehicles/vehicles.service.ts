@@ -1,0 +1,43 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Vehicle } from '@awcit/db';
+import { apiConfig } from '../config/api.config';
+import { PrismaService } from '../common/prisma.service';
+import { vehicleStatus } from '../common/vehicle-status';
+
+@Injectable()
+export class VehiclesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private view(v: Vehicle) {
+    return {
+      id: v.id, name: v.name, plate: v.plate, type: v.type, speedLimitKmh: v.speedLimitKmh,
+      lat: v.lastLat, lon: v.lastLon, speedKmh: v.lastSpeedKmh, heading: v.lastHeading,
+      ignition: v.ignition, lastPositionAt: v.lastPositionAt,
+      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, apiConfig.offlineAfterSeconds),
+    };
+  }
+
+  async list() {
+    return (await this.prisma.vehicle.findMany({ orderBy: { name: 'asc' } })).map((v) => this.view(v));
+  }
+
+  async get(id: string) {
+    const v = await this.prisma.vehicle.findUnique({ where: { id } });
+    if (!v) throw new NotFoundException();
+    return { ...this.view(v), attributes: v.lastAttributes };
+  }
+
+  async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number }) {
+    return this.view(await this.prisma.vehicle.create({ data }));
+  }
+
+  async update(id: string, data: { name?: string; plate?: string; type?: string; speedLimitKmh?: number }) {
+    await this.get(id);
+    return this.view(await this.prisma.vehicle.update({ where: { id }, data }));
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.get(id);
+    await this.prisma.vehicle.delete({ where: { id } });
+  }
+}
