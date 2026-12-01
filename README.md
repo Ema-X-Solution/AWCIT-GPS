@@ -43,6 +43,8 @@ Merge to `main` runs `.github/workflows/deploy.yml`: build image, push to GHCR, 
 
 Server setup, once: clone the repo, copy `.env.example` to `.env` and fill it in (also set `DB_PASSWORD`), put the front proxy in front of `127.0.0.1:3000` (web) and `127.0.0.1:4000` (`/api` and `/ws`). Repository secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (a key limited to this project), `DEPLOY_PATH`. No secrets live in this repo.
 
+If ports 3000/4000 are taken on the server, put a `docker-compose.override.yml` next to `docker-compose.yml` with different loopback ports and set `API_HOST_PORT=<port>` in `.env`. `deploy/deploy.sh` uses the override automatically and checks health on that port.
+
 Daily database backups go to `./backups` and are kept for `BACKUP_KEEP_DAYS` (default 14).
 
 ## Retention
