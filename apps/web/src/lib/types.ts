@@ -18,3 +18,15 @@ export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
   lastSeenAt: string | null; vehicle: { id: string; name: string } | null;
 }
+
+export interface Trip {
+  id: string; vehicleId: string; startedAt: string; endedAt: string | null; lastMovingAt: string | null;
+  startLat: number; startLon: number; endLat: number | null; endLon: number | null; distanceM: number; maxSpeedKmh: number;
+}
+
+export interface TrackPoint { ts: string; lat: number; lon: number; speedKmh: number; heading: number }
+
+export interface Geofence {
+  id: string; name: string; centerLat: number; centerLon: number; radiusM: number;
+  alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
+}

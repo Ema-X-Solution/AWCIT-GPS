@@ -7,6 +7,8 @@ import { Logo } from '../ui/Logo';
 
 const LINKS = [
   { href: '/', label: t.nav.map },
+  { href: '/trips', label: t.nav.trips },
+  { href: '/geofences', label: t.nav.geofences },
   { href: '/alerts', label: t.nav.alerts },
   { href: '/settings', label: t.nav.settings },
 ];
