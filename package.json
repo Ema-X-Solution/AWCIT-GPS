@@ -7,7 +7,7 @@
   ],
   "scripts": {
     "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db",
-    "build": "npm run build:libs && npm run build -w @awcit/ingest",
+    "build": "npm run build:libs && npm run build -w @awcit/ingest && npm run build -w @awcit/api",
     "test": "npm run build:libs && npm test -ws --if-present",
     "db:generate": "npm run generate -w @awcit/db",
     "db:migrate": "npm run migrate:deploy -w @awcit/db"
