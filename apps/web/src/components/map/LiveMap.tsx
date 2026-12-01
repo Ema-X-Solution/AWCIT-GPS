@@ -1,33 +1,80 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
 import { useVehicles } from '@/lib/use-vehicles';
 import { t } from '@/lib/i18n';
+import { Geofence } from '@/lib/types';
+import { FitIcon, FullscreenIcon, LayersIcon, ListIcon, ChevronIcon } from '../ui/icons';
 import { VehicleCard } from '../vehicles/VehicleCard';
 import { VehicleList } from '../vehicles/VehicleList';
+import type { MapLayer } from './MapView';
 
 // Leaflet touches `window`, so it only loads in the browser.
 const MapView = dynamic(() => import('./MapView'), { ssr: false });
 
+const floating = 'border border-navy-700 bg-navy-900/95 shadow-xl backdrop-blur';
+const toolButton = `grid size-10 place-items-center rounded-lg ${floating} text-silver hover:bg-navy-800`;
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+
+/** Full-screen map with a floating, collapsible vehicle list, tool buttons and a detail panel. */
 export function LiveMap() {
   const { vehicles, loading } = useVehicles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(true);
+  const [layer, setLayer] = useState<MapLayer>('street');
+  const [fitSignal, setFitSignal] = useState(0);
+  const [fences, setFences] = useState<Geofence[]>([]);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
 
+  useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
+  useEffect(() => { if (isPhone()) setListOpen(false); }, []);
+
+  function select(id: string) {
+    setSelectedId(id);
+    if (isPhone()) setListOpen(false); // the detail panel takes the bottom of a phone screen
+  }
+  function fullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen();
+  }
+
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <aside className="order-2 h-2/5 shrink-0 border-t border-navy-700 bg-navy-900 md:order-1 md:h-full md:w-80 md:border-e md:border-t-0">
-        {loading ? <div className="p-6 text-sm text-silver-dim">{t.common.loading}</div>
-          : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} />}
-      </aside>
-      <section className="relative order-1 min-h-0 flex-1 md:order-2">
-        <MapView vehicles={vehicles} selectedId={selectedId} onSelect={setSelectedId} />
-        {selected && (
-          <div className="absolute top-3 end-3 z-[1000]">
-            <VehicleCard vehicle={selected} onClose={() => setSelectedId(null)} />
+    <div className="relative h-full overflow-hidden">
+      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} fitSignal={fitSignal} fences={fences} />
+
+      {listOpen ? (
+        <aside className={`absolute inset-x-0 bottom-0 z-[1000] flex h-[45%] flex-col overflow-hidden rounded-t-2xl ${floating} md:inset-x-auto md:bottom-3 md:top-3 md:h-auto md:w-80 md:rounded-2xl md:start-3`}>
+          <div className="flex items-center justify-between border-b border-navy-700 px-4 py-2.5">
+            <h2 className="font-bold text-white">{t.list.title} <span className="text-sm font-normal text-silver-dim">({vehicles.length})</span></h2>
+            <button onClick={() => setListOpen(false)} className="grid size-8 place-items-center rounded-lg text-silver-dim hover:bg-navy-800 hover:text-silver" title={t.map.hideList} aria-label={t.map.hideList}>
+              <ChevronIcon />
+            </button>
           </div>
-        )}
-      </section>
+          <div className="min-h-0 flex-1">
+            {loading ? <div className="p-6 text-sm text-silver-dim">{t.common.loading}</div>
+              : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select} />}
+          </div>
+        </aside>
+      ) : (
+        <button onClick={() => setListOpen(true)} title={t.map.showList} aria-label={t.map.showList}
+          className={`absolute z-[1000] bottom-3 start-3 md:bottom-auto md:top-3 flex h-10 items-center gap-2 rounded-lg px-3 text-sm text-white ${floating} hover:bg-navy-800`}>
+          <ListIcon />{t.list.title}
+        </button>
+      )}
+
+      <div className="absolute end-3 top-24 z-[1000] flex flex-col gap-2">
+        <button className={toolButton} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon /></button>
+        <button className={toolButton} title={`${t.map.layers}: ${layer === 'street' ? t.map.satellite : t.map.street}`} aria-label={t.map.layers}
+          onClick={() => setLayer((l) => (l === 'street' ? 'satellite' : 'street'))}><LayersIcon /></button>
+        <button className={`${toolButton} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon /></button>
+      </div>
+
+      {selected && (
+        <div className={`absolute inset-x-3 bottom-3 z-[1001] ${listOpen ? 'md:start-[21rem]' : ''}`}>
+          <VehicleCard vehicle={selected} onClose={() => setSelectedId(null)} />
+        </div>
+      )}
     </div>
   );
 }

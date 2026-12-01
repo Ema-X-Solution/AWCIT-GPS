@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -14,6 +15,9 @@ const field = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm o
 const PLAY_STEP_MS = 120;
 
 export function TripsPage() {
+  const params = useSearchParams();
+  const wantedVehicle = params.get('vehicle');
+  const autoReplay = useRef(params.get('replay') === '1');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleId, setVehicleId] = useState('');
   const [date, setDate] = useState(today());
@@ -24,14 +28,22 @@ export function TripsPage() {
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    api<Vehicle[]>('/vehicles').then((v) => { setVehicles(v); if (v[0]) setVehicleId(v[0].id); });
+    api<Vehicle[]>('/vehicles').then((v) => { setVehicles(v); setVehicleId(v.find((x) => x.id === wantedVehicle)?.id ?? v[0]?.id ?? ''); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!vehicleId) return;
     const { from, to } = dayRange(date);
     setSelected(null); setPoints([]);
-    api<Trip[]>(`/vehicles/${vehicleId}/trips?from=${from}&to=${to}`).then(setTrips);
+    api<Trip[]>(`/vehicles/${vehicleId}/trips?from=${from}&to=${to}`).then((list) => {
+      setTrips(list);
+      // "Replay" from the vehicle card: open the most recent trip of the day and start playing.
+      if (autoReplay.current && list.length > 0) {
+        autoReplay.current = false;
+        void open(list[list.length - 1]).then(() => setPlaying(true));
+      }
+    });
   }, [vehicleId, date]);
 
   async function open(trip: Trip) {

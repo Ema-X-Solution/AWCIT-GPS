@@ -2,9 +2,10 @@
 export const ar = {
   appName: 'AWCIT GPS',
   login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة' },
-  nav: { map: 'الخريطة', trips: 'الرحلات', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج' },
+  nav: { map: 'الخريطة', trips: 'الرحلات', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج', collapse: 'طي القائمة', expand: 'فتح القائمة' },
   status: { moving: 'متحركة', stopped: 'واقفة', offline: 'أوفلاين' },
-  vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', none: 'لا توجد بيانات', kmh: 'كم/س' },
+  vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم' },
+  map: { showList: 'إظهار قائمة العربيات', hideList: 'إخفاء قائمة العربيات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', fitAll: 'عرض كل العربيات', layers: 'نوع الخريطة' },
   list: { title: 'العربيات', search: 'بحث بالاسم أو اللوحة', all: 'الكل', empty: 'لا توجد عربيات' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تعليم الكل كمقروء',

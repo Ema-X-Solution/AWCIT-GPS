@@ -4,7 +4,7 @@ import { Alert } from '@/lib/types';
 
 export function AlertToaster({ toasts, dismiss }: { toasts: Alert[]; dismiss: (id: string) => void }) {
   return (
-    <div className="pointer-events-none fixed top-16 start-4 z-[2000] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-[2000] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((a) => (
         <div key={a.id} className="pointer-events-auto rounded-xl border border-gold/60 bg-navy-800 p-3 shadow-xl">
           <div className="flex items-start justify-between gap-2">
