@@ -5,11 +5,12 @@ import { useEffect, useState } from 'react';
 import { clearToken } from '@/lib/auth';
 import { t } from '@/lib/i18n';
 import { Logo } from '../ui/Logo';
-import { BellIcon, ChevronIcon, FenceIcon, GearIcon, LogoutIcon, MapIcon, TripsIcon } from '../ui/icons';
+import { BellIcon, ChevronIcon, FenceIcon, GearIcon, LogoutIcon, MapIcon, ReportIcon, TripsIcon } from '../ui/icons';
 
 const LINKS = [
   { href: '/', label: t.nav.map, Icon: MapIcon },
   { href: '/trips', label: t.nav.trips, Icon: TripsIcon },
+  { href: '/reports', label: t.nav.reports, Icon: ReportIcon },
   { href: '/geofences', label: t.nav.geofences, Icon: FenceIcon },
   { href: '/alerts', label: t.nav.alerts, Icon: BellIcon },
   { href: '/settings', label: t.nav.settings, Icon: GearIcon },

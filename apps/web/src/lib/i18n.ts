@@ -2,7 +2,7 @@
 export const ar = {
   appName: 'AWCIT GPS',
   login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة' },
-  nav: { map: 'الخريطة', trips: 'الرحلات', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج', collapse: 'طي القائمة', expand: 'فتح القائمة' },
+  nav: { map: 'الخريطة', trips: 'الرحلات', reports: 'التقارير', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج', collapse: 'طي القائمة', expand: 'فتح القائمة' },
   status: { moving: 'متحركة', stopped: 'واقفة', offline: 'أوفلاين' },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم' },
   map: { showList: 'إظهار قائمة العربيات', hideList: 'إخفاء قائمة العربيات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', fitAll: 'عرض كل العربيات', layers: 'نوع الخريطة' },
@@ -19,6 +19,12 @@ export const ar = {
   trips: {
     title: 'الرحلات', vehicle: 'العربية', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
     duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',
+  },
+  reports: {
+    title: 'التقارير', tabs: { trips: 'الرحلات', stops: 'التوقفات', summary: 'ملخص يومي' }, allVehicles: 'كل العربيات', from: 'من', to: 'إلى',
+    export: 'تصدير CSV', empty: 'لا توجد بيانات في هذه الفترة', vehicle: 'العربية', day: 'اليوم', trips: 'عدد الرحلات', distance: 'المسافة (كم)',
+    maxSpeed: 'أقصى سرعة', drive: 'مدة القيادة (د)', stop: 'مدة التوقف (د)', startTime: 'البداية', endTime: 'النهاية', duration: 'المدة (د)',
+    location: 'الموقع', open: 'مستمر', limitNote: 'يعرض أحدث 200 رحلة لكل عربية في الفترة', total: 'الإجمالي',
   },
   geofences: {
     title: 'المناطق', add: 'إضافة منطقة', name: 'اسم المنطقة', radius: 'نصف القطر (متر)', vehicles: 'العربيات المرتبطة', onEnter: 'تنبيه عند الدخول', onExit: 'تنبيه عند الخروج',
