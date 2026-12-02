@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { timeAgo } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { Vehicle, VehicleStatus } from '@/lib/types';
-import { IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
+import { BatteryIcon, IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
 
 type Filter = 'all' | VehicleStatus;
 const FILTERS: Filter[] = ['all', 'moving', 'stopped', 'offline'];
@@ -41,7 +41,7 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
             <button onClick={() => onSelect(v.id)}
               className={`w-full border-b border-navy-800 px-4 py-3 text-start transition hover:bg-navy-800 ${selectedId === v.id ? 'bg-navy-800' : ''}`}>
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 font-semibold text-white">{v.name}<IgnitionIcon on={v.ignition} /></span>
+                <span className="flex items-center gap-1.5 font-semibold text-white">{v.name}<IgnitionIcon on={v.ignition} /><BatteryIcon pct={v.batteryPct} /></span>
                 <StatusBadge status={v.status} />
               </div>
               <div className="mt-1 flex justify-between text-xs text-silver-dim">

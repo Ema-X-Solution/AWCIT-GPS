@@ -6,7 +6,7 @@ import { timeAgo } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
-import { IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
+import { BatteryIcon, IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return <div className="flex justify-between gap-4 py-1.5 text-sm"><span className="text-silver-dim">{label}</span><span className="text-white">{value}</span></div>;
@@ -39,8 +39,9 @@ export function VehicleCard({ vehicle, onClose }: { vehicle: Vehicle; onClose: (
     <div className="mx-auto w-full max-w-4xl rounded-2xl border border-navy-700 bg-navy-900/95 p-4 shadow-2xl backdrop-blur">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="w-full min-w-40 sm:w-auto sm:flex-1">
-          <div className="flex items-center gap-2 text-lg font-bold text-white">{vehicle.name}<IgnitionIcon on={vehicle.ignition} /></div>
+          <div className="flex items-center gap-2 text-lg font-bold text-white">{vehicle.name}<IgnitionIcon on={vehicle.ignition} /><BatteryIcon pct={vehicle.batteryPct} /></div>
           <div className="flex items-center gap-3"><StatusBadge status={vehicle.status} />{vehicle.plate && <span className="text-xs text-silver-dim">{vehicle.plate}</span>}</div>
+          {vehicle.address && <div className="mt-1 truncate text-xs text-silver-dim" title={vehicle.address}>{vehicle.address}</div>}
         </div>
         <div className="grid w-full grid-cols-2 sm:w-auto sm:flex-[3] gap-x-6 gap-y-2 sm:grid-cols-4">
           <Stat label={t.vehicle.speed} value={<span className={over ? 'text-gold' : ''}>{Math.round(vehicle.speedKmh ?? 0)} {t.vehicle.kmh}</span>} />

@@ -4,6 +4,7 @@ export interface Vehicle {
   id: string; name: string; plate: string | null; type: string | null; speedLimitKmh: number;
   lat: number | null; lon: number | null; speedKmh: number | null; heading: number | null;
   ignition: boolean | null; lastPositionAt: string | null; status: VehicleStatus;
+  batteryPct: number | null; address: string | null;
 }
 
 export type AlertType = 'overspeed' | 'geofence_enter' | 'geofence_exit';

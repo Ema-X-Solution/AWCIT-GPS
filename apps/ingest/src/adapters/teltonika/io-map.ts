@@ -11,6 +11,8 @@ const NAMED_IO: Record<number, { name: string; convert?: (v: number) => Attribut
   21: { name: 'gsmSignal' },
   66: { name: 'externalVoltageMv' },
   67: { name: 'batteryVoltageMv' },
+  68: { name: 'batteryCurrentMa' },
+  113: { name: 'batteryLevelPct' },
   16: { name: 'totalOdometerM' },
   1: { name: 'digitalInput1', convert: (v) => v === 1 },
 };

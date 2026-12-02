@@ -42,6 +42,9 @@ model Vehicle {
   lastPositionAt DateTime? @map("last_position_at") @db.Timestamptz(3)
   ignition       Boolean?
   lastAttributes Json?     @map("last_attributes")
+  // Cached reverse-geocoded address of the last position (ingest fills it).
+  lastAddress    String?   @map("last_address")
+  lastAddressAt  DateTime? @map("last_address_at") @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   devices   Device[]
@@ -151,6 +154,17 @@ model Alert {
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// Reverse-geocode results keyed by rounded "lat,lon" (~111 m), shared across vehicles.
+model GeocodeCache {
+  key         String   @id
+  lat         Float
+  lon         Float
+  displayName String   @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("geocode_cache")
 }
 
 model RawPacket {

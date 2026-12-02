@@ -51,6 +51,22 @@ run('api end to end', () => {
     expect(list.body[0].status).toBe('offline');
   });
 
+  test('vehicle view exposes the battery level and cached address', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const created = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'شاحنة 2' }).expect(201);
+    await prisma.vehicle.update({
+      where: { id: created.body.id },
+      data: { lastAttributes: { batteryLevelPct: 85, io_113: 85 }, lastAddress: 'ميدان الدكتور احمد زويل، الإسكندرية', lastAddressAt: new Date() },
+    });
+    const one = await request(app.getHttpServer()).get(`/vehicles/${created.body.id}`).set(auth).expect(200);
+    expect(one.body.batteryPct).toBe(85);
+    expect(one.body.address).toBe('ميدان الدكتور احمد زويل، الإسكندرية');
+    const list = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
+    const row = list.body.find((v: { id: string }) => v.id === created.body.id);
+    expect(row.batteryPct).toBe(85);
+    expect(row.address).toContain('الإسكندرية');
+  });
+
   test('viewer can read but not create', async () => {
     const t = (await login('viewer@awcit.test')).body.token;
     const auth = { Authorization: `Bearer ${t}` };

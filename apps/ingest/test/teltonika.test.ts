@@ -1,7 +1,7 @@
 import { TeltonikaSession } from '../src/adapters/teltonika/teltonika.session';
 import { buildPacket, loginPacket } from './helpers';
 
-const rec = { ts: 1700000000000, lat: 31.2001, lon: 29.9187, speed: 57, io1: [[239, 1]] as Array<[number, number]>, io2: [[66, 12345]] as Array<[number, number]> };
+const rec = { ts: 1700000000000, lat: 31.2001, lon: 29.9187, speed: 57, io1: [[239, 1], [113, 85]] as Array<[number, number]>, io2: [[66, 12345], [67, 4100]] as Array<[number, number]> };
 
 // Example packet from Teltonika's Codec 8 documentation (1 record).
 const DOC_PACKET = '000000000000003608010000016B40D8EA30010000000000000000000000000000000105021503010101425E0F01F10000601A014E0000000000000000010000C7CF';
@@ -31,6 +31,9 @@ describe('TeltonikaSession', () => {
     expect(p.speedKmh).toBe(57);
     expect(p.attributes.ignition).toBe(true);
     expect(p.attributes.externalVoltageMv).toBe(12345);
+    expect(p.attributes.batteryVoltageMv).toBe(4100);
+    expect(p.attributes.batteryLevelPct).toBe(85);
+    expect(p.attributes.io_113).toBe(85);
     expect(f.ack()).toEqual(Buffer.from([0, 0, 0, 2]));
   });
 
