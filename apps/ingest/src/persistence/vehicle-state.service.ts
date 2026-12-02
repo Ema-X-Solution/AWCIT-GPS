@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { NormalizedPosition } from '@awcit/core';
 import { Prisma } from '@awcit/db';
+import { Geocoder } from '../geocode/geocoder.service';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class VehicleState {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly geocoder: Geocoder,
+  ) {}
 
   /**
    * Updates the vehicle's latest state from the newest valid record.
@@ -17,7 +21,7 @@ export class VehicleState {
     if (valid.length === 0) return null;
     const latest = valid.reduce((a, b) => (b.timestamp > a.timestamp ? b : a));
     const ignition = typeof latest.attributes.ignition === 'boolean' ? latest.attributes.ignition : null;
-    await this.prisma.vehicle.updateMany({
+    const updated = await this.prisma.vehicle.updateMany({
       where: { id: vehicleId, OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: latest.timestamp } }] },
       data: {
         lastLat: latest.latitude,
@@ -29,6 +33,7 @@ export class VehicleState {
         lastAttributes: latest.attributes as Prisma.InputJsonObject,
       },
     });
+    if (updated.count > 0) this.geocoder.maybeUpdate(vehicleId, latest.latitude, latest.longitude);
     return latest;
   }
 }

@@ -9,10 +9,13 @@ export class VehiclesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private view(v: Vehicle) {
+    const attrs = (v.lastAttributes ?? {}) as Record<string, unknown>;
     return {
       id: v.id, name: v.name, plate: v.plate, type: v.type, speedLimitKmh: v.speedLimitKmh,
       lat: v.lastLat, lon: v.lastLon, speedKmh: v.lastSpeedKmh, heading: v.lastHeading,
       ignition: v.ignition, lastPositionAt: v.lastPositionAt,
+      batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
+      address: v.lastAddress,
       status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, apiConfig.offlineAfterSeconds),
     };
   }

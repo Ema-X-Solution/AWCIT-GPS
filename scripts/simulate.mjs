@@ -1,8 +1,8 @@
 // Fake FMB920 for demos and tests: sends Codec 8E packets over TCP along a route.
-// Usage: node scripts/simulate.mjs <imei> [host] [port] [startLat] [startLon] [speedKmh] [intervalMs]
+// Usage: node scripts/simulate.mjs <imei> [host] [port] [startLat] [startLon] [speedKmh] [intervalMs] [batteryPct]
 import net from 'node:net';
 
-const [imei, host = '127.0.0.1', port = '5027', lat0 = '31.2001', lon0 = '29.9187', speed = '60', interval = '2000'] = process.argv.slice(2);
+const [imei, host = '127.0.0.1', port = '5027', lat0 = '31.2001', lon0 = '29.9187', speed = '60', interval = '2000', battery = '85'] = process.argv.slice(2);
 if (!imei) { console.error('imei required'); process.exit(1); }
 
 function crc16(buf) {
@@ -10,7 +10,7 @@ function crc16(buf) {
   for (const b of buf) { crc ^= b; for (let i = 0; i < 8; i++) crc = crc & 1 ? (crc >>> 1) ^ 0xa001 : crc >>> 1; }
   return crc & 0xffff;
 }
-// Builds one Codec 8E packet (Codec 8E, one record, IO: 239 ignition (1B), 66 voltage (2B)).
+// Builds one Codec 8E packet (one record, IO: 239 ignition + 113 battery level (1B), 66 external + 67 battery voltage (2B)).
 function build(rec) {
   const w = (v, n) => { const b = Buffer.alloc(n); b.writeUIntBE(v, 0, n); return b; };
   const ts = Buffer.alloc(8); ts.writeBigUInt64BE(BigInt(rec.ts));
@@ -18,8 +18,8 @@ function build(rec) {
   const data = Buffer.concat([
     Buffer.from([0x8e, 1]), ts, Buffer.from([1]), c(rec.lon), c(rec.lat), w(10, 2), w(rec.heading, 2), Buffer.from([9]), w(rec.speed, 2),
     w(0, 2), w(2, 2),
-    w(1, 2), w(239, 2), w(rec.speed > 3 ? 1 : 0, 1),
-    w(1, 2), w(66, 2), w(12400, 2),
+    w(2, 2), w(239, 2), w(rec.speed > 3 ? 1 : 0, 1), w(113, 2), w(Number(battery), 1),
+    w(2, 2), w(66, 2), w(12400, 2), w(67, 2), w(4100, 2),
     w(0, 2), w(0, 2), w(0, 2),
     Buffer.from([1]),
   ]);
