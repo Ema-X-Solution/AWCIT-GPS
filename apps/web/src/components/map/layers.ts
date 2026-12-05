@@ -2,6 +2,10 @@ import L from 'leaflet';
 
 export type MapLayer = 'satellite' | 'street';
 
+/** Before any position arrives the map shows Saudi Arabia, never another place. */
+/** Whole country, fitted to the screen: south-west and north-east corners. */
+export const SAUDI_BOUNDS: L.LatLngBoundsLiteral = [[16.3, 34.6], [32.2, 55.7]];
+
 /** Satellite first: the dashboard opens on imagery, like the platform AWCIT compares us with. */
 export const DEFAULT_MAP_LAYER: MapLayer = 'satellite';
 

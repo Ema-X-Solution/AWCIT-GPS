@@ -5,9 +5,8 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
-import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from './layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 
-const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
 
 /** Blue circle with the number of vehicles it groups. */
 const clusterIcon = (c: MarkerCluster) => L.divIcon({
@@ -41,7 +40,8 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { center: DEFAULT_CENTER, zoom: 11, maxZoom: 19, zoomControl: false });
+    map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
+    map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
