@@ -13,7 +13,7 @@ export default function TripMap({ points, index }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const layer = useRef<L.LayerGroup | undefined>(undefined);
-  const tiles = useRef<L.TileLayer | undefined>(undefined);
+  const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const marker = useRef<L.Marker | undefined>(undefined);
   const [base, setBase] = useState<MapLayer>(DEFAULT_MAP_LAYER);
 

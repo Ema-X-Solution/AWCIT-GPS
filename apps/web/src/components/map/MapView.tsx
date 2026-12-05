@@ -1,5 +1,6 @@
 'use client';
 import L from 'leaflet';
+import { MarkerClusterGroup, type MarkerCluster } from 'leaflet.markercluster';
 import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
@@ -8,21 +9,28 @@ import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
 
+/** Blue circle with the number of vehicles it groups. */
+const clusterIcon = (c: MarkerCluster) => L.divIcon({
+  className: 'vehicle-cluster', iconSize: [38, 38],
+  html: `<div style="width:38px;height:38px;border-radius:50%;background:#2f7cffe6;border:3px solid #ffffffcc;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center;box-shadow:0 2px 8px #0009">${c.getChildCount()}</div>`,
+});
+
 const NO_FENCES: Geofence[] = [];
 const NO_TRAIL: TrailPoint[] = [];
 
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
-  layer?: MapLayer; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
+  layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
   const fitted = useRef(false);
-  const tiles = useRef<L.TileLayer | undefined>(undefined);
+  const tiles = useRef<L.FeatureGroup | undefined>(undefined);
+  const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
   const onSelectRef = useRef(onSelect);
@@ -30,13 +38,16 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { center: DEFAULT_CENTER, zoom: 11, zoomControl: false });
-    L.control.zoom({ position: 'topleft' }).addTo(map.current);
+    map.current = L.map(el.current, { center: DEFAULT_CENTER, zoom: 11, maxZoom: 19, zoomControl: false });
+    cluster.current = new MarkerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
+    // The package ships its own Leaflet typings, so bridge them to ours.
+    map.current.addLayer(cluster.current as unknown as L.Layer);
+    onReady?.(map.current);
     fenceLayer.current = L.layerGroup().addTo(map.current);
     // The side rail and panels resize the container; keep tiles filling it.
     const observer = new ResizeObserver(() => map.current?.invalidateSize());
     observer.observe(el.current);
-    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); };
+    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
   }, []);
 
   useEffect(() => {
@@ -77,12 +88,13 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId);
+      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh });
       const existing = markers.current.get(v.id);
-      if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); }
-      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon }).on('click', () => onSelectRef.current(v.id)).addTo(m));
+      if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
+      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon }).on('click', () => onSelectRef.current(v.id)));
+      if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
     }
-    for (const [id, marker] of markers.current) if (!live.has(id)) { marker.remove(); markers.current.delete(id); }
+    for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
 
     if (!fitted.current && live.size > 0) {
       fitted.current = true;

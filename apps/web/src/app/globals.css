@@ -33,4 +33,6 @@ body { background: var(--color-navy-950); color: var(--color-silver); }
 }
 .leaflet-container .leaflet-bar a:hover { background: #0f1f45; }
 .leaflet-container .leaflet-bar a.leaflet-disabled { background: #0a1530; color: #55617a; }
-.vehicle-marker { background: transparent; border: 0; }
+.vehicle-cluster, .vehicle-marker { background: transparent; border: 0; }
+/* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
+.leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }

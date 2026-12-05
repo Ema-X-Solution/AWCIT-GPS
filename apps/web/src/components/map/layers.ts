@@ -10,12 +10,21 @@ interface LayerSpec {
   /** Must be shown as-is: each provider requires its own credit line. */
   attribution: string;
   maxZoom: number;
+  /** Transparent label tiles drawn over the imagery (place and road names). */
+  reference?: string[];
 }
+
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
 /** Tile sources. Esri World Imagery and OpenStreetMap only; no Google tiles anywhere. */
 export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    // Hybrid: place names and roads over the imagery, all from Esri.
+    reference: [
+      `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
+      `${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`,
+    ],
     attribution:
       'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     maxZoom: 19,
@@ -27,10 +36,14 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   },
 };
 
-/** Adds the tiles of one layer to a map. The caller removes the previous tile layer. */
-export function addMapLayer(map: L.Map, layer: MapLayer): L.TileLayer {
+/** Adds one layer (imagery plus its label overlays) to a map. The caller removes the previous group. */
+export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
   const spec = MAP_LAYERS[layer];
-  return L.tileLayer(spec.url, { maxZoom: spec.maxZoom, attribution: spec.attribution }).addTo(map);
+  const base = L.tileLayer(spec.url, { maxZoom: spec.maxZoom, attribution: spec.attribution });
+  // Own pane: above the imagery, below trails, geofences and markers.
+  if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
+  const labels = (spec.reference ?? []).map((url) => L.tileLayer(url, { maxZoom: spec.maxZoom, pane: 'labels' }));
+  return L.featureGroup([base, ...labels]).addTo(map);
 }
 
 /** The other layer, for a single-button toggle. */
