@@ -1,12 +1,13 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import type L from 'leaflet';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { t } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
-import { FitIcon, FullscreenIcon, ListIcon, ChevronIcon } from '../ui/icons';
+import { FitIcon, FullscreenIcon, PlusIcon, MinusIcon, ListIcon, ChevronIcon } from '../ui/icons';
 import { VehicleCard } from '../vehicles/VehicleCard';
 import { VehicleList } from '../vehicles/VehicleList';
 import { LayerToggle, MAP_TOOL_BUTTON } from './LayerToggle';
@@ -26,6 +27,7 @@ export function LiveMap() {
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
+  const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
   const trail = useTrail(selected);
 
@@ -43,7 +45,7 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} fitSignal={fitSignal} fences={fences} trail={trail} />
+      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} />
 
       {listOpen ? (
         <aside className={`absolute inset-x-0 bottom-0 z-[1000] flex h-[45%] flex-col overflow-hidden rounded-t-2xl ${floating} md:inset-x-auto md:bottom-3 md:top-3 md:h-auto md:w-80 md:rounded-2xl md:start-3`}>
@@ -65,7 +67,9 @@ export function LiveMap() {
         </button>
       )}
 
-      <div className="absolute end-3 top-24 z-[1000] flex flex-col gap-2">
+      <div className="absolute end-3 top-3 z-[1000] flex flex-col gap-2">
+        <button className={MAP_TOOL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}><PlusIcon /></button>
+        <button className={MAP_TOOL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}><MinusIcon /></button>
         <button className={MAP_TOOL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon /></button>
         <LayerToggle layer={layer} onChange={setLayer} />
         <button className={`${MAP_TOOL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon /></button>
