@@ -11,7 +11,7 @@ interface LayerSpec {
   attribution: string;
   maxZoom: number;
   /** Transparent label tiles drawn over the imagery (place and road names). */
-  reference?: string[];
+  reference?: { url: string; maxZoom: number }[];
 }
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
@@ -21,9 +21,10 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   satellite: {
     url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
     // Hybrid: place names and roads over the imagery, all from Esri.
+    // Road names only up to zoom 10 (highway numbers), so close-up views stay clean.
     reference: [
-      `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
-      `${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`,
+      { url: `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19 },
+      { url: `${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, maxZoom: 10 },
     ],
     attribution:
       'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
@@ -42,7 +43,7 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
   const base = L.tileLayer(spec.url, { maxZoom: spec.maxZoom, attribution: spec.attribution });
   // Own pane: above the imagery, below trails, geofences and markers.
   if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
-  const labels = (spec.reference ?? []).map((url) => L.tileLayer(url, { maxZoom: spec.maxZoom, pane: 'labels' }));
+  const labels = (spec.reference ?? []).map((r) => L.tileLayer(r.url, { maxZoom: r.maxZoom, pane: 'labels' }));
   return L.featureGroup([base, ...labels]).addTo(map);
 }
 
