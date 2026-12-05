@@ -13,7 +13,7 @@ export const MAP_LAYER_ORDER: MapLayer[] = ['satellite', 'street', 'satelliteAr'
 export const SAUDI_BOUNDS: L.LatLngBoundsLiteral = [[16.3, 34.6], [32.2, 55.7]];
 
 /** Satellite first: the dashboard opens on imagery, like the platform AWCIT compares us with. */
-export const DEFAULT_MAP_LAYER: MapLayer = 'satellite';
+export const DEFAULT_MAP_LAYER: MapLayer = 'satelliteAr';
 
 interface LayerSpec {
   /** Raster base tiles. Omitted when the layer is a vector style. */
