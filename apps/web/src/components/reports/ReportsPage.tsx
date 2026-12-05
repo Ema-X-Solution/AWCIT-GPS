@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { dailySummary, dayKey, DaySummary, ReportTrip, Stop, stopsFor, toCsv, tripMinutes } from '@/lib/reports';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
@@ -18,6 +18,7 @@ const td = 'whitespace-nowrap px-3 py-2.5 text-sm text-white';
 
 /** Trips, stops and a daily summary for one vehicle or all, with CSV export. Built from the trips endpoint. */
 export function ReportsPage() {
+  const t = useT();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [vehicleId, setVehicleId] = useState('all');
   const [from, setFrom] = useState(daysAgo(6));

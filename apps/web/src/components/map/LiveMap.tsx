@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { FitIcon, FullscreenIcon, PlusIcon, MinusIcon, ListIcon, ChevronIcon } from '../ui/icons';
 import { VehicleCard } from '../vehicles/VehicleCard';
@@ -21,6 +21,7 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
 
 /** Full-screen map with a floating, collapsible vehicle list, tool buttons and a detail panel. */
 export function LiveMap() {
+  const t = useT();
   const { vehicles, loading } = useVehicles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);

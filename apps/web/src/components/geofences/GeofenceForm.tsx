@@ -1,7 +1,7 @@
 'use client';
 import { FormEvent, useState } from 'react';
 import { api } from '@/lib/api';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
 
 const field = 'w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
@@ -15,6 +15,7 @@ interface Props {
 }
 
 export function GeofenceForm({ vehicles, center, radiusM, onRadius, onSaved }: Props) {
+  const t = useT();
   const [name, setName] = useState('');
   const [ids, setIds] = useState<string[]>([]);
   const [enter, setEnter] = useState(true);

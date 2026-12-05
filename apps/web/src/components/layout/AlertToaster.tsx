@@ -1,8 +1,9 @@
 'use client';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Alert } from '@/lib/types';
 
 export function AlertToaster({ toasts, dismiss }: { toasts: Alert[]; dismiss: (id: string) => void }) {
+  const t = useT();
   return (
     <div className="pointer-events-none fixed inset-x-0 top-4 z-[2000] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((a) => (

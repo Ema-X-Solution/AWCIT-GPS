@@ -1,11 +1,15 @@
-/** All user-facing text. Arabic first; add an `en` object with the same keys to support English. */
+export type LangCode = 'ar' | 'en' | 'zh' | 'hi';
+
+/** Arabic: the default language and the reference shape. Every other locale file must match these keys. */
 export const ar = {
+  code: 'ar' as LangCode, dir: 'rtl' as 'rtl' | 'ltr', dateLocale: 'ar-EG', name: 'العربية',
+  meta: { title: 'AWCIT GPS | تتبع العربيات والأساطيل لحظة بلحظة', description: 'تتبع لحظي لأسطولك على خريطة حية: السرعة والإشعال والبطارية، رحلات وتقارير يومية، وتنبيهات تجاوز السرعة والدخول والخروج من المناطق. من AWCIT على awcit.tech.' },
   appName: 'AWCIT GPS',
   login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة' },
   nav: { map: 'الخريطة', trips: 'الرحلات', reports: 'التقارير', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج', collapse: 'طي القائمة', expand: 'فتح القائمة' },
   status: { moving: 'متحركة', stopped: 'واقفة', offline: 'أوفلاين' },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم' },
-  map: { showList: 'إظهار قائمة العربيات', hideList: 'إخفاء قائمة العربيات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربي', fitAll: 'عرض كل العربيات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير' },
+  map: { showList: 'إظهار قائمة العربيات', hideList: 'إخفاء قائمة العربيات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربي', satelliteEn: 'قمر صناعي بالإنجليزي', fitAll: 'عرض كل العربيات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير' },
   list: { title: 'العربيات', search: 'بحث بالاسم أو اللوحة', all: 'الكل', empty: 'لا توجد عربيات' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تعليم الكل كمقروء',
@@ -30,7 +34,7 @@ export const ar = {
     title: 'المناطق', add: 'إضافة منطقة', name: 'اسم المنطقة', radius: 'نصف القطر (متر)', vehicles: 'العربيات المرتبطة', onEnter: 'تنبيه عند الدخول', onExit: 'تنبيه عند الخروج',
     hint: 'اضغط على الخريطة لتحديد مركز المنطقة', save: 'حفظ المنطقة', remove: 'حذف', empty: 'لا توجد مناطق', adminOnly: 'إضافة المناطق للمدير فقط',
   },
-  common: { loading: 'جاري التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم يتصل بعد' },
+  common: { loading: 'جاري التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم يتصل بعد', language: 'اللغة', meter: 'م' },
+  time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
 };
 export type Strings = typeof ar;
-export const t: Strings = ar;

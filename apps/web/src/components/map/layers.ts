@@ -3,10 +3,10 @@ import L from 'leaflet';
 import '@maplibre/maplibre-gl-leaflet';
 import { setWorkerUrl } from 'maplibre-gl';
 
-export type MapLayer = 'satellite' | 'street' | 'satelliteAr';
+export type MapLayer = 'satellite' | 'street' | 'satelliteAr' | 'satelliteEn';
 
 /** Picker order: hybrid satellite, street, then satellite with Arabic names. */
-export const MAP_LAYER_ORDER: MapLayer[] = ['satellite', 'street', 'satelliteAr'];
+export const MAP_LAYER_ORDER: MapLayer[] = ['satellite', 'street', 'satelliteAr', 'satelliteEn'];
 
 /** Before any position arrives the map shows Saudi Arabia, never another place. */
 /** Whole country, fitted to the screen: south-west and north-east corners. */
@@ -36,6 +36,15 @@ const loadEsriKey = () => (esriKey ??= fetch('/map-config').then((r) => r.json()
 /** Esri Basemap Styles v2: the only Esri service whose labels honour language=ar. */
 const ESRI_STYLES = 'https://basemapstyles-api.arcgis.com/arcgis/rest/services/styles/v2/styles';
 
+/** Imagery plus a transparent vector label layer in one language, drawn by maplibre-gl inside Leaflet. */
+const labelledSatellite = (language: 'ar' | 'en'): LayerSpec => ({
+  url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+  vectorStyle: `${ESRI_STYLES}/arcgis/imagery/labels?language=${language}`,
+  attribution:
+    'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+  maxZoom: 19,
+});
+
 /** Tile sources. Esri World Imagery and OpenStreetMap only; no Google tiles anywhere. */
 export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   satellite: {
@@ -55,16 +64,9 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
     maxZoom: 19,
   },
-  // Addition only: the same imagery with place names in Arabic, drawn by maplibre-gl inside
-  // Leaflet, so every existing layer and feature stays exactly as it was.
-  satelliteAr: {
-    url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
-    // Transparent vector label layer drawn over the raster imagery above (no gaps at far zoom).
-    vectorStyle: `${ESRI_STYLES}/arcgis/imagery/labels?language=ar`,
-    attribution:
-      'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-    maxZoom: 19,
-  },
+  // Additions only: the same imagery with place names in one language (see labelledSatellite).
+  satelliteAr: labelledSatellite('ar'),
+  satelliteEn: labelledSatellite('en'),
 };
 
 /** Adds one layer (imagery plus its label overlays) to a map. The caller removes the previous group. */

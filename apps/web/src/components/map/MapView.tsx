@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
+import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 
 
@@ -38,6 +39,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
+  const unit = useT().vehicle.kmh;
   useEffect(() => {
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
@@ -96,7 +98,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh });
+      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh, unit: unit });
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
       else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon }).on('click', () => onSelectRef.current(v.id)));
@@ -108,7 +110,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
       fitted.current = true;
       m.fitBounds(L.latLngBounds([...markers.current.values()].map((x) => x.getLatLng())), { padding: [60, 60], maxZoom: 15 });
     }
-  }, [vehicles, selectedId]);
+  }, [vehicles, selectedId, unit]);
 
   useEffect(() => {
     const v = vehicles.find((x) => x.id === selectedId);

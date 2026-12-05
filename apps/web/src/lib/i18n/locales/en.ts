@@ -1,0 +1,38 @@
+import type { Strings } from './ar';
+
+export const en: Strings = {
+  code: 'en', dir: 'ltr', dateLocale: 'en-GB', name: 'English',
+  meta: { title: 'AWCIT GPS | Live vehicle and fleet tracking', description: 'Live tracking of your fleet on a real-time map: speed, ignition and battery, daily trips and reports, and alerts for speeding and entering or leaving zones. From AWCIT at awcit.tech.' },
+  appName: 'AWCIT GPS',
+  login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password' },
+  nav: { map: 'Map', trips: 'Trips', reports: 'Reports', geofences: 'Zones', alerts: 'Alerts', settings: 'Settings', logout: 'Log out', collapse: 'Collapse menu', expand: 'Expand menu' },
+  status: { moving: 'Moving', stopped: 'Stopped', offline: 'Offline' },
+  vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Last update', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today' },
+  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out' },
+  list: { title: 'Vehicles', search: 'Search by name or plate', all: 'All', empty: 'No vehicles' },
+  alerts: {
+    title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
+    type: { overspeed: 'Speeding', geofence_enter: 'Zone entered', geofence_exit: 'Zone left' },
+    filterAll: 'All types', unreadOnly: 'Unread only',
+  },
+  settings: {
+    title: 'Settings', vehicles: 'Vehicles', devices: 'Devices', add: 'Add', name: 'Name', plate: 'Plate number', limit: 'Speed limit (km/h)',
+    imei: 'IMEI (15 digits)', vehicle: 'Vehicle', unassigned: 'No vehicle', save: 'Save', adminOnly: 'Admin only',
+  },
+  trips: {
+    title: 'Trips', vehicle: 'Vehicle', date: 'Date', empty: 'No trips on this day', distance: 'Distance', maxSpeed: 'Max speed',
+    duration: 'Duration', start: 'Start', end: 'End', running: 'In progress', play: 'Play', speed: 'Replay speed', pause: 'Pause', pick: 'Pick a trip to view', km: 'km', min: 'min', noPoints: 'No points for this trip',
+  },
+  reports: {
+    title: 'Reports', tabs: { trips: 'Trips', stops: 'Stops', summary: 'Daily summary' }, allVehicles: 'All vehicles', from: 'From', to: 'To',
+    export: 'Export CSV', empty: 'No data in this period', vehicle: 'Vehicle', day: 'Day', trips: 'Trips', distance: 'Distance (km)',
+    maxSpeed: 'Max speed', drive: 'Driving time (min)', stop: 'Stopped time (min)', startTime: 'Start', endTime: 'End', duration: 'Duration (min)',
+    location: 'Location', open: 'Ongoing', limitNote: 'Shows the latest 200 trips per vehicle in the period', total: 'Total',
+  },
+  geofences: {
+    title: 'Zones', add: 'Add zone', name: 'Zone name', radius: 'Radius (meters)', vehicles: 'Linked vehicles', onEnter: 'Alert on entry', onExit: 'Alert on exit',
+    hint: 'Click the map to set the zone center', save: 'Save zone', remove: 'Delete', empty: 'No zones', adminOnly: 'Only admins can add zones',
+  },
+  common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm' },
+  time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
+};

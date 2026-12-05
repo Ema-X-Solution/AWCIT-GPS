@@ -2,13 +2,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { useRealtime } from '@/lib/realtime';
 import { Alert, AlertType } from '@/lib/types';
 
 const TYPES: AlertType[] = ['overspeed', 'geofence_enter', 'geofence_exit'];
 
 export function AlertsPage() {
+  const t = useT();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [type, setType] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -46,7 +47,7 @@ export function AlertsPage() {
               <div className={`font-bold ${a.readAt ? 'text-silver' : 'text-gold'}`}>{t.alerts.type[a.type]}</div>
               <div className="text-sm">{a.vehicle.name}{a.vehicle.plate ? ` · ${a.vehicle.plate}` : ''}</div>
             </div>
-            <time className="text-xs text-silver-dim">{formatTime(a.occurredAt)}</time>
+            <time className="text-xs text-silver-dim">{formatTime(a.occurredAt, t.dateLocale)}</time>
           </li>
         ))}
       </ul>

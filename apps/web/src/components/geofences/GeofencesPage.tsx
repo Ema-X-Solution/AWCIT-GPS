@@ -3,13 +3,14 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Geofence, Vehicle } from '@/lib/types';
 import { GeofenceForm } from './GeofenceForm';
 
 const GeofenceMap = dynamic(() => import('./GeofenceMap'), { ssr: false });
 
 export function GeofencesPage() {
+  const t = useT();
   const [fences, setFences] = useState<Geofence[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [center, setCenter] = useState<{ lat: number; lon: number } | null>(null);
@@ -33,7 +34,7 @@ export function GeofencesPage() {
         <ul>
           {fences.map((f) => (
             <li key={f.id} className="flex items-center justify-between border-b border-navy-800 px-4 py-3 text-sm">
-              <span><span className="text-white">{f.name}</span> <span className="text-xs text-silver-dim">{f.radiusM} م · {f.vehicleIds.length} {t.geofences.vehicles}</span></span>
+              <span><span className="text-white">{f.name}</span> <span className="text-xs text-silver-dim">{f.radiusM} {t.common.meter} · {f.vehicleIds.length} {t.geofences.vehicles}</span></span>
               {isAdmin && <button onClick={() => remove(f.id)} className="text-xs text-danger">{t.geofences.remove}</button>}
             </li>
           ))}

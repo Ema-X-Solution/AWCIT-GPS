@@ -40,3 +40,7 @@ body { background: var(--color-navy-950); color: var(--color-silver); }
 /* Vehicle name chips: selected vehicle always, all vehicles when zoomed in. */
 .vehicle-label { display: none; }
 .vehicle-label.is-selected, .show-vehicle-labels .vehicle-label { display: block; }
+
+/* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */
+html[lang='zh'] { --font-sans: var(--font-noto-sc), var(--font-cairo), system-ui, sans-serif; }
+html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui, sans-serif; }
