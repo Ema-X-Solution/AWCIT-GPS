@@ -1,4 +1,4 @@
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { VehicleStatus } from '@/lib/types';
 
 export const STATUS_COLOR: Record<VehicleStatus, string> = {
@@ -8,6 +8,7 @@ export const STATUS_COLOR: Record<VehicleStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: VehicleStatus }) {
+  const t = useT();
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
       <span className="size-2 rounded-full" style={{ background: STATUS_COLOR[status] }} />
@@ -18,6 +19,7 @@ export function StatusBadge({ status }: { status: VehicleStatus }) {
 
 /** Battery icon with the device level: red when low, gold mid, green high, hidden when unknown. */
 export function BatteryIcon({ pct }: { pct: number | null }) {
+  const t = useT();
   if (pct === null) return null;
   const color = pct <= 20 ? '#f26d6d' : pct <= 50 ? '#f2b632' : '#2fd28a';
   return (
@@ -33,6 +35,7 @@ export function BatteryIcon({ pct }: { pct: number | null }) {
 
 /** Small key icon: gold when the ignition is on, dim when off, hidden when unknown. */
 export function IgnitionIcon({ on }: { on: boolean | null }) {
+  const t = useT();
   if (on === null) return null;
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={on ? '#f2b632' : '#6b7690'} strokeWidth="2" strokeLinecap="round" aria-label={on ? t.vehicle.on : t.vehicle.off}>

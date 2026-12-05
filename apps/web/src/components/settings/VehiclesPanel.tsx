@@ -1,12 +1,13 @@
 'use client';
 import { FormEvent, useState } from 'react';
 import { api } from '@/lib/api';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
 
 const input = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
 
 export function VehiclesPanel({ vehicles, isAdmin, onChange }: { vehicles: Vehicle[]; isAdmin: boolean; onChange: () => void }) {
+  const t = useT();
   const [name, setName] = useState('');
   const [plate, setPlate] = useState('');
   const [limit, setLimit] = useState('100');

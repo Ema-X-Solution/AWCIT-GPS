@@ -8,12 +8,12 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * Small round marker with a direction arrow (rotates with the heading).
  * With a label, a dark chip beside it shows the vehicle name and speed.
  */
-export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null }): L.DivIcon {
+export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null; unit: string }): L.DivIcon {
   const color = STATUS_COLOR[status];
   const ring = selected ? '#ffffff' : '#0a1530';
-  const speed = label?.speedKmh != null ? ` · ${Math.round(label.speedKmh)} كم/س` : '';
+  const speed = label?.speedKmh != null ? ` · ${Math.round(label.speedKmh)} ${escapeHtml(label.unit)}` : '';
   const chip = label
-    ? `<span class="vehicle-label${selected ? ' is-selected' : ''}" dir="rtl" style="position:absolute;inset-inline-start:26px;top:1px;white-space:nowrap;padding:1px 7px;border-radius:6px;font-size:11px;line-height:18px;background:#0a1530e6;color:#fff;border:1px solid ${selected ? '#f2b632' : '#172b5a'}">${escapeHtml(label.name)}${speed}</span>`
+    ? `<span class="vehicle-label${selected ? ' is-selected' : ''}" style="position:absolute;inset-inline-start:26px;top:1px;white-space:nowrap;padding:1px 7px;border-radius:6px;font-size:11px;line-height:18px;background:#0a1530e6;color:#fff;border:1px solid ${selected ? '#f2b632' : '#172b5a'}">${escapeHtml(label.name)}${speed}</span>`
     : '';
   return L.divIcon({
     className: 'vehicle-marker',

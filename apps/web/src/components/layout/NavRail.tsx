@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { clearToken } from '@/lib/auth';
-import { t } from '@/lib/i18n';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { useT, Strings } from '@/lib/i18n';
 import { Logo } from '../ui/Logo';
 import { BellIcon, ChevronIcon, FenceIcon, GearIcon, LogoutIcon, MapIcon, ReportIcon, TripsIcon } from '../ui/icons';
 
-const LINKS = [
+const linkList = (t: Strings) => [
   { href: '/', label: t.nav.map, Icon: MapIcon },
   { href: '/trips', label: t.nav.trips, Icon: TripsIcon },
   { href: '/reports', label: t.nav.reports, Icon: ReportIcon },
@@ -26,6 +27,8 @@ function Badge({ n }: { n: number }) {
 
 /** Navigation: a collapsible side rail on desktop, a bottom tab bar on phones. */
 export function NavRail({ unread }: { unread: number }) {
+  const t = useT();
+  const LINKS = linkList(t);
   const path = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -57,6 +60,7 @@ export function NavRail({ unread }: { unread: number }) {
           ))}
         </ul>
         <div className="border-t border-navy-800 p-2">
+          {!collapsed && <div className="px-1 pb-2"><LanguageSwitcher className="w-full" /></div>}
           <button onClick={logout} title={t.nav.logout} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-silver-dim hover:bg-navy-800 hover:text-silver ${collapsed ? 'justify-center' : ''}`}>
             <LogoutIcon />{!collapsed && t.nav.logout}
           </button>

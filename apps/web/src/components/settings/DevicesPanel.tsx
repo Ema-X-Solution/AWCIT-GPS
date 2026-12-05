@@ -2,12 +2,13 @@
 import { FormEvent, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Device, Vehicle } from '@/lib/types';
 
 const input = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
 
 export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[]; vehicles: Vehicle[]; onChange: () => void }) {
+  const t = useT();
   const [imei, setImei] = useState('');
   const [vehicleId, setVehicleId] = useState('');
 
@@ -36,7 +37,7 @@ export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[
         {devices.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
             <span dir="ltr" className="font-mono text-white">{d.imei}</span>
-            <span className="text-xs text-silver-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt) : t.common.never}</span>
+            <span className="text-xs text-silver-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</span>
             <select className={input} value={d.vehicleId ?? ''} onChange={(e) => assign(d.id, e.target.value)}>
               <option value="">{t.settings.unassigned}</option>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}

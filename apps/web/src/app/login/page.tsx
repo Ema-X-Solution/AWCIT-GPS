@@ -2,11 +2,13 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { api } from '@/lib/api';
 import { setToken } from '@/lib/auth';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 
 export default function LoginPage() {
+  const t = useT();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +34,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl border border-navy-700 bg-navy-900/80 p-8 shadow-2xl backdrop-blur">
         <div className="flex justify-center pb-2"><Logo className="h-24" /></div>
         <h1 className="text-center text-xl font-bold text-white">{t.login.title}</h1>
+        <div className="flex justify-center"><LanguageSwitcher /></div>
         <label className="block space-y-1.5 text-sm">
           <span>{t.login.email}</span>
           <input className={field} type="email" dir="ltr" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />

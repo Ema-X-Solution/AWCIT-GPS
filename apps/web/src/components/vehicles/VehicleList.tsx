@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { timeAgo } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Vehicle, VehicleStatus } from '@/lib/types';
 import { BatteryIcon, IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
 
@@ -11,6 +11,7 @@ const FILTERS: Filter[] = ['all', 'moving', 'stopped', 'offline'];
 interface Props { vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void }
 
 export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
+  const t = useT();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
 
@@ -46,7 +47,7 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
               </div>
               <div className="mt-1 flex justify-between text-xs text-silver-dim">
                 <span>{v.plate ?? ''}</span>
-                <span>{v.status === 'moving' ? `${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh} · ` : ''}{timeAgo(v.lastPositionAt)}</span>
+                <span>{v.status === 'moving' ? `${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh} · ` : ''}{timeAgo(v.lastPositionAt, t)}</span>
               </div>
             </button>
           </li>

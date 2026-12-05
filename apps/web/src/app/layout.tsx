@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
-import { Cairo } from 'next/font/google';
+import { Cairo, Noto_Sans_SC, Noto_Sans_Devanagari } from 'next/font/google';
 import './globals.css';
+import { Providers } from './providers';
+import { ar } from '@/lib/i18n/locales/ar';
 
 const cairo = Cairo({ subsets: ['arabic', 'latin'], variable: '--font-cairo' });
+// Cairo has no Chinese or Devanagari glyphs; these load only for their language (see globals.css).
+const notoSc = Noto_Sans_SC({ weight: ['400', '700'], preload: false, variable: '--font-noto-sc' });
+const notoHi = Noto_Sans_Devanagari({ subsets: ['devanagari'], preload: false, variable: '--font-noto-hi' });
 
-const title = 'AWCIT GPS | تتبع العربيات والأساطيل لحظة بلحظة';
-const description =
-  'تتبع لحظي لأسطولك على خريطة حية: السرعة والإشعال والبطارية، رحلات وتقارير يومية، وتنبيهات تجاوز السرعة والدخول والخروج من المناطق. من AWCIT على awcit.tech.';
+// Server-rendered tags are Arabic (the default); the browser title follows the chosen language.
+const { title, description } = ar.meta;
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://awcit.tech'),
@@ -18,8 +22,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={cairo.variable}>
-      <body className="font-sans antialiased">{children}</body>
+    <html lang="ar" dir="rtl" className={`${cairo.variable} ${notoSc.variable} ${notoHi.variable}`}>
+      <body className="font-sans antialiased"><Providers>{children}</Providers></body>
     </html>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { LayersIcon } from '../ui/icons';
 import { MAP_LAYER_ORDER, MapLayer } from './layers';
 
@@ -16,6 +16,7 @@ interface Props {
 
 /** Layers button that opens a small menu to pick the base map: hybrid satellite, street, or satellite with Arabic names. */
 export function LayerToggle({ layer, onChange, className = '' }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 

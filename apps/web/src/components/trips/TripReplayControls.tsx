@@ -1,5 +1,5 @@
 import { formatTime } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { REPLAY_SPEEDS, ReplaySpeed } from '@/lib/trip-format';
 import { TrackPoint } from '@/lib/types';
 
@@ -10,6 +10,7 @@ interface Props {
 
 /** Play/pause, speed (1x to 8x) and a timeline slider for the trip replay. */
 export function TripReplayControls({ points, index, playing, speed, onIndex, onToggle, onSpeed }: Props) {
+  const t = useT();
   const p = points[index];
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-navy-700 bg-navy-900 p-3">
@@ -24,7 +25,7 @@ export function TripReplayControls({ points, index, playing, speed, onIndex, onT
       </div>
       {p && (
         <div className="ms-auto w-36 text-end text-xs">
-          <div className="text-white">{formatTime(p.ts)}</div>
+          <div className="text-white">{formatTime(p.ts, t.dateLocale)}</div>
           <div className="text-silver-dim">{Math.round(p.speedKmh)} {t.vehicle.kmh}</div>
         </div>
       )}

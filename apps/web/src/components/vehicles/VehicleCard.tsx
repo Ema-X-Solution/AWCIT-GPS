@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
 import { BatteryIcon, IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
@@ -33,6 +33,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 
 /** Bottom detail panel for the selected vehicle: key numbers plus Trips and Replay shortcuts. */
 export function VehicleCard({ vehicle, onClose }: { vehicle: Vehicle; onClose: () => void }) {
+  const t = useT();
   const over = vehicle.status === 'moving' && (vehicle.speedKmh ?? 0) > vehicle.speedLimitKmh;
   const distance = useDistanceToday(vehicle.id);
   return (
@@ -47,7 +48,7 @@ export function VehicleCard({ vehicle, onClose }: { vehicle: Vehicle; onClose: (
           <Stat label={t.vehicle.speed} value={<span className={over ? 'text-gold' : ''}>{Math.round(vehicle.speedKmh ?? 0)} {t.vehicle.kmh}</span>} />
           <Stat label={t.vehicle.distanceToday} value={distance === null ? '—' : `${km(distance)} ${t.trips.km}`} />
           <Stat label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
-          <Stat label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt)} />
+          <Stat label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <Link href={`/trips?vehicle=${vehicle.id}`} className={`${action} flex-1 sm:flex-none`}>{t.vehicle.trips}</Link>
