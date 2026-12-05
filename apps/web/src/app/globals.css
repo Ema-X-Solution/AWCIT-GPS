@@ -21,4 +21,16 @@ body { background: var(--color-navy-950); color: var(--color-silver); }
 
 /* Map tiles stay light; the controls follow the dark theme. */
 .leaflet-container { font-family: inherit; background: #0b1428; }
+/* Attribution must stay readable over both satellite and street tiles. */
+.leaflet-container .leaflet-control-attribution {
+  background: rgba(6, 13, 31, 0.78); color: var(--color-silver-dim); padding: 2px 6px;
+}
+.leaflet-container .leaflet-control-attribution a { color: var(--color-silver); }
+/* Zoom buttons sit on top of dark imagery, so they use the dark surface too. */
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-bar a:hover {
+  background: #0a1530; color: var(--color-silver); border-bottom-color: #172b5a;
+}
+.leaflet-container .leaflet-bar a:hover { background: #0f1f45; }
+.leaflet-container .leaflet-bar a.leaflet-disabled { background: #0a1530; color: #55617a; }
 .vehicle-marker { background: transparent; border: 0; }

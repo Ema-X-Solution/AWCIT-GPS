@@ -6,16 +6,16 @@ import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { t } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
-import { FitIcon, FullscreenIcon, LayersIcon, ListIcon, ChevronIcon } from '../ui/icons';
+import { FitIcon, FullscreenIcon, ListIcon, ChevronIcon } from '../ui/icons';
 import { VehicleCard } from '../vehicles/VehicleCard';
 import { VehicleList } from '../vehicles/VehicleList';
-import type { MapLayer } from './MapView';
+import { LayerToggle, MAP_TOOL_BUTTON } from './LayerToggle';
+import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 // Leaflet touches `window`, so it only loads in the browser.
 const MapView = dynamic(() => import('./MapView'), { ssr: false });
 
 const floating = 'border border-navy-700 bg-navy-900/95 shadow-xl backdrop-blur';
-const toolButton = `grid size-10 place-items-center rounded-lg ${floating} text-silver hover:bg-navy-800`;
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 
 /** Full-screen map with a floating, collapsible vehicle list, tool buttons and a detail panel. */
@@ -23,7 +23,7 @@ export function LiveMap() {
   const { vehicles, loading } = useVehicles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
-  const [layer, setLayer] = useState<MapLayer>('street');
+  const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
@@ -66,10 +66,9 @@ export function LiveMap() {
       )}
 
       <div className="absolute end-3 top-24 z-[1000] flex flex-col gap-2">
-        <button className={toolButton} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon /></button>
-        <button className={toolButton} title={`${t.map.layers}: ${layer === 'street' ? t.map.satellite : t.map.street}`} aria-label={t.map.layers}
-          onClick={() => setLayer((l) => (l === 'street' ? 'satellite' : 'street'))}><LayersIcon /></button>
-        <button className={`${toolButton} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon /></button>
+        <button className={MAP_TOOL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon /></button>
+        <LayerToggle layer={layer} onChange={setLayer} />
+        <button className={`${MAP_TOOL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon /></button>
       </div>
 
       {selected && (
