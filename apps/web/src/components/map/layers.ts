@@ -58,7 +58,9 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   // Addition only: the same imagery with place names in Arabic, drawn by maplibre-gl inside
   // Leaflet, so every existing layer and feature stays exactly as it was.
   satelliteAr: {
-    vectorStyle: `${ESRI_STYLES}/arcgis/imagery?language=ar`,
+    url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    // Transparent vector label layer drawn over the raster imagery above (no gaps at far zoom).
+    vectorStyle: `${ESRI_STYLES}/arcgis/imagery/labels?language=ar`,
     attribution:
       'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     maxZoom: 19,
@@ -71,13 +73,16 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
   if (spec.vectorStyle) {
     // Next does not bundle maplibre's worker; it ships in /public and is served as-is.
     setWorkerUrl('/maplibre-gl-worker.mjs');
-    const group = L.featureGroup().addTo(map);
+    // Raster imagery first (covers every zoom level), Arabic labels on top in the labels pane.
+    if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
+    const imagery = L.tileLayer(spec.url ?? '', { maxZoom: spec.maxZoom, attribution: spec.attribution });
+    const group = L.featureGroup([imagery]).addTo(map);
     const style = spec.vectorStyle;
     loadEsriKey().then((key) => {
-      // No key on the server: leave the layer empty rather than request tiles that will fail.
+      // No key on the server: imagery only, no failing label requests.
       if (!key || !map.hasLayer(group)) return;
       // pane is a Leaflet option the runtime accepts but the typings omit.
-      const gl = L.maplibreGL({ style: `${style}&token=${key}`, pane: 'tilePane' } as L.LeafletMaplibreGLOptions & { pane: string });
+      const gl = L.maplibreGL({ style: `${style}&token=${key}`, pane: 'labels' } as L.LeafletMaplibreGLOptions & { pane: string });
       group.addLayer(gl);
     });
     return group;
