@@ -1,7 +1,8 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@/lib/i18n';
 import { LayersIcon } from '../ui/icons';
-import { MapLayer, nextMapLayer } from './layers';
+import { MAP_LAYER_ORDER, MapLayer } from './layers';
 
 /** Dark square button used by every map control, so the toolbar looks the same everywhere. */
 export const MAP_TOOL_BUTTON =
@@ -13,13 +14,52 @@ interface Props {
   className?: string;
 }
 
-/** One button that switches the base map between satellite and street. */
+/** Layers button that opens a small menu to pick the base map: hybrid satellite, street, or satellite with Arabic names. */
 export function LayerToggle({ layer, onChange, className = '' }: Props) {
-  const next = nextMapLayer(layer);
-  const label = `${t.map.layers}: ${t.map[next]}`;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Any click outside the picker closes it.
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
   return (
-    <button type="button" onClick={() => onChange(next)} title={label} aria-label={label} className={`${MAP_TOOL_BUTTON} ${className}`}>
-      <LayersIcon />
-    </button>
+    <div ref={root} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        title={t.map.layers}
+        aria-label={t.map.layers}
+        aria-expanded={open}
+        className={MAP_TOOL_BUTTON}
+      >
+        <LayersIcon />
+      </button>
+      {open && (
+        <div className="absolute end-full top-0 me-2 flex w-44 flex-col gap-1 rounded-lg border border-navy-700 bg-navy-900/95 p-2 shadow-xl backdrop-blur">
+          {MAP_LAYER_ORDER.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                onChange(id);
+                setOpen(false);
+              }}
+              className={`rounded-md px-3 py-2 text-start text-sm ${
+                id === layer ? 'bg-gold/20 font-bold text-gold' : 'text-silver hover:bg-navy-800'
+              }`}
+            >
+              {t.map[id]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
