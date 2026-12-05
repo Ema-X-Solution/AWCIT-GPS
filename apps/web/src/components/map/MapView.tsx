@@ -4,13 +4,9 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
+import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
-export type MapLayer = 'street' | 'satellite';
-const LAYERS: Record<MapLayer, { url: string; attribution: string }> = {
-  street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap' },
-  satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Imagery © Esri' },
-};
 
 const NO_FENCES: Geofence[] = [];
 const NO_TRAIL: TrailPoint[] = [];
@@ -20,8 +16,8 @@ interface Props {
   layer?: MapLayer; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
 }
 
-/** OpenStreetMap view with one marker per vehicle that has a position. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = 'street', fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
+/** Map with one marker per vehicle that has a position. Satellite tiles by default. */
+export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -47,7 +43,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = 'stree
     const m = map.current;
     if (!m) return;
     tiles.current?.remove();
-    tiles.current = L.tileLayer(LAYERS[layer].url, { maxZoom: 19, attribution: LAYERS[layer].attribution }).addTo(m);
+    tiles.current = addMapLayer(m, layer);
     tiles.current.bringToBack();
   }, [layer]);
 

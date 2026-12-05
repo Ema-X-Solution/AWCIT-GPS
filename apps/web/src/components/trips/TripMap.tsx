@@ -1,7 +1,9 @@
 'use client';
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TrackPoint } from '@/lib/types';
+import { LayerToggle } from '../map/LayerToggle';
+import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from '../map/layers';
 import { vehicleIcon } from '../map/vehicle-icon';
 
 interface Props { points: TrackPoint[]; index: number }
@@ -11,15 +13,24 @@ export default function TripMap({ points, index }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const layer = useRef<L.LayerGroup | undefined>(undefined);
+  const tiles = useRef<L.TileLayer | undefined>(undefined);
   const marker = useRef<L.Marker | undefined>(undefined);
+  const [base, setBase] = useState<MapLayer>(DEFAULT_MAP_LAYER);
 
   useEffect(() => {
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { center: [31.2, 29.92], zoom: 11, zoomControl: false });
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map.current);
     return () => { map.current?.remove(); map.current = undefined; };
   }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    tiles.current?.remove();
+    tiles.current = addMapLayer(m, base);
+    tiles.current.bringToBack();
+  }, [base]);
 
   useEffect(() => {
     const m = map.current;
@@ -40,5 +51,12 @@ export default function TripMap({ points, index }: Props) {
     if (p && marker.current) { marker.current.setLatLng([p.lat, p.lon]); marker.current.setIcon(vehicleIcon('moving', p.heading, true)); }
   }, [index, points]);
 
-  return <div ref={el} className="h-full w-full" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={el} className="h-full w-full" />
+      <div className="absolute end-3 top-3 z-[1000]">
+        <LayerToggle layer={base} onChange={setBase} />
+      </div>
+    </div>
+  );
 }

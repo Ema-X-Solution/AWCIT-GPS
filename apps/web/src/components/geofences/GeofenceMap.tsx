@@ -1,7 +1,9 @@
 'use client';
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Geofence } from '@/lib/types';
+import { LayerToggle } from '../map/LayerToggle';
+import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from '../map/layers';
 
 interface Props {
   fences: Geofence[];
@@ -14,6 +16,8 @@ export default function GeofenceMap({ fences, draft, onPick }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const layer = useRef<L.LayerGroup | undefined>(undefined);
+  const tiles = useRef<L.TileLayer | undefined>(undefined);
+  const [base, setBase] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -21,11 +25,18 @@ export default function GeofenceMap({ fences, draft, onPick }: Props) {
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { center: [31.2, 29.92], zoom: 11, zoomControl: false });
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
     map.current.on('click', (e) => pickRef.current(e.latlng.lat, e.latlng.lng));
     return () => { map.current?.remove(); map.current = undefined; };
   }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    tiles.current?.remove();
+    tiles.current = addMapLayer(m, base);
+    tiles.current.bringToBack();
+  }, [base]);
 
   useEffect(() => {
     const g = layer.current;
@@ -37,5 +48,12 @@ export default function GeofenceMap({ fences, draft, onPick }: Props) {
     if (draft) L.circle([draft.lat, draft.lon], { radius: draft.radiusM, color: '#2f7cff', weight: 3, fillOpacity: 0.25, dashArray: '6' }).addTo(g);
   }, [fences, draft]);
 
-  return <div ref={el} className="h-full w-full cursor-crosshair" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={el} className="h-full w-full cursor-crosshair" />
+      <div className="absolute end-3 top-3 z-[1000]">
+        <LayerToggle layer={base} onChange={setBase} />
+      </div>
+    </div>
+  );
 }
