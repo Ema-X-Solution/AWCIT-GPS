@@ -5,15 +5,17 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
-import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from './layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 
-const DEFAULT_CENTER: L.LatLngTuple = [31.2001, 29.9187]; // Alexandria
 
 /** Blue circle with the number of vehicles it groups. */
 const clusterIcon = (c: MarkerCluster) => L.divIcon({
   className: 'vehicle-cluster', iconSize: [38, 38],
   html: `<div style="width:38px;height:38px;border-radius:50%;background:#2f7cffe6;border:3px solid #ffffffcc;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center;box-shadow:0 2px 8px #0009">${c.getChildCount()}</div>`,
 });
+
+/** Zoom level from which every vehicle shows its name chip. */
+const LABEL_ZOOM = 16;
 
 const NO_FENCES: Geofence[] = [];
 const NO_TRAIL: TrailPoint[] = [];
@@ -38,11 +40,17 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { center: DEFAULT_CENTER, zoom: 11, maxZoom: 19, zoomControl: false });
+    map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
+    map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
-    onReady?.(map.current);
+    // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
+    const m = map.current;
+    const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', m.getZoom() >= LABEL_ZOOM);
+    m.on('zoomend', toggleLabels);
+    toggleLabels();
+    onReady?.(m);
     fenceLayer.current = L.layerGroup().addTo(map.current);
     // The side rail and panels resize the container; keep tiles filling it.
     const observer = new ResizeObserver(() => map.current?.invalidateSize());

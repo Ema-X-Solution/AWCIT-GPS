@@ -13,7 +13,7 @@ export function vehicleIcon(status: VehicleStatus, heading: number, selected: bo
   const ring = selected ? '#ffffff' : '#0a1530';
   const speed = label?.speedKmh != null ? ` · ${Math.round(label.speedKmh)} كم/س` : '';
   const chip = label
-    ? `<span dir="rtl" style="position:absolute;inset-inline-start:26px;top:1px;white-space:nowrap;padding:1px 7px;border-radius:6px;font-size:11px;line-height:18px;background:#0a1530e6;color:#fff;border:1px solid ${selected ? '#f2b632' : '#172b5a'}">${escapeHtml(label.name)}${speed}</span>`
+    ? `<span class="vehicle-label${selected ? ' is-selected' : ''}" dir="rtl" style="position:absolute;inset-inline-start:26px;top:1px;white-space:nowrap;padding:1px 7px;border-radius:6px;font-size:11px;line-height:18px;background:#0a1530e6;color:#fff;border:1px solid ${selected ? '#f2b632' : '#172b5a'}">${escapeHtml(label.name)}${speed}</span>`
     : '';
   return L.divIcon({
     className: 'vehicle-marker',

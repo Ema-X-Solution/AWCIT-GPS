@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { Geofence } from '@/lib/types';
 import { LayerToggle } from '../map/LayerToggle';
-import { addMapLayer, DEFAULT_MAP_LAYER, MapLayer } from '../map/layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from '../map/layers';
 
 interface Props {
   fences: Geofence[];
@@ -18,12 +18,14 @@ export default function GeofenceMap({ fences, draft, onPick }: Props) {
   const layer = useRef<L.LayerGroup | undefined>(undefined);
   const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const [base, setBase] = useState<MapLayer>(DEFAULT_MAP_LAYER);
+  const fitted = useRef(false);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { center: [31.2, 29.92], zoom: 11, zoomControl: false });
+    map.current = L.map(el.current, { zoomControl: false });
+    map.current.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
     map.current.on('click', (e) => pickRef.current(e.latlng.lat, e.latlng.lng));
@@ -44,6 +46,11 @@ export default function GeofenceMap({ fences, draft, onPick }: Props) {
     g.clearLayers();
     for (const f of fences) {
       L.circle([f.centerLat, f.centerLon], { radius: f.radiusM, color: '#f2b632', weight: 2, fillOpacity: 0.15 }).bindTooltip(f.name).addTo(g);
+    }
+    // Centre on the existing zones once, instead of a fixed place.
+    if (!fitted.current && fences.length > 0 && map.current) {
+      fitted.current = true;
+      map.current.fitBounds(L.featureGroup(g.getLayers()).getBounds(), { padding: [60, 60], maxZoom: 15 });
     }
     if (draft) L.circle([draft.lat, draft.lon], { radius: draft.radiusM, color: '#2f7cff', weight: 3, fillOpacity: 0.25, dashArray: '6' }).addTo(g);
   }, [fences, draft]);
