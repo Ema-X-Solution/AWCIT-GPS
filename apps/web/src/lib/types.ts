@@ -1,4 +1,4 @@
-export type VehicleStatus = 'moving' | 'stopped' | 'offline';
+export type VehicleStatus = 'moving' | 'idle' | 'stopped' | 'offline';
 
 export interface Vehicle {
   id: string; name: string; plate: string | null; type: string | null; speedLimitKmh: number;

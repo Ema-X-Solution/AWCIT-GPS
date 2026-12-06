@@ -16,7 +16,7 @@ export class VehiclesService {
       ignition: v.ignition, lastPositionAt: v.lastPositionAt,
       batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
       address: v.lastAddress,
-      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, apiConfig.offlineAfterSeconds),
+      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, v.ignition, apiConfig.offlineAfterSeconds),
     };
   }
 
