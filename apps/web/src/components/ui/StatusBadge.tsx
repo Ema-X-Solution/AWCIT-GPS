@@ -2,8 +2,8 @@ import { useT } from '@/lib/i18n';
 import { VehicleStatus } from '@/lib/types';
 
 export const STATUS_COLOR: Record<VehicleStatus, string> = {
-  moving: '#2fd28a',
-  stopped: '#f2b632',
+  moving: '#008000',
+  stopped: '#FF0000',
   offline: '#6b7690',
 };
 
