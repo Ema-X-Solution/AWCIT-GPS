@@ -7,7 +7,7 @@ export const hi: Strings = {
   login: { title: 'साइन इन', email: 'ईमेल', password: 'पासवर्ड', submit: 'साइन इन', error: 'ईमेल या पासवर्ड गलत है' },
   nav: { map: 'मैप', trips: 'यात्राएँ', reports: 'रिपोर्ट', geofences: 'ज़ोन', alerts: 'अलर्ट', settings: 'सेटिंग्स', logout: 'लॉग आउट', collapse: 'मेनू छोटा करें', expand: 'मेनू खोलें' },
   status: { moving: 'चल रही', idle: 'रुकी, इंजन चालू', stopped: 'रुकी, इंजन बंद', offline: 'ऑफ़लाइन' },
-  vehicle: { speed: 'गति', ignition: 'इग्निशन', on: 'चालू', off: 'बंद', lastUpdate: 'आखिरी अपडेट', limit: 'गति सीमा', plate: 'नंबर प्लेट', battery: 'बैटरी', address: 'पता', none: 'कोई डेटा नहीं', kmh: 'किमी/घंटा', distanceToday: 'आज की दूरी', trips: 'यात्राएँ', replay: 'यात्रा दोबारा चलाएँ', noTripToday: 'आज कोई यात्रा नहीं' },
+  vehicle: { speed: 'गति', ignition: 'इग्निशन', on: 'चालू', off: 'बंद', lastUpdate: 'आखिरी अपडेट', limit: 'गति सीमा', plate: 'नंबर प्लेट', battery: 'बैटरी', address: 'पता', none: 'कोई डेटा नहीं', kmh: 'किमी/घंटा', distanceToday: 'आज की दूरी', trips: 'यात्राएँ', replay: 'यात्रा दोबारा चलाएँ', noTripToday: 'आज कोई यात्रा नहीं', powerVehicle: 'गाड़ी की पावर', powerInternal: 'अंदरूनी बैटरी', volt: 'वोल्ट' },
   map: { showList: 'वाहन सूची दिखाएँ', hideList: 'वाहन सूची छिपाएँ', fullscreen: 'फ़ुल स्क्रीन', street: 'मैप', satellite: 'सैटेलाइट', satelliteAr: 'सैटेलाइट (अरबी नाम)', satelliteEn: 'सैटेलाइट (अंग्रेज़ी नाम)', fitAll: 'सभी वाहन दिखाएँ', layers: 'मैप का प्रकार', zoomIn: 'ज़ूम इन', zoomOut: 'ज़ूम आउट' },
   list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', all: 'सभी', empty: 'कोई वाहन नहीं' },
   alerts: {

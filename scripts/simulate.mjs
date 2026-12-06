@@ -1,8 +1,9 @@
 // Fake FMB920 for demos and tests: sends Codec 8E packets over TCP along a route.
-// Usage: node scripts/simulate.mjs <imei> [host] [port] [startLat] [startLon] [speedKmh] [intervalMs] [batteryPct]
+// Usage: node scripts/simulate.mjs <imei> [host] [port] [startLat] [startLon] [speedKmh] [intervalMs] [batteryPct] [externalVoltageMv] [batteryVoltageMv]
+// Pass externalVoltageMv 0 to act like a tracker running on its back-up cell (vehicle supply cut).
 import net from 'node:net';
 
-const [imei, host = '127.0.0.1', port = '5027', lat0 = '31.2001', lon0 = '29.9187', speed = '60', interval = '2000', battery = '85'] = process.argv.slice(2);
+const [imei, host = '127.0.0.1', port = '5027', lat0 = '31.2001', lon0 = '29.9187', speed = '60', interval = '2000', battery = '85', externalMv = '12400', batteryMv = '4100'] = process.argv.slice(2);
 if (!imei) { console.error('imei required'); process.exit(1); }
 
 function crc16(buf) {
@@ -19,7 +20,7 @@ function build(rec) {
     Buffer.from([0x8e, 1]), ts, Buffer.from([1]), c(rec.lon), c(rec.lat), w(10, 2), w(rec.heading, 2), Buffer.from([9]), w(rec.speed, 2),
     w(0, 2), w(2, 2),
     w(2, 2), w(239, 2), w(rec.speed > 3 ? 1 : 0, 1), w(113, 2), w(Number(battery), 1),
-    w(2, 2), w(66, 2), w(12400, 2), w(67, 2), w(4100, 2),
+    w(2, 2), w(66, 2), w(Number(externalMv), 2), w(67, 2), w(Number(batteryMv), 2),
     w(0, 2), w(0, 2), w(0, 2),
     Buffer.from([1]),
   ]);

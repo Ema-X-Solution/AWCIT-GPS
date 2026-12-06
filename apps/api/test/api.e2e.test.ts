@@ -74,4 +74,21 @@ run('api end to end', () => {
     await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'x' }).expect(401);
     await request(app.getHttpServer()).get('/devices').set(auth).expect(401);
   });
+
+  test('the vehicle view says where the tracker gets its power', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const powerOf = async (attributes: Record<string, number>) => {
+      const created = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'power' }).expect(201);
+      await prisma.vehicle.update({ where: { id: created.body.id }, data: { lastAttributes: attributes } });
+      return (await request(app.getHttpServer()).get(`/vehicles/${created.body.id}`).set(auth).expect(200)).body.power;
+    };
+    expect(await powerOf({ externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 85 }))
+      .toEqual({ source: 'vehicle', externalVoltageV: 12.4, batteryVoltageV: 4.1, batteryLevelPct: 85 });
+    expect(await powerOf({ externalVoltageMv: 0, batteryVoltageMv: 3900, batteryLevelPct: 62 }))
+      .toEqual({ source: 'battery', externalVoltageV: 0, batteryVoltageV: 3.9, batteryLevelPct: 62 });
+    expect((await powerOf({ batteryLevelPct: 85 })).source).toBe('unknown');
+    const list = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
+    expect(list.body.filter((v: { name: string }) => v.name === 'power').map((v: { power: { source: string } }) => v.power.source))
+      .toEqual(['vehicle', 'battery', 'unknown']);
+  });
 });
