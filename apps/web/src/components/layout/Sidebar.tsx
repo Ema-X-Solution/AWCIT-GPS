@@ -59,15 +59,16 @@ export function Sidebar({ unread }: { unread: number }) {
   return (
     <>
       <aside className={`hidden shrink-0 flex-col border-e border-line bg-shell transition-[width] md:flex ${collapsed ? 'w-[4.75rem]' : 'w-[17rem]'}`}>
-        <div className={`flex items-center gap-2 px-3 ${collapsed ? 'justify-center py-4' : 'py-4'}`}>
-          {collapsed ? <Logo className="h-7" /> : (
+        {/* The chrome wordmark needs a dark plate to stay readable, so the brand strip is navy. */}
+        <div className={`flex items-center gap-2 bg-navy-900 px-2.5 ${collapsed ? 'py-3' : 'py-3.5'}`}>
+          {collapsed ? <Logo variant="mark" className="h-8 shrink-0" /> : (
             <div className="min-w-0 flex-1">
-              <Logo className="h-8" />
-              <div className="mt-1 truncate text-[10px] font-semibold uppercase tracking-wider text-ink-dim">GPS Tracking · awcit.tech</div>
+              <Logo className="h-10 max-w-[11rem]" />
+              <div className="mt-1 truncate text-[10px] font-semibold uppercase tracking-wider text-silver-dim">GPS Tracking · awcit.tech</div>
             </div>
           )}
           <button onClick={toggle} title={collapsed ? t.nav.expand : t.nav.collapse} aria-label={collapsed ? t.nav.expand : t.nav.collapse}
-            className={`grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink ${collapsed ? 'absolute opacity-0' : ''}`}>
+            className="grid size-6 shrink-0 place-items-center rounded-md text-silver-dim hover:bg-navy-800 hover:text-silver">
             <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
           </button>
         </div>

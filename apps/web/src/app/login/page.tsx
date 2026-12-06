@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,var(--color-navy-800),var(--color-navy-950)_70%)] p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl border border-navy-700 bg-navy-900/80 p-8 shadow-2xl backdrop-blur">
-        <div className="flex justify-center pb-2"><Logo className="h-24" /></div>
+        <div className="flex justify-center pb-2"><Logo className="h-20 max-w-[16rem]" /></div>
         <h1 className="text-center text-xl font-bold text-white">{t.login.title}</h1>
         <div className="flex justify-center"><LanguageSwitcher /></div>
         <label className="block space-y-1.5 text-sm">
