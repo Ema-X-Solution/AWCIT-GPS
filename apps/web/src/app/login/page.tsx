@@ -2,7 +2,6 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
-import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
 import { api } from '@/lib/api';
 import { setToken } from '@/lib/auth';
@@ -36,9 +35,8 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-dvh place-items-center bg-shell-2 p-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex justify-center">
           <Logo className="h-14 max-w-[11rem] sm:h-16" />
-          <LanguageSwitcher className="mt-1 shrink-0" />
         </div>
 
         <h1 className="mt-5 text-xl font-bold text-ink">{t.login.title}</h1>

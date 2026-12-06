@@ -34,7 +34,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   }
   return (
     <Link href={item.href} title={label} aria-current={active ? 'page' : undefined}
-      className={`${shared} ${active ? 'bg-navy-900 font-semibold text-white hover:bg-navy-800' : 'text-ink hover:bg-shell-2'}`}>
+      className={`${shared} ${active ? 'bg-brand-soft font-semibold text-brand-strong' : 'text-ink hover:bg-shell-2'}`}>
       {body}
     </Link>
   );
@@ -103,7 +103,7 @@ export function Sidebar({ unread }: { unread: number }) {
       <nav className="flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
           <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
-            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-navy-900' : 'text-ink-dim'}`}>
+            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-strong' : 'text-ink-dim'}`}>
             <span className="relative"><item.Icon className="size-[20px]" />{item.key === 'alerts' && unread > 0 && (
               <span className="absolute -end-2 -top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
             )}</span>
