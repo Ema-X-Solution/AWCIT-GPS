@@ -4,7 +4,7 @@ export const en: Strings = {
   code: 'en', dir: 'ltr', dateLocale: 'en-GB', name: 'English', short: 'EN',
   meta: { title: 'AWCIT GPS | Live vehicle and fleet tracking', description: 'Live tracking of your fleet on a real-time map: speed, ignition and battery, daily trips and reports, and alerts for speeding and entering or leaving zones. From AWCIT at awcit.tech.' },
   appName: 'AWCIT GPS',
-  login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password' },
+  login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password', showPassword: 'Show password', hidePassword: 'Hide password' },
   nav: {
     vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', commands: 'Send Commands',
     camera: 'Camera & Media', sharing: 'Sharing', activation: 'GPS Device Activation', maintenance: 'Maintenance',

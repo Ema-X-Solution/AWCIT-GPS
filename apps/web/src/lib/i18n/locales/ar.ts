@@ -5,7 +5,7 @@ export const ar = {
   code: 'ar' as LangCode, dir: 'rtl' as 'rtl' | 'ltr', dateLocale: 'ar-EG', name: 'العربية', short: 'ع',
   meta: { title: 'AWCIT GPS | تتبع العربيات والأساطيل لحظة بلحظة', description: 'تتبع لحظي لأسطولك على خريطة حية: السرعة والإشعال والبطارية، رحلات وتقارير يومية، وتنبيهات تجاوز السرعة والدخول والخروج من المناطق. من AWCIT على awcit.tech.' },
   appName: 'AWCIT GPS',
-  login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة' },
+  login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة', showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور' },
   nav: {
     vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', commands: 'إرسال الأوامر',
     camera: 'الكاميرا والوسائط', sharing: 'المشاركة', activation: 'تفعيل جهاز GPS', maintenance: 'أعمال الصيانة',

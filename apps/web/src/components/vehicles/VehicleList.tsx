@@ -45,7 +45,7 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
           <div className="grid grid-cols-3 gap-1 text-[11px]">
             {FILTERS.map((f) => (
               <button key={f} onClick={() => setFilter(f)}
-                className={`rounded-lg px-1.5 py-1.5 leading-tight transition ${filter === f ? 'bg-brand text-white' : 'bg-shell-2 text-ink-dim hover:bg-shell-3'}`}>
+                className={`rounded-lg px-1.5 py-1.5 leading-tight transition ${filter === f ? 'bg-navy-900 text-white' : 'bg-shell-2 text-ink-dim hover:bg-shell-3'}`}>
                 {f === 'all' ? t.list.all : t.status[f]} ({count(f)})
               </button>
             ))}

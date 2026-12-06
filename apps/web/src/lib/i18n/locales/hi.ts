@@ -4,7 +4,7 @@ export const hi: Strings = {
   code: 'hi', dir: 'ltr', dateLocale: 'hi-IN', name: 'हिन्दी', short: 'हि',
   meta: { title: 'AWCIT GPS | लाइव वाहन और फ्लीट ट्रैकिंग', description: 'रीयल-टाइम मैप पर अपने फ्लीट को ट्रैक करें: गति, इग्निशन और बैटरी, यात्राएँ और दैनिक रिपोर्ट, और ओवरस्पीड तथा ज़ोन में प्रवेश/निकास के अलर्ट। awcit.tech पर AWCIT से।' },
   appName: 'AWCIT GPS',
-  login: { title: 'साइन इन', email: 'ईमेल', password: 'पासवर्ड', submit: 'साइन इन', error: 'ईमेल या पासवर्ड गलत है' },
+  login: { title: 'साइन इन', email: 'ईमेल', password: 'पासवर्ड', submit: 'साइन इन', error: 'ईमेल या पासवर्ड गलत है', showPassword: 'पासवर्ड दिखाएँ', hidePassword: 'पासवर्ड छिपाएँ' },
   nav: {
     vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', commands: 'कमांड भेजें',
     camera: 'कैमरा और मीडिया', sharing: 'साझा करें', activation: 'GPS डिवाइस सक्रियण', maintenance: 'रखरखाव',

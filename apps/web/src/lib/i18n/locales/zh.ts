@@ -4,7 +4,7 @@ export const zh: Strings = {
   code: 'zh', dir: 'ltr', dateLocale: 'zh-CN', name: '中文', short: '中文',
   meta: { title: 'AWCIT GPS | 实时车辆与车队追踪', description: '在实时地图上追踪车队：速度、点火与电量，行程与日报，以及超速和进出区域的提醒。由 awcit.tech 的 AWCIT 提供。' },
   appName: 'AWCIT GPS',
-  login: { title: '登录', email: '邮箱', password: '密码', submit: '登录', error: '邮箱或密码不正确' },
+  login: { title: '登录', email: '邮箱', password: '密码', submit: '登录', error: '邮箱或密码不正确', showPassword: '显示密码', hidePassword: '隐藏密码' },
   nav: {
     vehicles: '车辆', alerts: '提醒', history: '历史', reports: '报表', commands: '发送指令',
     camera: '摄像头与媒体', sharing: '共享', activation: 'GPS 设备激活', maintenance: '维护',

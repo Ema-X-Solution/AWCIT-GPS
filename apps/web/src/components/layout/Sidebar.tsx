@@ -34,7 +34,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   }
   return (
     <Link href={item.href} title={label} aria-current={active ? 'page' : undefined}
-      className={`${shared} ${active ? 'bg-brand-soft font-semibold text-brand-strong' : 'text-ink hover:bg-shell-2'}`}>
+      className={`${shared} ${active ? 'bg-navy-900 font-semibold text-white hover:bg-navy-800' : 'text-ink hover:bg-shell-2'}`}>
       {body}
     </Link>
   );
@@ -59,16 +59,10 @@ export function Sidebar({ unread }: { unread: number }) {
   return (
     <>
       <aside className={`hidden shrink-0 flex-col border-e border-line bg-shell transition-[width] md:flex ${collapsed ? 'w-[4.75rem]' : 'w-[17rem]'}`}>
-        {/* The chrome wordmark needs a dark plate to stay readable, so the brand strip is navy. */}
-        <div className={`flex items-center gap-2 bg-navy-900 px-2.5 ${collapsed ? 'py-3' : 'py-3.5'}`}>
-          {collapsed ? <Logo variant="mark" className="h-8 shrink-0" /> : (
-            <div className="min-w-0 flex-1">
-              <Logo className="h-10 max-w-[11rem]" />
-              <div className="mt-1 truncate text-[10px] font-semibold uppercase tracking-wider text-silver-dim">GPS Tracking · awcit.tech</div>
-            </div>
-          )}
+        <div className={`flex items-center gap-2 px-3 ${collapsed ? 'justify-center py-3' : 'py-4'}`}>
+          {collapsed ? <Logo variant="mark" className="h-8 shrink-0" /> : <Logo className="h-10 max-w-[11rem]" />}
           <button onClick={toggle} title={collapsed ? t.nav.expand : t.nav.collapse} aria-label={collapsed ? t.nav.expand : t.nav.collapse}
-            className="grid size-6 shrink-0 place-items-center rounded-md text-silver-dim hover:bg-navy-800 hover:text-silver">
+            className={`grid size-6 shrink-0 place-items-center rounded-md text-ink-dim hover:bg-shell-2 hover:text-ink ${collapsed ? '' : 'ms-auto'}`}>
             <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
           </button>
         </div>
@@ -109,7 +103,7 @@ export function Sidebar({ unread }: { unread: number }) {
       <nav className="flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
           <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
-            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-strong' : 'text-ink-dim'}`}>
+            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-navy-900' : 'text-ink-dim'}`}>
             <span className="relative"><item.Icon className="size-[20px]" />{item.key === 'alerts' && unread > 0 && (
               <span className="absolute -end-2 -top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
             )}</span>

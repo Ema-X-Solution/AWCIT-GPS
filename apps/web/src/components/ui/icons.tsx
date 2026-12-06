@@ -35,3 +35,5 @@ export const CasesIcon = ({ className }: P) => <svg {...base} className={classNa
 export const SummaryIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
 export const CloseIcon = ({ className }: P) => <svg {...base} className={className}><path d="m6 6 12 12M18 6 6 18" /></svg>;
 export const CheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="m4 12.5 5 5L20 6.5" /></svg>;
+export const EyeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+export const EyeOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 4l16 16M9.9 5.7A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.3 4.1M6.2 7.8A16.7 16.7 0 0 0 2 12s3.6 6.5 10 6.5a10.7 10.7 0 0 0 3.5-.6M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
