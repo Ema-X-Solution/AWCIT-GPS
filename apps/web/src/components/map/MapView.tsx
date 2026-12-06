@@ -38,6 +38,8 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
   const trailLine = useRef<L.Polyline | undefined>(undefined);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  /** Fits the map to the vehicles, but only once the container has a real size. */
+  const fitToMarkers = useRef<() => boolean>(() => false);
 
   const unit = useT().vehicle.kmh;
   useEffect(() => {
@@ -54,8 +56,18 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     toggleLabels();
     onReady?.(m);
     fenceLayer.current = L.layerGroup().addTo(map.current);
-    // The side rail and panels resize the container; keep tiles filling it.
-    const observer = new ResizeObserver(() => map.current?.invalidateSize());
+    fitToMarkers.current = () => {
+      const size = m.getSize();
+      const pts = [...markers.current.values()].map((x) => x.getLatLng());
+      if (size.x < 80 || size.y < 80 || pts.length === 0) return false;
+      m.fitBounds(L.latLngBounds(pts), { padding: [70, 70], maxZoom: 15 });
+      return true;
+    };
+    // The side rail and panels resize the container; keep tiles filling it and fit once it is real.
+    const observer = new ResizeObserver(() => {
+      map.current?.invalidateSize();
+      if (!fitted.current) fitted.current = fitToMarkers.current();
+    });
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
   }, []);
@@ -88,7 +100,7 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     const m = map.current;
     if (!m || fitSignal === 0) return;
     const pts = [...markers.current.values()].map((x) => x.getLatLng());
-    if (pts.length > 0) m.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 15 });
+    if (pts.length > 0) { m.invalidateSize(); m.fitBounds(L.latLngBounds(pts), { padding: [70, 70], maxZoom: 15 }); }
   }, [fitSignal]);
 
   useEffect(() => {
@@ -107,8 +119,8 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
 
     if (!fitted.current && live.size > 0) {
-      fitted.current = true;
-      m.fitBounds(L.latLngBounds([...markers.current.values()].map((x) => x.getLatLng())), { padding: [60, 60], maxZoom: 15 });
+      // The panel and rail take part of the map, and the container may still be settling on first paint.
+      requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
   }, [vehicles, selectedId, unit]);
 

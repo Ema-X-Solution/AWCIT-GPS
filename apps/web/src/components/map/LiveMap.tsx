@@ -1,5 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import type L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -7,24 +8,30 @@ import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
-import { FitIcon, FullscreenIcon, PlusIcon, MinusIcon, ListIcon, ChevronIcon } from '../ui/icons';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, ListIcon, MinusIcon, PlusIcon } from '../ui/icons';
 import { VehicleCard } from '../vehicles/VehicleCard';
 import { VehicleList } from '../vehicles/VehicleList';
-import { LayerToggle, MAP_TOOL_BUTTON } from './LayerToggle';
+import { VehicleStatsCard } from '../vehicles/VehicleStatsCard';
+import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 // Leaflet touches `window`, so it only loads in the browser.
 const MapView = dynamic(() => import('./MapView'), { ssr: false });
 
-const floating = 'border border-navy-700 bg-navy-900/95 shadow-xl backdrop-blur';
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 
-/** Full-screen map with a floating, collapsible vehicle list, tool buttons and a detail panel. */
+/**
+ * The vehicles screen: the map fills the area, the vehicle panel floats beside the sidebar,
+ * the tools sit on the inline-end edge and the selected vehicle's cards at the bottom.
+ * Everything is positioned with logical properties, so Arabic mirrors the whole layout.
+ */
 export function LiveMap() {
   const t = useT();
   const { vehicles, loading } = useVehicles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
@@ -35,9 +42,10 @@ export function LiveMap() {
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
   useEffect(() => { if (isPhone()) setListOpen(false); }, []);
 
+  /** A row or a marker selects the vehicle; choosing it again closes the card. */
   function select(id: string) {
-    setSelectedId(id);
-    if (isPhone()) setListOpen(false); // the detail panel takes the bottom of a phone screen
+    setSelectedId((prev) => (prev === id ? null : id));
+    if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
   function fullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -46,38 +54,67 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer} onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} />
+      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer}
+        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} />
+
+      {/* Inline-end corner: language, base map, settings. */}
+      <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
+        <LanguageSwitcher variant="pill" />
+        <LayerToggle layer={layer} onChange={setLayer} />
+        <Link href="/settings" title={t.map.settings} aria-label={t.map.settings} className={MAP_TOOL_BUTTON}>
+          <GearIcon className="size-5" />
+        </Link>
+      </div>
+
+      {/* Tool rail on the inline-end edge of the map. */}
+      <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2">
+        <button className={MAP_RAIL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon className="size-5" /></button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}><PlusIcon className="size-5" /></button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}><MinusIcon className="size-5" /></button>
+        <button className={`${MAP_RAIL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon className="size-5" /></button>
+      </div>
 
       {listOpen ? (
-        <aside className={`absolute inset-x-0 bottom-0 z-[1000] flex h-[45%] flex-col overflow-hidden rounded-t-2xl ${floating} md:inset-x-auto md:bottom-3 md:top-3 md:h-auto md:w-80 md:rounded-2xl md:start-3`}>
-          <div className="flex items-center justify-between border-b border-navy-700 px-4 py-2.5">
-            <h2 className="font-bold text-white">{t.list.title} <span className="text-sm font-normal text-silver-dim">({vehicles.length})</span></h2>
-            <button onClick={() => setListOpen(false)} className="grid size-8 place-items-center rounded-lg text-silver-dim hover:bg-navy-800 hover:text-silver" title={t.map.hideList} aria-label={t.map.hideList}>
-              <ChevronIcon />
+        <aside className="absolute inset-y-3 start-3 z-[1000] flex w-[21.5rem] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[46%] max-md:w-auto max-md:rounded-b-none">
+          <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-2">
+            <div className="relative">
+              <button onClick={() => setMenuOpen((o) => !o)} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
+                className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+                <KebabIcon className="size-4" />
+              </button>
+              {menuOpen && (
+                <div className="absolute end-0 top-full z-20 mt-1 flex w-48 flex-col gap-0.5 rounded-xl bg-shell p-1.5 shadow-2xl ring-1 ring-line">
+                  <button onClick={() => { setListOpen(false); setMenuOpen(false); }}
+                    className="rounded-lg px-3 py-2 text-start text-[13px] text-ink hover:bg-shell-2">{t.map.hideList}</button>
+                  <button onClick={() => { setSelectedId(null); setMenuOpen(false); }} disabled={!selectedId}
+                    className="rounded-lg px-3 py-2 text-start text-[13px] text-ink hover:bg-shell-2 disabled:cursor-not-allowed disabled:text-ink-dim/50">{t.list.clear}</button>
+                </div>
+              )}
+            </div>
+            <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
+              <CarIcon className="size-5 text-brand" />{t.list.title}
+            </h2>
+            <span className="text-[11px] font-medium text-ink-dim">{t.list.count(vehicles.length)}</span>
+            <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
+              className="ms-auto grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            {loading ? <div className="p-6 text-sm text-silver-dim">{t.common.loading}</div>
+            {loading ? <div className="p-6 text-sm text-ink-dim">{t.common.loading}</div>
               : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select} />}
           </div>
         </aside>
       ) : (
         <button onClick={() => setListOpen(true)} title={t.map.showList} aria-label={t.map.showList}
-          className={`absolute z-[1000] bottom-3 start-3 md:bottom-auto md:top-3 flex h-10 items-center gap-2 rounded-lg px-3 text-sm text-white ${floating} hover:bg-navy-800`}>
-          <ListIcon />{t.list.title}
+          className="absolute start-3 top-3 z-[1000] flex h-10 items-center gap-2 rounded-xl bg-shell px-3 text-[13px] font-semibold text-ink shadow-xl ring-1 ring-line hover:bg-shell-2">
+          <ListIcon className="size-5" />{t.list.title}
         </button>
       )}
 
-      <div className="absolute end-3 top-3 z-[1000] flex flex-col gap-2">
-        <button className={MAP_TOOL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}><PlusIcon /></button>
-        <button className={MAP_TOOL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}><MinusIcon /></button>
-        <button className={MAP_TOOL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon /></button>
-        <LayerToggle layer={layer} onChange={setLayer} />
-        <button className={`${MAP_TOOL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon /></button>
-      </div>
-
       {selected && (
-        <div className={`absolute inset-x-3 bottom-3 z-[1001] ${listOpen ? 'md:start-[21rem]' : ''}`}>
+        <div className="absolute bottom-3 end-3 z-[1001] flex items-end gap-3 max-md:inset-x-3 max-md:flex-col">
+          <VehicleStatsCard vehicle={selected} className="hidden md:block" />
           <VehicleCard vehicle={selected} onClose={() => setSelectedId(null)} />
         </div>
       )}

@@ -1,15 +1,22 @@
 import type { Strings } from './ar';
 
 export const en: Strings = {
-  code: 'en', dir: 'ltr', dateLocale: 'en-GB', name: 'English',
+  code: 'en', dir: 'ltr', dateLocale: 'en-GB', name: 'English', short: 'EN',
   meta: { title: 'AWCIT GPS | Live vehicle and fleet tracking', description: 'Live tracking of your fleet on a real-time map: speed, ignition and battery, daily trips and reports, and alerts for speeding and entering or leaving zones. From AWCIT at awcit.tech.' },
   appName: 'AWCIT GPS',
   login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password' },
-  nav: { map: 'Map', trips: 'Trips', reports: 'Reports', geofences: 'Zones', alerts: 'Alerts', settings: 'Settings', logout: 'Log out', collapse: 'Collapse menu', expand: 'Expand menu' },
+  nav: {
+    vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', commands: 'Send Commands',
+    camera: 'Camera & Media', sharing: 'Sharing', activation: 'GPS Device Activation', maintenance: 'Maintenance',
+    tasks: 'Tasks', drivers: 'Drivers', geofences: 'Geofences', roads: 'Roads', cases: 'Important Cases',
+    summary: 'Summary', logout: 'Log out', collapse: 'Collapse menu', expand: 'Expand menu',
+    soon: 'Soon', soonHint: 'This screen is not available in this version yet',
+  },
+  account: { title: 'Account', admin: 'Admin', viewer: 'Viewer' },
   status: { moving: 'Moving', idle: 'Idle (engine on)', stopped: 'Stopped (engine off)', offline: 'Offline' },
-  vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Last update', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V' },
-  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out' },
-  list: { title: 'Vehicles', search: 'Search by name or plate', all: 'All', empty: 'No vehicles' },
+  vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Time', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V', data: 'Vehicle data', state: 'State', power: 'Power source' },
+  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', settings: 'Settings' },
+  list: { title: 'Vehicles', search: 'Search by name or plate', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles` },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
     type: { overspeed: 'Speeding', geofence_enter: 'Zone entered', geofence_exit: 'Zone left' },

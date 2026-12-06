@@ -1,0 +1,46 @@
+import {
+  BellIcon, CasesIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
+  ReportIcon, RoadIcon, SendIcon, ShareIcon, SummaryIcon, TasksIcon, WrenchIcon,
+} from '../ui/icons';
+import type { Strings } from '@/lib/i18n';
+
+export type NavKey = keyof Omit<Strings['nav'], 'logout' | 'collapse' | 'expand' | 'soon' | 'soonHint'>;
+
+export interface NavItem {
+  key: NavKey;
+  Icon: (p: { className?: string }) => React.JSX.Element;
+  /** Screens that exist today. Items without a route are shown as not available yet. */
+  href?: string;
+}
+
+/**
+ * Sidebar order, mirroring the platform AWCIT compares us with.
+ * Only the items with an `href` open a screen; the rest are marked as not available yet
+ * instead of linking to a blank page.
+ */
+export const NAV_ITEMS: NavItem[] = [
+  { key: 'vehicles', Icon: CarIcon, href: '/' },
+  { key: 'alerts', Icon: BellIcon, href: '/alerts' },
+  { key: 'history', Icon: ClockIcon, href: '/trips' },
+  { key: 'reports', Icon: ReportIcon, href: '/reports' },
+  { key: 'commands', Icon: SendIcon },
+  { key: 'camera', Icon: CameraIcon },
+  { key: 'sharing', Icon: ShareIcon },
+  { key: 'activation', Icon: DeviceIcon, href: '/settings' },
+  { key: 'maintenance', Icon: WrenchIcon },
+  { key: 'tasks', Icon: TasksIcon },
+  { key: 'drivers', Icon: DriversIcon },
+  { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
+  { key: 'roads', Icon: RoadIcon },
+  { key: 'cases', Icon: CasesIcon },
+];
+
+/** Pinned to the bottom of the list, after a divider. */
+export const NAV_FOOTER: NavItem[] = [{ key: 'summary', Icon: SummaryIcon }];
+
+/** Small screens keep the five screens that exist today. */
+export const NAV_MOBILE: NavItem[] = NAV_ITEMS.filter((i) => ['vehicles', 'alerts', 'history', 'reports', 'geofences'].includes(i.key));
+
+export const isActive = (path: string, href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+
+export { GearIcon };

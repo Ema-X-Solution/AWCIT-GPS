@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { IsEmail, IsString, MinLength } from 'class-validator';
 import { Public } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -15,4 +15,7 @@ export class AuthController {
   @Public()
   @Post('login')
   login(@Body() dto: LoginDto) { return this.auth.login(dto.email, dto.password); }
+
+  @Get('me')
+  me(@Req() req: { user: { sub: string } }) { return this.auth.me(req.user.sub); }
 }

@@ -16,4 +16,11 @@ export class AuthService {
     const token = await this.jwt.signAsync({ sub: user.id, role: user.role });
     return { token, user: { id: user.id, email: user.email, role: user.role } };
   }
+
+  /** The signed-in account, for the dashboard shell. */
+  async me(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException();
+    return { id: user.id, email: user.email, role: user.role };
+  }
 }

@@ -6,7 +6,7 @@ import { getToken } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
-import { NavRail } from './NavRail';
+import { Sidebar } from './Sidebar';
 
 const TOAST_MS = 8000;
 
@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!ready) return null;
   return (
     <div className="flex h-dvh flex-col md:flex-row">
-      <NavRail unread={unread} />
+      <Sidebar unread={unread} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
       <main className="order-first min-h-0 min-w-0 flex-1 md:order-none">{children}</main>
     </div>

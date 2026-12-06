@@ -3,6 +3,7 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
+  /* Map chrome and the dark screens that still use it. */
   --color-navy-950: #060d1f;
   --color-navy-900: #0a1530;
   --color-navy-800: #0f1f45;
@@ -14,6 +15,16 @@
   --color-silver-dim: #8b97ab;
   --color-ok: #2fd28a;
   --color-danger: #ff5d5d;
+  /* Light dashboard chrome: white surfaces over the map, ink text, AWCIT blue. */
+  --color-shell: #ffffff;
+  --color-shell-2: #f4f7fb;
+  --color-shell-3: #eaf0f7;
+  --color-line: #e4eaf2;
+  --color-ink: #15233b;
+  --color-ink-dim: #6b7a90;
+  --color-brand: #0aa2e0;
+  --color-brand-strong: #0782b6;
+  --color-brand-soft: #e6f5fc;
   --font-sans: var(--font-cairo), system-ui, sans-serif;
 }
 
