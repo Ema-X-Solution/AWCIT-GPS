@@ -1,10 +1,21 @@
 export type VehicleStatus = 'moving' | 'stopped' | 'offline';
 
+/** Where the tracker gets its power, decided by the api from the last record's IO. */
+export type PowerSource = 'vehicle' | 'battery' | 'unknown';
+
+export interface PowerState {
+  source: PowerSource;
+  externalVoltageV: number | null;
+  batteryVoltageV: number | null;
+  batteryLevelPct: number | null;
+}
+
 export interface Vehicle {
   id: string; name: string; plate: string | null; type: string | null; speedLimitKmh: number;
   lat: number | null; lon: number | null; speedKmh: number | null; heading: number | null;
   ignition: boolean | null; lastPositionAt: string | null; status: VehicleStatus;
   batteryPct: number | null; address: string | null;
+  power?: PowerState;
 }
 
 export type AlertType = 'overspeed' | 'geofence_enter' | 'geofence_exit';

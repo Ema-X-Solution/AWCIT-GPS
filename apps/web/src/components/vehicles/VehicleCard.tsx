@@ -6,6 +6,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
+import { PowerBadge } from '../ui/PowerBadge';
 import { BatteryIcon, IgnitionIcon, StatusBadge } from '../ui/StatusBadge';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -56,6 +57,9 @@ export function VehicleCard({ vehicle, onClose }: { vehicle: Vehicle; onClose: (
           <button onClick={onClose} className="px-2 text-xl leading-none text-silver-dim hover:text-silver" aria-label="close">×</button>
         </div>
       </div>
+      {(vehicle.power?.source === 'vehicle' || vehicle.power?.source === 'battery') && (
+        <div className="mt-3 border-t border-navy-800 pt-2"><PowerBadge power={vehicle.power} /></div>
+      )}
     </div>
   );
 }

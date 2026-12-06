@@ -8,7 +8,7 @@ export const ar = {
   login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد أو كلمة المرور غير صحيحة' },
   nav: { map: 'الخريطة', trips: 'الرحلات', reports: 'التقارير', geofences: 'المناطق', alerts: 'التنبيهات', settings: 'الإعدادات', logout: 'خروج', collapse: 'طي القائمة', expand: 'فتح القائمة' },
   status: { moving: 'متحركة', stopped: 'واقفة', offline: 'أوفلاين' },
-  vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم' },
+  vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية العربية', powerInternal: 'البطارية الداخلية', volt: 'فولت' },
   map: { showList: 'إظهار قائمة العربيات', hideList: 'إخفاء قائمة العربيات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربي', satelliteEn: 'قمر صناعي بالإنجليزي', fitAll: 'عرض كل العربيات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير' },
   list: { title: 'العربيات', search: 'بحث بالاسم أو اللوحة', all: 'الكل', empty: 'لا توجد عربيات' },
   alerts: {

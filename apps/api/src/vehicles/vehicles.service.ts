@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { readPowerState } from '@awcit/core';
 import { Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
@@ -15,6 +16,7 @@ export class VehiclesService {
       lat: v.lastLat, lon: v.lastLon, speedKmh: v.lastSpeedKmh, heading: v.lastHeading,
       ignition: v.ignition, lastPositionAt: v.lastPositionAt,
       batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
+      power: readPowerState(attrs as Record<string, number | boolean | string>),
       address: v.lastAddress,
       status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, apiConfig.offlineAfterSeconds),
     };
