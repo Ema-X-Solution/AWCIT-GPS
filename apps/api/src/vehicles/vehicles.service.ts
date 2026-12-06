@@ -18,7 +18,7 @@ export class VehiclesService {
       batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
       power: readPowerState(attrs as Record<string, number | boolean | string>),
       address: v.lastAddress,
-      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, apiConfig.offlineAfterSeconds),
+      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, v.ignition, apiConfig.offlineAfterSeconds),
     };
   }
 

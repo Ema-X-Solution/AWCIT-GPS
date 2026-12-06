@@ -1,4 +1,4 @@
-export type VehicleStatus = 'moving' | 'stopped' | 'offline';
+export type VehicleStatus = 'moving' | 'idle' | 'stopped' | 'offline';
 
 /** Where the tracker gets its power, decided by the api from the last record's IO. */
 export type PowerSource = 'vehicle' | 'battery' | 'unknown';

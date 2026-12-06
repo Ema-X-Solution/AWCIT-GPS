@@ -6,7 +6,7 @@ export const zh: Strings = {
   appName: 'AWCIT GPS',
   login: { title: '登录', email: '邮箱', password: '密码', submit: '登录', error: '邮箱或密码不正确' },
   nav: { map: '地图', trips: '行程', reports: '报表', geofences: '区域', alerts: '提醒', settings: '设置', logout: '退出', collapse: '收起菜单', expand: '展开菜单' },
-  status: { moving: '行驶中', stopped: '已停车', offline: '离线' },
+  status: { moving: '行驶中', idle: '怠速（引擎开启）', stopped: '停车（引擎关闭）', offline: '离线' },
   vehicle: { speed: '速度', ignition: '点火', on: '开', off: '关', lastUpdate: '最后更新', limit: '限速', plate: '车牌', battery: '电量', address: '地址', none: '暂无数据', kmh: '公里/小时', distanceToday: '今日里程', trips: '行程', replay: '回放行程', noTripToday: '今天没有行程', powerVehicle: '车载电源', powerInternal: '内置电池', volt: '伏' },
   map: { showList: '显示车辆列表', hideList: '隐藏车辆列表', fullscreen: '全屏', street: '地图', satellite: '卫星', satelliteAr: '卫星（阿拉伯语地名）', satelliteEn: '卫星（英语地名）', fitAll: '显示所有车辆', layers: '地图类型', zoomIn: '放大', zoomOut: '缩小' },
   list: { title: '车辆', search: '按名称或车牌搜索', all: '全部', empty: '没有车辆' },

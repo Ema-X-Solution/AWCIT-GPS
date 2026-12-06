@@ -2,16 +2,17 @@ import { useT } from '@/lib/i18n';
 import { VehicleStatus } from '@/lib/types';
 
 export const STATUS_COLOR: Record<VehicleStatus, string> = {
-  moving: '#2fd28a',
-  stopped: '#f2b632',
-  offline: '#6b7690',
+  moving: '#008000',
+  idle: '#f2b632',
+  stopped: '#FF0000',
+  offline: '#333333',
 };
 
 export function StatusBadge({ status }: { status: VehicleStatus }) {
   const t = useT();
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs">
-      <span className="size-2 rounded-full" style={{ background: STATUS_COLOR[status] }} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
+      <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[status] }} />
       {t.status[status]}
     </span>
   );
