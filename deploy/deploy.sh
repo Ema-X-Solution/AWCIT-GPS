@@ -23,11 +23,26 @@ health() {
   return 1
 }
 
+# If the host is nearly full, free unused images before pulling the new one.
+avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+if [ "${avail_kb:-0}" -lt 3145728 ]; then
+  echo "Low disk (${avail_kb}K free), pruning unused images first" >&2
+  docker image prune -a -f >/dev/null 2>&1 || true
+fi
+
 IMAGE="$NEW" "${COMPOSE[@]}" pull
 IMAGE="$NEW" "${COMPOSE[@]}" up -d --remove-orphans
 if health; then
   echo "$NEW" > "$PREV_FILE"
-  docker image prune -f >/dev/null
+  # Drop every older build of this app from the host. Tagged images were never pruned before, so
+  # they piled up until the disk filled and a deploy failed with "no space left on device".
+  # The current image and the previous one (the rollback target) are kept.
+  keep_images="$NEW $PREV"
+  docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
+    | awk -v keep="$keep_images" 'BEGIN { n = split(keep, k, " ") } $1 ~ /^ghcr\.io\/ema-x-solution\/awcit-gps:/ { for (i = 1; i <= n; i++) if ($1 == k[i]) next; print $2 }' \
+    | sort -u | xargs -r docker rmi -f >/dev/null 2>&1 || true
+  # Dangling layers and stopped build containers left by the pull.
+  docker image prune -f >/dev/null || true
   echo "Deployed $NEW"
 else
   echo "Health check failed for $NEW" >&2
