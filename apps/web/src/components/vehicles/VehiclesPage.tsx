@@ -8,7 +8,8 @@ import { useVehicles } from '@/lib/use-vehicles';
 import { Vehicle, VehicleStatus } from '@/lib/types';
 import { RowMenu, MenuAction } from '../ui/RowMenu';
 import { STATUS_COLOR } from '../ui/StatusBadge';
-import { ChevronIcon, GaugeIcon } from '../ui/icons';
+import { ChevronIcon, GaugeIcon, PlusIcon } from '../ui/icons';
+import { VehicleDialog } from './VehicleDialog';
 import { STATUS_ORDER, StatusFilter } from './StatusFilter';
 
 const iso = (d: Date) => d.toISOString();
@@ -40,6 +41,7 @@ export function VehiclesPage() {
     [params]);
   const { vehicles, loading } = useVehicles();
   const [query, setQuery] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
 
   const shown = useMemo(() => vehicles.filter((v) =>
     (statuses.length === 0 || statuses.includes(v.status)) &&
@@ -65,7 +67,11 @@ export function VehiclesPage() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-bold text-ink">{t.list.title}</h1>
         <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{t.list.count(shown.length)}</span>
-        <Link href="/" className="ms-auto flex items-center gap-1.5 rounded-xl bg-shell px-3 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-2">
+        <button type="button" onClick={() => setAddOpen(true)}
+          className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+          <PlusIcon className="size-4" />{t.list.add}
+        </button>
+        <Link href="/" className="flex items-center gap-1.5 rounded-xl bg-shell px-3 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-2">
           <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />{t.list.backToMap}
         </Link>
       </div>
@@ -119,6 +125,8 @@ export function VehiclesPage() {
             </table>
           )}
       </div>
+      <VehicleDialog open={addOpen} vehicle={null} onClose={() => setAddOpen(false)}
+        onSaved={() => { setAddOpen(false); router.refresh(); }} />
     </div>
   );
 }

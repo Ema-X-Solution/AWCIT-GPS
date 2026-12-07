@@ -52,7 +52,10 @@ export const zh: Strings = {
     title: '设置', vehicles: '车辆', devices: '设备', add: '添加', name: '名称', plate: '车牌号', limit: '限速（公里/时）',
     imeiOptional: '可选：将 GPS 设备绑定到此车辆',
     imei: 'IMEI（15 位）', vehicle: '车辆', unassigned: '未分配车辆', save: '保存', adminOnly: '仅管理员',
-  addDevice: '添加设备', model: '型号', lastSeen: '最后连接', noDevices: '暂无设备', },
+  addDevice: '添加设备', model: '型号', lastSeen: '最后连接', noDevices: '暂无设备',
+    edit: '编辑设备', remove: '删除设备', delete: '删除', deleteTitle: '删除设备', deviceMenu: '设备选项',
+    deleteBody: (imei: string) => `设备 ${imei} 将被永久删除。是否继续？`,
+  },
   trips: {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',
     duration: '时长', start: '开始', end: '结束', running: '进行中', play: '播放', speed: '回放速度', pause: '暂停', pick: '选择要查看的行程', km: '公里', min: '分', noPoints: '此行程没有轨迹点',

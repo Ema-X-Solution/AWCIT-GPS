@@ -55,7 +55,10 @@ export const ar = {
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
     imei: 'رقم IMEI (15 رقمًا)', imeiOptional: 'اختياري: لربط جهاز GPS بالسيارة', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
-  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'آخر اتصال', noDevices: 'لا توجد أجهزة بعد', },
+  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'آخر اتصال', noDevices: 'لا توجد أجهزة بعد',
+    edit: 'تعديل الجهاز', remove: 'حذف الجهاز', delete: 'حذف', deleteTitle: 'حذف الجهاز', deviceMenu: 'خيارات الجهاز',
+    deleteBody: (imei: string) => `سيتم حذف الجهاز ${imei} نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟`,
+  },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
     duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف مؤقت', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',

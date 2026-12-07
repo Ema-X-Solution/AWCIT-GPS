@@ -1,0 +1,123 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { tokenRole } from '@/lib/auth';
+import { formatTime } from '@/lib/format';
+import { useT } from '@/lib/i18n';
+import { Device, Vehicle } from '@/lib/types';
+import { PlusIcon } from '../ui/icons';
+import { Modal } from '../ui/Modal';
+import { MenuAction, RowMenu } from '../ui/RowMenu';
+import { DeviceDialog } from './DeviceDialog';
+
+const select = 'rounded-lg bg-shell-2 px-2 py-1.5 text-[12px] text-ink ring-1 ring-line outline-none focus:ring-brand';
+
+/** The devices screen: every tracker in one table, with edit and delete on each row. */
+export function DevicesPage() {
+  const t = useT();
+  const isAdmin = tokenRole() === 'admin';
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
+  const [pending, setPending] = useState<Device | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setVehicles(await api<Vehicle[]>('/vehicles'));
+      if (isAdmin) setDevices(await api<Device[]>('/devices'));
+    } finally { setLoading(false); }
+  }, [isAdmin]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function remove() {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await api(`/devices/${pending.id}`, { method: 'DELETE' });
+      setPending(null);
+      await load();
+    } finally { setBusy(false); }
+  }
+
+  async function assign(id: string, value: string) {
+    await api(`/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ vehicleId: value || null }) });
+    await load();
+  }
+
+  const menu = (d: Device): MenuAction[] => [
+    { key: 'edit', label: t.settings.edit, onSelect: () => setDialog({ open: true, device: d }) },
+    { key: 'delete', label: t.settings.remove, onSelect: () => setPending(d) },
+  ];
+
+  return (
+    <div className="mx-auto h-full max-w-5xl overflow-y-auto p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h1 className="text-xl font-bold text-ink">{t.settings.devices}</h1>
+        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
+        {isAdmin && (
+          <button type="button" onClick={() => setDialog({ open: true, device: null })}
+            className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+            <PlusIcon className="size-4" />{t.settings.addDevice}
+          </button>
+        )}
+      </div>
+
+      {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
+        <div className="overflow-hidden rounded-xl border border-line bg-shell">
+          <table className="w-full text-start text-[12.5px]">
+            <thead className="bg-shell-2 text-[11.5px] text-ink-dim">
+              <tr>
+                <th className="px-3 py-2 text-start font-semibold">{t.settings.imei}</th>
+                <th className="px-3 py-2 text-start font-semibold">{t.settings.model}</th>
+                <th className="px-3 py-2 text-start font-semibold">{t.settings.vehicle}</th>
+                <th className="px-3 py-2 text-start font-semibold">{t.settings.lastSeen}</th>
+                <th className="px-2 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {loading && (
+                <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-dim">{t.common.loading}</td></tr>
+              )}
+              {!loading && devices.length === 0 && (
+                <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
+              )}
+              {devices.map((d) => (
+                <tr key={d.id} className="transition hover:bg-shell-2">
+                  <td className="px-3 py-2 font-mono text-ink" dir="ltr">{d.imei}</td>
+                  <td className="px-3 py-2 text-ink-dim"><span dir="ltr">{d.model ?? '—'}</span></td>
+                  <td className="px-3 py-2">
+                    <select className={select} value={d.vehicleId ?? ''} onChange={(e) => void assign(d.id, e.target.value)}>
+                      <option value="">{t.settings.unassigned}</option>
+                      {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-ink-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
+                  <td className="px-2 py-1.5">
+                    <RowMenu label={t.settings.deviceMenu} soonLabel={t.nav.soon} items={menu(d)} className="ms-auto" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <DeviceDialog open={dialog.open} device={dialog.device} vehicles={vehicles}
+        onClose={() => setDialog({ open: false, device: null })} onSaved={() => void load()} />
+
+      <Modal open={Boolean(pending)} title={t.settings.deleteTitle} closeLabel={t.common.close} onClose={() => setPending(null)}>
+        <p className="text-[13px] leading-6 text-ink-dim">{pending ? t.settings.deleteBody(pending.imei) : ''}</p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={() => setPending(null)}
+            className="flex-1 rounded-lg bg-shell-2 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3">{t.common.cancel}</button>
+          <button type="button" disabled={busy} onClick={() => void remove()}
+            className="flex-1 rounded-lg bg-danger py-2 text-[12.5px] font-bold text-white transition hover:opacity-90 disabled:opacity-60">{t.settings.delete}</button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

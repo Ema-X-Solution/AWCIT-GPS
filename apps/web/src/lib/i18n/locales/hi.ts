@@ -52,7 +52,10 @@ export const hi: Strings = {
     title: 'सेटिंग्स', vehicles: 'वाहन', devices: 'डिवाइस', add: 'जोड़ें', name: 'नाम', plate: 'नंबर प्लेट', limit: 'गति सीमा (किमी/घं)',
     imeiOptional: 'वैकल्पिक: GPS डिवाइस को इस वाहन से जोड़ें',
     imei: 'IMEI (15 अंक)', vehicle: 'वाहन', unassigned: 'कोई वाहन नहीं', save: 'सहेजें', adminOnly: 'केवल एडमिन',
-  addDevice: 'डिवाइस जोड़ें', model: 'मॉडल', lastSeen: 'अंतिम कनेक्शन', noDevices: 'अभी कोई डिवाइस नहीं', },
+  addDevice: 'डिवाइस जोड़ें', model: 'मॉडल', lastSeen: 'अंतिम कनेक्शन', noDevices: 'अभी कोई डिवाइस नहीं',
+    edit: 'डिवाइस संपादित करें', remove: 'डिवाइस हटाएं', delete: 'हटाएं', deleteTitle: 'डिवाइस हटाएं', deviceMenu: 'डिवाइस विकल्प',
+    deleteBody: (imei: string) => `डिवाइस ${imei} स्थायी रूप से हटा दिया जाएगा। जारी रखें?`,
+  },
   trips: {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',
     duration: 'अवधि', start: 'शुरू', end: 'अंत', running: 'चल रही है', play: 'चलाएँ', speed: 'रीप्ले गति', pause: 'रोकें', pick: 'देखने के लिए यात्रा चुनें', km: 'किमी', min: 'मिनट', noPoints: 'इस यात्रा के कोई बिंदु नहीं',
