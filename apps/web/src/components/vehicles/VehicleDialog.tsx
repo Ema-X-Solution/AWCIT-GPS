@@ -113,6 +113,9 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const editing = !!vehicle;
+  // The tab row scrolls sideways when the dialog is narrow; fade the edge that still holds more tabs.
+  const tabRow = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
 
   useEffect(() => {
     if (!open) return;
@@ -194,13 +197,29 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
     </label>
   );
 
+  useEffect(() => {
+    const el = tabRow.current;
+    if (!el) return;
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const pos = Math.abs(el.scrollLeft); // RTL reports negative offsets in Chrome
+      setEdges({ start: pos > 1, end: max - pos > 1 });
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', measure); ro.disconnect(); };
+  }, [open, tab]);
+
   return (
     <Modal open={open} title={editing ? t.dialog.editTitle(vehicle?.name ?? '') : t.dialog.addTitle}
       closeLabel={t.common.close} onClose={onClose} width="max-w-[690px]">
       <form onSubmit={submit} className="flex flex-col">
         {/* Tab strip: two rows, the ones without a table yet stay visible and say so. */}
         {/* One row that scrolls sideways when it runs out of room, so no tab is ever cut or pushed to a second line. */}
-        <div className="flex items-stretch gap-1.5 overflow-x-auto border-b border-line px-3 py-2 [scrollbar-width:thin]">
+        <div className="relative border-b border-line">
+          <div ref={tabRow} className="flex items-stretch gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:thin]">
           {tabs.map((x) => (
             <button key={x.key} type="button" onClick={() => setTab(x.key)} aria-pressed={tab === x.key}
               className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 text-[12px] font-semibold transition ${
@@ -212,7 +231,14 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                 <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-[1px] text-[9px] font-semibold text-ink-dim/80">{t.nav.soon}</span>
               )}
             </button>
-          ))}
+            ))}
+          </div>
+          {edges.start && (
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 start-0 w-6 bg-gradient-to-r from-shell to-transparent rtl:bg-gradient-to-l" />
+          )}
+          {edges.end && (
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l from-shell to-transparent rtl:bg-gradient-to-r" />
+          )}
         </div>
 
         <div className="min-h-[19rem] space-y-2.5 px-3 py-3">
