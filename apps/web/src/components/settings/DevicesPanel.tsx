@@ -5,7 +5,7 @@ import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Device, Vehicle } from '@/lib/types';
 
-const input = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
+const input = 'rounded-lg bg-shell px-3 py-2 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand';
 
 export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[]; vehicles: Vehicle[]; onChange: () => void }) {
   const t = useT();
@@ -24,20 +24,20 @@ export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[
 
   return (
     <section>
-      <h2 className="mb-3 font-bold text-white">{t.settings.devices}</h2>
+      <h2 className="mb-3 font-bold text-ink">{t.settings.devices}</h2>
       <form onSubmit={add} className="mb-4 flex flex-wrap gap-2">
         <input className={`${input} w-56`} dir="ltr" placeholder={t.settings.imei} pattern="\d{15}" required value={imei} onChange={(e) => setImei(e.target.value)} />
         <select className={input} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
           <option value="">{t.settings.unassigned}</option>
           {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
-        <button className="rounded-lg bg-electric px-4 py-2 text-sm font-bold text-white hover:bg-electric-600">{t.settings.add}</button>
+        <button className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-strong">{t.settings.add}</button>
       </form>
-      <ul className="divide-y divide-navy-800 rounded-xl border border-navy-800 bg-navy-900">
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-shell">
         {devices.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-            <span dir="ltr" className="font-mono text-white">{d.imei}</span>
-            <span className="text-xs text-silver-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</span>
+            <span dir="ltr" className="font-mono text-ink">{d.imei}</span>
+            <span className="text-xs text-ink-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</span>
             <select className={input} value={d.vehicleId ?? ''} onChange={(e) => assign(d.id, e.target.value)}>
               <option value="">{t.settings.unassigned}</option>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}

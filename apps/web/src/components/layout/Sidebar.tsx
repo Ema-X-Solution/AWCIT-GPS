@@ -6,6 +6,7 @@ import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
 import { ChevronIcon, LogoutIcon } from '../ui/icons';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
@@ -34,7 +35,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   }
   return (
     <Link href={item.href} title={label} aria-current={active ? 'page' : undefined}
-      className={`${shared} ${active ? 'bg-brand-soft font-semibold text-brand-strong' : 'text-ink hover:bg-shell-2'}`}>
+      className={`${shared} ${active ? 'bg-brand-soft font-semibold text-brand-ink' : 'text-ink hover:bg-shell-2'}`}>
       {body}
     </Link>
   );
@@ -52,7 +53,7 @@ export function Sidebar({ unread }: { unread: number }) {
   const toggle = () => setCollapsed((c) => { localStorage.setItem(STORAGE_KEY, c ? '0' : '1'); return !c; });
   const logout = () => { clearToken(); router.replace('/login'); };
   const badge = unread > 0 && (
-    <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{unread}</span>
+    <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
 
@@ -91,6 +92,7 @@ export function Sidebar({ unread }: { unread: number }) {
                 <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
               </div>
             )}
+            <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
             <LanguageSwitcher variant="pill" compact />
             <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -103,7 +105,7 @@ export function Sidebar({ unread }: { unread: number }) {
       <nav className="flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
           <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
-            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-strong' : 'text-ink-dim'}`}>
+            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>
             <span className="relative"><item.Icon className="size-[20px]" />{item.key === 'alerts' && unread > 0 && (
               <span className="absolute -end-2 -top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
             )}</span>

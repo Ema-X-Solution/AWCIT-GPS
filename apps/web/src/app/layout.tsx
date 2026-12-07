@@ -23,6 +23,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl" className={`${cairo.variable} ${notoSc.variable} ${notoHi.variable}`}>
+      <head>
+        {/* The saved choice, or the system preference on a first visit, applied before first paint. */}
+        <script dangerouslySetInnerHTML={{ __html:
+          "try{var s=localStorage.getItem('awcit.theme');var d=s==='dark'||(s!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}" }} />
+      </head>
       <body className="font-sans antialiased"><Providers>{children}</Providers></body>
     </html>
   );
