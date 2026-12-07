@@ -9,6 +9,21 @@ export const ar = {
   meta: { title: 'AWCIT GPS | تتبع المركبات والأساطيل لحظة بلحظة', description: 'تتبع لحظي لأسطولك على خريطة حية: السرعة والإشعال والبطارية، ورحلات وتقارير يومية، وتنبيهات تجاوز السرعة والدخول إلى المناطق والخروج منها. من AWCIT على awcit.tech.' },
   appName: 'AWCIT GPS',
   login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة', showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور' },
+  dialog: {
+    addTitle: 'إضافة سيارة', editTitle: (name: string) => `تعديل ${name}`, save: 'حفظ',
+    name: 'الاسم', plate: 'رقم اللوحة', speedLimit: 'حد السرعة', imei: 'IMEI الجهاز', gpsOn: 'تفعيل جهاز GPS',
+    iconType: 'نوع الأيقونة', iconArrow: 'سهم', iconSide: 'جانبي',
+    colorMoving: 'متحرك', colorStopped: 'متوقف', colorOffline: 'غير متصل', colorEngine: 'المحرك خامل', colorBlocked: 'مخطوف',
+    group: 'المجموعة', phone: 'رقم الهاتف', installDate: 'تاريخ التثبيت', registrationNo: 'رقم التسجيل',
+    simActivatedAt: 'تاريخ تفعيل الشريحة', simExpiresAt: 'انتهاء صلاحية الشريحة', vin: 'VIN', owner: 'مالك السيارة',
+    notes: 'ملاحظات إضافية', comment: 'تعليق',
+    gpsCheck: 'التحقق من صحة الموقف من متوسط السرعة', detectMoveBy: 'كشف التحرك بواسطة', detectSpeedBy: 'كشف السرعة بواسطة',
+    byGps: 'نظام تحديد المواقع', byIgnition: 'الإشعال', byObd: 'OBD',
+    minMoveSpeed: 'أقل سرعة للتحرك (كم/س)', fuelIncrease: 'أقل فرق لزيادة الوقود', fuelTheft: 'أقل فرق لسرقة الوقود',
+    trailColor: 'لون الذيل', trailLength: 'طول الذيل (0-10)',
+    soonHint: 'التاب ده بيقرأ من جداول هتتعمل في المرحلة الثانية، فمفيش قيم وهمية هنا.',
+    tabs: { main: 'رئيسي', icons: 'الأيقونات', advanced: 'متقدم', accuracy: 'دقة', trail: 'ذيل', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', expenses: 'نفقات', cameras: 'كاميرات' },
+  },
   nav: {
     vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', commands: 'إرسال الأوامر',
     camera: 'الكاميرا والوسائط', sharing: 'المشاركة', activation: 'تفعيل جهاز GPS', maintenance: 'أعمال الصيانة',
@@ -30,7 +45,7 @@ export const ar = {
     duration: (h: number, m: number) => `${h} س ${m} د`,
   },
   list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة' },
-  menu: { label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
+  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',
@@ -40,7 +55,7 @@ export const ar = {
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
     imei: 'رقم IMEI (15 رقمًا)', imeiOptional: 'اختياري: لربط جهاز GPS بالسيارة', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
-  },
+  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'آخر اتصال', noDevices: 'لا توجد أجهزة بعد', },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
     duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف مؤقت', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',

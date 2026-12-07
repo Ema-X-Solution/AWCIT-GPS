@@ -19,6 +19,17 @@ export class VehiclesService {
       power: readPowerState(attrs as Record<string, number | boolean | string>),
       address: v.lastAddress,
       status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, v.ignition, apiConfig.offlineAfterSeconds),
+      // Dialog tabs, so the edit form opens on what is stored.
+      groupName: v.groupName, phone: v.phone,
+      installDate: v.installDate, simActivatedAt: v.simActivatedAt, simExpiresAt: v.simExpiresAt,
+      registrationNo: v.registrationNo, vin: v.vin, ownerName: v.ownerName,
+      notes: v.notes, comment: v.comment,
+      iconType: v.iconType, iconColorMoving: v.iconColorMoving, iconColorStopped: v.iconColorStopped,
+      iconColorOffline: v.iconColorOffline, iconColorEngine: v.iconColorEngine, iconColorBlocked: v.iconColorBlocked,
+      gpsCheck: v.gpsCheck, detectMoveBy: v.detectMoveBy, detectSpeedBy: v.detectSpeedBy,
+      minMoveSpeedKmh: v.minMoveSpeedKmh, fuelIncreaseThreshold: v.fuelIncreaseThreshold,
+      fuelTheftThreshold: v.fuelTheftThreshold,
+      trailColor: v.trailColor, trailLength: v.trailLength,
     };
   }
 
@@ -36,9 +47,14 @@ export class VehiclesService {
     return this.view(await this.prisma.vehicle.create({ data }));
   }
 
-  async update(id: string, data: { name?: string; plate?: string; type?: string; speedLimitKmh?: number }) {
+  async update(id: string, input: object) {
     await this.get(id);
-    return this.view(await this.prisma.vehicle.update({ where: { id }, data }));
+    const data = { ...(input as Record<string, unknown>) };
+    // Date columns arrive as ISO strings (or '' to clear) and Prisma wants Date or null.
+    for (const key of ['installDate', 'simActivatedAt', 'simExpiresAt']) {
+      if (key in data) data[key] = data[key] ? new Date(String(data[key])) : null;
+    }
+    return this.view(await this.prisma.vehicle.update({ where: { id }, data: data as never }));
   }
 
   async remove(id: string): Promise<void> {

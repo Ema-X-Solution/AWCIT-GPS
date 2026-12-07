@@ -16,6 +16,16 @@ export interface Vehicle {
   ignition: boolean | null; lastPositionAt: string | null; status: VehicleStatus;
   batteryPct: number | null; address: string | null;
   power?: PowerState;
+  // Dialog tabs (present once the vehicle is saved with them).
+  groupName?: string | null; phone?: string | null;
+  installDate?: string | null; simActivatedAt?: string | null; simExpiresAt?: string | null;
+  registrationNo?: string | null; vin?: string | null; ownerName?: string | null;
+  notes?: string | null; comment?: string | null;
+  iconType?: string; iconColorMoving?: string; iconColorStopped?: string; iconColorOffline?: string;
+  iconColorEngine?: string; iconColorBlocked?: string;
+  gpsCheck?: boolean; detectMoveBy?: string; detectSpeedBy?: string;
+  minMoveSpeedKmh?: number; fuelIncreaseThreshold?: number; fuelTheftThreshold?: number;
+  trailColor?: string; trailLength?: number;
 }
 
 export type AlertType = 'overspeed' | 'geofence_enter' | 'geofence_exit';
@@ -28,7 +38,7 @@ export interface Alert {
 
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
-  lastSeenAt: string | null; vehicle: { id: string; name: string } | null;
+  lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
 }
 
 export interface Trip {

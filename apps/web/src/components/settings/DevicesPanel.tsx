@@ -1,22 +1,19 @@
 'use client';
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Device, Vehicle } from '@/lib/types';
+import { PlusIcon } from '../ui/icons';
+import { AddDeviceDialog } from './AddDeviceDialog';
 
-const input = 'rounded-lg bg-shell px-3 py-2 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand';
+const select = 'rounded-lg bg-shell-2 px-2 py-1.5 text-[12px] text-ink ring-1 ring-line outline-none focus:ring-brand';
 
+/** The devices screen: every tracker in a table, and one dialog to add another. */
 export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[]; vehicles: Vehicle[]; onChange: () => void }) {
   const t = useT();
-  const [imei, setImei] = useState('');
-  const [vehicleId, setVehicleId] = useState('');
+  const [open, setOpen] = useState(false);
 
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    await api('/devices', { method: 'POST', body: JSON.stringify({ imei, vehicleId: vehicleId || undefined, model: 'FMB920' }) });
-    setImei(''); onChange();
-  }
   async function assign(id: string, value: string) {
     await api(`/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ vehicleId: value || null }) });
     onChange();
@@ -24,27 +21,47 @@ export function DevicesPanel({ devices, vehicles, onChange }: { devices: Device[
 
   return (
     <section>
-      <h2 className="mb-3 font-bold text-ink">{t.settings.devices}</h2>
-      <form onSubmit={add} className="mb-4 flex flex-wrap gap-2">
-        <input className={`${input} w-56`} dir="ltr" placeholder={t.settings.imei} pattern="\d{15}" required value={imei} onChange={(e) => setImei(e.target.value)} />
-        <select className={input} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
-          <option value="">{t.settings.unassigned}</option>
-          {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
-        <button className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-strong">{t.settings.add}</button>
-      </form>
-      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-shell">
-        {devices.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-            <span dir="ltr" className="font-mono text-ink">{d.imei}</span>
-            <span className="text-xs text-ink-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</span>
-            <select className={input} value={d.vehicleId ?? ''} onChange={(e) => assign(d.id, e.target.value)}>
-              <option value="">{t.settings.unassigned}</option>
-              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
-          </li>
-        ))}
-      </ul>
+      <div className="mb-3 flex items-center gap-2">
+        <h1 className="text-xl font-bold text-ink">{t.settings.devices}</h1>
+        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
+        <button type="button" onClick={() => setOpen(true)}
+          className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+          <PlusIcon className="size-4" />{t.settings.addDevice}
+        </button>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-line bg-shell">
+        <table className="w-full text-start text-[12.5px]">
+          <thead className="bg-shell-2 text-[11.5px] text-ink-dim">
+            <tr>
+              <th className="px-3 py-2 text-start font-semibold">{t.settings.imei}</th>
+              <th className="px-3 py-2 text-start font-semibold">{t.settings.model}</th>
+              <th className="px-3 py-2 text-start font-semibold">{t.settings.vehicle}</th>
+              <th className="px-3 py-2 text-start font-semibold">{t.settings.lastSeen}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {devices.length === 0 && (
+              <tr><td colSpan={4} className="px-3 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
+            )}
+            {devices.map((d) => (
+              <tr key={d.id} className="border-t border-line">
+                <td className="px-3 py-2 font-mono text-ink" dir="ltr">{d.imei}</td>
+                <td className="px-3 py-2 text-ink-dim">{d.model ?? '—'}</td>
+                <td className="px-3 py-2">
+                  <select className={select} value={d.vehicleId ?? ''} onChange={(e) => assign(d.id, e.target.value)}>
+                    <option value="">{t.settings.unassigned}</option>
+                    {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                </td>
+                <td className="px-3 py-2 text-ink-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <AddDeviceDialog open={open} onClose={() => setOpen(false)} vehicles={vehicles} onSaved={onChange} />
     </section>
   );
 }
