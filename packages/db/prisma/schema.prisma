@@ -47,6 +47,38 @@ model Vehicle {
   lastAddressAt  DateTime? @map("last_address_at") @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  // Advanced tab of the vehicle dialog: fleet metadata that never comes from the device.
+  groupName      String?   @map("group_name")
+  phone          String?
+  installDate    DateTime? @map("install_date") @db.Date
+  simActivatedAt DateTime? @map("sim_activated_at") @db.Date
+  simExpiresAt   DateTime? @map("sim_expires_at") @db.Date
+  registrationNo String?   @map("registration_no")
+  vin            String?
+  ownerName      String?   @map("owner_name")
+  notes          String?
+  comment        String?
+
+  // Icons tab: how this vehicle is drawn on the map, per state.
+  iconType         String @default("arrow") @map("icon_type")
+  iconColorMoving  String @default("#22c55e") @map("icon_color_moving")
+  iconColorStopped String @default("#ef4444") @map("icon_color_stopped")
+  iconColorOffline String @default("#111827") @map("icon_color_offline")
+  iconColorEngine  String @default("#84cc16") @map("icon_color_engine")
+  iconColorBlocked String @default("#111827") @map("icon_color_blocked")
+
+  // Accuracy tab: the thresholds the movement and fuel rules use.
+  gpsCheck              Boolean @default(true) @map("gps_check")
+  detectMoveBy          String  @default("gps") @map("detect_move_by")
+  detectSpeedBy         String  @default("gps") @map("detect_speed_by")
+  minMoveSpeedKmh       Int     @default(6) @map("min_move_speed_kmh")
+  fuelIncreaseThreshold Int     @default(10) @map("fuel_increase_threshold")
+  fuelTheftThreshold    Int     @default(10) @map("fuel_theft_threshold")
+
+  // Trail tab: the line drawn behind the vehicle on the map.
+  trailColor  String @default("#33cc33") @map("trail_color")
+  trailLength Int    @default(5) @map("trail_length")
+
   devices   Device[]
   trips     Trip[]
   alerts    Alert[]
@@ -62,6 +94,8 @@ model Device {
   protocol   String    @default("teltonika")
   vehicleId  String?   @map("vehicle_id") @db.Uuid
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  // Main tab switch: an inactive device keeps its history but the ingest ignores its packets.
+  enabled    Boolean   @default(true)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
@@ -91,16 +125,16 @@ model Position {
 }
 
 model Trip {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  vehicleId   String    @map("vehicle_id") @db.Uuid
-  startedAt   DateTime  @map("started_at") @db.Timestamptz(3)
-  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
-  startLat    Float     @map("start_lat")
-  startLon    Float     @map("start_lon")
-  endLat      Float?    @map("end_lat")
-  endLon      Float?    @map("end_lon")
-  distanceM   Float     @default(0) @map("distance_m")
-  maxSpeedKmh Float     @default(0) @map("max_speed_kmh")
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId    String    @map("vehicle_id") @db.Uuid
+  startedAt    DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(3)
+  startLat     Float     @map("start_lat")
+  startLon     Float     @map("start_lon")
+  endLat       Float?    @map("end_lat")
+  endLon       Float?    @map("end_lon")
+  distanceM    Float     @default(0) @map("distance_m")
+  maxSpeedKmh  Float     @default(0) @map("max_speed_kmh")
   lastMovingAt DateTime? @map("last_moving_at") @db.Timestamptz(3)
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)

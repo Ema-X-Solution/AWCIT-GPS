@@ -13,7 +13,7 @@ import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
-import { AddVehicleDialog } from '../vehicles/AddVehicleDialog';
+import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleList } from '../vehicles/VehicleList';
 import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
@@ -40,6 +40,7 @@ export function LiveMap() {
   const [listOpen, setListOpen] = useState(true);
   const [stripOpen, setStripOpen] = useState(true);
   const [stripPinned, setStripPinned] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
@@ -65,6 +66,7 @@ export function LiveMap() {
     setFollowId((f) => (f && f !== id ? null : f)); // picking another vehicle lets go of the followed one
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
+  const editing = editingId ? vehicles.find((v) => v.id === editingId) ?? null : null;
   function fullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
@@ -124,7 +126,8 @@ export function LiveMap() {
             {loading ? <div className="p-6 text-sm text-ink-dim">{t.common.loading}</div>
               : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select}
                   onAdd={canAdd ? () => setAddOpen(true) : undefined}
-                  onFollow={(id) => { setSelectedId(id); setFollowId(id); }} />}
+                  onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
+                  onEdit={(id) => setEditingId(id)} />}
           </div>
         </aside>
       ) : (
@@ -144,8 +147,8 @@ export function LiveMap() {
         </div>
       )}
 
-      <AddVehicleDialog open={addOpen} onClose={() => setAddOpen(false)}
-        onCreated={async (v) => { await reload(); setSelectedId(v.id); }} />
+      <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
+        onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
 
       {selected && stripOpen && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}

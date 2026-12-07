@@ -33,10 +33,12 @@ interface Props {
   onAdd?: () => void;
   /** Keep the map centred on this vehicle. */
   onFollow?: (id: string) => void;
+  /** Open the add/edit dialog on this vehicle. */
+  onEdit?: (id: string) => void;
 }
 
 /** Search, the five status filters and the vehicle rows, all in the light panel beside the map. */
-export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow }: Props) {
+export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow, onEdit }: Props) {
   const t = useT();
   const [query, setQuery] = useState('');
 
@@ -46,6 +48,7 @@ export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow }:
   const menuItems = (v: Vehicle): MenuAction[] => {
     const r = historyRanges();
     return [
+      { key: 'edit', label: t.menu.edit, onSelect: () => onEdit?.(v.id) },
       { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, r.lastHour) },
       { key: 'today', label: t.menu.today, href: tripsHref(v.id, r.today) },
       { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, r.yesterday) },
