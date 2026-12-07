@@ -67,35 +67,35 @@ export function DevicesPage() {
       </div>
 
       {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
-        <div className="overflow-hidden rounded-xl border border-line bg-shell">
+        <div className="overflow-x-auto rounded-xl border border-line bg-shell">
           <table className="w-full text-start text-[12.5px]">
             <thead className="bg-shell-2 text-[11.5px] text-ink-dim">
               <tr>
-                <th className="px-3 py-2 text-start font-semibold">{t.settings.imei}</th>
-                <th className="px-3 py-2 text-start font-semibold">{t.settings.model}</th>
-                <th className="px-3 py-2 text-start font-semibold">{t.settings.vehicle}</th>
-                <th className="px-3 py-2 text-start font-semibold">{t.settings.lastSeen}</th>
+                <th className="px-2 py-2 text-start font-semibold">{t.settings.imei}</th>
+                <th className="hidden px-2 py-2 text-start font-semibold sm:table-cell">{t.settings.model}</th>
+                <th className="px-2 py-2 text-start font-semibold">{t.settings.vehicle}</th>
+                <th className="px-2 py-2 text-start font-semibold">{t.settings.lastSeen}</th>
                 <th className="px-2 py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {loading && (
-                <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-dim">{t.common.loading}</td></tr>
+                <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.common.loading}</td></tr>
               )}
               {!loading && devices.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
+                <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
               )}
               {devices.map((d) => (
                 <tr key={d.id} className="transition hover:bg-shell-2">
-                  <td className="px-3 py-2 font-mono text-ink" dir="ltr">{d.imei}</td>
-                  <td className="px-3 py-2 text-ink-dim"><span dir="ltr">{d.model ?? '—'}</span></td>
-                  <td className="px-3 py-2">
+                  <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-ink sm:text-[12.5px]" dir="ltr">{d.imei}</td>
+                  <td className="hidden px-2 py-2 text-ink-dim sm:table-cell"><span dir="ltr">{d.model ?? '—'}</span></td>
+                  <td className="px-2 py-2">
                     <select className={select} value={d.vehicleId ?? ''} onChange={(e) => void assign(d.id, e.target.value)}>
                       <option value="">{t.settings.unassigned}</option>
                       {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </td>
-                  <td className="px-3 py-2 text-ink-dim">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
                   <td className="px-2 py-1.5">
                     <RowMenu label={t.settings.deviceMenu} soonLabel={t.nav.soon} items={menu(d)} className="ms-auto" />
                   </td>
