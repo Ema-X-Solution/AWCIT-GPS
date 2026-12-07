@@ -25,7 +25,7 @@ export const en: Strings = {
     pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
     duration: (h: number, m: number) => `${h}h ${m}m`,
   },
-  list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
+  list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
   menu: { label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {

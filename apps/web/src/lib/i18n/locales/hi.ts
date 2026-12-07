@@ -25,7 +25,7 @@ export const hi: Strings = {
     pin: 'कार्ड पट्टी को पूरी चौड़ाई पर स्थिर करें', unpin: 'कार्ड पट्टी स्थिरता हटाएँ', collapse: 'कार्ड पट्टी समेटें', show: 'कार्ड पट्टी दिखाएँ',
     duration: (h: number, m: number) => `${h}घं ${m}मि`,
   },
-  list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें' },
+  list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें' },
   menu: { label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {

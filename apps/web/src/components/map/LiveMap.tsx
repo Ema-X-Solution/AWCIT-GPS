@@ -94,9 +94,9 @@ export function LiveMap() {
       </div>
 
       {listOpen ? (
-        <aside className={`absolute start-3 top-3 z-[1000] flex w-[21.5rem] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[46%] max-md:w-auto max-md:rounded-b-none ${
-          stripOpen && stripPinned && selected ? 'bottom-[14.5rem] max-md:bottom-0' : 'bottom-3'}`}>
-          <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-2">
+        <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[46%] max-md:w-auto max-md:rounded-b-none ${
+          stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-0' : 'bottom-3'}`}>
+          <div className="flex h-16 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <div className="relative">
               <button onClick={() => setMenuOpen((o) => !o)} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
                 className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -111,7 +111,7 @@ export function LiveMap() {
                 </div>
               )}
             </div>
-            <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
+            <h2 className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
               <CarIcon className="size-5 text-brand" />{t.list.title}
             </h2>
             <span className="text-[11px] font-medium text-ink-dim">{t.list.count(vehicles.length)}</span>

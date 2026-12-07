@@ -6,7 +6,7 @@ import { useT } from '@/lib/i18n';
 import { Vehicle, VehicleStatus } from '@/lib/types';
 import { RowMenu, MenuAction } from '../ui/RowMenu';
 import { BatteryIcon, IgnitionIcon, STATUS_COLOR } from '../ui/StatusBadge';
-import { GaugeIcon, SlidersIcon } from '../ui/icons';
+import { GaugeIcon, ListIcon, PlusIcon, SlidersIcon } from '../ui/icons';
 
 const iso = (d: Date) => d.toISOString();
 
@@ -57,22 +57,25 @@ export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow }:
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-line p-2.5">
-        <div className="flex items-center gap-2">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.list.search}
-            className="min-w-0 flex-1 rounded-xl bg-shell-2 px-3 py-2.5 text-[13px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand" />
-          {/* The filter opens the vehicles page, where the status filter lives, as on the platform we compare with. */}
-          <Link href="/vehicles" title={t.list.filters} aria-label={t.list.filters}
-            className="grid size-10 shrink-0 place-items-center rounded-xl bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
-            <SlidersIcon className="size-5" />
-          </Link>
-          {onAdd && (
-            <button type="button" onClick={onAdd} title={t.list.add} aria-label={t.list.add}
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm transition hover:bg-brand-strong">
-              <span className="text-xl leading-none">+</span>
-            </button>
-          )}
-        </div>
+      {/* One toolbar row, as on the platform we compare with: add, full view, filter, search. */}
+      <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
+        {onAdd && (
+          <button type="button" onClick={onAdd} title={t.list.add} aria-label={t.list.add}
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand text-white transition hover:bg-brand-strong">
+            <PlusIcon className="size-4" />
+          </button>
+        )}
+        <Link href="/vehicles" title={t.list.fullView} aria-label={t.list.fullView}
+          className="grid size-8 shrink-0 place-items-center rounded-lg bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
+          <ListIcon className="size-4" />
+        </Link>
+        {/* The filter opens the vehicles page, where the status filter lives, as on the platform we compare with. */}
+        <Link href="/vehicles" title={t.list.filters} aria-label={t.list.filters}
+          className="grid size-8 shrink-0 place-items-center rounded-lg bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
+          <SlidersIcon className="size-4" />
+        </Link>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.list.search}
+          className="h-8 min-w-0 flex-1 rounded-lg bg-shell-2 px-2.5 text-[12px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand" />
       </div>
 
       <ul className="min-h-0 flex-1 overflow-y-auto">
@@ -84,24 +87,24 @@ export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow }:
               <div role="button" tabIndex={0} onClick={() => onSelect(v.id)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(v.id); } }}
                 aria-pressed={selected}
-                className={`group flex cursor-pointer items-start gap-2.5 border-b border-line px-3 py-2.5 transition ${selected ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
+                className={`group flex cursor-pointer items-start gap-2 border-b border-line px-2.5 py-1.5 transition ${selected ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
                 {/* First in the row, so it sits on the right in Arabic and on the left in English. */}
                 <input type="checkbox" checked={selected} onChange={() => onSelect(v.id)} onClick={(e) => e.stopPropagation()}
                   aria-label={`${t.list.select} ${v.name}`}
-                  className="mt-0.5 size-[17px] shrink-0 cursor-pointer rounded accent-brand" />
+                  className="mt-0.5 size-4 shrink-0 cursor-pointer rounded accent-brand" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[v.status] }} aria-hidden />
-                    <span className="truncate text-[13.5px] font-bold text-ink">{v.name}</span>
+                    <span className="truncate text-[12.5px] font-bold text-ink">{v.name}</span>
                     <IgnitionIcon on={v.ignition} />
                     <BatteryIcon pct={v.batteryPct} />
                     {v.status === 'moving' && (
-                      <span className="ms-auto flex shrink-0 items-center gap-1 text-[11.5px] text-ink-dim">
+                      <span className="ms-auto flex shrink-0 items-center gap-1 text-[10.5px] text-ink-dim">
                         <GaugeIcon className="size-3.5" />{Math.round(v.speedKmh ?? 0)} {t.vehicle.kmh}
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-dim">
+                  <div className="mt-px flex items-center gap-1.5 text-[10.5px] text-ink-dim">
                     <span className="truncate">{v.plate ?? '—'}</span>
                     <span className="truncate">· {t.status[v.status]}</span>
                     <span className="ms-auto shrink-0">{timeAgo(v.lastPositionAt, t)}</span>
