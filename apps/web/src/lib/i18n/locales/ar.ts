@@ -20,7 +20,16 @@ export const ar = {
   status: { moving: 'متحركة', idle: 'متوقفة والمحرك يعمل', stopped: 'متوقفة والمحرك متوقف', offline: 'غير متصلة' },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'يعمل', off: 'متوقف', lastUpdate: 'وقت آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية السيارة', powerInternal: 'البطارية الداخلية', volt: 'فولت', data: 'بيانات السيارة', state: 'الحالة', power: 'مصدر الطاقة' },
   map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربية', satelliteEn: 'قمر صناعي بالإنجليزية', fitAll: 'عرض جميع السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', settings: 'الإعدادات' },
-  list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة' },
+  widgets: {
+    sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', cameras: 'الكاميرات', state: 'الحالة',
+    stopDuration: 'مدة التوقف', driver: 'السائق', engineState: 'حالة المحرك', engineHours: 'ساعات المحرك',
+    weight: 'الوزن', satellites: 'الأقمار', odometer: 'عداد المسافات', showOnMap: 'إظهار على الخريطة',
+    emptyMaintenance: 'لا توجد أعمال صيانة مسجّلة', emptyCameras: 'لا توجد كاميرات مسجّلة',
+    addService: 'إضافة عمل صيانة', addCamera: 'إضافة كاميرا',
+    pin: 'تثبيت الشريط بعرض الصفحة', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
+    duration: (h: number, m: number) => `${h} س ${m} د`,
+  },
+  list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة' },
   menu: { label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {

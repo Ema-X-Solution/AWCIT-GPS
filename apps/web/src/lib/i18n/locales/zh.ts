@@ -16,7 +16,16 @@ export const zh: Strings = {
   status: { moving: '行驶中', idle: '怠速（发动机开启）', stopped: '停止（发动机熄火）', offline: '离线' },
   vehicle: { speed: '速度', ignition: '点火', on: '开启', off: '关闭', lastUpdate: '时间', limit: '限速', plate: '车牌', battery: '电量', address: '地址', none: '暂无数据', kmh: '公里/时', distanceToday: '今日里程', trips: '行程', replay: '回放行程', noTripToday: '今日无行程', powerVehicle: '车辆供电', powerInternal: '内部电池', volt: '伏', data: '车辆数据', state: '状态', power: '供电来源' },
   map: { showList: '显示车辆列表', hideList: '隐藏车辆列表', fullscreen: '全屏', street: '地图', satellite: '卫星', satelliteAr: '卫星（阿拉伯语地名）', satelliteEn: '卫星（英语地名）', fitAll: '显示全部车辆', layers: '地图类型', zoomIn: '放大', zoomOut: '缩小', settings: '设置' },
-  list: { title: '车辆', search: '按名称或车牌搜索', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆' },
+  widgets: {
+    sensors: '传感器', maintenance: '保养', cameras: '摄像头', state: '状态',
+    stopDuration: '停止时长', driver: '驾驶员', engineState: '发动机状态', engineHours: '发动机小时',
+    weight: '载重', satellites: '卫星', odometer: '里程表', showOnMap: '在地图上显示',
+    emptyMaintenance: '暂无保养记录', emptyCameras: '暂无摄像头记录',
+    addService: '添加保养', addCamera: '添加摄像头',
+    pin: '将卡片栏固定为整页宽度', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
+    duration: (h: number, m: number) => `${h}小时${m}分`,
+  },
+  list: { title: '车辆', search: '按名称或车牌搜索', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆' },
   menu: { label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {

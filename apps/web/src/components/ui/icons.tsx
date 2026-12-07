@@ -38,5 +38,8 @@ export const CheckIcon = ({ className }: P) => <svg {...base} className={classNa
 export const EyeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
 export const EyeOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 4l16 16M9.9 5.7A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.3 4.1M6.2 7.8A16.7 16.7 0 0 0 2 12s3.6 6.5 10 6.5a10.7 10.7 0 0 0 3.5-.6M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
 
+export const PinIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21v-6M8 3h8l-1 6 3 3H6l3-3z" /></svg>;
+export const WidgetsIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3" y="5" width="8" height="14" rx="1.6" /><rect x="14" y="5" width="7" height="6" rx="1.6" /><rect x="14" y="14" width="7" height="5" rx="1.6" /></svg>;
+
 export const SunIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
 export const MoonIcon = ({ className }: P) => <svg {...base} className={className}><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></svg>;

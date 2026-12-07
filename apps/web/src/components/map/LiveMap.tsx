@@ -12,11 +12,10 @@ import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, ListIcon, MinusIcon, PlusIcon } from '../ui/icons';
+import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
 import { AddVehicleDialog } from '../vehicles/AddVehicleDialog';
-import { VehicleCard } from '../vehicles/VehicleCard';
+import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleList } from '../vehicles/VehicleList';
-import { VehicleStatsCard } from '../vehicles/VehicleStatsCard';
 import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
@@ -39,6 +38,8 @@ export function LiveMap() {
   const [addOpen, setAddOpen] = useState(false);
   const [canAdd, setCanAdd] = useState(false);
   const [listOpen, setListOpen] = useState(true);
+  const [stripOpen, setStripOpen] = useState(true);
+  const [stripPinned, setStripPinned] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
@@ -60,6 +61,7 @@ export function LiveMap() {
   /** A row or a marker selects the vehicle; choosing it again closes the card. */
   function select(id: string) {
     setSelectedId((prev) => (prev === id ? null : id));
+    setStripOpen(true); // a new selection brings the cards back if they were folded away
     setFollowId((f) => (f && f !== id ? null : f)); // picking another vehicle lets go of the followed one
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
@@ -92,8 +94,9 @@ export function LiveMap() {
       </div>
 
       {listOpen ? (
-        <aside className="absolute inset-y-3 start-3 z-[1000] flex w-[21.5rem] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[46%] max-md:w-auto max-md:rounded-b-none">
-          <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-2">
+        <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[46%] max-md:w-auto max-md:rounded-b-none ${
+          stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-0' : 'bottom-3'}`}>
+          <div className="flex h-16 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <div className="relative">
               <button onClick={() => setMenuOpen((o) => !o)} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
                 className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -108,7 +111,7 @@ export function LiveMap() {
                 </div>
               )}
             </div>
-            <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
+            <h2 className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
               <CarIcon className="size-5 text-brand" />{t.list.title}
             </h2>
             <span className="text-[11px] font-medium text-ink-dim">{t.list.count(vehicles.length)}</span>
@@ -126,8 +129,8 @@ export function LiveMap() {
         </aside>
       ) : (
         <button onClick={() => setListOpen(true)} title={t.map.showList} aria-label={t.map.showList}
-          className="absolute start-3 top-3 z-[1000] flex h-10 items-center gap-2 rounded-xl bg-shell px-3 text-[13px] font-semibold text-ink shadow-xl ring-1 ring-line hover:bg-shell-2">
-          <ListIcon className="size-5" />{t.list.title}
+          className="absolute start-3 top-3 z-[1000] grid size-10 place-items-center rounded-xl bg-shell text-brand shadow-xl ring-1 ring-line transition hover:bg-shell-2">
+          <CarIcon className="size-5" />
         </button>
       )}
 
@@ -144,11 +147,17 @@ export function LiveMap() {
       <AddVehicleDialog open={addOpen} onClose={() => setAddOpen(false)}
         onCreated={async (v) => { await reload(); setSelectedId(v.id); }} />
 
-      {selected && (
-        <div className="absolute bottom-3 end-3 z-[1001] flex items-end gap-3 max-md:inset-x-3 max-md:flex-col">
-          <VehicleStatsCard vehicle={selected} className="hidden md:block" />
-          <VehicleCard vehicle={selected} onClose={() => setSelectedId(null)} />
-        </div>
+      {selected && stripOpen && (
+        <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}
+          onTogglePin={() => setStripPinned((p) => !p)}
+          onCollapse={() => setStripOpen(false)}
+          onLocate={() => setFollowId(selected.id)} />
+      )}
+      {selected && !stripOpen && (
+        <button onClick={() => setStripOpen(true)} title={t.widgets.show} aria-label={t.widgets.show}
+          className="absolute bottom-3 end-16 z-[1100] grid size-11 place-items-center rounded-full bg-shell text-brand shadow-2xl ring-1 ring-line transition hover:bg-shell-2">
+          <WidgetsIcon className="size-5" />
+        </button>
       )}
     </div>
   );

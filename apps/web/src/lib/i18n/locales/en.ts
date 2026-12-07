@@ -16,7 +16,16 @@ export const en: Strings = {
   status: { moving: 'Moving', idle: 'Idle (engine on)', stopped: 'Stopped (engine off)', offline: 'Offline' },
   vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Time', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V', data: 'Vehicle data', state: 'State', power: 'Power source' },
   map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', settings: 'Settings' },
-  list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
+  widgets: {
+    sensors: 'Sensors', maintenance: 'Maintenance', cameras: 'Cameras', state: 'State',
+    stopDuration: 'Stopped for', driver: 'Driver', engineState: 'Engine state', engineHours: 'Engine hours',
+    weight: 'Weight', satellites: 'Satellites', odometer: 'Odometer', showOnMap: 'Show on map',
+    emptyMaintenance: 'No maintenance recorded', emptyCameras: 'No cameras recorded',
+    addService: 'Add maintenance', addCamera: 'Add camera',
+    pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
+    duration: (h: number, m: number) => `${h}h ${m}m`,
+  },
+  list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
   menu: { label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
