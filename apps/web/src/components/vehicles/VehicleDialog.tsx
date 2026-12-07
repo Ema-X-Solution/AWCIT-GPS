@@ -1,5 +1,5 @@
 'use client';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Device, Vehicle } from '@/lib/types';
@@ -7,6 +7,41 @@ import { Modal } from '../ui/Modal';
 
 const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
 const labelCls = 'text-[11.5px] font-semibold text-ink-dim';
+
+/** dd/mm/yyyy on screen in every browser, ISO in the form: the native picker still opens from the calendar button. */
+function DateField({ label, value, onChange }: { label: string; value: string; onChange: (iso: string) => void }) {
+  const toText = (iso: string) => (iso ? iso.split('-').reverse().join('/') : '');
+  const [text, setText] = useState(toText(value));
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => setText(toText(value)), [value]);
+
+  function commit(next: string) {
+    setText(next);
+    const m = next.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) onChange(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+    else if (!next.trim()) onChange('');
+  }
+
+  return (
+    <label className="block space-y-1">
+      <span className={labelCls}>{label}</span>
+      <span className="relative flex items-center">
+        <input className={`${field} ps-9`} dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy"
+          value={text} onChange={(e) => commit(e.target.value)} />
+        <button type="button" aria-label={label} onClick={() => picker.current?.showPicker?.()}
+          className="absolute start-1 grid size-7 place-items-center rounded-md text-ink-dim transition hover:bg-shell-3 hover:text-ink">
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+            <path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
+          </svg>
+        </button>
+        <input ref={picker} type="date" value={value} tabIndex={-1} aria-hidden
+          className="pointer-events-none absolute end-0 bottom-0 size-0 opacity-0"
+          onChange={(e) => commit(toText(e.target.value))} />
+      </span>
+    </label>
+  );
+}
 
 type TabKey = 'main' | 'icons' | 'advanced' | 'accuracy' | 'trail' | 'sensors' | 'maintenance' | 'expenses' | 'cameras';
 
@@ -143,6 +178,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
   const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string }) => (
     <label className="block space-y-1">
       <span className={labelCls}>{label}</span>
+      {/* A native date input follows the element's lang, so it reads dd/mm/yyyy here instead of mm/dd/yyyy. */}
       <input className={field} type={extra?.type ?? 'text'} dir={extra?.dir} placeholder={extra?.placeholder}
         value={String(form[key])} onChange={onText(key)} />
     </label>
@@ -163,13 +199,18 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       closeLabel={t.common.close} onClose={onClose} width="max-w-[690px]">
       <form onSubmit={submit} className="flex flex-col">
         {/* Tab strip: two rows, the ones without a table yet stay visible and say so. */}
-        <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
+        {/* One row that scrolls sideways when it runs out of room, so no tab is ever cut or pushed to a second line. */}
+        <div className="flex items-stretch gap-1.5 overflow-x-auto border-b border-line px-3 py-2 [scrollbar-width:thin]">
           {tabs.map((x) => (
             <button key={x.key} type="button" onClick={() => setTab(x.key)} aria-pressed={tab === x.key}
-              className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition ${
-                tab === x.key ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
+              className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 text-[12px] font-semibold transition ${
+                tab === x.key
+                  ? 'bg-brand-soft text-brand-ink ring-1 ring-brand/40'
+                  : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
               {x.label}
-              {x.soon && <span className="ms-1 rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold">{t.nav.soon}</span>}
+              {x.soon && (
+                <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-[1px] text-[9px] font-semibold text-ink-dim/80">{t.nav.soon}</span>
+              )}
             </button>
           ))}
         </div>
@@ -224,12 +265,12 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                 {text('phone', t.dialog.phone, { dir: 'ltr' })}
               </>)}
               {row(<>
-                {text('installDate', t.dialog.installDate, { type: 'date' })}
+                {<DateField label={t.dialog.installDate} value={String(form.installDate)} onChange={set('installDate')} />}
                 {text('registrationNo', t.dialog.registrationNo)}
               </>)}
               {row(<>
-                {text('simActivatedAt', t.dialog.simActivatedAt, { type: 'date' })}
-                {text('simExpiresAt', t.dialog.simExpiresAt, { type: 'date' })}
+                {<DateField label={t.dialog.simActivatedAt} value={String(form.simActivatedAt)} onChange={set('simActivatedAt')} />}
+                {<DateField label={t.dialog.simExpiresAt} value={String(form.simExpiresAt)} onChange={set('simExpiresAt')} />}
               </>)}
               {row(<>
                 {text('vin', t.dialog.vin, { dir: 'ltr' })}
