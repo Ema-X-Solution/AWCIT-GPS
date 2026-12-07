@@ -96,8 +96,8 @@ export function LiveMap() {
       </div>
 
       {listOpen ? (
-        <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-0 max-md:h-auto max-md:w-auto max-md:rounded-none ${
-          stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-0' : 'bottom-3'}`}>
+        <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
+          stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-auto' : 'bottom-3 max-md:bottom-auto'}`}>
           <div className="flex h-16 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <div className="relative">
               <button onClick={() => setMenuOpen((o) => !o)} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
