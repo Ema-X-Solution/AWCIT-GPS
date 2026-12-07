@@ -44,6 +44,8 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
 /** Left/right side navigation: the app's own screens plus the ones planned, marked as not available yet. */
 export function Sidebar({ unread }: { unread: number }) {
   const t = useT();
+  // The phone bar keeps one line per tab, so it uses the short labels.
+  const short = t.navShort as Partial<Record<string, string>>;
   const path = usePathname();
   const router = useRouter();
   const me = useMe();
@@ -105,15 +107,16 @@ export function Sidebar({ unread }: { unread: number }) {
       <nav className="flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
           <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
-            className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>
+            className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] leading-4 ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>
             <span className="relative"><item.Icon className="size-[20px]" />{item.key === 'alerts' && unread > 0 && (
               <span className="absolute -end-2 -top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
             )}</span>
-            {t.nav[item.key]}
+            <span className="w-full truncate whitespace-nowrap text-center">{short[item.key] ?? t.nav[item.key]}</span>
           </Link>
         ))}
-        <button onClick={logout} aria-label={t.nav.logout} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] text-ink-dim">
-          <LogoutIcon className="size-[20px]" />{t.nav.logout}
+        <button onClick={logout} aria-label={t.nav.logout} className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] leading-4 text-ink-dim">
+          <LogoutIcon className="size-[20px]" />
+          <span className="w-full truncate whitespace-nowrap text-center">{t.navShort.logout}</span>
         </button>
       </nav>
     </>
