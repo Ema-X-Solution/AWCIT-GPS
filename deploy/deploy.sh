@@ -34,6 +34,11 @@ IMAGE="$NEW" "${COMPOSE[@]}" pull
 IMAGE="$NEW" "${COMPOSE[@]}" up -d --remove-orphans
 if health; then
   echo "$NEW" > "$PREV_FILE"
+  # The front proxy resolves the web container's name once at startup; a deploy gives the web
+  # container a new address, so reload the proxy to pick it up instead of serving 502.
+  if docker inspect awcit-front-proxy >/dev/null 2>&1; then
+    docker exec awcit-front-proxy nginx -s reload >/dev/null 2>&1 || echo "warning: could not reload the front proxy" >&2
+  fi
   # Drop every older build of this app from the host. Tagged images were never pruned before, so
   # they piled up until the disk filled and a deploy failed with "no space left on device".
   # The current image and the previous one (the rollback target) are kept.
