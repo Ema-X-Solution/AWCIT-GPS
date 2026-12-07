@@ -61,10 +61,10 @@ function Column({ icon, title, collapsed, onToggle, children }: {
     );
   }
   return (
-    <section className="flex min-w-0 flex-1 flex-col border-s border-line first:border-s-0">
+    <section className="flex min-w-0 flex-1 flex-col border-s border-line first:border-s-0 max-md:w-full max-md:flex-none max-md:snap-start">
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
-        <h3 className="min-w-0 flex-1 text-[13px] font-bold leading-tight text-ink">{title}</h3>
+        <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-ink md:text-[13px]">{title}</h3>
         <button type="button" onClick={onToggle} title={title} aria-label={title} aria-expanded
           className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink">
           <ChevronIcon className="size-3.5 -rotate-90" />
@@ -112,8 +112,8 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   return (
     <div className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
       {/* One surface: the columns and the rail share it, hairlines only. */}
-      <div className="flex h-[12rem] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
-        <div className="flex min-w-0 flex-1">
+      <div className="flex h-[13rem] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:h-[12rem]">
+        <div className="flex min-w-0 flex-1 max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:overflow-y-hidden">
           <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')}>
             <Line label={t.widgets.state} value={t.status[vehicle.status]} />
             <Line label={t.vehicle.address} value={vehicle.address ?? dash}
@@ -165,7 +165,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </div>
 
         {/* The strip's own controls on its inline-end edge: fold it away, or pin it to the page width. */}
-        <div className="flex w-9 flex-none flex-col items-center gap-1 border-s border-line py-1.5">
+        <div className="hidden w-9 flex-none flex-col items-center gap-1 border-s border-line py-1.5 md:flex">
           <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
             className="grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 hover:text-ink">
             <ChevronIcon className="size-4 rotate-90" />
@@ -177,6 +177,19 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </button>
         </div>
       </div>
+
+        {/* Phones: the strip's buttons float above it, so they never take width from a card. */}
+        <div className="absolute bottom-full end-0 mb-1.5 flex gap-1 rounded-xl bg-shell p-1 shadow-xl ring-1 ring-line md:hidden">
+          <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
+            className="grid size-8 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+            <ChevronIcon className="size-4 rotate-90" />
+          </button>
+          <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
+            aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
+            className={`grid size-8 place-items-center rounded-lg transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
+            <PinIcon className="size-4" />
+          </button>
+        </div>
     </div>
   );
 }
