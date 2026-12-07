@@ -52,7 +52,7 @@ export function Sidebar({ unread }: { unread: number }) {
   const toggle = () => setCollapsed((c) => { localStorage.setItem(STORAGE_KEY, c ? '0' : '1'); return !c; });
   const logout = () => { clearToken(); router.replace('/login'); };
   const badge = unread > 0 && (
-    <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{unread}</span>
+    <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
 

@@ -29,10 +29,21 @@
 }
 
 html, body { height: 100%; }
-body { background: var(--color-navy-950); color: var(--color-silver); }
+body { background: var(--color-shell-2); color: var(--color-ink); }
 
-/* Map tiles stay light; the controls follow the dark theme. */
-.leaflet-container { font-family: inherit; background: #0b1428; }
+/* Thin, quiet scrollbars, as on the platform AWCIT compares us with: a 6px bar whose track stays
+   clear and whose thumb fades in on hover or while the list is being used. */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover, *:focus-within { scrollbar-color: color-mix(in srgb, var(--color-ink-dim) 38%, transparent) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
+*:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-ink-dim) 34%, transparent); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--color-ink-dim) 55%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* The empty map background follows the light chrome; the controls stay dark so they read over imagery. */
+.leaflet-container { font-family: inherit; background: var(--color-shell-3); }
 /* Attribution must stay readable over both satellite and street tiles. */
 .leaflet-container .leaflet-control-attribution {
   background: rgba(6, 13, 31, 0.78); color: var(--color-silver-dim); padding: 2px 6px;

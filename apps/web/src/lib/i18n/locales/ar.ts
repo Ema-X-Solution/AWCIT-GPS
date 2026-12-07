@@ -17,7 +17,9 @@ export const ar = {
   status: { moving: 'ماشية', idle: 'واقفة والموتور شغال', stopped: 'واقفة والموتور مقفول', offline: 'غير متصلة' },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'شغال', off: 'مطفي', lastUpdate: 'الوقت', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية العربية', powerInternal: 'البطارية الداخلية', volt: 'فولت', data: 'بيانات العربية', state: 'الحالة', power: 'مصدر الطاقة' },
   map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربي', satelliteEn: 'قمر صناعي بالإنجليزي', fitAll: 'عرض كل السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', settings: 'الإعدادات' },
-  list: { title: 'السيارات', search: 'بحث بالاسم أو اللوحة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'الفلاتر', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة` },
+  list: { title: 'السيارات', search: 'بحث بالاسم أو اللوحة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'الفلاتر', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'الرجوع للخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختر الكل', apply: 'تطبيق', addTitle: 'إضافة عربية' },
+  menu: { label: 'خيارات العربية', lastHour: 'عرض سجل آخر ساعة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال أوامر', follow: 'اتباع', share: 'مشاركة' },
+  follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تعليم الكل كمقروء',
     type: { overspeed: 'تجاوز السرعة', geofence_enter: 'دخول منطقة', geofence_exit: 'خروج من منطقة' },
@@ -25,7 +27,7 @@ export const ar = {
   },
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
-    imei: 'رقم IMEI (15 رقم)', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
+    imei: 'رقم IMEI (15 رقم)', imeiOptional: 'اختياري: لربط جهاز GPS بالعربية', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
   },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
@@ -41,7 +43,7 @@ export const ar = {
     title: 'المناطق', add: 'إضافة منطقة', name: 'اسم المنطقة', radius: 'نصف القطر (متر)', vehicles: 'السيارات المرتبطة', onEnter: 'تنبيه عند الدخول', onExit: 'تنبيه عند الخروج',
     hint: 'اضغط على الخريطة لتحديد مركز المنطقة', save: 'حفظ المنطقة', remove: 'حذف', empty: 'لا توجد مناطق', adminOnly: 'إضافة المناطق للمدير فقط',
   },
-  common: { loading: 'جاري التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم يتصل بعد', language: 'اللغة', meter: 'م' },
+  common: { loading: 'جاري التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم يتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
 };
 export type Strings = typeof ar;

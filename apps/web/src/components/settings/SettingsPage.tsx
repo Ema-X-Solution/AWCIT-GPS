@@ -23,11 +23,11 @@ export function SettingsPage() {
   return (
     <div className="mx-auto h-full max-w-4xl space-y-8 overflow-y-auto p-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-white">{t.settings.title}</h1>
+        <h1 className="text-xl font-bold text-ink">{t.settings.title}</h1>
         <LanguageSwitcher />
       </div>
       <VehiclesPanel vehicles={vehicles} isAdmin={isAdmin} onChange={load} />
-      {isAdmin ? <DevicesPanel devices={devices} vehicles={vehicles} onChange={load} /> : <p className="text-sm text-silver-dim">{t.settings.adminOnly}</p>}
+      {isAdmin ? <DevicesPanel devices={devices} vehicles={vehicles} onChange={load} /> : <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p>}
     </div>
   );
 }

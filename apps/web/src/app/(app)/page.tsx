@@ -1,5 +1,6 @@
+import { Suspense } from 'react';
 import { LiveMap } from '@/components/map/LiveMap';
 
 export default function HomePage() {
-  return <LiveMap />;
+  return <Suspense><LiveMap /></Suspense>;
 }

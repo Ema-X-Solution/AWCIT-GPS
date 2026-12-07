@@ -29,25 +29,25 @@ export function AlertsPage() {
   return (
     <div className="mx-auto h-full max-w-4xl overflow-y-auto p-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-white">{t.alerts.title}</h1>
-        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-lg border border-navy-700 bg-navy-900 px-3 py-1.5 text-sm">
+        <h1 className="text-xl font-bold text-ink">{t.alerts.title}</h1>
+        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-lg bg-shell px-3 py-1.5 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand">
           <option value="">{t.alerts.filterAll}</option>
           {TYPES.map((x) => <option key={x} value={x}>{t.alerts.type[x]}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> {t.alerts.unreadOnly}
         </label>
-        <button onClick={markAll} className="ms-auto rounded-lg bg-navy-800 px-3 py-1.5 text-sm hover:bg-navy-700">{t.alerts.markAll}</button>
+        <button onClick={markAll} className="ms-auto rounded-lg bg-shell-2 px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3">{t.alerts.markAll}</button>
       </div>
-      {alerts.length === 0 && <p className="py-10 text-center text-silver-dim">{t.alerts.empty}</p>}
+      {alerts.length === 0 && <p className="py-10 text-center text-ink-dim">{t.alerts.empty}</p>}
       <ul className="space-y-2">
         {alerts.map((a) => (
-          <li key={a.id} className={`flex items-center justify-between rounded-xl border p-3 ${a.readAt ? 'border-navy-800 bg-navy-900' : 'border-gold/50 bg-navy-800'}`}>
+          <li key={a.id} className={`flex items-center justify-between rounded-xl p-3 ring-1 ${a.readAt ? 'bg-shell ring-line' : 'bg-brand-soft ring-brand/25'}`}>
             <div>
-              <div className={`font-bold ${a.readAt ? 'text-silver' : 'text-gold'}`}>{t.alerts.type[a.type]}</div>
-              <div className="text-sm">{a.vehicle.name}{a.vehicle.plate ? ` · ${a.vehicle.plate}` : ''}</div>
+              <div className={`font-bold ${a.readAt ? 'text-ink' : 'text-brand-strong'}`}>{t.alerts.type[a.type]}</div>
+              <div className="text-sm text-ink-dim">{a.vehicle.name}{a.vehicle.plate ? ` · ${a.vehicle.plate}` : ''}</div>
             </div>
-            <time className="text-xs text-silver-dim">{formatTime(a.occurredAt, t.dateLocale)}</time>
+            <time className="text-xs text-ink-dim">{formatTime(a.occurredAt, t.dateLocale)}</time>
           </li>
         ))}
       </ul>

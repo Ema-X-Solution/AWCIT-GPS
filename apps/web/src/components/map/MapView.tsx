@@ -24,10 +24,12 @@ const NO_TRAIL: TrailPoint[] = [];
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
+  /** Keep this vehicle under the centre of the map as it moves. */
+  followId?: string | null;
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -130,6 +132,15 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     // Only re-centre when the selection changes, not on every live update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
+
+  // Following a vehicle: recentre on every position update, at least at street level.
+  useEffect(() => {
+    if (!followId) return;
+    const v = vehicles.find((x) => x.id === followId);
+    const m = map.current;
+    if (!m || !v || v.lat === null || v.lon === null) return;
+    m.setView([v.lat, v.lon], Math.max(m.getZoom(), 15));
+  }, [followId, vehicles]);
 
   return <div ref={el} className="h-full w-full" />;
 }

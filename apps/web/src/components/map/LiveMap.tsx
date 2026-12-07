@@ -2,14 +2,17 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type L from 'leaflet';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { tokenRole } from '@/lib/auth';
 import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, ListIcon, MinusIcon, PlusIcon } from '../ui/icons';
+import { AddVehicleDialog } from '../vehicles/AddVehicleDialog';
 import { VehicleCard } from '../vehicles/VehicleCard';
 import { VehicleList } from '../vehicles/VehicleList';
 import { VehicleStatsCard } from '../vehicles/VehicleStatsCard';
@@ -28,8 +31,12 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
  */
 export function LiveMap() {
   const t = useT();
-  const { vehicles, loading } = useVehicles();
+  const params = useSearchParams();
+  const { vehicles, loading, reload } = useVehicles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [followId, setFollowId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [canAdd, setCanAdd] = useState(false);
   const [listOpen, setListOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
@@ -37,14 +44,22 @@ export function LiveMap() {
   const [fences, setFences] = useState<Geofence[]>([]);
   const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
+  const following = vehicles.find((v) => v.id === followId) ?? null;
   const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
-  useEffect(() => { if (isPhone()) setListOpen(false); }, []);
+  useEffect(() => { if (isPhone()) setListOpen(false); setCanAdd(tokenRole() === 'admin'); }, []);
+
+  // "Follow" from the vehicles page arrives as ?follow=<id>.
+  useEffect(() => {
+    const id = params.get('follow');
+    if (id) { setSelectedId(id); setFollowId(id); }
+  }, [params]);
 
   /** A row or a marker selects the vehicle; choosing it again closes the card. */
   function select(id: string) {
     setSelectedId((prev) => (prev === id ? null : id));
+    setFollowId((f) => (f && f !== id ? null : f)); // picking another vehicle lets go of the followed one
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
   function fullscreen() {
@@ -55,7 +70,7 @@ export function LiveMap() {
   return (
     <div className="relative h-full overflow-hidden">
       <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer}
-        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} />
+        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
 
       {/* Inline-end corner: language, base map, settings. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
@@ -102,7 +117,9 @@ export function LiveMap() {
           </div>
           <div className="min-h-0 flex-1">
             {loading ? <div className="p-6 text-sm text-ink-dim">{t.common.loading}</div>
-              : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select} />}
+              : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select}
+                  onAdd={canAdd ? () => setAddOpen(true) : undefined}
+                  onFollow={(id) => { setSelectedId(id); setFollowId(id); }} />}
           </div>
         </aside>
       ) : (
@@ -111,6 +128,19 @@ export function LiveMap() {
           <ListIcon className="size-5" />{t.list.title}
         </button>
       )}
+
+      {following && (
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-shell px-3 py-2 text-[12.5px] font-semibold text-ink shadow-xl ring-1 ring-line">
+            <CarIcon className="size-4 shrink-0 text-brand" />
+            <span className="truncate">{t.follow.on(following.name)}</span>
+            <button onClick={() => setFollowId(null)} className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-medium text-ink-dim transition hover:bg-shell-2 hover:text-ink">{t.follow.stop}</button>
+          </div>
+        </div>
+      )}
+
+      <AddVehicleDialog open={addOpen} onClose={() => setAddOpen(false)}
+        onCreated={async (v) => { await reload(); setSelectedId(v.id); }} />
 
       {selected && (
         <div className="absolute bottom-3 end-3 z-[1001] flex items-end gap-3 max-md:inset-x-3 max-md:flex-col">

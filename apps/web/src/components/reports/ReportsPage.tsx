@@ -8,13 +8,13 @@ import { Trip, Vehicle } from '@/lib/types';
 
 type Tab = 'trips' | 'stops' | 'summary';
 const TABS: Tab[] = ['trips', 'stops', 'summary'];
-const field = 'rounded-lg border border-navy-700 bg-navy-950 px-3 py-2 text-sm outline-none focus:border-electric';
+const field = 'rounded-lg bg-shell px-3 py-2 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand';
 /** Sortable local time, "2026-12-02 01:30": reads the same on screen and in Excel. */
 const stamp = (isoTime: string) => new Date(isoTime).toLocaleString('sv-SE').slice(0, 16);
 const iso = (d: Date) => d.toLocaleDateString('sv-SE');
 const daysAgo = (n: number) => iso(new Date(Date.now() - n * 24 * 3600 * 1000));
-const th = 'whitespace-nowrap px-3 py-2 text-start text-xs font-semibold text-silver-dim';
-const td = 'whitespace-nowrap px-3 py-2.5 text-sm text-white';
+const th = 'whitespace-nowrap px-3 py-2 text-start text-xs font-semibold text-ink-dim';
+const td = 'whitespace-nowrap px-3 py-2.5 text-sm text-ink';
 
 /** Trips, stops and a daily summary for one vehicle or all, with CSV export. Built from the trips endpoint. */
 export function ReportsPage() {
@@ -78,41 +78,41 @@ export function ReportsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-3 border-b border-navy-700 bg-navy-900 p-4">
-        <h1 className="text-lg font-bold text-white">{r.title}</h1>
+      <div className="space-y-3 border-b border-line bg-shell p-4">
+        <h1 className="text-lg font-bold text-ink">{r.title}</h1>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs text-silver-dim">{r.vehicle}
+          <label className="flex flex-col gap-1 text-xs text-ink-dim">{r.vehicle}
             <select className={field} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
               <option value="all">{r.allVehicles}</option>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs text-silver-dim">{r.from}
+          <label className="flex flex-col gap-1 text-xs text-ink-dim">{r.from}
             <input className={field} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-silver-dim">{r.to}
+          <label className="flex flex-col gap-1 text-xs text-ink-dim">{r.to}
             <input className={field} type="date" value={to} min={from} max={iso(new Date())} onChange={(e) => setTo(e.target.value)} />
           </label>
-          <button onClick={exportCsv} disabled={table.rows.length === 0} className="rounded-lg bg-electric px-4 py-2 text-sm font-bold text-white hover:bg-electric-600 disabled:opacity-40 md:ms-auto">{r.export}</button>
+          <button onClick={exportCsv} disabled={table.rows.length === 0} className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-strong disabled:opacity-40 md:ms-auto">{r.export}</button>
         </div>
         <div className="flex gap-1 text-sm">
           {TABS.map((k) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 ${tab === k ? 'bg-electric text-white' : 'bg-navy-800 hover:bg-navy-700'}`}>{r.tabs[k]}</button>
+            <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 ${tab === k ? 'bg-brand text-white' : 'bg-shell-2 text-ink-dim hover:bg-shell-3'}`}>{r.tabs[k]}</button>
           ))}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {loading ? <p className="p-6 text-sm text-silver-dim">{t.common.loading}</p>
-          : table.rows.length === 0 ? <p className="p-10 text-center text-sm text-silver-dim">{r.empty}</p>
+        {loading ? <p className="p-6 text-sm text-ink-dim">{t.common.loading}</p>
+          : table.rows.length === 0 ? <p className="p-10 text-center text-sm text-ink-dim">{r.empty}</p>
           : (
             <table className="w-full min-w-max border-collapse">
-              <thead className="sticky top-0 bg-navy-900"><tr>{table.head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-navy-800">
-                {table.rows.map((row, i) => <tr key={i} className="hover:bg-navy-900">{row.map((c, j) => <td key={j} className={td}>{c}</td>)}</tr>)}
+              <thead className="sticky top-0 bg-shell-2"><tr>{table.head.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-line">
+                {table.rows.map((row, i) => <tr key={i} className="hover:bg-shell-2">{row.map((c, j) => <td key={j} className={td}>{c}</td>)}</tr>)}
               </tbody>
             </table>
           )}
-        <p className="p-3 text-xs text-silver-dim">{r.limitNote}</p>
+        <p className="p-3 text-xs text-ink-dim">{r.limitNote}</p>
       </div>
     </div>
   );

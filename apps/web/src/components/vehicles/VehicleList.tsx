@@ -4,26 +4,56 @@ import { useMemo, useState } from 'react';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Vehicle, VehicleStatus } from '@/lib/types';
+import { RowMenu, MenuAction } from '../ui/RowMenu';
 import { BatteryIcon, IgnitionIcon, STATUS_COLOR } from '../ui/StatusBadge';
 import { GaugeIcon, SlidersIcon } from '../ui/icons';
 
-type Filter = 'all' | VehicleStatus;
-const FILTERS: Filter[] = ['all', 'moving', 'idle', 'stopped', 'offline'];
+const iso = (d: Date) => d.toISOString();
 
-interface Props { vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void }
+/** The three trip-history shortcuts in the row menu, worked out at click time. */
+function historyRanges() {
+  const now = new Date();
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  return {
+    lastHour: { from: iso(new Date(now.getTime() - 3_600_000)), to: iso(now) },
+    today: { from: iso(today), to: iso(now) },
+    yesterday: { from: iso(yesterday), to: iso(new Date(today.getTime() - 1)) },
+  };
+}
+
+const tripsHref = (id: string, range: { from: string; to: string }) =>
+  `/trips?vehicle=${id}&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
+
+interface Props {
+  vehicles: Vehicle[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  /** Opens the add-vehicle dialog; only admins get the button. */
+  onAdd?: () => void;
+  /** Keep the map centred on this vehicle. */
+  onFollow?: (id: string) => void;
+}
 
 /** Search, the five status filters and the vehicle rows, all in the light panel beside the map. */
-export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
+export function VehicleList({ vehicles, selectedId, onSelect, onAdd, onFollow }: Props) {
   const t = useT();
-  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(true);
 
   const shown = useMemo(() => vehicles.filter((v) =>
-    (filter === 'all' || v.status === filter) &&
-    `${v.name} ${v.plate ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())), [vehicles, filter, query]);
+    `${v.name} ${v.plate ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())), [vehicles, query]);
 
-  const count = (f: Filter) => (f === 'all' ? vehicles.length : vehicles.filter((v) => v.status === f).length);
+  const menuItems = (v: Vehicle): MenuAction[] => {
+    const r = historyRanges();
+    return [
+      { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, r.lastHour) },
+      { key: 'today', label: t.menu.today, href: tripsHref(v.id, r.today) },
+      { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, r.yesterday) },
+      { key: 'commands', label: t.menu.commands, soon: true },
+      { key: 'follow', label: t.menu.follow, onSelect: () => onFollow?.(v.id) },
+      { key: 'share', label: t.menu.share, soon: true },
+    ];
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -31,26 +61,18 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
         <div className="flex items-center gap-2">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.list.search}
             className="min-w-0 flex-1 rounded-xl bg-shell-2 px-3 py-2.5 text-[13px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand" />
-          <button type="button" onClick={() => setFiltersOpen((o) => !o)} title={t.list.filters} aria-label={t.list.filters}
-            aria-pressed={filtersOpen}
-            className={`grid size-10 shrink-0 place-items-center rounded-xl ring-1 transition ${filtersOpen ? 'bg-brand-soft text-brand-strong ring-brand/30' : 'bg-shell text-ink-dim ring-line hover:bg-shell-2'}`}>
+          {/* The filter opens the vehicles page, where the status filter lives, as on the platform we compare with. */}
+          <Link href="/vehicles" title={t.list.filters} aria-label={t.list.filters}
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
             <SlidersIcon className="size-5" />
-          </button>
-          <Link href="/settings" title={t.list.add} aria-label={t.list.add}
-            className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm transition hover:bg-brand-strong">
-            <span className="text-xl leading-none">+</span>
           </Link>
+          {onAdd && (
+            <button type="button" onClick={onAdd} title={t.list.add} aria-label={t.list.add}
+              className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm transition hover:bg-brand-strong">
+              <span className="text-xl leading-none">+</span>
+            </button>
+          )}
         </div>
-        {filtersOpen && (
-          <div className="grid grid-cols-3 gap-1 text-[11px]">
-            {FILTERS.map((f) => (
-              <button key={f} onClick={() => setFilter(f)}
-                className={`rounded-lg px-1.5 py-1.5 leading-tight transition ${filter === f ? 'bg-brand text-white' : 'bg-shell-2 text-ink-dim hover:bg-shell-3'}`}>
-                {f === 'all' ? t.list.all : t.status[f]} ({count(f)})
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <ul className="min-h-0 flex-1 overflow-y-auto">
@@ -62,10 +84,14 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
               <div role="button" tabIndex={0} onClick={() => onSelect(v.id)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(v.id); } }}
                 aria-pressed={selected}
-                className={`flex cursor-pointer items-center gap-2.5 border-b border-line px-3 py-2.5 transition ${selected ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
-                <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[v.status] }} aria-hidden />
+                className={`group flex cursor-pointer items-start gap-2.5 border-b border-line px-3 py-2.5 transition ${selected ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
+                {/* First in the row, so it sits on the right in Arabic and on the left in English. */}
+                <input type="checkbox" checked={selected} onChange={() => onSelect(v.id)} onClick={(e) => e.stopPropagation()}
+                  aria-label={`${t.list.select} ${v.name}`}
+                  className="mt-0.5 size-[17px] shrink-0 cursor-pointer rounded accent-brand" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[v.status] }} aria-hidden />
                     <span className="truncate text-[13.5px] font-bold text-ink">{v.name}</span>
                     <IgnitionIcon on={v.ignition} />
                     <BatteryIcon pct={v.batteryPct} />
@@ -81,9 +107,8 @@ export function VehicleList({ vehicles, selectedId, onSelect }: Props) {
                     <span className="ms-auto shrink-0">{timeAgo(v.lastPositionAt, t)}</span>
                   </div>
                 </div>
-                <input type="checkbox" checked={selected} onChange={() => onSelect(v.id)} onClick={(e) => e.stopPropagation()}
-                  aria-label={`${t.list.select} ${v.name}`}
-                  className="size-[17px] shrink-0 cursor-pointer rounded accent-brand" />
+                <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={menuItems(v)}
+                  className="mt-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100" />
               </div>
             </li>
           );
