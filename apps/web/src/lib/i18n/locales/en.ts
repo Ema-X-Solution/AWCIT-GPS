@@ -16,7 +16,7 @@ export const en: Strings = {
   status: { moving: 'Moving', idle: 'Idle (engine on)', stopped: 'Stopped (engine off)', offline: 'Offline' },
   vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Time', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V', data: 'Vehicle data', state: 'State', power: 'Power source' },
   map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', settings: 'Settings' },
-  list: { title: 'Vehicles', search: 'Search by name or plate', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
+  list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle' },
   menu: { label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
@@ -43,6 +43,7 @@ export const en: Strings = {
     title: 'Zones', add: 'Add zone', name: 'Zone name', radius: 'Radius (meters)', vehicles: 'Linked vehicles', onEnter: 'Alert on entry', onExit: 'Alert on exit',
     hint: 'Click the map to set the zone center', save: 'Save zone', remove: 'Delete', empty: 'No zones', adminOnly: 'Only admins can add zones',
   },
+  theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
   common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
 };

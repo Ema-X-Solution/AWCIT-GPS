@@ -57,7 +57,7 @@ export function LayerToggle({ layer, onChange, className = '' }: Props) {
                 setOpen(false);
               }}
               className={`rounded-lg px-3 py-2 text-start text-[13px] transition ${
-                id === layer ? 'bg-brand-soft font-bold text-brand-strong' : 'text-ink hover:bg-shell-2'
+                id === layer ? 'bg-brand-soft font-bold text-brand-ink' : 'text-ink hover:bg-shell-2'
               }`}
             >
               {t.map[id]}

@@ -11,6 +11,7 @@ import { useVehicles } from '@/lib/use-vehicles';
 import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, ListIcon, MinusIcon, PlusIcon } from '../ui/icons';
 import { AddVehicleDialog } from '../vehicles/AddVehicleDialog';
 import { VehicleCard } from '../vehicles/VehicleCard';
@@ -74,6 +75,7 @@ export function LiveMap() {
 
       {/* Inline-end corner: language, base map, settings. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
+        <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
         <LayerToggle layer={layer} onChange={setLayer} />
         <Link href="/settings" title={t.map.settings} aria-label={t.map.settings} className={MAP_TOOL_BUTTON}>

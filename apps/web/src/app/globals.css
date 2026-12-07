@@ -25,8 +25,30 @@
   --color-brand: #0aa2e0;
   --color-brand-strong: #0782b6;
   --color-brand-soft: #e6f5fc;
+  --color-brand-ink: #0782b6;
   --font-sans: var(--font-cairo), system-ui, sans-serif;
 }
+
+/* Dark mode re-points the same tokens, so every screen follows without a second stylesheet. */
+html[data-theme='dark'] {
+  --color-shell: #0f1727;
+  --color-shell-2: #131d30;
+  --color-shell-3: #1b2740;
+  --color-line: #26334b;
+  --color-ink: #e8eef8;
+  --color-ink-dim: #94a3ba;
+  --color-brand: #2fa8dd;
+  --color-brand-strong: #1d7fa9;
+  --color-brand-soft: #12314a;
+  --color-brand-ink: #7fd3f5;
+  --color-danger: #ff6b6b;
+  --color-ok: #35d493;
+}
+html { color-scheme: light; }
+html[data-theme='dark'] { color-scheme: dark; }
+
+/* Checkboxes and radios follow the brand in both themes. */
+input[type='checkbox'], input[type='radio'] { accent-color: var(--color-brand); }
 
 html, body { height: 100%; }
 body { background: var(--color-shell-2); color: var(--color-ink); }

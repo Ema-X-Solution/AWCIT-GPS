@@ -16,7 +16,7 @@ export const zh: Strings = {
   status: { moving: '行驶中', idle: '怠速（发动机开启）', stopped: '停止（发动机熄火）', offline: '离线' },
   vehicle: { speed: '速度', ignition: '点火', on: '开启', off: '关闭', lastUpdate: '时间', limit: '限速', plate: '车牌', battery: '电量', address: '地址', none: '暂无数据', kmh: '公里/时', distanceToday: '今日里程', trips: '行程', replay: '回放行程', noTripToday: '今日无行程', powerVehicle: '车辆供电', powerInternal: '内部电池', volt: '伏', data: '车辆数据', state: '状态', power: '供电来源' },
   map: { showList: '显示车辆列表', hideList: '隐藏车辆列表', fullscreen: '全屏', street: '地图', satellite: '卫星', satelliteAr: '卫星（阿拉伯语地名）', satelliteEn: '卫星（英语地名）', fitAll: '显示全部车辆', layers: '地图类型', zoomIn: '放大', zoomOut: '缩小', settings: '设置' },
-  list: { title: '车辆', search: '按名称或车牌搜索', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆' },
+  list: { title: '车辆', search: '按名称或车牌搜索', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆' },
   menu: { label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
@@ -43,6 +43,7 @@ export const zh: Strings = {
     title: '区域', add: '添加区域', name: '区域名称', radius: '半径（米）', vehicles: '关联车辆', onEnter: '进入时提醒', onExit: '离开时提醒',
     hint: '点击地图设置区域中心', save: '保存区域', remove: '删除', empty: '暂无区域', adminOnly: '仅管理员可添加区域',
   },
+  theme: { light: '切换到浅色模式', dark: '切换到深色模式' },
   common: { loading: '加载中...', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭' },
   time: { now: '刚刚', minutes: (n: number) => `${n} 分钟前`, hours: (n: number) => `${n} 小时前`, days: (n: number) => `${n} 天前` },
 };

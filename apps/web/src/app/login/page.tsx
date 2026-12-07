@@ -3,6 +3,7 @@ import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
 import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { api } from '@/lib/api';
 import { setToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
@@ -33,7 +34,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-shell-2 p-4">
+    <div className="relative grid min-h-dvh place-items-center bg-shell-2 p-4">
+      <ThemeToggle className="absolute end-4 top-4 grid size-10 place-items-center rounded-xl bg-shell text-ink-dim shadow-sm ring-1 ring-line hover:text-ink" />
       <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
         <div className="flex justify-center">
           <Logo className="h-14 max-w-[11rem] sm:h-16" />

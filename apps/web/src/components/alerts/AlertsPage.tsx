@@ -44,7 +44,7 @@ export function AlertsPage() {
         {alerts.map((a) => (
           <li key={a.id} className={`flex items-center justify-between rounded-xl p-3 ring-1 ${a.readAt ? 'bg-shell ring-line' : 'bg-brand-soft ring-brand/25'}`}>
             <div>
-              <div className={`font-bold ${a.readAt ? 'text-ink' : 'text-brand-strong'}`}>{t.alerts.type[a.type]}</div>
+              <div className={`font-bold ${a.readAt ? 'text-ink' : 'text-brand-ink'}`}>{t.alerts.type[a.type]}</div>
               <div className="text-sm text-ink-dim">{a.vehicle.name}{a.vehicle.plate ? ` · ${a.vehicle.plate}` : ''}</div>
             </div>
             <time className="text-xs text-ink-dim">{formatTime(a.occurredAt, t.dateLocale)}</time>

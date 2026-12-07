@@ -83,6 +83,7 @@ export function VehiclesPage() {
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="bg-shell-2 text-[11.5px] font-semibold text-ink-dim">
+                  <th className="px-3 py-2.5 text-start">{t.list.vehicleCol}</th>
                   <th className="px-3 py-2.5 text-start">{t.vehicle.state}</th>
                   <th className="px-3 py-2.5 text-start">{t.vehicle.plate}</th>
                   <th className="px-3 py-2.5 text-start">{t.vehicle.speed}</th>
@@ -94,11 +95,13 @@ export function VehiclesPage() {
                 {shown.map((v) => (
                   <tr key={v.id} className="transition hover:bg-shell-2">
                     <td className="px-3 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[v.status] }} aria-hidden />
-                        <span className="font-bold text-ink">{v.name}</span>
-                        <span className="text-[11.5px] text-ink-dim">{t.status[v.status]}</span>
-                      </div>
+                      <span className="font-bold text-ink">{v.name}</span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="flex items-center gap-1.5 text-[11.5px] text-ink-dim">
+                        <span className="size-2 shrink-0 rounded-full ring-1 ring-ink/25" style={{ background: STATUS_COLOR[v.status] }} aria-hidden />
+                        {t.status[v.status]}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5 text-ink-dim"><span dir="auto">{v.plate ?? '—'}</span></td>
                     <td className="px-3 py-2.5 text-ink-dim">

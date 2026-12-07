@@ -36,7 +36,7 @@ export function GeofenceForm({ vehicles, center, radiusM, onRadius, onSaved }: P
   return (
     <form onSubmit={submit} className="space-y-3 border-b border-line p-3">
       <h2 className="font-bold text-ink">{t.geofences.add}</h2>
-      <p className={`text-xs ${center ? 'font-semibold text-brand-strong' : 'text-ink-dim'}`}>{center ? `${center.lat.toFixed(5)}, ${center.lon.toFixed(5)}` : t.geofences.hint}</p>
+      <p className={`text-xs ${center ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>{center ? `${center.lat.toFixed(5)}, ${center.lon.toFixed(5)}` : t.geofences.hint}</p>
       <input className={field} placeholder={t.geofences.name} required value={name} onChange={(e) => setName(e.target.value)} />
       <label className="block space-y-1 text-xs">
         <span>{t.geofences.radius}: {radiusM}</span>

@@ -79,12 +79,12 @@ export function TripsPage() {
           <input className={`${field} w-full`} type="date" value={date} max={today()}
             onChange={(e) => { setDate(e.target.value); setRange(null); }} aria-label={t.trips.date} />
           {range && (
-            <div className="flex items-center gap-1.5 rounded-lg bg-brand-soft px-2 py-1.5 text-[11px] font-semibold text-brand-strong">
+            <div className="flex items-center gap-1.5 rounded-lg bg-brand-soft px-2 py-1.5 text-[11px] font-semibold text-brand-ink">
               <span className="min-w-0 flex-1 truncate">
                 {formatTime(range.from, t.dateLocale)} - {formatTime(range.to, t.dateLocale)}
               </span>
               <button type="button" onClick={() => setRange(null)} aria-label={t.common.close}
-                className="grid size-4 shrink-0 place-items-center rounded text-brand-strong/70 hover:bg-white/60 hover:text-brand-strong">×</button>
+                className="grid size-4 shrink-0 place-items-center rounded text-brand-ink/70 hover:bg-shell-3 hover:text-brand-ink">×</button>
             </div>
           )}
         </div>
