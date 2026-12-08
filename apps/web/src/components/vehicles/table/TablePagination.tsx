@@ -45,7 +45,7 @@ export function TablePagination({ page, totalPages, total, pageSize, onPage, onP
 
       <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="previous"
         className="grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 hover:text-ink disabled:opacity-40">
-        <ChevronIcon className="size-3.5 rotate-180 rtl:rotate-0" />
+        <ChevronIcon className="size-3.5 rotate-180" />
       </button>
       {windowOf(page, Math.max(1, totalPages)).map((n) => (
         <button key={n} type="button" onClick={() => onPage(n)}
@@ -56,7 +56,7 @@ export function TablePagination({ page, totalPages, total, pageSize, onPage, onP
       ))}
       <button type="button" onClick={() => onPage(page + 1)} disabled={page >= totalPages} aria-label="next"
         className="grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 hover:text-ink disabled:opacity-40">
-        <ChevronIcon className="size-3.5 rtl:rotate-180" />
+        <ChevronIcon className="size-3.5" />
       </button>
 
       <label className="flex items-center gap-2">

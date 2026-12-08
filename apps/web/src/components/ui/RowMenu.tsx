@@ -20,9 +20,29 @@ export interface MenuAction {
  * The three-dot menu on a row. It opens in place, closes on an outside click or Escape,
  * and marks the entries whose screen does not exist yet instead of pretending they work.
  */
+const MENU_WIDTH = 182;
+const ITEM_HEIGHT = 34;
+const GAP = 4;
+
 export function RowMenu({ label, soonLabel, items, className = '' }: { label: string; soonLabel: string; items: MenuAction[]; className?: string }) {
   const [open, setOpen] = useState(false);
+  /** Where the menu sits, worked out from the button so it never leaves the screen. */
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  const place = () => {
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    const height = items.length * ITEM_HEIGHT + 8;
+    const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+    // In Arabic the menu hangs to the left of the button, on its own right edge; the other way round in English.
+    let left = rtl ? r.right - MENU_WIDTH : r.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - MENU_WIDTH - 8));
+    // Below the button when there is room, above it when the row is near the bottom of the screen.
+    const top = r.bottom + height + GAP <= window.innerHeight - 8 ? r.bottom + GAP : Math.max(8, r.top - height - GAP);
+    setPos({ top, left });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -33,7 +53,7 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const rowClass = 'flex h-[34px] items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink transition hover:bg-shell-2';
+  const rowClass = 'flex h-[34px] w-full items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink transition hover:bg-shell-2';
   // A fixed 16px column holds every glyph, so they all sit on one line however long the label is.
   const glyph = (key?: MenuIconKey) => {
     const Glyph = key ? MENU_ICONS[key] : null;
@@ -43,30 +63,33 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
       </span>
     );
   };
-  const soonBadge = <span className="shrink-0 rounded-full bg-shell-3 px-1 py-0.5 text-[8.5px] font-semibold text-ink-dim">{soonLabel}</span>;
+  // The label takes the room that is left and ends in an ellipsis, so the chip always keeps its own place beside it.
+  const text = (label: string) => <span className="min-w-0 flex-1 truncate">{label}</span>;
+  const soonBadge = <span className="ms-1 shrink-0 rounded-full bg-shell-3 px-1 py-0.5 text-[8.5px] font-semibold text-ink-dim">{soonLabel}</span>;
 
   return (
     <div ref={box} className={`relative shrink-0 ${className}`}>
-      <button type="button" onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+      <button ref={button} type="button" onClick={(e) => { e.stopPropagation(); if (!open) place(); setOpen((o) => !o); }}
         aria-label={label} title={label} aria-expanded={open} aria-haspopup="menu"
         className={`grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
         <KebabIcon className="size-3.5" />
       </button>
-      {open && (
+      {open && pos && (
         <div role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
-          className="absolute end-0 top-full z-40 mt-1 flex min-w-[162px] flex-col whitespace-nowrap rounded-lg bg-shell p-1 shadow-lg">
+          style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
+          className="fixed z-[2500] flex flex-col rounded-lg bg-shell p-1 shadow-lg ring-1 ring-line">
           {items.map((item) => item.soon ? (
             <span key={item.key} role="menuitem" aria-disabled="true"
-              className="flex h-[34px] cursor-not-allowed items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink-dim/60">
-              {glyph(item.icon)}{item.label}{soonBadge}
+              className="flex h-[34px] w-full cursor-not-allowed items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink-dim/60">
+              {glyph(item.icon)}{text(item.label)}{soonBadge}
             </span>
           ) : item.href ? (
             <Link key={item.key} role="menuitem" href={item.href} onClick={() => setOpen(false)} className={rowClass}>
-              {glyph(item.icon)}{item.label}
+              {glyph(item.icon)}{text(item.label)}
             </Link>
           ) : (
             <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }} className={rowClass}>
-              {glyph(item.icon)}{item.label}
+              {glyph(item.icon)}{text(item.label)}
             </button>
           ))}
         </div>

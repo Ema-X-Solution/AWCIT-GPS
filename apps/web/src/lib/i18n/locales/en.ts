@@ -43,7 +43,7 @@ export const en: Strings = {
     },
   },
   vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Time', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V', data: 'Vehicle data', state: 'State', power: 'Power source' },
-  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', settings: 'Settings' },
+  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', cluster: 'Cluster devices', objects: 'Show devices', geofences: 'Geofences', routes: 'Routes', poi: 'Points of interest', names: 'Show names', trail: 'Show trail', traffic: 'Traffic', tools: 'Map tools', settings: 'Settings' },
   widgets: {
     sensors: 'Sensors', maintenance: 'Maintenance', cameras: 'Cameras', state: 'State',
     stopDuration: 'Stopped for', driver: 'Driver', engineState: 'Engine state', engineHours: 'Engine hours',
@@ -89,7 +89,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' },
+  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
@@ -121,4 +121,24 @@ export const en: Strings = {
   theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
   common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
+  window: {
+    title: 'Device window', plate: 'Plate', group: 'Group', lastConnection: 'Last connection',
+    identity: 'Vehicle', position: 'Position and state', device: 'Device', sim: 'SIM',
+    imei: 'IMEI', deviceEnabled: 'Device enabled', installDate: 'Install date', type: 'Type',
+    simActivated: 'SIM activated', simExpires: 'SIM expires', registration: 'Registration no.', vin: 'VIN',
+    detection: 'Motion detection', gpsCheck: 'GPS check', detectMoveBy: 'Detect movement by', detectSpeedBy: 'Detect speed by',
+    minMoveSpeed: 'Minimum moving speed', fuel: 'Fuel', fuelIncrease: 'Increase threshold', fuelTheft: 'Theft threshold',
+    trail: 'Trail', trailColor: 'Trail colour', trailLength: 'Trail length', history: 'History',
+    yes: 'Yes', no: 'No',
+    name: 'Name', template: 'Template', add: 'Add', edit: 'Edit', duplicate: 'That name is already used on this vehicle',
+    expiresAt: 'Expires at', expiryType: 'Expiry type', period: 'Period', lastServiceAt: 'Last service',
+    departureEventCapture: 'Capture the departure event', renewAfterExpiry: 'Renew after expiry', allowExpiredValue: 'Allow an expired value',
+    currentOdometer: 'Current odometer', currentEngineHours: 'Current engine hours', description: 'Description', email: 'Email',
+    expired: 'Expired', expiryTypes: { date: 'Date', odometer: 'Odometer', engineHours: 'Engine hours' },
+    model: 'Model', showPiece: 'Show piece', ftpUsername: 'FTP user', ftpPassword: 'FTP password', stored: 'Stored', passwordClear: 'Type a new password, or leave it empty to clear it',
+    date: 'Date', expenseType: 'Type', quantity: 'Quantity', unitCost: 'Unit price', total: 'Total', supplier: 'Supplier', buyer: 'Buyer', invoiceNumber: 'Invoice no.', notes: 'Notes',
+    notYet: 'This screen is still being built.',
+    tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
+  },
+
 };

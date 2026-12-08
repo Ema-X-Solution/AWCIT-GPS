@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} ${notoSc.variable} ${notoHi.variable}`}>
+    <html lang="ar" dir="rtl" suppressHydrationWarning className={`${cairo.variable} ${notoSc.variable} ${notoHi.variable}`}>
       <head>
         {/* The saved choice, or the system preference on a first visit, applied before first paint. */}
         <script dangerouslySetInnerHTML={{ __html:

@@ -14,13 +14,16 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
+import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { GroupDialog } from '../vehicles/groups/GroupDialog';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
-import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
-import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
+import { CarIcon, ChevronIcon, KebabIcon, WidgetsIcon } from '../ui/icons';
+import { MAP_TOOL_BUTTON } from './LayerToggle';
+import { MapRail } from './MapRail';
+import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 // Leaflet touches `window`, so it only loads in the browser.
@@ -57,15 +60,20 @@ export function LiveMap() {
   const [stripOpen, setStripOpen] = useState(true);
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The vehicle whose device window is open, from a marker double-click. */
+  const [windowId, setWindowId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
+  // The rail's switches: cluster, vehicles, geofences, routes, POI, names, trail and traffic.
+  const [tools, setTools] = useState<MapTools>(DEFAULT_MAP_TOOLS);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
   const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
   const following = vehicles.find((v) => v.id === followId) ?? null;
+  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
   const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
@@ -92,23 +100,20 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} layer={layer}
-        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
+      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} onOpen={setWindowId} layer={layer}
+        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} tools={tools} />
 
-      {/* Inline-end corner: the theme, the language and the base map, as the platform has it. */}
+      {/* Inline-end corner: the theme and the language, as the platform has it. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
         <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
-        <LayerToggle layer={layer} onChange={setLayer} />
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
-      <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2">
-        <button className={MAP_RAIL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon className="size-5" /></button>
-        <button className={MAP_RAIL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}><PlusIcon className="size-5" /></button>
-        <button className={MAP_RAIL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}><MinusIcon className="size-5" /></button>
-        <button className={`${MAP_RAIL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon className="size-5" /></button>
-      </div>
+      <MapRail tools={tools} onToggle={(key) => setTools((s) => ({ ...s, [key]: !s[key] }))}
+        onFit={() => setFitSignal((n) => n + 1)}
+        onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
+        onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
 
       {listOpen ? (
         <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
@@ -177,6 +182,11 @@ export function LiveMap() {
         groups={groups} onClose={() => setGroupDialog(false)} onSaved={() => { setGroupDialog(false); reload(); }} />
       <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
         onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
+
+      {windowVehicle && (
+        <VehicleWindow vehicle={windowVehicle} onClose={() => setWindowId(null)}
+          onLocate={() => { setSelectedId(windowVehicle.id); setFollowId(windowVehicle.id); }} />
+      )}
 
       {selected && stripOpen && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}

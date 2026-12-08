@@ -33,7 +33,7 @@ describe('the table query', () => {
 
 describe('the column catalogue', () => {
   test('opens on the platform five columns', () => {
-    expect(DEFAULT_COLUMN_KEYS).toEqual(['name', 'imei', 'online', 'lastSeen', 'simExpires']);
+    expect(DEFAULT_COLUMN_KEYS).toEqual(['name', 'imei', 'online', 'expiresAt', 'lastSeen']);
     expect(visibleColumns([]).map((c) => c.key)).toEqual(DEFAULT_COLUMN_KEYS);
   });
 
@@ -41,9 +41,18 @@ describe('the column catalogue', () => {
     expect(visibleColumns(['lastSeen', 'nonsense', 'name']).map((c) => c.key)).toEqual(['lastSeen', 'name']);
   });
 
+  test('a column with no data never reaches the table', () => {
+    expect(visibleColumns(['vin', 'name']).map((c) => c.key)).toEqual(['name']);
+  });
+
+  test('an order saved before the forty columns comes back in the platform order', () => {
+    expect(visibleColumns(['name', 'imei', 'online', 'lastSeen', 'simExpires']).map((c) => c.key))
+      .toEqual(['name', 'imei', 'online', 'expiresAt', 'lastSeen']);
+  });
+
   test('only the columns the api can sort by carry a sort key', () => {
     const sortable = TABLE_COLUMNS.filter((c) => c.sort).map((c) => c.sort);
-    expect(sortable.sort()).toEqual(['group', 'imei', 'lastSeen', 'name', 'plate', 'simExpires', 'speedKmh', 'status']);
+    expect(sortable.sort()).toEqual(['group', 'imei', 'lastSeen', 'name', 'plate', 'simExpires', 'speedKmh']);
   });
 });
 
