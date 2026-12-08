@@ -130,6 +130,7 @@ export const en: Strings = {
     minMoveSpeed: 'Minimum moving speed', fuel: 'Fuel', fuelIncrease: 'Increase threshold', fuelTheft: 'Theft threshold',
     trail: 'Trail', trailColor: 'Trail colour', trailLength: 'Trail length', history: 'History',
     yes: 'Yes', no: 'No',
+    name: 'Name', template: 'Template', add: 'Add', edit: 'Edit', duplicate: 'That name is already used on this vehicle',
     notYet: 'This screen is still being built.',
     tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
   },

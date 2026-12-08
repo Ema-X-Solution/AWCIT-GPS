@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/format';
 import { Vehicle } from '@/lib/types';
 import { historyRanges, tripsHref } from '../menu/vehicleMenuItems';
+import { SensorsTab } from './SensorsTab';
 import { CloseIcon, EyeIcon } from '../../ui/icons';
 
 /** The platform's nine tabs, in its own order and wording. */
@@ -12,7 +13,7 @@ const TABS = ['main', 'icons', 'advanced', 'sensors', 'maintenance', 'accuracy',
 type TabKey = typeof TABS[number];
 
 /** The four tabs whose data this screen already holds. */
-const BUILT: TabKey[] = ['main', 'advanced', 'accuracy', 'tail'];
+const BUILT: TabKey[] = ['main', 'advanced', 'sensors', 'accuracy', 'tail'];
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -121,6 +122,8 @@ export function VehicleWindow({ vehicle, onClose, onLocate }: { vehicle: Vehicle
               </Panel>
             </div>
           )}
+
+          {tab === 'sensors' && <SensorsTab vehicleId={vehicle.id} />}
 
           {tab === 'accuracy' && (
             <div className="grid gap-3 md:grid-cols-2">

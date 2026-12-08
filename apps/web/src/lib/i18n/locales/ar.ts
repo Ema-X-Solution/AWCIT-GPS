@@ -133,6 +133,7 @@ export const ar = {
     minMoveSpeed: 'أقل سرعة حركة', fuel: 'الوقود', fuelIncrease: 'حد الزيادة', fuelTheft: 'حد السرقة',
     trail: 'الذيل', trailColor: 'لون الذيل', trailLength: 'طول الذيل', history: 'السجل',
     yes: 'نعم', no: 'لا',
+    name: 'الاسم', template: 'القالب', add: 'إضافة', edit: 'تعديل', duplicate: 'الاسم مستخدم بالفعل على نفس العربية',
     notYet: 'الشاشة دي لسه بتتبني.',
     tabs: { main: 'رئيسي', icons: 'الايقونات', advanced: 'متقدم', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', accuracy: 'دقة', tail: 'ذيل', expenses: 'نفقات', cameras: 'كاميرات' },
   },

@@ -130,6 +130,7 @@ export const zh: Strings = {
     minMoveSpeed: '最低移动速度', fuel: '燃油', fuelIncrease: '增加阈值', fuelTheft: '被盗阈值',
     trail: '轨迹', trailColor: '轨迹颜色', trailLength: '轨迹长度', history: '历史',
     yes: '是', no: '否',
+    name: '名称', template: '模板', add: '添加', edit: '编辑', duplicate: '该名称在此车辆上已存在',
     notYet: '此页面仍在开发中。',
     tabs: { main: '主要', icons: '图标', advanced: '高级', sensors: '传感器', maintenance: '维护', accuracy: '精度', tail: '轨迹', expenses: '费用', cameras: '摄像头' },
   },

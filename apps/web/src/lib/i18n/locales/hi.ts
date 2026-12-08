@@ -130,6 +130,7 @@ export const hi: Strings = {
     minMoveSpeed: 'न्यूनतम गति', fuel: 'ईंधन', fuelIncrease: 'वृद्धि सीमा', fuelTheft: 'चोरी सीमा',
     trail: 'पथ', trailColor: 'पथ रंग', trailLength: 'पथ लंबाई', history: 'इतिहास',
     yes: 'हाँ', no: 'नहीं',
+    name: 'नाम', template: 'टेम्पलेट', add: 'जोड़ें', edit: 'संपादित करें', duplicate: 'यह नाम इस वाहन पर पहले से है',
     notYet: 'यह स्क्रीन अभी बन रही है।',
     tabs: { main: 'मुख्य', icons: 'आइकन', advanced: 'उन्नत', sensors: 'सेंसर', maintenance: 'रखरखाव', accuracy: 'सटीकता', tail: 'पथ', expenses: 'खर्च', cameras: 'कैमरे' },
   },
