@@ -117,7 +117,8 @@ export function LiveMap() {
             <div className="relative ms-auto">
               <button ref={menuBtn} onClick={() => {
                 const r = menuBtn.current?.getBoundingClientRect();
-                if (r) setMenuPos({ top: r.bottom + 5, left: r.left });
+                // The button's own box is invisible, so the menu lines up on the glyph's edge.
+                if (r) setMenuPos({ top: r.bottom + 5, left: r.left + 8 });
                 setMenuOpen((o) => !o);
               }} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
                 className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
