@@ -1,11 +1,14 @@
 'use client';
 import { useT } from '@/lib/i18n';
-import { formatTableTime } from '@/lib/format';
+import { formatTableDate, formatTableTime } from '@/lib/format';
 import type { VehicleTableRow } from '@/lib/types';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { CellKind } from './vehicleColumns';
 
 /** The row read through the column's key: the same names the api uses. */
+/** What a cell shows when the row has nothing for it. Only the last contact says it never called. */
+const EMPTY = '—';
+
 const valueOf = (row: VehicleTableRow, key: string): unknown => ({
   name: row.name, status: row.status, plate: row.plate, imei: row.imei, group: row.groupName,
   online: row.online, lastSeen: row.lastPositionAt, speed: row.speedKmh, ignition: row.ignition,
@@ -30,17 +33,19 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
     );
   }
   if (kind === 'bool') {
-    if (value === null || value === undefined) return <span className="text-ink-dim">{t.common.never}</span>;
+    if (value === null || value === undefined) return <span className="text-ink-dim">{EMPTY}</span>;
     return <span className={value ? 'text-emerald-600' : 'text-ink-dim'}>{value ? t.table.yes : t.table.no}</span>;
   }
-  if (kind === 'date') {
-    // The platform shows an absolute time in the table, never "5 minutes ago".
-    if (!value) return <span className="text-ink-dim">{t.common.never}</span>;
-    return <span dir="ltr" className="inline-block whitespace-nowrap tabular-nums">{formatTableTime(String(value))}</span>;
+  if (kind === 'date' || kind === 'dateOnly') {
+    // The platform shows an absolute time in the table, never "5 minutes ago"; a column that is
+    // only a date keeps just the date, and a row that never called says so only in last contact.
+    if (!value) return <span className="text-ink-dim">{columnKey === 'lastSeen' ? t.common.never : EMPTY}</span>;
+    const text = kind === 'dateOnly' ? formatTableDate(String(value)) : formatTableTime(String(value));
+    return <span dir="ltr" className="inline-block whitespace-nowrap tabular-nums">{text}</span>;
   }
-  if (kind === 'speed') return <span className="tabular-nums">{value === null || value === undefined ? t.common.never : `${Math.round(Number(value))} ${t.vehicle.kmh}`}</span>;
-  if (kind === 'percent') return <span className="tabular-nums">{value === null || value === undefined ? t.common.never : `${value}%`}</span>;
+  if (kind === 'speed') return <span className="tabular-nums">{value === null || value === undefined ? EMPTY : `${Math.round(Number(value))} ${t.vehicle.kmh}`}</span>;
+  if (kind === 'percent') return <span className="tabular-nums">{value === null || value === undefined ? EMPTY : `${value}%`}</span>;
   const text = value === null || value === undefined || value === '' ? null : String(value);
-  if (columnKey === 'engineStatus') return <span>{text === 'on' ? t.vehicle.on : text === 'off' ? t.vehicle.off : t.common.never}</span>;
-  return <span className="truncate">{text ?? <span className="text-ink-dim">{t.common.never}</span>}</span>;
+  if (columnKey === 'engineStatus') return <span>{text === 'on' ? t.vehicle.on : text === 'off' ? t.vehicle.off : EMPTY}</span>;
+  return <span className="truncate">{text ?? <span className="text-ink-dim">{EMPTY}</span>}</span>;
 }

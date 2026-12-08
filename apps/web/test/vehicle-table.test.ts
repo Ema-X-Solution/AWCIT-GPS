@@ -55,3 +55,11 @@ describe('the table time', () => {
     expect(formatTableTime('not a date')).toBe('');
   });
 });
+
+describe('the table date', () => {
+  test('keeps only the day for a column where a time means nothing', async () => {
+    const { formatTableDate } = await import('../src/lib/format');
+    expect(formatTableDate(new Date(2026, 11, 8, 4, 47).toISOString())).toBe('08-12-2026');
+    expect(formatTableDate('nope')).toBe('');
+  });
+});
