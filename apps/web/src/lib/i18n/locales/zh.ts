@@ -136,6 +136,7 @@ export const zh: Strings = {
     currentOdometer: '当前里程', currentEngineHours: '当前发动机小时', description: '描述', email: '邮箱',
     expired: '已过期', expiryTypes: { date: '日期', odometer: '里程', engineHours: '发动机小时' },
     model: '型号', showPiece: '显示部件', ftpUsername: 'FTP 用户', ftpPassword: 'FTP 密码', stored: '已保存', passwordClear: '输入新密码，留空则清除',
+    date: '日期', expenseType: '类型', quantity: '数量', unitCost: '单价', total: '合计', supplier: '供应商', buyer: '采购人', invoiceNumber: '发票号', notes: '备注',
     notYet: '此页面仍在开发中。',
     tabs: { main: '主要', icons: '图标', advanced: '高级', sensors: '传感器', maintenance: '维护', accuracy: '精度', tail: '轨迹', expenses: '费用', cameras: '摄像头' },
   },

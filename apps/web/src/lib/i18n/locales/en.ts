@@ -136,6 +136,7 @@ export const en: Strings = {
     currentOdometer: 'Current odometer', currentEngineHours: 'Current engine hours', description: 'Description', email: 'Email',
     expired: 'Expired', expiryTypes: { date: 'Date', odometer: 'Odometer', engineHours: 'Engine hours' },
     model: 'Model', showPiece: 'Show piece', ftpUsername: 'FTP user', ftpPassword: 'FTP password', stored: 'Stored', passwordClear: 'Type a new password, or leave it empty to clear it',
+    date: 'Date', expenseType: 'Type', quantity: 'Quantity', unitCost: 'Unit price', total: 'Total', supplier: 'Supplier', buyer: 'Buyer', invoiceNumber: 'Invoice no.', notes: 'Notes',
     notYet: 'This screen is still being built.',
     tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
   },

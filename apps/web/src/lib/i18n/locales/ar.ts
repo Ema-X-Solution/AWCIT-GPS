@@ -139,6 +139,7 @@ export const ar = {
     currentOdometer: 'العدّاد الحالي', currentEngineHours: 'ساعات المحرك', description: 'الوصف', email: 'البريد',
     expired: 'منتهي', expiryTypes: { date: 'تاريخ', odometer: 'عدّاد', engineHours: 'ساعات المحرك' },
     model: 'الموديل', showPiece: 'إظهار القطعة', ftpUsername: 'مستخدم FTP', ftpPassword: 'كلمة سر FTP', stored: 'محفوظة', passwordClear: 'اكتب كلمة سر جديدة، أو سيبها فاضية لمسحها',
+    date: 'التاريخ', expenseType: 'النوع', quantity: 'الكمية', unitCost: 'سعر الوحدة', total: 'الإجمالي', supplier: 'المورد', buyer: 'المشتري', invoiceNumber: 'رقم الفاتورة', notes: 'ملاحظات',
     notYet: 'الشاشة دي لسه بتتبني.',
     tabs: { main: 'رئيسي', icons: 'الايقونات', advanced: 'متقدم', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', accuracy: 'دقة', tail: 'ذيل', expenses: 'نفقات', cameras: 'كاميرات' },
   },

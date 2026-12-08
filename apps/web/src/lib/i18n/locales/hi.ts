@@ -136,6 +136,7 @@ export const hi: Strings = {
     currentOdometer: 'वर्तमान ओडोमीटर', currentEngineHours: 'वर्तमान इंजन घंटे', description: 'विवरण', email: 'ईमेल',
     expired: 'समाप्त', expiryTypes: { date: 'तिथि', odometer: 'ओडोमीटर', engineHours: 'इंजन घंटे' },
     model: 'मॉडल', showPiece: 'भाग दिखाएँ', ftpUsername: 'FTP उपयोगकर्ता', ftpPassword: 'FTP पासवर्ड', stored: 'सहेजा गया', passwordClear: 'नया पासवर्ड लिखें, या खाली छोड़ें तो हट जाएगा',
+    date: 'तारीख', expenseType: 'प्रकार', quantity: 'मात्रा', unitCost: 'इकाई मूल्य', total: 'कुल', supplier: 'आपूर्तिकर्ता', buyer: 'खरीदार', invoiceNumber: 'चालान संख्या', notes: 'टिप्पणियाँ',
     notYet: 'यह स्क्रीन अभी बन रही है।',
     tabs: { main: 'मुख्य', icons: 'आइकन', advanced: 'उन्नत', sensors: 'सेंसर', maintenance: 'रखरखाव', accuracy: 'सटीकता', tail: 'पथ', expenses: 'खर्च', cameras: 'कैमरे' },
   },
