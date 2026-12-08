@@ -55,10 +55,14 @@ export class VehicleGroupsService {
       state: query.state,
       seenFromSeconds: query.seenFromSeconds,
       seenToSeconds: query.seenToSeconds,
+      online: query.online,
+      offline: query.offline,
     };
     const filtered = !!query.state?.length
       || query.seenFromSeconds !== undefined
-      || query.seenToSeconds !== undefined;
+      || query.seenToSeconds !== undefined
+      || query.online !== undefined
+      || query.offline !== undefined;
     if (filtered) {
       for (const key of query.state ?? []) {
         if (!stateOption(key)) throw new BadRequestException(`unknown state "${key}"`);

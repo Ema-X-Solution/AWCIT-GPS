@@ -90,6 +90,23 @@ describe('buildVehicleWhere: the rest of the filter', () => {
     });
   });
 
+  test('online and offline are minutes on the last contact, and both apply together', () => {
+    expect(buildVehicleWhere({ online: 5 }, ctx)).toEqual({
+      AND: [{ lastPositionAt: { gte: new Date(now.getTime() - 300_000) } }],
+    });
+    // A vehicle that never reported counts as contacted long ago.
+    expect(buildVehicleWhere({ offline: 30 }, ctx)).toEqual({
+      AND: [{ OR: [
+        { lastPositionAt: null },
+        { lastPositionAt: { lte: new Date(now.getTime() - 1_800_000) } },
+      ] }],
+    });
+    expect(buildVehicleWhere({ online: 0 }, ctx)).toEqual({ AND: [{ lastPositionAt: { gte: now } }] });
+    // Both together narrow, they do not widen: two clauses, AND-ed.
+    const both = buildVehicleWhere({ online: 120, offline: 0 }, ctx) as { AND: unknown[] };
+    expect(both.AND).toHaveLength(2);
+  });
+
   test('groups filter by membership, "none" by having none', () => {
     expect(buildVehicleWhere({ groupId }, ctx)).toEqual({ AND: [{ groupId }] });
     expect(buildVehicleWhere({ groupId: 'none' }, ctx)).toEqual({ AND: [{ groupId: null }] });

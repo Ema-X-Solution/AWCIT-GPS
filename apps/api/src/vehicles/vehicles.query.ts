@@ -28,6 +28,17 @@ export class VehicleFilterQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0)
   seenToSeconds?: number;
 
+  /**
+   * Minutes. The platform's own last-contact fields, both in minutes and AND-ed:
+   * online=N keeps the vehicles contacted within the last N minutes,
+   * offline=M keeps the ones last contacted M minutes ago or earlier.
+   */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  online?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  offline?: number;
+
   /** A group id, or "none" for the vehicles that are in no group. */
   @IsOptional() @Matches(/^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, {
     message: 'groupId must be a group id or "none"',
