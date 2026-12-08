@@ -43,7 +43,7 @@ export const hi: Strings = {
     },
   },
   vehicle: { speed: 'गति', ignition: 'इग्निशन', on: 'चालू', off: 'बंद', lastUpdate: 'समय', limit: 'गति सीमा', plate: 'नंबर प्लेट', battery: 'बैटरी', address: 'पता', none: 'कोई डेटा नहीं', kmh: 'किमी/घं', distanceToday: 'आज की दूरी', trips: 'यात्राएँ', replay: 'यात्रा दोबारा देखें', noTripToday: 'आज कोई यात्रा नहीं', powerVehicle: 'वाहन पावर', powerInternal: 'आंतरिक बैटरी', volt: 'वोल्ट', data: 'वाहन डेटा', state: 'स्थिति', power: 'पावर स्रोत' },
-  map: { showList: 'वाहन सूची दिखाएँ', hideList: 'वाहन सूची छिपाएँ', fullscreen: 'पूर्ण स्क्रीन', street: 'मैप', satellite: 'सैटेलाइट', satelliteAr: 'सैटेलाइट (अरबी नाम)', satelliteEn: 'सैटेलाइट (अंग्रेज़ी नाम)', fitAll: 'सभी वाहन दिखाएँ', layers: 'मैप प्रकार', zoomIn: 'ज़ूम इन', zoomOut: 'ज़ूम आउट', settings: 'सेटिंग्स' },
+  map: { showList: 'वाहन सूची दिखाएँ', hideList: 'वाहन सूची छिपाएँ', fullscreen: 'पूर्ण स्क्रीन', street: 'मैप', satellite: 'सैटेलाइट', satelliteAr: 'सैटेलाइट (अरबी नाम)', satelliteEn: 'सैटेलाइट (अंग्रेज़ी नाम)', fitAll: 'सभी वाहन दिखाएँ', layers: 'मैप प्रकार', zoomIn: 'ज़ूम इन', zoomOut: 'ज़ूम आउट', cluster: 'क्लस्टर', objects: 'डिवाइस दिखाएँ', geofences: 'जियोफ़ेंस', routes: 'मार्ग', poi: 'रुचि के स्थान', names: 'नाम दिखाएँ', trail: 'ट्रेल दिखाएँ', traffic: 'ट्रैफ़िक', tools: 'मैप टूल', settings: 'सेटिंग्स' },
   widgets: {
     sensors: 'सेंसर', maintenance: 'रखरखाव', cameras: 'कैमरे', state: 'स्थिति',
     stopDuration: 'रुके रहने की अवधि', driver: 'चालक', engineState: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',

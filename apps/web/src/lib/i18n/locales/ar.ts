@@ -47,7 +47,7 @@ export const ar = {
     },
   },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'يعمل', off: 'متوقف', lastUpdate: 'وقت آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية السيارة', powerInternal: 'البطارية الداخلية', volt: 'فولت', data: 'بيانات السيارة', state: 'الحالة', power: 'مصدر الطاقة' },
-  map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربية', satelliteEn: 'قمر صناعي بالإنجليزية', fitAll: 'عرض جميع السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', settings: 'الإعدادات' },
+  map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربية', satelliteEn: 'قمر صناعي بالإنجليزية', fitAll: 'عرض جميع السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', cluster: 'تجميع الأجهزة', objects: 'عرض الأجهزة', geofences: 'الحدود الجغرافية', routes: 'المسارات', poi: 'نقاط الاهتمام', names: 'عرض الأسماء', trail: 'عرض الأثر', traffic: 'حركة المرور', tools: 'أدوات الخريطة', settings: 'الإعدادات' },
   widgets: {
     sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', cameras: 'الكاميرات', state: 'الحالة',
     stopDuration: 'مدة التوقف', driver: 'السائق', engineState: 'حالة المحرك', engineHours: 'ساعات المحرك',

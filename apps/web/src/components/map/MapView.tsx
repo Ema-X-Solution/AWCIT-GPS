@@ -7,6 +7,7 @@ import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
 import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
+import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
 
 
 /**
@@ -36,10 +37,12 @@ interface Props {
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** Keep this vehicle under the centre of the map as it moves. */
   followId?: string | null;
+  /** The rail's switches: which layers the map draws. */
+  tools?: MapTools;
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null, tools = DEFAULT_MAP_TOOLS }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -48,6 +51,11 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
+  /** Routes, POI and traffic have their own groups, ready for the data they will draw. */
+  const extra = useRef<{ routes?: L.LayerGroup; poi?: L.LayerGroup; traffic?: L.LayerGroup }>({});
+  /** Whether the names switch is on; the zoom level alone used to decide it. */
+  const namesOn = useRef(true);
+  const applyLabels = useRef<() => void>(() => {});
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const onOpenRef = useRef(onOpen);
@@ -67,8 +75,9 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     map.current.addLayer(cluster.current as unknown as L.Layer);
     // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
     const m = map.current;
-    const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', m.getZoom() >= LABEL_ZOOM);
+    const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current || m.getZoom() >= LABEL_ZOOM);
     m.on('zoomend', toggleLabels);
+    applyLabels.current = toggleLabels;
     toggleLabels();
     onReady?.(m);
     fenceLayer.current = L.layerGroup().addTo(map.current);
@@ -112,17 +121,43 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     const g = fenceLayer.current;
     if (!g) return;
     g.clearLayers();
+    if (!tools.geofences) return;
     for (const f of fences) {
       L.circle([f.centerLat, f.centerLon], { radius: f.radiusM, color: '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false }).bindTooltip(f.name).addTo(g);
     }
-  }, [fences]);
+  }, [fences, tools.geofences]);
 
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false }).addTo(m);
-    trailLine.current.setLatLngs(trail);
-  }, [trail]);
+    trailLine.current.setLatLngs(tools.trail ? trail : []);
+  }, [trail, tools.trail]);
+
+  // The vehicles themselves: the cluster group goes on and off the map with the switch.
+  useEffect(() => {
+    const m = map.current;
+    const group = cluster.current as unknown as L.Layer | undefined;
+    if (!m || !group) return;
+    if (tools.objects) { if (!m.hasLayer(group)) m.addLayer(group); }
+    else if (m.hasLayer(group)) m.removeLayer(group);
+  }, [tools.objects]);
+
+  // Routes, POI and traffic have their own groups so the switches are wired to real layers.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    for (const key of ['routes', 'poi', 'traffic'] as const) {
+      const g = (extra.current[key] ??= L.layerGroup());
+      if (tools[key]) { if (!m.hasLayer(g)) m.addLayer(g); }
+      else if (m.hasLayer(g)) m.removeLayer(g);
+    }
+  }, [tools.routes, tools.poi, tools.traffic]);
+
+  useEffect(() => {
+    namesOn.current = tools.names;
+    applyLabels.current();
+  }, [tools.names]);
 
   useEffect(() => {
     const m = map.current;

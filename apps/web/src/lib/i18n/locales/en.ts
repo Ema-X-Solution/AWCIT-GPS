@@ -43,7 +43,7 @@ export const en: Strings = {
     },
   },
   vehicle: { speed: 'Speed', ignition: 'Ignition', on: 'On', off: 'Off', lastUpdate: 'Time', limit: 'Speed limit', plate: 'Plate', battery: 'Battery', address: 'Address', none: 'No data', kmh: 'km/h', distanceToday: 'Distance today', trips: 'Trips', replay: 'Replay trip', noTripToday: 'No trip today', powerVehicle: 'Vehicle power', powerInternal: 'Internal battery', volt: 'V', data: 'Vehicle data', state: 'State', power: 'Power source' },
-  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', settings: 'Settings' },
+  map: { showList: 'Show vehicle list', hideList: 'Hide vehicle list', fullscreen: 'Full screen', street: 'Map', satellite: 'Satellite', satelliteAr: 'Satellite (Arabic names)', satelliteEn: 'Satellite (English names)', fitAll: 'Show all vehicles', layers: 'Map type', zoomIn: 'Zoom in', zoomOut: 'Zoom out', cluster: 'Cluster devices', objects: 'Show devices', geofences: 'Geofences', routes: 'Routes', poi: 'Points of interest', names: 'Show names', trail: 'Show trail', traffic: 'Traffic', tools: 'Map tools', settings: 'Settings' },
   widgets: {
     sensors: 'Sensors', maintenance: 'Maintenance', cameras: 'Cameras', state: 'State',
     stopDuration: 'Stopped for', driver: 'Driver', engineState: 'Engine state', engineHours: 'Engine hours',

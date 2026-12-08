@@ -43,7 +43,7 @@ export const zh: Strings = {
     },
   },
   vehicle: { speed: '速度', ignition: '点火', on: '开启', off: '关闭', lastUpdate: '时间', limit: '限速', plate: '车牌', battery: '电量', address: '地址', none: '暂无数据', kmh: '公里/时', distanceToday: '今日里程', trips: '行程', replay: '回放行程', noTripToday: '今日无行程', powerVehicle: '车辆供电', powerInternal: '内部电池', volt: '伏', data: '车辆数据', state: '状态', power: '供电来源' },
-  map: { showList: '显示车辆列表', hideList: '隐藏车辆列表', fullscreen: '全屏', street: '地图', satellite: '卫星', satelliteAr: '卫星（阿拉伯语地名）', satelliteEn: '卫星（英语地名）', fitAll: '显示全部车辆', layers: '地图类型', zoomIn: '放大', zoomOut: '缩小', settings: '设置' },
+  map: { showList: '显示车辆列表', hideList: '隐藏车辆列表', fullscreen: '全屏', street: '地图', satellite: '卫星', satelliteAr: '卫星（阿拉伯语地名）', satelliteEn: '卫星（英语地名）', fitAll: '显示全部车辆', layers: '地图类型', zoomIn: '放大', zoomOut: '缩小', cluster: '聚合设备', objects: '显示设备', geofences: '地理围栏', routes: '路线', poi: '兴趣点', names: '显示名称', trail: '显示轨迹', traffic: '路况', tools: '地图工具', settings: '设置' },
   widgets: {
     sensors: '传感器', maintenance: '保养', cameras: '摄像头', state: '状态',
     stopDuration: '停止时长', driver: '驾驶员', engineState: '发动机状态', engineHours: '发动机小时',
