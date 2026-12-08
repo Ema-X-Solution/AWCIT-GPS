@@ -152,7 +152,7 @@ model Trip {
 model Geofence {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
-  shape        String   @default("polygon")
+  shape        String   @default("circle")
   color        String   @default("#7d7d7d")
   visible      Boolean  @default(true)
   speedLimitKmh Int?    @map("speed_limit_kmh")

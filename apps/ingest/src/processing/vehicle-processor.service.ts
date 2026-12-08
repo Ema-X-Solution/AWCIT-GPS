@@ -3,7 +3,7 @@ import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../persistence/prisma.service';
 import { AlertPublisher } from './alert-publisher.service';
 import { TripStore } from './trip-store.service';
-import { detectGeofence, Fence, readPolygon } from './geofence-detector';
+import { detectGeofence, Fence, FenceRow, fenceFromRow } from './geofence-detector';
 import { checkOverspeed, emptyOverspeedState, OverspeedState } from './overspeed-detector';
 import { advanceTrip, Point } from './trip-tracker';
 
@@ -101,19 +101,8 @@ export class VehicleProcessor {
   }
 }
 
-interface FenceRow {
-  id: string; shape: string; polygon: unknown;
-  centerLat: number | null; centerLon: number | null; radiusM: number | null;
-  alertOnEnter: boolean; alertOnExit: boolean;
-}
-
-/** A stored zone as the detector wants it, or null when it does not carry its shape's own fields. */
+/** A stored zone with the state this vehicle already had for it, or null when the row carries no shape. */
 function toFence(row: FenceRow, inside: boolean | null, linked: boolean): (Fence & { inside: boolean | null; linked: boolean }) | null {
-  const base = { id: row.id, alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit, inside, linked };
-  if (row.shape === 'polygon') {
-    const polygon = readPolygon(row.polygon);
-    return polygon ? { ...base, shape: 'polygon' as const, polygon } : null;
-  }
-  if (row.centerLat === null || row.centerLon === null || row.radiusM === null) return null;
-  return { ...base, shape: 'circle' as const, centerLat: row.centerLat, centerLon: row.centerLon, radiusM: row.radiusM };
+  const fence = fenceFromRow(row);
+  return fence ? { ...fence, inside, linked } : null;
 }

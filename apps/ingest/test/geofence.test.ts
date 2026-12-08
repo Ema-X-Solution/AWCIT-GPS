@@ -1,4 +1,4 @@
-import { detectGeofence, isInsideCircle, isInsidePolygon, readPolygon } from '../src/processing/geofence-detector';
+import { detectGeofence, fenceFromRow, isInsideCircle, isInsidePolygon, readPolygon } from '../src/processing/geofence-detector';
 
 const square = [
   { lat: 24.70, lon: 46.60 },
@@ -42,5 +42,28 @@ describe('polygon zones', () => {
     expect(readPolygon('nope')).toBeNull();
     expect(readPolygon([{ lat: 24.7, lon: 46.6 }, { lat: 24.8, lon: 46.7 }])).toBeNull();
     expect(readPolygon(square)).toHaveLength(4);
+  });
+});
+
+describe('a stored row as the detector reads it', () => {
+  const row = { id: 'z1', shape: 'polygon', polygon: null, centerLat: 31.5, centerLon: 29.9, radiusM: 300, alertOnEnter: true, alertOnExit: true };
+
+  test('a row marked polygon with no corners is the circle it kept', () => {
+    const fence = fenceFromRow(row);
+    expect(fence).toMatchObject({ shape: 'circle', centerLat: 31.5, centerLon: 29.9, radiusM: 300 });
+    expect(fence && detectGeofence(fence, true, 31.6, 29.9)).toEqual({ inside: false, alert: 'geofence_exit' });
+  });
+
+  test('a row marked polygon with corners stays a polygon', () => {
+    const fence = fenceFromRow({ ...row, polygon: square });
+    expect(fence).toMatchObject({ shape: 'polygon' });
+  });
+
+  test('a row with no corners and no centre is not a zone at all', () => {
+    expect(fenceFromRow({ ...row, centerLat: null, centerLon: null, radiusM: null })).toBeNull();
+  });
+
+  test('a circle row is read as it is stored', () => {
+    expect(fenceFromRow({ ...row, shape: 'circle' })).toMatchObject({ shape: 'circle', radiusM: 300 });
   });
 });

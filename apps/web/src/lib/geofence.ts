@@ -4,8 +4,6 @@ import type { Geofence, GeofencePoint, GeofenceShape } from './types';
 export const DEFAULT_GEOFENCE_COLOR = '#7d7d7d';
 
 /** The swatches the form offers under the colour field, in the platform's order. */
-export const GEOFENCE_COLORS = ['#7d7d7d', '#0aa2e0', '#2fd28a', '#f2b632', '#ff5d5d', '#8b5cf6', '#22c55e', '#111827'];
-
 /** The shape codes the API and the form share. */
 export const GEOFENCE_SHAPES: GeofenceShape[] = ['polygon', 'circle'];
 

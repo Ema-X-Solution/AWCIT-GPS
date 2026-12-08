@@ -1,5 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
@@ -41,6 +42,10 @@ export function GeofencesPage() {
   const [linking, setLinking] = useState<Geofence | null>(null);
   const [sortKey, setSortKey] = useState<GeofenceSortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [folded, setFolded] = useState(false);
+  // Once the first corner is clicked the polygon is finished, so the map stops taking corners.
+  const [shapeDone, setShapeDone] = useState(false);
+  const router = useRouter();
   const isAdmin = tokenRole() === 'admin';
 
   const load = useCallback(async () => setFences(await api<Geofence[]>('/geofences')), []);
@@ -49,13 +54,13 @@ export function GeofencesPage() {
   const rows = useMemo(() => visibleRows(fences, query, true), [fences, query]);
   const drawn = useMemo(() => (showZones ? rows.filter((f) => f.visible) : []), [rows, showZones]);
 
-  const openCreate = () => { setDraft({ ...EMPTY_DRAFT }); setError(''); setForm({ mode: 'create' }); };
-  const openEdit = (f: Geofence) => { setDraft(draftFrom(f)); setError(''); setSelectedId(f.id); setForm({ mode: 'edit', id: f.id }); };
-  const closeForm = () => { setForm(null); setError(''); };
+  const openCreate = () => { setDraft({ ...EMPTY_DRAFT }); setError(''); setShapeDone(false); setForm({ mode: 'create' }); };
+  const openEdit = (f: Geofence) => { setDraft(draftFrom(f)); setError(''); setShapeDone(false); setSelectedId(f.id); setForm({ mode: 'edit', id: f.id }); };
+  const closeForm = () => { setForm(null); setError(''); setShapeDone(false); };
 
   /** A map click: a new corner for a polygon, the centre then the radius for a circle. */
   const pick = (p: GeofencePoint) => {
-    if (!form) return;
+    if (!form || shapeDone) return;
     setDraft((d) => {
       if (d.shape === 'polygon') return { ...d, polygon: [...d.polygon, p] };
       if (!d.center) return { ...d, center: p, radiusM: null };
@@ -125,19 +130,20 @@ export function GeofencesPage() {
   return (
     <div className="relative h-full w-full">
       <GeofenceMap fences={drawn} selectedId={selectedId} onSelect={setSelectedId}
-        onPick={pick} onFinish={() => undefined}
+        onPick={pick} onFinish={() => setShapeDone(true)}
         draft={form ? { shape: draft.shape, polygon: draft.polygon, center: draft.center, radiusM: draft.radiusM, color: draft.color } : null} />
 
-      <div className="pointer-events-none absolute inset-y-2 end-2 z-[900] flex">
+      <div className="pointer-events-none absolute inset-y-2 end-2 z-[900] flex items-start">
         <GeofencePanel fences={rows} query={query} onQuery={setQuery} showZones={showZones} onShowZones={setShowZones}
           selectedId={selectedId} onSelect={setSelectedId} onAdd={isAdmin && !form ? openCreate : undefined}
-          onTableView={() => setView('table')} onToggleVisible={toggleVisible} menuFor={menuFor} canEdit={isAdmin}
-          replacing={form !== null}>
+          onTableView={() => setView('table')} onGroups={() => router.push('/geofences/groups')}
+          onToggleVisible={toggleVisible} menuFor={menuFor} canEdit={isAdmin}
+          replacing={form !== null} folded={folded} onFold={setFolded}>
           {form && (
-            <GeofenceForm mode={form.mode} draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+            <GeofenceForm mode={form.mode} draft={draft}
+              onChange={(patch) => { if (patch.shape) setShapeDone(false); setDraft((d) => ({ ...d, ...patch })); }}
               onCancel={closeForm} onSave={save} saving={saving} error={error}
-              canSave={canSaveDraft(draft)} onFinishShape={() => undefined}
-              onUndoPoint={() => setDraft((d) => ({ ...d, polygon: d.polygon.slice(0, -1) }))} />
+              canSave={canSaveDraft(draft)} />
           )}
         </GeofencePanel>
       </div>

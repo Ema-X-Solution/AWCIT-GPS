@@ -55,3 +55,30 @@ export function readPolygon(value: unknown): FencePoint[] | null {
     typeof p === 'object' && p !== null && Number.isFinite((p as FencePoint).lat) && Number.isFinite((p as FencePoint).lon));
   return points.length >= 3 ? points : null;
 }
+
+/** A zone as the database keeps it. */
+export interface FenceRow {
+  id: string; shape: string; polygon: unknown;
+  centerLat: number | null; centerLon: number | null; radiusM: number | null;
+  alertOnEnter: boolean; alertOnExit: boolean;
+}
+
+/**
+ * A stored zone as the detector wants it, or null when the row carries nothing the detector can use.
+ * A row marked polygon that kept no corners is still a zone when it has a centre and a radius: rows
+ * written before polygons existed, and clients that leave the shape out, land there, and reading
+ * them as the circle they were drawn as keeps their enter and exit alerts working.
+ */
+export function fenceFromRow(row: FenceRow): Fence | null {
+  if (row.shape === 'polygon') {
+    const polygon = readPolygon(row.polygon);
+    if (polygon) {
+      return { id: row.id, shape: 'polygon', polygon, alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit };
+    }
+  }
+  if (row.centerLat === null || row.centerLon === null || row.radiusM === null) return null;
+  return {
+    id: row.id, shape: 'circle', centerLat: row.centerLat, centerLon: row.centerLon, radiusM: row.radiusM,
+    alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit,
+  };
+}
