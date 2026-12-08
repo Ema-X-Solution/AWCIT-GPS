@@ -83,6 +83,8 @@ model Vehicle {
   trailLength Int    @default(5) @map("trail_length")
 
   devices   Device[]
+  services  VehicleService[]
+  cameras   VehicleCamera[]
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
@@ -91,6 +93,49 @@ model Vehicle {
   @@index([groupId])
   @@index([lastPositionAt])
   @@map("vehicles")
+}
+
+// The "maintenance" tab: a service the vehicle has and when it runs out.
+model VehicleService {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  name      String
+  expiresAt DateTime? @map("expires_at") @db.Date
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, expiresAt])
+  @@map("vehicle_services")
+}
+
+// The "cameras" tab: the catalogue of camera models the dialog picks from.
+model CameraModel {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cameras VehicleCamera[]
+
+  @@map("camera_models")
+}
+
+// A camera on a vehicle: a plain link to a catalogue model, plus what it is called there.
+model VehicleCamera {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId     String   @map("vehicle_id") @db.Uuid
+  cameraModelId String   @map("camera_model_id") @db.Uuid
+  name          String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  cameraModel CameraModel @relation(fields: [cameraModelId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId])
+  @@index([cameraModelId])
+  @@map("vehicle_cameras")
 }
 
 model Device {
