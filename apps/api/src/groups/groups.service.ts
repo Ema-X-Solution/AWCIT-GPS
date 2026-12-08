@@ -1,7 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VehicleGroup } from '@awcit/db';
+import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
 import { mapPrismaError } from '../common/prisma-errors';
+import { startOfDay } from '../common/vehicle-status';
+import { stateOption } from '../vehicles/status-options';
+import { QueryContext, groupMatchCountsSql } from '../vehicles/vehicles.sql';
 import { CreateVehicleGroupDto, VehicleGroupsQuery } from './groups.dto';
 
 /** A group row with its member ids, which is all the page and the dialogs need. */
@@ -29,6 +33,14 @@ export class VehicleGroupsService {
     };
   }
 
+  private ctx(now: Date = new Date()): QueryContext {
+    return {
+      now,
+      offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
+      today: startOfDay(now),
+    };
+  }
+
   async list(query: VehicleGroupsQuery = {}) {
     const and: Prisma.VehicleGroupWhereInput[] = [];
     const text = query.q?.trim();
@@ -37,12 +49,42 @@ export class VehicleGroupsService {
     if (query.vehicleIds?.length) and.push({ vehicles: { some: { id: { in: query.vehicleIds } } } });
     if (query.hasMembers === 'with') and.push({ vehicles: { some: {} } });
     if (query.hasMembers === 'without') and.push({ vehicles: { none: {} } });
-    const rows = await this.prisma.vehicleGroup.findMany({
+
+    // The map filters the list and the groups with the same call, so the counts follow it.
+    const vehicleFilter = {
+      state: query.state,
+      seenFromSeconds: query.seenFromSeconds,
+      seenToSeconds: query.seenToSeconds,
+    };
+    const filtered = !!query.state?.length
+      || query.seenFromSeconds !== undefined
+      || query.seenToSeconds !== undefined;
+    if (filtered) {
+      for (const key of query.state ?? []) {
+        if (!stateOption(key)) throw new BadRequestException(`unknown state "${key}"`);
+      }
+      const { seenFromSeconds: from, seenToSeconds: to } = query;
+      if (from !== undefined && to !== undefined && from > to) {
+        throw new BadRequestException('seenFromSeconds must not be greater than seenToSeconds');
+      }
+    }
+
+    let rows = await this.prisma.vehicleGroup.findMany({
       where: and.length ? { AND: and } : {},
       orderBy: { name: 'asc' },
       include: MEMBERS_INCLUDE,
     });
-    return rows.map((g) => this.view(g));
+    if (query.minVehicles !== undefined) rows = rows.filter((g) => g.vehicles.length >= query.minVehicles!);
+    if (query.maxVehicles !== undefined) rows = rows.filter((g) => g.vehicles.length <= query.maxVehicles!);
+    if (!filtered) return rows.map((g) => this.view(g));
+
+    const counts = await this.prisma.$queryRaw<{ groupId: string | null; count: number }[]>(
+      groupMatchCountsSql(vehicleFilter, this.ctx()),
+    );
+    const byGroup = new Map(counts.map((c) => [c.groupId ?? 'none', Number(c.count)]));
+    return rows
+      .map((g) => ({ ...this.view(g), matchedCount: byGroup.get(g.id) ?? 0 }))
+      .filter((g) => g.matchedCount > 0);
   }
 
   async get(id: string) {

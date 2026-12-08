@@ -261,6 +261,20 @@ run('vehicles screen', () => {
     await get('/vehicles?groupId=not-a-group').expect(400);
   });
 
+  test('the groups call takes the vehicle filter, so the counts follow it', async () => {
+    const group = (await get('/vehicles/groups').expect(200)).body[0];
+    const moving = (await get('/vehicles/groups?state=move').expect(200)).body;
+    expect(moving).toHaveLength(1);
+    expect(moving[0]).toMatchObject({ id: group.id, memberCount: 2, matchedCount: 1 });
+    // The group holds one moving vehicle and one idling one: nothing parked, nothing offline.
+    expect((await get('/vehicles/groups?state=park').expect(200)).body).toHaveLength(0);
+    expect((await get('/vehicles/groups?state=offline&grouped=1').expect(200)).body).toHaveLength(0);
+    // Size filters read the whole membership.
+    expect((await get('/vehicles/groups?minVehicles=3').expect(200)).body).toHaveLength(0);
+    expect((await get('/vehicles/groups?maxVehicles=1').expect(200)).body).toHaveLength(0);
+    await get('/vehicles/groups?state=flying').expect(400);
+  });
+
   test('deleting a group leaves its vehicles, and the route does not fall through to :id', async () => {
     const group = (await get('/vehicles/groups').expect(200)).body[0];
     await request(app.getHttpServer()).delete(`/vehicles/groups/${group.id}`).set(auth).expect(204);
@@ -282,8 +296,8 @@ run('vehicles screen', () => {
       sort: 'name', dir: 'asc', pageSize: 20,
     });
     const saved = await request(app.getHttpServer()).put('/preferences/vehicles-table').set(auth)
-      .send({ columns: ['name', 'nope', 'status'], sort: 'status', dir: 'desc', pageSize: 50, junk: 1 }).expect(200);
-    expect(saved.body).toEqual({ columns: ['name', 'status'], sort: 'status', dir: 'desc', pageSize: 50 });
+      .send({ columns: ['name', 'nope', 'status'], sort: 'status', dir: 'desc', pageSize: 100, junk: 1 }).expect(200);
+    expect(saved.body).toEqual({ columns: ['name', 'status'], sort: 'status', dir: 'desc', pageSize: 100 });
     expect((await get('/preferences/vehicles-table').expect(200)).body).toEqual(saved.body);
 
     const empty = await request(app.getHttpServer()).put('/preferences/vehicles-table').set(auth)

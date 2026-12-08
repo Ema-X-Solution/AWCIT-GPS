@@ -7,7 +7,7 @@ import { STATE_KEYS } from './status-options';
 export const TABLE_SORTS = ['name', 'plate', 'status', 'speedKmh', 'lastSeen', 'simExpires', 'group', 'imei'] as const;
 export type TableSort = (typeof TABLE_SORTS)[number];
 
-export const PAGE_SIZES = [20, 50, 100, 200] as const;
+export const PAGE_SIZES = [20, 100, 200] as const;
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_EXPORT_ROWS = 50_000;
 

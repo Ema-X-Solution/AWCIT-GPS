@@ -136,6 +136,14 @@ ${orderClause(query.sort, query.dir)}
 LIMIT ${MAX_EXPORT_ROWS + 1}`;
 }
 
+/** How many vehicles of each group pass the filter, for the grouped list beside the map. */
+export function groupMatchCountsSql(query: VehicleFilterQuery, ctx: QueryContext): Prisma.Sql {
+  return Prisma.sql`${baseCte(ctx)}
+SELECT "groupId", count(*)::int AS count FROM base
+WHERE ${whereClause(query, ctx)}
+GROUP BY "groupId"`;
+}
+
 /** Used only when a page comes back empty, so the UI still knows how many rows exist. */
 export function countRowsSql(query: VehicleFilterQuery, ctx: QueryContext): Prisma.Sql {
   return Prisma.sql`${baseCte(ctx)}
