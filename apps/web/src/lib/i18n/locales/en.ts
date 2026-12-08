@@ -121,4 +121,17 @@ export const en: Strings = {
   theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
   common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
+  window: {
+    title: 'Device window', plate: 'Plate', group: 'Group', lastConnection: 'Last connection',
+    identity: 'Vehicle', position: 'Position and state', device: 'Device', sim: 'SIM',
+    imei: 'IMEI', deviceEnabled: 'Device enabled', installDate: 'Install date', type: 'Type',
+    simActivated: 'SIM activated', simExpires: 'SIM expires', registration: 'Registration no.', vin: 'VIN',
+    detection: 'Motion detection', gpsCheck: 'GPS check', detectMoveBy: 'Detect movement by', detectSpeedBy: 'Detect speed by',
+    minMoveSpeed: 'Minimum moving speed', fuel: 'Fuel', fuelIncrease: 'Increase threshold', fuelTheft: 'Theft threshold',
+    trail: 'Trail', trailColor: 'Trail colour', trailLength: 'Trail length', history: 'History',
+    yes: 'Yes', no: 'No',
+    notYet: 'This screen is still being built.',
+    tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
+  },
+
 };

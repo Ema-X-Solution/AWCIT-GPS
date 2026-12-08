@@ -124,5 +124,18 @@ export const ar = {
   theme: { light: 'التحويل إلى الوضع الفاتح', dark: 'التحويل إلى الوضع الداكن' },
   common: { loading: 'جارٍ التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
+  window: {
+    title: 'نافذة الجهاز', plate: 'اللوحة', group: 'المجموعة', lastConnection: 'آخر اتصال',
+    identity: 'بيانات العربية', position: 'الموقع والحالة', device: 'الجهاز', sim: 'الشريحة',
+    imei: 'IMEI', deviceEnabled: 'الجهاز مفعّل', installDate: 'تاريخ التركيب', type: 'النوع',
+    simActivated: 'تفعيل الشريحة', simExpires: 'انتهاء الشريحة', registration: 'رقم التسجيل', vin: 'رقم الهيكل',
+    detection: 'كشف الحركة', gpsCheck: 'فحص GPS', detectMoveBy: 'كشف الحركة بـ', detectSpeedBy: 'كشف السرعة بـ',
+    minMoveSpeed: 'أقل سرعة حركة', fuel: 'الوقود', fuelIncrease: 'حد الزيادة', fuelTheft: 'حد السرقة',
+    trail: 'الذيل', trailColor: 'لون الذيل', trailLength: 'طول الذيل', history: 'السجل',
+    yes: 'نعم', no: 'لا',
+    notYet: 'الشاشة دي لسه بتتبني.',
+    tabs: { main: 'رئيسي', icons: 'الايقونات', advanced: 'متقدم', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', accuracy: 'دقة', tail: 'ذيل', expenses: 'نفقات', cameras: 'كاميرات' },
+  },
+
 };
 export type Strings = typeof ar;

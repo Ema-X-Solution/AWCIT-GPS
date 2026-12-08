@@ -121,4 +121,17 @@ export const hi: Strings = {
   theme: { light: 'लाइट मोड पर जाएँ', dark: 'डार्क मोड पर जाएँ' },
   common: { loading: 'लोड हो रहा है...', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें' },
   time: { now: 'अभी', minutes: (n: number) => `${n} मिनट पहले`, hours: (n: number) => `${n} घंटे पहले`, days: (n: number) => `${n} दिन पहले` },
+  window: {
+    title: 'डिवाइस विंडो', plate: 'नंबर प्लेट', group: 'समूह', lastConnection: 'अंतिम कनेक्शन',
+    identity: 'वाहन', position: 'स्थान और स्थिति', device: 'डिवाइस', sim: 'सिम',
+    imei: 'IMEI', deviceEnabled: 'डिवाइस सक्षम', installDate: 'स्थापना तिथि', type: 'प्रकार',
+    simActivated: 'सिम सक्रिय', simExpires: 'सिम समाप्त', registration: 'पंजीकरण संख्या', vin: 'VIN',
+    detection: 'गति पहचान', gpsCheck: 'GPS जाँच', detectMoveBy: 'गति पहचान किससे', detectSpeedBy: 'गति दर पहचान किससे',
+    minMoveSpeed: 'न्यूनतम गति', fuel: 'ईंधन', fuelIncrease: 'वृद्धि सीमा', fuelTheft: 'चोरी सीमा',
+    trail: 'पथ', trailColor: 'पथ रंग', trailLength: 'पथ लंबाई', history: 'इतिहास',
+    yes: 'हाँ', no: 'नहीं',
+    notYet: 'यह स्क्रीन अभी बन रही है।',
+    tabs: { main: 'मुख्य', icons: 'आइकन', advanced: 'उन्नत', sensors: 'सेंसर', maintenance: 'रखरखाव', accuracy: 'सटीकता', tail: 'पथ', expenses: 'खर्च', cameras: 'कैमरे' },
+  },
+
 };

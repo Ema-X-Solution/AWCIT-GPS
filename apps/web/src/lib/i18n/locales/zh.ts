@@ -121,4 +121,17 @@ export const zh: Strings = {
   theme: { light: '切换到浅色模式', dark: '切换到深色模式' },
   common: { loading: '加载中...', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭', save: '保存' },
   time: { now: '刚刚', minutes: (n: number) => `${n} 分钟前`, hours: (n: number) => `${n} 小时前`, days: (n: number) => `${n} 天前` },
+  window: {
+    title: '设备窗口', plate: '车牌', group: '分组', lastConnection: '最后连接',
+    identity: '车辆信息', position: '位置与状态', device: '设备', sim: 'SIM 卡',
+    imei: 'IMEI', deviceEnabled: '设备已启用', installDate: '安装日期', type: '类型',
+    simActivated: 'SIM 启用', simExpires: 'SIM 到期', registration: '登记号', vin: '车架号',
+    detection: '移动检测', gpsCheck: 'GPS 检查', detectMoveBy: '移动检测方式', detectSpeedBy: '速度检测方式',
+    minMoveSpeed: '最低移动速度', fuel: '燃油', fuelIncrease: '增加阈值', fuelTheft: '被盗阈值',
+    trail: '轨迹', trailColor: '轨迹颜色', trailLength: '轨迹长度', history: '历史',
+    yes: '是', no: '否',
+    notYet: '此页面仍在开发中。',
+    tabs: { main: '主要', icons: '图标', advanced: '高级', sensors: '传感器', maintenance: '维护', accuracy: '精度', tail: '轨迹', expenses: '费用', cameras: '摄像头' },
+  },
+
 };
