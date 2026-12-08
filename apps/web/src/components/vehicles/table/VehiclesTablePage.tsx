@@ -9,7 +9,7 @@ import { useGroups } from '@/lib/use-groups';
 import { useTablePrefs } from '@/lib/use-table-prefs';
 import { tableQuery, useVehicleTable } from '@/lib/use-vehicle-table';
 import type { PageSize, TableSortKey } from '@/lib/types';
-import { visibleColumns } from './vehicleColumns';
+import { exportKeys, visibleColumns } from './vehicleColumns';
 import { VehiclesTable } from './VehiclesTable';
 import { VehiclesTableToolbar } from './VehiclesTableToolbar';
 import { TablePagination } from './TablePagination';
@@ -70,7 +70,7 @@ export function VehiclesTablePage() {
     setExporting(true);
     try {
       const query = tableQuery({ filter, sort: sortKey, dir: dirKey, page: 1, pageSize: size },
-        { columns: columns.map((c) => c.key).join(','), lang: lang === 'ar' ? 'ar' : 'en' });
+        { columns: exportKeys(prefs.columns).join(','), lang: lang === 'ar' ? 'ar' : 'en' });
       const token = getToken();
       const res = await fetch(`/api/vehicles/export.csv?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error(await res.text());
@@ -83,7 +83,7 @@ export function VehiclesTablePage() {
     } finally {
       setExporting(false);
     }
-  }, [columns, dirKey, filter, lang, size, sortKey]);
+  }, [prefs.columns, dirKey, filter, lang, size, sortKey]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">

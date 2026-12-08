@@ -1,7 +1,7 @@
 'use client';
 import { useT } from '@/lib/i18n';
 import type { TableSortKey, VehicleTableRow } from '@/lib/types';
-import { GearIcon } from '@/components/ui/icons';
+import { GearIcon, KebabIcon } from '@/components/ui/icons';
 import { SortableHeader } from './SortableHeader';
 import { VehicleCell } from './VehicleCell';
 import type { TableColumn } from './vehicleColumns';
@@ -42,7 +42,7 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
       <table className="w-full border-collapse text-[12.5px] text-ink">
         <thead className="sticky top-0 z-10 bg-shell-2 shadow-[0_1px_0_0_var(--color-line)]">
           <tr>
-            <th scope="col" className="w-8" aria-hidden />
+            <th scope="col" className="w-[42px]" aria-hidden />
             {columns.map((column) => (
               <SortableHeader key={column.key} column={column} sort={sort} dir={dir} onSort={onSort} onHide={onHide}
                 canHide={columns.length > 1} />
@@ -58,13 +58,23 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
         <tbody>
           {loading && rows.length === 0 ? <Skeleton columns={columns.length} /> : rows.map((row) => (
             <tr key={row.id} className="border-b border-line transition hover:bg-shell-2">
-              <td className="w-8" />
+              <td className="w-[42px] px-1 text-center">
+                <button type="button" aria-label={t.list.options} title={t.list.options}
+                  className="grid size-7 place-items-center rounded-lg text-ink-dim hover:bg-shell-3 hover:text-ink">
+                  <KebabIcon className="size-3.5" />
+                </button>
+              </td>
               {columns.map((column) => (
                 <td key={column.key} className={`max-w-[22rem] px-3 py-2 align-middle ${column.align === 'end' ? 'text-end' : ''}`}>
                   <VehicleCell row={row} columnKey={column.key} kind={column.kind} />
                 </td>
               ))}
-              <td className="w-9" />
+              <td className="w-9 px-1 text-center">
+                <button type="button" onClick={onOpenSettings} aria-label={t.table.settings} title={t.table.settings}
+                  className="grid size-7 place-items-center rounded-lg text-ink-dim hover:bg-shell-3 hover:text-ink">
+                  <GearIcon className="size-3.5" />
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

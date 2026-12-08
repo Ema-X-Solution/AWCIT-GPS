@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { formatTableDate, formatTableTime } from '@/lib/format';
 import type { VehicleTableRow } from '@/lib/types';
@@ -10,17 +11,19 @@ import type { CellKind } from './vehicleColumns';
 const EMPTY = '—';
 
 const valueOf = (row: VehicleTableRow, key: string): unknown => ({
-  name: row.name, status: row.status, plate: row.plate, imei: row.imei, group: row.groupName,
-  online: row.online, lastSeen: row.lastPositionAt, speed: row.speedKmh, ignition: row.ignition,
-  engineStatus: row.engineStatus, battery: row.batteryPct, address: row.address,
-  deviceEnabled: row.deviceEnabled, active: row.active, simExpires: row.simExpiresAt,
-  isExpired: row.isExpired, deviceLastSeen: row.lastSeenAt,
+  name: row.name, plate: row.plate, imei: row.imei, group: row.groupName,
+  online: row.online, speed: row.speedKmh, ignition: row.ignition,
+  battery: row.batteryPct, lastEventAddress: row.address, lastEventTime: row.lastPositionAt,
+  expiresAt: row.simExpiresAt, lastSeen: row.lastSeenAt,
 }[key] as unknown);
 
 /** One cell, drawn the way its column asks for: a badge, a date, a boolean, a speed. */
 export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; columnKey: string; kind: CellKind }) {
   const t = useT();
   const value = valueOf(row, columnKey);
+  // A time is written in the browser's timezone; drawing it on the server first would disagree.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   if (kind === 'status') return <StatusBadge status={row.status} />;
   if (columnKey === 'online') {
@@ -37,6 +40,7 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
     return <span className={value ? 'text-emerald-600' : 'text-ink-dim'}>{value ? t.table.yes : t.table.no}</span>;
   }
   if (kind === 'date' || kind === 'dateOnly') {
+    if (!mounted) return <span className="inline-block h-3 w-16 animate-pulse rounded bg-shell-3" />;
     // The platform shows an absolute time in the table, never "5 minutes ago"; a column that is
     // only a date keeps just the date, and a row that never called says so only in last contact.
     if (!value) return <span className="text-ink-dim">{columnKey === 'lastSeen' ? t.common.never : EMPTY}</span>;
@@ -46,6 +50,5 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
   if (kind === 'speed') return <span className="tabular-nums">{value === null || value === undefined ? EMPTY : `${Math.round(Number(value))} ${t.vehicle.kmh}`}</span>;
   if (kind === 'percent') return <span className="tabular-nums">{value === null || value === undefined ? EMPTY : `${value}%`}</span>;
   const text = value === null || value === undefined || value === '' ? null : String(value);
-  if (columnKey === 'engineStatus') return <span>{text === 'on' ? t.vehicle.on : text === 'off' ? t.vehicle.off : EMPTY}</span>;
   return <span className="truncate">{text ?? <span className="text-ink-dim">{EMPTY}</span>}</span>;
 }

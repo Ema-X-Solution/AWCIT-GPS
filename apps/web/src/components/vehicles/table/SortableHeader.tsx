@@ -1,8 +1,8 @@
 'use client';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { CloseIcon } from '@/components/ui/icons';
 import type { TableSortKey } from '@/lib/types';
-import type { TableColumn } from './vehicleColumns';
+import { columnLabel, type TableColumn } from './vehicleColumns';
 
 interface Props {
   column: TableColumn;
@@ -17,7 +17,8 @@ interface Props {
 /** A header that sorts on click and hides its column on the ×, like the platform's table. */
 export function SortableHeader({ column, sort, dir, onSort, onHide, canHide }: Props) {
   const t = useT();
-  const label = t.table.col[column.key as keyof typeof t.table.col] ?? column.key;
+  const { lang } = useLang();
+  const label = columnLabel(column, lang);
   const active = column.sort && column.sort === sort;
   return (
     <th scope="col" className={`whitespace-nowrap px-3 py-2 text-start text-[11.5px] font-semibold text-ink-dim ${column.align === 'end' ? 'text-end' : ''}`}>
