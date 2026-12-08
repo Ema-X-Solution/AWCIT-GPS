@@ -168,6 +168,20 @@ run('vehicles screen', () => {
     );
   });
 
+  test('online and offline take minutes and add up', async () => {
+    const fresh = ['disabled', 'expired', 'idle', 'motion', 'moving', 'stopped'];
+    expect(keys(await list('?online=5')).sort()).toEqual(fresh);
+    expect(keys(await list('?offline=30')).sort()).toEqual(['nodevice', 'offline']);
+    // The platform's own example: online=0 and offline=60 together match nothing.
+    expect(keys(await list('?online=0')).sort()).toEqual([]);
+    expect(keys(await list('?online=0&offline=60')).sort()).toEqual([]);
+    expect(keys(await list('?online=10&offline=0')).sort()).toEqual(fresh);
+    expect((await get('/vehicles/table?online=5').expect(200)).body.total).toBe(6);
+    expect(String((await get('/vehicles/export.csv?offline=30').expect(200)).text).trim().split('\r\n')).toHaveLength(3);
+    await get('/vehicles?online=abc').expect(400);
+    await get('/vehicles?offline=-1').expect(400);
+  });
+
   test('the table pages, counts and sorts on the server', async () => {
     const page = (await get('/vehicles/table').expect(200)).body;
     expect(page).toMatchObject({ total: 8, page: 1, pageSize: 20, totalPages: 1 });
@@ -284,6 +298,9 @@ run('vehicles screen', () => {
     // The group holds one moving vehicle and one idling one: nothing parked, nothing offline.
     expect((await get('/vehicles/groups?state=park').expect(200)).body).toHaveLength(0);
     expect((await get('/vehicles/groups?state=offline&grouped=1').expect(200)).body).toHaveLength(0);
+    // The same last-contact filter narrows the group counts too.
+    expect((await get('/vehicles/groups?online=5').expect(200)).body[0]).toMatchObject({ matchedCount: 2 });
+    expect((await get('/vehicles/groups?offline=30').expect(200)).body).toHaveLength(0);
     // Size filters read the whole membership.
     expect((await get('/vehicles/groups?minVehicles=3').expect(200)).body).toHaveLength(0);
     expect((await get('/vehicles/groups?maxVehicles=1').expect(200)).body).toHaveLength(0);

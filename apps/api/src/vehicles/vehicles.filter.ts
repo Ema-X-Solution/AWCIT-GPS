@@ -3,6 +3,7 @@ import { StatusContext, stateOption } from './status-options';
 import { TABLE_SORTS, VehicleFilterQuery } from './vehicles.query';
 
 const SECOND_MS = 1_000;
+const MINUTE_MS = 60_000;
 
 /**
  * The Prisma where behind GET /vehicles. The status options carry their own clauses
@@ -29,6 +30,15 @@ export function buildVehicleWhere(
   }
   if (query.seenToSeconds !== undefined) {
     and.push({ lastPositionAt: { gte: new Date(ctx.now.getTime() - query.seenToSeconds * SECOND_MS) } });
+  }
+
+  // The platform's last-contact fields, in minutes: online keeps recent contact,
+  // offline keeps old contact, and sending both narrows to the vehicles that are both.
+  const minutesAgo = (minutes: number) => new Date(ctx.now.getTime() - minutes * MINUTE_MS);
+  if (query.online !== undefined) and.push({ lastPositionAt: { gte: minutesAgo(query.online) } });
+  if (query.offline !== undefined) {
+    // A vehicle that never reported counts as contacted long ago.
+    and.push({ OR: [{ lastPositionAt: null }, { lastPositionAt: { lte: minutesAgo(query.offline) } }] });
   }
 
   const text = query.q?.trim();

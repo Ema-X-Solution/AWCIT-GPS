@@ -99,6 +99,13 @@ function whereClause(query: VehicleFilterQuery, ctx: QueryContext): Prisma.Sql {
   const age = Prisma.sql`coalesce(EXTRACT(EPOCH FROM (${ctx.now} - "lastPositionAt")), 1e9)`;
   if (query.seenFromSeconds !== undefined) parts.push(Prisma.sql`${age} >= ${query.seenFromSeconds}`);
   if (query.seenToSeconds !== undefined) parts.push(Prisma.sql`${age} <= ${query.seenToSeconds}`);
+  // The platform's last-contact fields, in minutes, AND-ed with everything else.
+  const minutesAgo = (minutes: number) => new Date(ctx.now.getTime() - minutes * 60_000);
+  if (query.online !== undefined) parts.push(Prisma.sql`"lastPositionAt" >= ${minutesAgo(query.online)}`);
+  if (query.offline !== undefined) {
+    parts.push(Prisma.sql`("lastPositionAt" IS NULL OR "lastPositionAt" <= ${minutesAgo(query.offline)})`);
+  }
+
   if (query.groupId === 'none') parts.push(Prisma.sql`"groupId" IS NULL`);
   else if (query.groupId) parts.push(Prisma.sql`"groupId" = ${query.groupId}::uuid`);
 

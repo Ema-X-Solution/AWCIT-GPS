@@ -34,6 +34,10 @@ export class VehicleGroupsQuery {
   @IsOptional() @Transform(toStringList) @IsArray() @IsIn(STATE_KEYS as string[], { each: true }) state?: string[];
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) seenFromSeconds?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) seenToSeconds?: number;
+  /** Minutes, like the list: contact within the last N minutes. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) online?: number;
+  /** Minutes: last contact M minutes ago or earlier. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offline?: number;
   /** The platform sends grouped=1 with the filter call; the answer is always grouped. */
   @IsOptional() @IsString() grouped?: string;
 }
