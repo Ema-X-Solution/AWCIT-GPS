@@ -9,6 +9,7 @@ export const BellIcon = ({ className }: P) => <svg {...base} className={classNam
 export const GearIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg>;
 export const LogoutIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" /></svg>;
 export const ChevronIcon = ({ className }: P) => <svg {...base} className={className}><path d="m9 6 6 6-6 6" /></svg>;
+export const MenuIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
 export const FitIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="3.5" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>;
 export const LayersIcon = ({ className }: P) => <svg {...base} className={className}><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5" /></svg>;
 export const ListIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>;

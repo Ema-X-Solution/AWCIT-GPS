@@ -65,10 +65,22 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
       m.fitBounds(L.latLngBounds(pts), { padding: [70, 70], maxZoom: 15 });
       return true;
     };
-    // The side rail and panels resize the container; keep tiles filling it and fit once it is real.
+    // Fit once the container is real. When the rail opens or shuts the page frame insets itself, so
+    // the container changes width; re-measuring keeps the tiles filling it, and the pan that follows
+    // cancels the corner's move, so the ground under the map never slides sideways.
+    let last = el.current.getBoundingClientRect();
     const observer = new ResizeObserver(() => {
-      map.current?.invalidateSize();
-      if (!fitted.current) fitted.current = fitToMarkers.current();
+      const m = map.current;
+      const node = el.current;
+      if (!m || !node) return;
+      const box = node.getBoundingClientRect();
+      const dx = Math.round(box.left - last.left);
+      const dy = Math.round(box.top - last.top);
+      last = box;
+      if (!fitted.current) { fitted.current = fitToMarkers.current(); return; }
+      if (!dx && !dy) return;
+      m.invalidateSize({ pan: false, animate: false });
+      m.panBy([dx, dy], { animate: false });
     });
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };

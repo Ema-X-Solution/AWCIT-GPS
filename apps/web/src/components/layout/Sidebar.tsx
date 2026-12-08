@@ -1,27 +1,30 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
 import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
-import { ChevronIcon, LogoutIcon } from '../ui/icons';
+import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
 
-const STORAGE_KEY = 'awcit.nav.collapsed';
+/** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
+export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
 
 /** One sidebar row: a link for a screen that exists, a marked-up label for one that does not yet. */
 function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed: boolean }) {
   const t = useT();
   const label = t.nav[item.key];
   const active = item.href ? isActive(path, item.href) : false;
-  const shared = `relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition ${collapsed ? 'justify-center' : ''}`;
+  // Shut, the rail keeps the glyph alone in a 47x34 box 8px from the edge.
+  const shared = collapsed
+    ? 'relative mx-2 grid h-[34px] w-[47px] place-items-center rounded-[8px] transition'
+    : 'relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
   const body = (
     <>
-      <item.Icon className="size-[21px] shrink-0" />
+      <item.Icon className={collapsed ? 'size-[14px] shrink-0' : 'size-[21px] shrink-0'} />
       {!collapsed && <span className="min-w-0 flex-1 truncate text-[13.5px]">{label}</span>}
       {!collapsed && !item.href && (
         <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-0.5 text-[10px] font-semibold text-ink-dim">{t.nav.soon}</span>
@@ -41,32 +44,39 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   );
 }
 
-/** Left/right side navigation: the app's own screens plus the ones planned, marked as not available yet. */
-export function Sidebar({ unread }: { unread: number }) {
+/**
+ * Side navigation as an overlay: it floats over the screen instead of taking a column out of it,
+ * so nothing behind it reflows when it opens or shuts, and the page frame insets the content by
+ * its width. Shut, it is a 64px rail of glyphs with the logo gone and the fold arrow replaced by
+ * a menu button; open and shut are a click apart, never a hover.
+ */
+export function Sidebar({ unread, collapsed, onToggle }: { unread: number; collapsed: boolean; onToggle: () => void }) {
   const t = useT();
   // The phone bar keeps one line per tab, so it uses the short labels.
   const short = t.navShort as Partial<Record<string, string>>;
   const path = usePathname();
   const router = useRouter();
   const me = useMe();
-  const [collapsed, setCollapsed] = useState(false);
-
-  useEffect(() => { setCollapsed(localStorage.getItem(STORAGE_KEY) === '1'); }, []);
-  const toggle = () => setCollapsed((c) => { localStorage.setItem(STORAGE_KEY, c ? '0' : '1'); return !c; });
   const logout = () => { clearToken(); router.replace('/login'); };
   const badge = unread > 0 && (
     <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
+  const fold = collapsed ? t.nav.expand : t.nav.collapse;
 
   return (
     <>
-      <aside className={`hidden shrink-0 flex-col border-e border-line bg-shell transition-[width] md:flex ${collapsed ? 'w-[4.75rem]' : 'w-[17rem]'}`}>
-        <div className={`flex items-center gap-2 px-3 ${collapsed ? 'justify-center py-3' : 'py-4'}`}>
-          {collapsed ? <Logo variant="mark" className="h-8 shrink-0" /> : <Logo className="h-10 max-w-[11rem]" />}
-          <button onClick={toggle} title={collapsed ? t.nav.expand : t.nav.collapse} aria-label={collapsed ? t.nav.expand : t.nav.collapse}
-            className={`grid size-6 shrink-0 place-items-center rounded-md text-ink-dim hover:bg-shell-2 hover:text-ink ${collapsed ? '' : 'ms-auto'}`}>
-            <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
+      <aside style={{ width: 'var(--rail)' }}
+        className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-[#DDE3E8] bg-[#F8FAFD] transition-[width] duration-200 md:flex">
+        <div className={`flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
+          {!collapsed && <Logo className="h-10 max-w-[11rem]" />}
+          <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
+            className={collapsed
+              ? 'grid h-[34px] w-[39px] place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2'
+              : 'ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink'}>
+            {collapsed
+              ? <MenuIcon className="size-[18px]" />
+              : <ChevronIcon className="size-[23px] rotate-180 rtl:rotate-0" />}
           </button>
         </div>
 
@@ -76,6 +86,9 @@ export function Sidebar({ unread }: { unread: number }) {
               <li key={item.key} className="relative">
                 <Row item={item} path={path} collapsed={collapsed} />
                 {item.key === 'alerts' && !collapsed && badge}
+                {item.key === 'alerts' && collapsed && unread > 0 && (
+                  <span className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-danger" />
+                )}
               </li>
             ))}
           </ul>
@@ -86,25 +99,35 @@ export function Sidebar({ unread }: { unread: number }) {
         </nav>
 
         <div className="border-t border-line p-2">
-          <div className={`flex items-center gap-2 ${collapsed ? 'flex-col' : ''}`}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
-            {!collapsed && (
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-2">
+              <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
+              <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
+              <LanguageSwitcher variant="pill" compact />
+              <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+                <LogoutIcon className="size-[18px]" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[11.5px] font-semibold text-ink" title={me?.email}>{me?.email ?? t.account.title}</div>
                 <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
               </div>
-            )}
-            <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
-            <LanguageSwitcher variant="pill" compact />
-            <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
-              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-              <LogoutIcon className="size-[18px]" />
-            </button>
-          </div>
+              <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
+              <LanguageSwitcher variant="pill" compact />
+              <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+                <LogoutIcon className="size-[18px]" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
-      <nav className="flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-[1200] flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
           <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
             className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] leading-4 ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>
