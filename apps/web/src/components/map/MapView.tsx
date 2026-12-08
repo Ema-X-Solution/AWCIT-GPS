@@ -23,9 +23,6 @@ const clusterIcon = (c: MarkerCluster) => {
   });
 };
 
-/** Zoom level from which every vehicle shows its name chip. */
-const LABEL_ZOOM = 16;
-
 const NO_FENCES: Geofence[] = [];
 const NO_TRAIL: TrailPoint[] = [];
 
@@ -34,10 +31,13 @@ interface Props {
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** Keep this vehicle under the centre of the map as it moves. */
   followId?: string | null;
+  /** The rail's switches: draw the vehicles, group them, the geofences, the name chips, the trail. */
+  showObjects?: boolean; showCluster?: boolean; showFences?: boolean; showNames?: boolean; showTrail?: boolean;
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null,
+  showObjects = true, showCluster = true, showFences = false, showNames = true, showTrail = false }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -50,6 +50,10 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
   onSelectRef.current = onSelect;
   /** Fits the map to the vehicles, but only once the container has a real size. */
   const fitToMarkers = useRef<() => boolean>(() => false);
+  /** The name switch, read inside the zoom handler so it never goes stale. */
+  const namesOn = useRef(showNames);
+  namesOn.current = showNames;
+  const relabel = useRef<() => void>(() => {});
 
   const unit = useT().vehicle.kmh;
   useEffect(() => {
@@ -61,13 +65,14 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
-    // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
+    // Name chips on every marker, until the rail's names switch turns them off.
     const m = map.current;
-    const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', m.getZoom() >= LABEL_ZOOM);
-    m.on('zoomend', toggleLabels);
+    const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current);
+    relabel.current = toggleLabels;
     toggleLabels();
     onReady?.(m);
-    fenceLayer.current = L.layerGroup().addTo(map.current);
+    fenceLayer.current = L.layerGroup();
+    if (showFences) fenceLayer.current.addTo(map.current);
     fitToMarkers.current = () => {
       const size = m.getSize();
       const pts = [...markers.current.values()].map((x) => x.getLatLng());
@@ -113,12 +118,46 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     }
   }, [fences]);
 
+
+  // Vehicles on or off the map: the cluster group carries every marker.
+  useEffect(() => {
+    const m = map.current;
+    const c = cluster.current;
+    if (!m || !c) return;
+    const layer = c as unknown as L.Layer;
+    if (showObjects && !m.hasLayer(layer)) m.addLayer(layer);
+    if (!showObjects && m.hasLayer(layer)) m.removeLayer(layer);
+  }, [showObjects]);
+
+  // One marker per vehicle, or the bullseye wherever vehicles bunch together. The package's typings
+  // leave these two calls out, so the group is read through the shape the runtime actually has.
+  useEffect(() => {
+    const c = cluster.current as unknown as { enableClustering?: () => void; disableClustering?: () => void } | undefined;
+    if (!c) return;
+    if (showCluster) c.enableClustering?.();
+    else c.disableClustering?.();
+  }, [showCluster]);
+
+  useEffect(() => {
+    const m = map.current;
+    const g = fenceLayer.current;
+    if (!m || !g) return;
+    if (showFences && !m.hasLayer(g)) g.addTo(m);
+    if (!showFences && m.hasLayer(g)) m.removeLayer(g);
+  }, [showFences]);
+
+  useEffect(() => { relabel.current(); }, [showNames]);
+
+  // The trail of the selected vehicle, drawn only while the rail's switch is on.
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false }).addTo(m);
-    trailLine.current.setLatLngs(trail);
-  }, [trail]);
+    if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false });
+    const line = trailLine.current;
+    line.setLatLngs(trail);
+    if (showTrail && !m.hasLayer(line)) line.addTo(m);
+    if (!showTrail && m.hasLayer(line)) m.removeLayer(line);
+  }, [trail, showTrail]);
 
   useEffect(() => {
     const m = map.current;

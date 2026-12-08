@@ -10,16 +10,22 @@ export const MAP_TOOL_BUTTON =
 
 /** Dark square button used by the vertical tool rail on the edge of the map. */
 export const MAP_RAIL_BUTTON =
-  'grid size-10 place-items-center rounded-xl bg-navy-900/95 text-silver shadow-xl ring-1 ring-white/10 backdrop-blur hover:bg-navy-800';
+  'grid size-9 place-items-center rounded-[10px] bg-navy-900/95 text-silver shadow-xl ring-1 ring-white/10 backdrop-blur hover:bg-navy-800';
+
+/** A rail button whose tool is on: the platform marks the active tools, so do we. */
+export const MAP_RAIL_BUTTON_ON =
+  'grid size-9 place-items-center rounded-[10px] bg-brand text-white shadow-xl ring-1 ring-white/10 backdrop-blur hover:bg-brand-strong';
 
 interface Props {
   layer: MapLayer;
   onChange: (layer: MapLayer) => void;
   className?: string;
+  /** Draw the dark rail button instead of the light floating one. */
+  rail?: boolean;
 }
 
 /** Layers button that opens a small menu to pick the base map: hybrid satellite, street, or satellite with one language's names. */
-export function LayerToggle({ layer, onChange, className = '' }: Props) {
+export function LayerToggle({ layer, onChange, className = '', rail = false }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -42,9 +48,9 @@ export function LayerToggle({ layer, onChange, className = '' }: Props) {
         title={t.map.layers}
         aria-label={t.map.layers}
         aria-expanded={open}
-        className={MAP_TOOL_BUTTON}
+        className={rail ? MAP_RAIL_BUTTON : MAP_TOOL_BUTTON}
       >
-        <LayersIcon className="size-5" />
+        <LayersIcon className={rail ? 'size-3.5' : 'size-5'} />
       </button>
       {open && (
         <div className="absolute end-0 top-full z-10 mt-2 flex w-48 flex-col gap-0.5 rounded-xl bg-shell p-1.5 shadow-2xl ring-1 ring-line">
