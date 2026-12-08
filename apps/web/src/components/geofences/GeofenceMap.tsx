@@ -57,12 +57,20 @@ export default function GeofenceMap({ fences, draft, selectedId, onPick, onFinis
     const m = L.map(el.current, { zoomControl: false });
     m.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(m);
+    // The panel and the form change the frame around the map without resizing the window.
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el.current);
+    (m as unknown as { __ro?: ResizeObserver }).__ro = ro;
     saved.current = L.layerGroup().addTo(m);
     drawing.current = L.layerGroup().addTo(m);
     previewRef.current = L.layerGroup().addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => pick.current({ lat: e.latlng.lat, lon: e.latlng.lng }));
     map.current = m;
-    return () => { m.remove(); map.current = undefined; };
+    return () => {
+      (m as unknown as { __ro?: ResizeObserver }).__ro?.disconnect();
+      m.remove();
+      map.current = undefined;
+    };
   }, []);
 
   useEffect(() => {
@@ -155,8 +163,10 @@ export default function GeofenceMap({ fences, draft, selectedId, onPick, onFinis
   }, [draft]);
 
   return (
-    <div className="relative h-full w-full">
-      <div ref={el} className={`h-full w-full ${draft ? 'cursor-crosshair' : ''}`} />
+    // The cursor lives on the wrapper: Leaflet owns the host div's class list, and a className React
+    // rewrites would wipe `leaflet-container` and with it every tile's positioning.
+    <div className={`relative h-full w-full ${draft ? 'cursor-crosshair' : ''}`}>
+      <div ref={el} className="h-full w-full" />
       <div className="absolute end-3 top-3 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
