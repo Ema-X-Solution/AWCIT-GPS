@@ -2,6 +2,7 @@
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { ChevronIcon } from '@/components/ui/icons';
 import type { VehicleSection } from './groupSections';
 import { VehicleRow } from './VehicleRow';
@@ -13,20 +14,41 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   menuFor: (v: Vehicle) => MenuAction[];
+  /** The group's switch: on draws its vehicles on the map, off takes them off it. */
+  onMap: boolean;
+  onToggleMap: () => void;
+  /** The one item on the group's kebab: start a new group. */
+  onAddGroup?: () => void;
 }
 
-/** One group: its name and count, the fold arrow, and its vehicles underneath. */
-export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor }: Props) {
+/**
+ * One group header, to the platform's numbers: the fold arrow, the group's switch, its plain name
+ * and a quiet count, then the kebab at the far end. The kebab carries a single item, «اضف جديد»,
+ * which opens the create-group dialog.
+ */
+export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor, onMap, onToggleMap, onAddGroup }: Props) {
   const t = useT();
+  const items: MenuAction[] = onAddGroup
+    ? [{ key: 'add-group', label: t.list.addNew, onSelect: onAddGroup }]
+    : [];
+
   return (
     <li className="rounded-[10px] border border-[#DDE3E8]">
-      {/* The platform's group header: the fold arrow, the plain name and a quiet count, no chip. */}
-      <button type="button" onClick={onToggle} aria-expanded={open}
-        className="flex h-[42px] w-full items-center gap-2 px-2 text-start transition hover:bg-[#F3F5F7]">
-        <ChevronIcon className={`size-[10px] shrink-0 text-[#6B7485] transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium" style={{ color: '#30313D' }}>{section.name ?? t.filter.noGroup}</span>
-        <span className="shrink-0 rounded-[4px] bg-[#EFF2F7] text-[10px] font-normal leading-none" style={{ padding: '3.5px 6.5px 4px', minWidth: 31, color: '#30313D' }}>{section.count}</span>
-      </button>
+      <div className="flex h-[42px] items-center gap-2 px-2">
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
+          className="grid size-4 shrink-0 place-items-center">
+          <ChevronIcon className={`size-[10px] text-[#6B7485] transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
+        </button>
+        <input type="checkbox" checked={onMap} onChange={onToggleMap}
+          aria-label={`${t.filter.onMap} ${section.name ?? t.filter.noGroup}`}
+          className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
+        <button type="button" onClick={onToggle} aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 text-start">
+          <span className="min-w-0 truncate text-[12px] font-medium" style={{ color: '#30313D' }}>{section.name ?? t.filter.noGroup}</span>
+          <span className="shrink-0 rounded-[4px] bg-[#EFF2F7] text-[10px] font-normal leading-none" style={{ padding: '3.5px 6.5px 4px', minWidth: 31, color: '#30313D' }}>{section.count}</span>
+        </button>
+        {items.length > 0 && <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={items} className="shrink-0" />}
+      </div>
       {open && (
         <ul>
           {section.rows.map((v) => (

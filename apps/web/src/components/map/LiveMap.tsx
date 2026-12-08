@@ -15,6 +15,7 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
+import { GroupDialog } from '../vehicles/groups/GroupDialog';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
@@ -38,10 +39,16 @@ export function LiveMap() {
   const { vehicles, loading, reload } = useVehicles();
   const { filter, setFilter } = useVehicleFilter();
   const { groups } = useGroups(filter);
+  // The group switches: a group turned off keeps its vehicles off the map, nothing else changes.
+  const [offGroups, setOffGroups] = useState<string[]>([]);
+  const [groupDialog, setGroupDialog] = useState(false);
   // The search box narrows the list only; the filter panel decides which of the list and the map it touches.
   const [query, setQuery] = useState('');
   const listVehicles = useMemo(() => applyFilter(vehicles, { ...filter, q: query.trim() }, 'list'), [vehicles, filter, query]);
-  const mapVehicles = useMemo(() => applyFilter(vehicles, filter, 'map'), [vehicles, filter]);
+  const mapVehicles = useMemo(
+    () => applyFilter(vehicles, filter, 'map').filter((v) => !v.groupId || !offGroups.includes(v.groupId)),
+    [vehicles, filter, offGroups],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [followId, setFollowId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -140,7 +147,10 @@ export function LiveMap() {
               query={query} onQuery={setQuery} selectedId={selectedId} onSelect={select} loading={loading}
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
               onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
-              onEdit={(id) => setEditingId(id)} />
+              onEdit={(id) => setEditingId(id)}
+              offGroups={offGroups}
+              onToggleGroupMap={(id) => setOffGroups((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]))}
+              onAddGroup={() => setGroupDialog(true)} />
           </div>
         </aside>
       ) : (
@@ -162,6 +172,9 @@ export function LiveMap() {
         </div>
       )}
 
+      <GroupDialog open={groupDialog} group={null}
+        devices={vehicles.map((v) => ({ id: v.id, name: v.name, groupId: v.groupId ?? null }))}
+        groups={groups} onClose={() => setGroupDialog(false)} onSaved={() => { setGroupDialog(false); reload(); }} />
       <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
         onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
 
