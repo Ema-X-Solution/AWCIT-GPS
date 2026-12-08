@@ -2,7 +2,7 @@
  *  wherever it appears. Outlined and solid shapes are mixed the way the platform's own menu is. */
 import type { ComponentType } from 'react';
 
-export type MenuIconKey = 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share';
+export type MenuIconKey = 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share' | 'sharings' | 'activate' | 'alerts';
 
 type P = { className?: string };
 const line = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
@@ -66,6 +66,31 @@ const Share = ({ className }: P) => (
 );
 
 /** One entry per command, so a menu never invents its own drawing. */
+/** Sharings: two people, one behind the other. */
+const Sharings = ({ className }: P) => (
+  <svg {...line} className={className}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+    <path d="M16 5.6a3 3 0 0 1 0 5.6M17.6 19a5.2 5.2 0 0 0-2-4" />
+  </svg>
+);
+
+/** Activating a device: a signal going out. */
+const Activate = ({ className }: P) => (
+  <svg {...line} className={className}>
+    <circle cx="12" cy="11" r="2" />
+    <path d="M12 13v7M8.5 7.5a5 5 0 0 1 7 0M5.5 4.5a9 9 0 0 1 13 0" />
+  </svg>
+);
+
+/** Alerts: a bell. */
+const Alerts = ({ className }: P) => (
+  <svg {...line} className={className}>
+    <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6" />
+    <path d="M10.4 20a2 2 0 0 0 3.2 0" />
+  </svg>
+);
+
 export const MENU_ICONS: Record<MenuIconKey, ComponentType<P>> = {
   historyHour: HistoryHour,
   historyToday: HistoryToday,
@@ -74,4 +99,7 @@ export const MENU_ICONS: Record<MenuIconKey, ComponentType<P>> = {
   edit: Edit,
   follow: Follow,
   share: Share,
+  sharings: Sharings,
+  activate: Activate,
+  alerts: Alerts,
 };

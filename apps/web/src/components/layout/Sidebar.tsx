@@ -68,11 +68,12 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     <>
       <aside style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-[#DDE3E8] bg-[#F8FAFD] transition-[width] duration-200 md:flex">
-        <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
+        {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
+        <div className={`rail-head flex items-center ${collapsed ? 'justify-start py-3 ps-4' : 'gap-2 px-3 py-4'}`}>
           {!collapsed && <Logo className="h-10 max-w-[11rem]" />}
           <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
             className={collapsed
-              ? 'grid h-[34px] w-[39px] place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2'
+              ? 'grid h-[34px] w-[47px] place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2'
               : 'ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink'}>
             {collapsed
               ? <MenuIcon className="size-[18px]" />
@@ -99,8 +100,9 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
         </nav>
 
         <div className="rail-foot border-t border-line p-2">
+          {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
           {collapsed ? (
-            <div className="rail-foot-group flex flex-col items-center gap-2">
+            <div className="rail-foot-group flex flex-col items-center gap-2 ps-[14px]">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
               <LanguageSwitcher variant="pill" compact />

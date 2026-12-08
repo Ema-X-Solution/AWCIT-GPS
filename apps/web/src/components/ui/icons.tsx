@@ -6,7 +6,7 @@ export const MapIcon = ({ className }: P) => <svg {...base} className={className
 export const TripsIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="6" r="2.2" /><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5" /></svg>;
 export const FenceIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" /><circle cx="12" cy="11" r="2.2" /></svg>;
 export const BellIcon = ({ className }: P) => <svg {...base} className={className}><path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15zM10 21h4" /></svg>;
-export const GearIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg>;
+export const GearIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>;
 export const LogoutIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" /></svg>;
 export const ChevronIcon = ({ className }: P) => <svg {...base} className={className}><path d="m9 6 6 6-6 6" /></svg>;
 export const MenuIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
@@ -40,6 +40,10 @@ export const CheckIcon = ({ className }: P) => <svg {...base} className={classNa
 export const EyeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
 export const EyeOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 4l16 16M9.9 5.7A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.3 4.1M6.2 7.8A16.7 16.7 0 0 0 2 12s3.6 6.5 10 6.5a10.7 10.7 0 0 0 3.5-.6M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
 
+export const ClusterIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="7.6" /><circle cx="12" cy="12" r="2.2" /></svg>;
+export const RouteIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="5.5" cy="18.5" r="2" /><circle cx="18.5" cy="5.5" r="2" /><path d="M7.6 18.5h4.9a3.5 3.5 0 0 0 0-7h-1a3.5 3.5 0 0 1 0-7h4.9" /></svg>;
+export const PoiIcon = ({ className }: P) => <svg {...base} className={className}><path d="m2.5 19.5 6-9.5 3.6 5.7 2.2-3.2 5.2 7z" /><circle cx="7" cy="6.5" r="1.9" /></svg>;
+export const TrailIcon = ({ className }: P) => <svg {...base} className={className}><path d="M6.5 19.5c0-4.2 5.5-3.6 5.5-7.5S17.5 8 17.5 4.5" strokeDasharray="2.2 2.6" /><circle cx="6.5" cy="19.5" r="1.5" /><circle cx="17.5" cy="4.5" r="1.5" /></svg>;
 export const PinIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21v-6M8 3h8l-1 6 3 3H6l3-3z" /></svg>;
 export const WidgetsIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3" y="5" width="8" height="14" rx="1.6" /><rect x="14" y="5" width="7" height="6" rx="1.6" /><rect x="14" y="14" width="7" height="5" rx="1.6" /></svg>;
 

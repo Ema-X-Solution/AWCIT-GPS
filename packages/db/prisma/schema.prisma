@@ -150,16 +150,20 @@ model Trip {
 }
 
 model Geofence {
-  id           String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
-  shape        String  @default("circle")
-  centerLat    Float?  @map("center_lat")
-  centerLon    Float?  @map("center_lon")
-  radiusM      Float?  @map("radius_m")
-  // Polygon support later: [[lat, lon], ...]
+  shape        String   @default("circle")
+  color        String   @default("#7d7d7d")
+  visible      Boolean  @default(true)
+  speedLimitKmh Int?    @map("speed_limit_kmh")
+  centerLat    Float?   @map("center_lat")
+  centerLon    Float?   @map("center_lon")
+  radiusM      Float?   @map("radius_m")
+  // [{"lat": 24.7, "lon": 46.6}, ...] for a polygon zone.
   polygon      Json?
-  alertOnEnter Boolean @default(true) @map("alert_on_enter")
-  alertOnExit  Boolean @default(true) @map("alert_on_exit")
+  alertOnEnter Boolean  @default(true) @map("alert_on_enter")
+  alertOnExit  Boolean  @default(true) @map("alert_on_exit")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicles GeofenceVehicle[]
 
