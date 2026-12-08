@@ -33,12 +33,15 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const rowClass = 'flex h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] text-ink transition hover:bg-shell-2';
-  // The glyph leads the row and sits tight against the label, the way the platform's menu does it.
+  const rowClass = 'flex h-[34px] items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink transition hover:bg-shell-2';
+  // A fixed 16px column holds every glyph, so they all sit on one line however long the label is.
   const glyph = (key?: MenuIconKey) => {
-    if (!key) return null;
-    const Glyph = MENU_ICONS[key];
-    return <Glyph className="size-3 shrink-0 text-ink-dim" />;
+    const Glyph = key ? MENU_ICONS[key] : null;
+    return (
+      <span className="grid w-4 shrink-0 place-items-center">
+        {Glyph ? <Glyph className="size-3 text-ink-dim" /> : null}
+      </span>
+    );
   };
   const soonBadge = <span className="shrink-0 rounded-full bg-shell-3 px-1 py-0.5 text-[8.5px] font-semibold text-ink-dim">{soonLabel}</span>;
 
@@ -54,7 +57,7 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
           className="absolute end-0 top-full z-40 mt-1 flex min-w-[162px] flex-col whitespace-nowrap rounded-lg bg-shell p-1 shadow-lg">
           {items.map((item) => item.soon ? (
             <span key={item.key} role="menuitem" aria-disabled="true"
-              className="flex h-[34px] cursor-not-allowed items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] text-ink-dim/60">
+              className="flex h-[34px] cursor-not-allowed items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink-dim/60">
               {glyph(item.icon)}{item.label}{soonBadge}
             </span>
           ) : item.href ? (
