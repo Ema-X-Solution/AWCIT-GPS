@@ -9,11 +9,19 @@ import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 
 
-/** Blue circle with the number of vehicles it groups. */
-const clusterIcon = (c: MarkerCluster) => L.divIcon({
-  className: 'vehicle-cluster', iconSize: [38, 38],
-  html: `<div style="width:38px;height:38px;border-radius:50%;background:#2f7cffe6;border:3px solid #ffffffcc;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center;box-shadow:0 2px 8px #0009">${c.getChildCount()}</div>`,
-});
+/**
+ * The platform's cluster: a 58px bullseye drawn entirely on the inner element. A green ring with a
+ * gap at the bottom, a teal ring inside it with the same gap, and the count on a 30px teal disc.
+ * Nothing on the outer element, and no animation. Ten or more lose the green.
+ */
+const clusterIcon = (c: MarkerCluster) => {
+  const n = c.getChildCount();
+  const size = n >= 10 ? 'large' : n >= 5 ? 'largemedium' : 'largesmall';
+  return L.divIcon({
+    className: 'vehicle-cluster', iconSize: [58, 58], iconAnchor: [29, 29],
+    html: `<div class="map-cluster map-cluster--${size}"><div class="map-cluster__inner"><b>${n}</b></div></div>`,
+  });
+};
 
 /** Zoom level from which every vehicle shows its name chip. */
 const LABEL_ZOOM = 16;
@@ -48,7 +56,9 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
     map.current.fitBounds(SAUDI_BOUNDS);
-    cluster.current = new MarkerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
+    cluster.current = new MarkerClusterGroup({
+      maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
+    });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
     // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
