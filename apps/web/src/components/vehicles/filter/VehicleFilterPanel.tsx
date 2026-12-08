@@ -3,14 +3,12 @@ import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { CloseIcon, FunnelIcon } from '../../ui/icons';
 import { LastSeenFields } from '../../ui/LastSeenFields';
-import type { VehicleGroup } from '@/lib/use-groups';
 import { EMPTY_FILTER, VehicleFilter } from './vehicleFilter';
 import { StatusMultiSelect } from './StatusMultiSelect';
 
 interface Props {
   /** The filter in force; the panel opens on it, as the platform does. */
   filter: VehicleFilter;
-  groups: VehicleGroup[];
   onApply: (next: VehicleFilter) => void;
   onClose: () => void;
 }
@@ -30,7 +28,7 @@ function Scope({ label, checked, onChange }: { label: string; checked: boolean; 
  * ten statuses in a two-column grid, the two last-contact boxes in minutes, then clean / cancel /
  * apply. Choices stay a draft until apply, so closing the panel never changes the screen.
  */
-export function VehicleFilterPanel({ filter, groups, onApply, onClose }: Props) {
+export function VehicleFilterPanel({ filter, onApply, onClose }: Props) {
   const t = useT();
   const [draft, setDraft] = useState<VehicleFilter>(filter);
   const patch = (next: Partial<VehicleFilter>) => setDraft((d) => ({ ...d, ...next }));
@@ -75,16 +73,6 @@ export function VehicleFilterPanel({ filter, groups, onApply, onClose }: Props) 
         <div className="h-[225px] overflow-y-auto rounded-xl border border-line">
           <StatusMultiSelect value={draft.states} onChange={(states) => patch({ states })} />
         </div>
-
-        <label className="block">
-          <span className="mb-1.5 block text-[12px] font-semibold text-ink-dim">{t.filter.group}</span>
-          <select value={draft.group ?? ''} onChange={(e) => patch({ group: e.target.value === '' ? null : e.target.value })}
-            className="h-9 w-full rounded-lg bg-shell-2 px-2.5 text-[12.5px] text-ink outline-none ring-1 ring-transparent focus:bg-shell focus:ring-brand">
-            <option value="">{t.filter.allGroups}</option>
-            <option value="none">{t.filter.noGroup}</option>
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </label>
 
         <div>
           <div className="mb-1.5 text-[12px] font-semibold text-ink-dim">{t.filter.lastSeen}</div>

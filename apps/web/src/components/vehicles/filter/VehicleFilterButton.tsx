@@ -36,7 +36,7 @@ export function VehicleFilterButton({ filter, groups, onChange, className = '', 
         )}
       </button>
       {open && (
-        <VehicleFilterPanel filter={filter} groups={groups} onClose={() => setOpen(false)}
+        <VehicleFilterPanel filter={filter} onClose={() => setOpen(false)}
           onApply={(next) => { onChange(next); setOpen(false); }} />
       )}
     </>
