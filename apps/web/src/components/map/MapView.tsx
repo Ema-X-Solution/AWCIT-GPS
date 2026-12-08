@@ -9,10 +9,14 @@ import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 
 
-/** Blue circle with the number of vehicles it groups. */
+/**
+ * The platform's cluster: a 58px disc with a 3px green ring, a 3px teal ring inside it, and the
+ * count in white bold 12px on a teal core. Real clustering by distance, not a fixed zoom.
+ */
 const clusterIcon = (c: MarkerCluster) => L.divIcon({
-  className: 'vehicle-cluster', iconSize: [38, 38],
-  html: `<div style="width:38px;height:38px;border-radius:50%;background:#2f7cffe6;border:3px solid #ffffffcc;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center;box-shadow:0 2px 8px #0009">${c.getChildCount()}</div>`,
+  className: 'vehicle-cluster', iconSize: [58, 58], iconAnchor: [29, 29],
+  html: `<div style="width:58px;height:58px;box-sizing:border-box;border-radius:50%;border:3px solid #00AD5C;background:#0AA5CA;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.35);color:#fff;font-weight:bold;font-size:12px">`
+    + `<span style="display:block;width:100%;height:100%;box-sizing:border-box;border-radius:50%;border:3px solid #0AA5CA;display:grid;place-items:center">${c.getChildCount()}</span></div>`,
 });
 
 /** Zoom level from which every vehicle shows its name chip. */
@@ -48,7 +52,9 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
     if (!el.current || map.current) return;
     map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
     map.current.fitBounds(SAUDI_BOUNDS);
-    cluster.current = new MarkerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
+    cluster.current = new MarkerClusterGroup({
+      maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
+    });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
     // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.

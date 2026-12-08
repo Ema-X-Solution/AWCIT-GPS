@@ -81,9 +81,9 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 .vehicle-cluster, .vehicle-marker { background: transparent; border: 0; }
 /* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
 .leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
-/* Vehicle name chips: selected vehicle always, all vehicles when zoomed in. */
-.vehicle-label { display: none; }
-.vehicle-label.is-selected, .show-vehicle-labels .vehicle-label { display: block; }
+/* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
+.vehicle-label { display: block; }
+.vehicle-marker .leaflet-interactive, .vehicle-marker svg { pointer-events: none; }
 
 /* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */
 html[lang='zh'] { --font-sans: var(--font-noto-sc), var(--font-cairo), system-ui, sans-serif; }
