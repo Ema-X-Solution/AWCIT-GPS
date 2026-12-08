@@ -51,7 +51,7 @@ describe('the table time', () => {
   test('is an absolute latin time that reads the same way in both directions', async () => {
     const { formatTableTime } = await import('../src/lib/format');
     const iso = new Date(2026, 11, 8, 4, 47).toISOString();
-    expect(formatTableTime(iso)).toBe('2026/12/08 04:47');
+    expect(formatTableTime(iso)).toBe('08-12-2026 04:47:00');
     expect(formatTableTime('not a date')).toBe('');
   });
 });

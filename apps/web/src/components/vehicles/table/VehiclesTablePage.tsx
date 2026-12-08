@@ -98,7 +98,7 @@ export function VehiclesTablePage() {
         onRefresh={refresh} onExport={() => void onExport()} onOpenSettings={() => setColumnsOpen(true)} exporting={exporting} />
 
       <VehiclesTable rows={data?.rows ?? []} columns={columns} sort={sortKey} dir={dirKey} onSort={onSort} onHide={onHide}
-        loading={loading || !ready} onClearFilter={() => setFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' })} />
+        loading={loading || !ready} onOpenSettings={() => setColumnsOpen(true)} onClearFilter={() => setFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' })} />
 
       <TablePagination page={data?.page ?? page} totalPages={data?.totalPages ?? 1} total={data?.total ?? 0} pageSize={size}
         onPage={setPage} onPageSize={(next) => { setPageSize(next); save({ ...prefs, pageSize: next }); }} />

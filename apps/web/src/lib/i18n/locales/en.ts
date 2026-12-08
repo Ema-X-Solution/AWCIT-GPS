@@ -69,7 +69,7 @@ export const en: Strings = {
       name: 'Name', status: 'Status', plate: 'Plate', imei: 'IMEI', group: 'Group',
       online: 'Online', lastSeen: 'Last contact', speed: 'Speed', ignition: 'Ignition',
       engineStatus: 'Engine', battery: 'Battery', address: 'Address', deviceEnabled: 'Device on',
-      active: 'Active', simExpires: 'SIM expires', isExpired: 'SIM expired', deviceLastSeen: 'Last packet',
+      active: 'Active', simExpires: 'SIM expiry date', isExpired: 'SIM expired', deviceLastSeen: 'Last packet',
     },
   },
 

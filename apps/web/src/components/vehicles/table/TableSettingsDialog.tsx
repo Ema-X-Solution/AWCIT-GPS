@@ -44,13 +44,18 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
               {TABLE_COLUMNS.filter((c) => c.sort).map((c) => <option key={c.key} value={c.sort}>{label(c.key)}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-[11.5px] text-ink-dim">
+          <div className="flex flex-col gap-1 text-[11.5px] text-ink-dim">
             {t.table.direction}
-            <select value={draft.dir} onChange={(e) => setDraft({ ...draft, dir: e.target.value as 'asc' | 'desc' })} className={select}>
-              <option value="asc">{t.table.asc}</option>
-              <option value="desc">{t.table.desc}</option>
-            </select>
-          </label>
+            <div className="flex h-9 items-center gap-4">
+              {(['asc', 'desc'] as const).map((dir) => (
+                <label key={dir} className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-ink">
+                  <input type="radio" name="table-direction" checked={draft.dir === dir}
+                    onChange={() => setDraft({ ...draft, dir })} className="size-[15px]" />
+                  {dir === 'asc' ? t.table.asc : t.table.desc}
+                </label>
+              ))}
+            </div>
+          </div>
           <label className="flex flex-col gap-1 text-[11.5px] text-ink-dim">
             {t.table.pageSize}
             <select value={draft.pageSize} onChange={(e) => setDraft({ ...draft, pageSize: Number(e.target.value) as PageSize })} className={select}>
@@ -76,11 +81,12 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
               {t.table.selectAll}
             </button>
           </div>
-          <div className="grid max-h-[40vh] grid-cols-2 gap-1 overflow-y-auto rounded-xl border border-line p-2 sm:grid-cols-3">
+          <div className="grid max-h-[40vh] grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
             {shown.map((column) => (
-              <label key={column.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-shell-2">
-                <input type="checkbox" checked={draft.columns.includes(column.key)} onChange={() => toggle(column.key)} className="size-[15px] rounded" />
-                {label(column.key)}
+              <label key={column.key} className="flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-line px-2 py-1.5 text-[12px] text-ink hover:bg-shell-2">
+                <span className="min-w-0 flex-1 truncate">{label(column.key)}</span>
+                <input type="checkbox" checked={draft.columns.includes(column.key)} onChange={() => toggle(column.key)} className="size-[14px] rounded" />
+                <span aria-hidden className={`text-[10px] ${column.sort ? 'text-ink-dim' : 'opacity-0'}`}>⇅</span>
               </label>
             ))}
           </div>
@@ -88,11 +94,11 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
 
         <div className="flex items-center gap-2 border-t border-line pt-3">
           <button type="button" onClick={onClose}
-            className="ms-auto rounded-lg border border-line px-4 py-2 text-[12.5px] font-semibold text-ink hover:bg-shell-2">
+            className="rounded-[8px] border border-line bg-shell px-[18px] py-2 text-[13px] font-semibold text-ink hover:bg-shell-2">
             {t.common.cancel}
           </button>
           <button type="button" disabled={draft.columns.length === 0} onClick={() => onSave(draft)}
-            className="rounded-lg bg-brand px-5 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
+            className="rounded-[8px] bg-brand px-[18px] py-2 text-[13px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
             {t.common.save}
           </button>
         </div>
