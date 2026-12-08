@@ -27,9 +27,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface VehicleFilter {
   states: VehicleStateKey[];
-  /** Minutes: keep the vehicles whose last contact is at most this recent (the api's `online`). */
+  /** Minutes: keep the vehicles contacted within this many minutes (the api's `online`). */
   online: number | null;
-  /** Minutes: keep the vehicles whose last contact is older than this (the api's `offline`). */
+  /** Minutes: keep the vehicles last contacted this many minutes ago or earlier (the api's `offline`). */
   offline: number | null;
   /** A group id, or "none" for the vehicles that are in no group. */
   group: string | null;
@@ -132,7 +132,8 @@ export function matchesFilter(v: Vehicle, filter: VehicleFilter, now: number = D
     const online = minutesToSeconds(filter.online);
     const offline = minutesToSeconds(filter.offline);
     if (online !== null && age > online) return false;
-    if (offline !== null && age <= offline) return false;
+    // "offline" reads "M minutes ago or earlier", and a vehicle that never reported counts as such.
+    if (offline !== null && age < offline) return false;
   }
   if (filter.group && (filter.group === 'none' ? !!v.groupId : v.groupId !== filter.group)) return false;
   if (filter.q) {
@@ -143,16 +144,13 @@ export function matchesFilter(v: Vehicle, filter: VehicleFilter, now: number = D
 }
 
 /**
- * The last-contact conditions as query parameters, in the one place that knows the unit. The api
- * on this branch still reads a seconds range, so the minutes become that here; when its own
- * `online`/`offline` minutes land, this function is the only line that changes.
+ * The last-contact conditions as query parameters, in the one place that knows the unit: both go
+ * to the api in minutes, under the platform's own names.
  */
 export function lastSeenParams(filter: VehicleFilter): Record<string, string> {
   const params: Record<string, string> = {};
-  const offline = minutesToSeconds(filter.offline);
-  const online = minutesToSeconds(filter.online);
-  if (offline !== null) params.seenFromSeconds = String(offline);
-  if (online !== null) params.seenToSeconds = String(online);
+  if (filter.online !== null) params.online = String(filter.online);
+  if (filter.offline !== null) params.offline = String(filter.offline);
   return params;
 }
 

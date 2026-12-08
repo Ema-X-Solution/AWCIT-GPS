@@ -114,6 +114,9 @@ describe('vehicleFilter matching', () => {
     // "offline" keeps what was seen longer ago than that.
     expect(matchesFilter(vehicle({ lastPositionAt: ago(90) }), filter({ offline: 1 }), now)).toBe(true);
     expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), filter({ offline: 1 }), now)).toBe(false);
+    // The api reads "offline" as "M minutes ago or earlier", so the minute itself is inside.
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(60) }), filter({ offline: 1 }), now)).toBe(true);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(60) }), filter({ online: 1 }), now)).toBe(true);
     expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ online: 60 }), now)).toBe(false);
     expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ offline: 60 }), now)).toBe(true);
   });
@@ -131,9 +134,10 @@ describe('vehicleFilter matching', () => {
     expect(matchesFilter(vehicle({ lastPositionAt: ago(7200) }), middle, now)).toBe(false);
   });
 
-  test('the request adapter turns minutes into the api it talks to today, in one place', () => {
+  test('the request adapter sends the platform\'s own names, in minutes, from one place', () => {
     expect(lastSeenParams(EMPTY_FILTER)).toEqual({});
-    expect(lastSeenParams(filter({ online: 0, offline: 60 }))).toEqual({ seenToSeconds: '0', seenFromSeconds: '3600' });
+    expect(lastSeenParams(filter({ online: 0, offline: 60 }))).toEqual({ online: '0', offline: '60' });
+    expect(lastSeenParams(filter({ offline: 5 }))).toEqual({ offline: '5' });
   });
 
   test('"none" means the vehicles in no group', () => {
