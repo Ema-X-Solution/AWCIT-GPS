@@ -2,7 +2,6 @@
 import { useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { FunnelIcon } from '../../ui/icons';
-import { Popover } from '../../ui/Popover';
 import type { VehicleGroup } from '@/lib/use-groups';
 import { VehicleFilter, activeCount } from './vehicleFilter';
 import { VehicleFilterPanel } from './VehicleFilterPanel';
@@ -36,10 +35,10 @@ export function VehicleFilterButton({ filter, groups, onChange, className = '', 
           <span className="absolute -end-1 -top-1 grid min-w-4 place-items-center rounded-full bg-brand px-1 text-[9.5px] font-bold leading-4 text-white">{count}</span>
         )}
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={button} label={t.filter.title}>
+      {open && (
         <VehicleFilterPanel filter={filter} groups={groups} onClose={() => setOpen(false)}
           onApply={(next) => { onChange(next); setOpen(false); }} />
-      </Popover>
+      )}
     </>
   );
 }
