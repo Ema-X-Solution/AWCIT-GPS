@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
-import { ListVehiclesQuery } from './vehicles.query';
+import { CreateVehicleGroupDto, RenameVehicleGroupDto, SetGroupMembersDto, VehicleGroupsQuery } from '../groups/groups.dto';
+import { VehicleGroupsService } from '../groups/groups.service';
+import { ListVehiclesQuery, VehicleExportQuery, VehicleTableQuery } from './vehicles.query';
 import { VehiclesService } from './vehicles.service';
 
 class CreateVehicleDto {
@@ -10,6 +12,7 @@ class CreateVehicleDto {
   @IsOptional() @IsString() type?: string;
   @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;
 }
+
 /**
  * The dialog tabs map one to one onto these columns: main, icons, advanced, accuracy, trail.
  * Everything is optional so a tab can save on its own.
@@ -20,8 +23,10 @@ class UpdateVehicleDto {
   @IsOptional() @IsString() type?: string;
   @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;
 
+  // Group: an id to join one, null to leave the current one.
+  @IsOptional() @IsUUID() groupId?: string | null;
+
   // Advanced tab
-  @IsOptional() @IsString() groupName?: string | null;
   @IsOptional() @IsString() phone?: string | null;
   @IsOptional() @IsString() installDate?: string | null;
   @IsOptional() @IsString() simActivatedAt?: string | null;
@@ -53,13 +58,60 @@ class UpdateVehicleDto {
   @IsOptional() @IsInt() @Min(0) @Max(10) trailLength?: number;
 }
 
+/** A response object we only set headers on, so the api needs no express types. */
+type HeaderSetter = { setHeader(name: string, value: string): void };
+
 @Controller('vehicles')
 export class VehiclesController {
-  constructor(private readonly vehicles: VehiclesService) {}
+  constructor(
+    private readonly vehicles: VehiclesService,
+    private readonly groups: VehicleGroupsService,
+  ) {}
 
+  /** Live feed for the map and the floating list. Plain array unless page/pageSize is sent. */
   @Get() list(@Query() query: ListVehiclesQuery) { return this.vehicles.list(query); }
+
+  /** The ten filter options and their codes, for the popup. Also before @Get(':id'). */
+  @Get('states') states() { return this.vehicles.states(); }
+
+  /** The table: filter, sort and page on the server. Declared before @Get(':id') on purpose. */
+  @Get('table') table(@Query() query: VehicleTableQuery) { return this.vehicles.table(query); }
+
+  /** The same result as the table, as a file. Declared before @Get(':id') on purpose. */
+  @Get('export.csv')
+  async exportCsv(@Query() query: VehicleExportQuery, @Res({ passthrough: true }) res: HeaderSetter) {
+    const { filename, body } = await this.vehicles.exportCsv(query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return body;
+  }
+
+  // --- Groups live under /vehicles/groups, so they are declared before @Get(':id') too. ---
+
+  @Get('groups') listGroups(@Query() query: VehicleGroupsQuery) { return this.groups.list(query); }
+
+  @AdminOnly() @Post('groups')
+  createGroup(@Body() dto: CreateVehicleGroupDto) { return this.groups.create(dto); }
+
+  @AdminOnly() @Patch('groups/:id')
+  renameGroup(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RenameVehicleGroupDto) {
+    return this.groups.rename(id, dto.name);
+  }
+
+  @AdminOnly() @Put('groups/:id/members')
+  setGroupMembers(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetGroupMembersDto) {
+    return this.groups.setMembers(id, dto.vehicleIds);
+  }
+
+  @AdminOnly() @Delete('groups/:id') @HttpCode(204)
+  async removeGroup(@Param('id', ParseUUIDPipe) id: string) { await this.groups.remove(id); }
+
+  // --- Single vehicle ---
+
   @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.vehicles.get(id); }
   @AdminOnly() @Post() create(@Body() dto: CreateVehicleDto) { return this.vehicles.create(dto); }
-  @AdminOnly() @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto) { return this.vehicles.update(id, dto); }
+  @AdminOnly() @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto) {
+    return this.vehicles.update(id, dto);
+  }
   @AdminOnly() @Delete(':id') remove(@Param('id', ParseUUIDPipe) id: string) { return this.vehicles.remove(id); }
 }

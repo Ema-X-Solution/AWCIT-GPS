@@ -1,101 +1,124 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Group } from '@awcit/db';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, VehicleGroup } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
-import { CreateGroupDto, UpdateGroupDto } from './groups.dto';
-import { mapGroupError } from './groups.errors';
+import { mapPrismaError } from '../common/prisma-errors';
+import { CreateVehicleGroupDto, VehicleGroupsQuery } from './groups.dto';
 
-/** A group row plus its member ids, which is all the list and the dialogs need. */
-type GroupRow = Group & { vehicles: { vehicleId: string }[] };
+/** A group row with its member ids, which is all the page and the dialogs need. */
+type GroupRow = VehicleGroup & { vehicles: { id: string }[] };
 
-const MEMBERS_INCLUDE = { vehicles: { select: { vehicleId: true } } };
+const MEMBERS_INCLUDE = { vehicles: { select: { id: true } } };
+const DUPLICATE = 'يوجد مجموعة بنفس الاسم';
+
+/** Names are compared trimmed, with runs of spaces collapsed, and without case. */
+export function normalizeGroupName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
 
 @Injectable()
-export class GroupsService {
+export class VehicleGroupsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private view(g: GroupRow) {
     return {
-      id: g.id, name: g.name, createdAt: g.createdAt,
-      vehicleIds: g.vehicles.map((v) => v.vehicleId),
-      vehicleCount: g.vehicles.length,
+      id: g.id,
+      name: g.name,
+      memberCount: g.vehicles.length,
+      memberIds: g.vehicles.map((v) => v.id),
+      updatedAt: g.updatedAt,
     };
   }
 
-  async list() {
-    const rows = await this.prisma.group.findMany({ orderBy: { name: 'asc' }, include: MEMBERS_INCLUDE });
+  async list(query: VehicleGroupsQuery = {}) {
+    const and: Prisma.VehicleGroupWhereInput[] = [];
+    const text = query.q?.trim();
+    if (text) and.push({ name: { contains: text, mode: 'insensitive' } });
+    // "with devices" in the platform: the groups that hold these vehicles.
+    if (query.vehicleIds?.length) and.push({ vehicles: { some: { id: { in: query.vehicleIds } } } });
+    if (query.hasMembers === 'with') and.push({ vehicles: { some: {} } });
+    if (query.hasMembers === 'without') and.push({ vehicles: { none: {} } });
+    const rows = await this.prisma.vehicleGroup.findMany({
+      where: and.length ? { AND: and } : {},
+      orderBy: { name: 'asc' },
+      include: MEMBERS_INCLUDE,
+    });
     return rows.map((g) => this.view(g));
   }
 
   async get(id: string) {
-    const g = await this.prisma.group.findUnique({ where: { id }, include: MEMBERS_INCLUDE });
-    if (!g) throw new NotFoundException('group not found');
-    return this.view(g);
+    const group = await this.prisma.vehicleGroup.findUnique({ where: { id }, include: MEMBERS_INCLUDE });
+    if (!group) throw new NotFoundException('group not found');
+    return this.view(group);
   }
 
-  async create(input: CreateGroupDto) {
-    const name = input.name.trim();
+  async create(input: CreateVehicleGroupDto) {
+    const name = normalizeGroupName(input.name);
+    await this.assertNameFree(name);
     try {
-      const row = await this.prisma.group.create({
-        data: { name, vehicles: { create: unique(input.vehicleIds).map((vehicleId) => ({ vehicleId })) } },
-        include: MEMBERS_INCLUDE,
+      const id = await this.prisma.$transaction(async (tx) => {
+        const group = await tx.vehicleGroup.create({ data: { name } });
+        await this.assign(tx, group.id, input.vehicleIds ?? []);
+        return group.id;
       });
-      return this.view(row);
+      return this.get(id);
     } catch (error) {
-      throw mapGroupError(error, name);
+      throw mapPrismaError(error, { unique: DUPLICATE });
     }
   }
 
-  /** Renames, replaces the membership, or both. Omitting vehicleIds leaves membership alone. */
-  async update(id: string, input: UpdateGroupDto) {
+  async rename(id: string, name: string) {
     await this.get(id);
-    const name = input.name?.trim();
+    const clean = normalizeGroupName(name);
+    await this.assertNameFree(clean, id);
+    try {
+      await this.prisma.vehicleGroup.update({ where: { id }, data: { name: clean } });
+    } catch (error) {
+      throw mapPrismaError(error, { unique: DUPLICATE, notFound: 'group not found' });
+    }
+    return this.get(id);
+  }
+
+  /** Replaces the membership: vehicles left out go back to "not in a group". */
+  async setMembers(id: string, vehicleIds: string[]) {
+    await this.get(id);
     try {
       await this.prisma.$transaction(async (tx) => {
-        if (name !== undefined) await tx.group.update({ where: { id }, data: { name } });
-        if (input.vehicleIds !== undefined) {
-          await tx.groupVehicle.deleteMany({ where: { groupId: id } });
-          const vehicleIds = unique(input.vehicleIds);
-          if (vehicleIds.length) {
-            await tx.groupVehicle.createMany({ data: vehicleIds.map((vehicleId) => ({ groupId: id, vehicleId })) });
-          }
-        }
+        const ids = [...new Set(vehicleIds)];
+        await tx.vehicle.updateMany({
+          where: { groupId: id, ...(ids.length ? { id: { notIn: ids } } : {}) },
+          data: { groupId: null },
+        });
+        await this.assign(tx, id, ids);
       });
     } catch (error) {
-      throw mapGroupError(error, name);
+      throw mapPrismaError(error);
     }
     return this.get(id);
   }
 
-  async remove(id: string) {
+  /** Deleting a group leaves its vehicles alone: they fall back to "not in a group". */
+  async remove(id: string): Promise<void> {
     try {
-      await this.prisma.group.delete({ where: { id } });
+      await this.prisma.vehicleGroup.delete({ where: { id } });
     } catch (error) {
-      throw mapGroupError(error);
+      throw mapPrismaError(error, { notFound: 'group not found' });
     }
   }
 
-  /** Adds vehicles to a group; ones already in it are skipped rather than failing. */
-  async addVehicles(id: string, vehicleIds: string[]) {
-    await this.get(id);
-    try {
-      const result = await this.prisma.groupVehicle.createMany({
-        data: unique(vehicleIds).map((vehicleId) => ({ groupId: id, vehicleId })),
-        skipDuplicates: true,
-      });
-      return { added: result.count, ...(await this.get(id)) };
-    } catch (error) {
-      throw mapGroupError(error);
-    }
+  private async assign(tx: Prisma.TransactionClient, groupId: string, vehicleIds: string[]): Promise<void> {
+    const ids = [...new Set(vehicleIds)];
+    if (!ids.length) return;
+    // A silent no-op on an unknown id would hide a client bug, so it is rejected instead.
+    const found = await tx.vehicle.count({ where: { id: { in: ids } } });
+    if (found !== ids.length) throw new BadRequestException('unknown vehicle id in vehicleIds');
+    await tx.vehicle.updateMany({ where: { id: { in: ids } }, data: { groupId } });
   }
 
-  async removeVehicle(id: string, vehicleId: string) {
-    await this.get(id);
-    const result = await this.prisma.groupVehicle.deleteMany({ where: { groupId: id, vehicleId } });
-    if (result.count === 0) throw new NotFoundException('vehicle is not in this group');
-    return this.get(id);
+  private async assertNameFree(name: string, exceptId?: string): Promise<void> {
+    const clash = await this.prisma.vehicleGroup.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { id: true },
+    });
+    if (clash) throw new ConflictException(DUPLICATE);
   }
-}
-
-function unique(ids: string[] | undefined): string[] {
-  return [...new Set(ids ?? [])];
 }

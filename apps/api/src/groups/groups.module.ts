@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
-import { GroupsController } from './groups.controller';
-import { GroupsService } from './groups.service';
+import { VehicleGroupsService } from './groups.service';
 
-@Module({ controllers: [GroupsController], providers: [GroupsService], exports: [GroupsService] })
+@Module({ providers: [VehicleGroupsService], exports: [VehicleGroupsService] })
 export class GroupsModule {}

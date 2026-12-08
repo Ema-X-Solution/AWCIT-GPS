@@ -1,71 +1,107 @@
 import { buildVehicleOrder, buildVehicleWhere } from '../src/vehicles/vehicles.filter';
 
-const now = new Date('2026-12-08T00:00:00.000Z');
-const ctx = { now, offlineAfterSeconds: 600 };
+const now = new Date('2026-12-08T12:00:00Z');
 const cutoff = new Date(now.getTime() - 600_000);
+const today = new Date('2026-12-08T00:00:00Z');
+const ctx = { now, offlineCutoff: cutoff, today };
+const groupId = '3f1a6f0e-0d3d-4f4f-9f0e-111111111111';
 
-describe('buildVehicleWhere', () => {
+describe('buildVehicleWhere: the ten filter conditions', () => {
   test('no filter means no where clause', () => {
     expect(buildVehicleWhere({}, ctx)).toEqual({});
-    expect(buildVehicleWhere({ status: [], q: '   ' }, ctx)).toEqual({});
+    expect(buildVehicleWhere({ state: [], q: '   ' }, ctx)).toEqual({});
   });
 
-  test('offline covers never-seen and older-than-the-window vehicles', () => {
-    expect(buildVehicleWhere({ status: ['offline'] }, ctx)).toEqual({
+  test('move is online and above the moving speed', () => {
+    expect(buildVehicleWhere({ state: ['move'] }, ctx)).toEqual({
+      AND: [{ AND: [{ lastPositionAt: { gte: cutoff } }, { lastSpeedKmh: { gt: 3 } }] }],
+    });
+  });
+
+  test('stop is anything online and standing still, engine or not', () => {
+    expect(buildVehicleWhere({ state: ['stop'] }, ctx)).toEqual({
+      AND: [{ AND: [
+        { lastPositionAt: { gte: cutoff } },
+        { OR: [{ lastSpeedKmh: { lte: 3 } }, { lastSpeedKmh: null }] },
+      ] }],
+    });
+  });
+
+  test('the engine options read the ignition alone, online or not', () => {
+    expect(buildVehicleWhere({ state: ['engine_on'] }, ctx)).toEqual({ AND: [{ ignition: true }] });
+    expect(buildVehicleWhere({ state: ['engine_off'] }, ctx)).toEqual({
+      AND: [{ OR: [{ ignition: false }, { ignition: null }] }],
+    });
+  });
+
+  test('online and offline split on the last position', () => {
+    expect(buildVehicleWhere({ state: ['online'] }, ctx)).toEqual({ AND: [{ lastPositionAt: { gte: cutoff } }] });
+    expect(buildVehicleWhere({ state: ['offline'] }, ctx)).toEqual({
       AND: [{ OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: cutoff } }] }],
     });
   });
 
-  test('moving needs a fresh position above the moving speed', () => {
-    expect(buildVehicleWhere({ status: ['moving'] }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { gte: cutoff }, lastSpeedKmh: { gt: 3 } }],
+  test('park is standing still with the engine off', () => {
+    expect(buildVehicleWhere({ state: ['park'] }, ctx)).toEqual({
+      AND: [{ AND: [
+        { lastPositionAt: { gte: cutoff } },
+        { OR: [{ lastSpeedKmh: { lte: 3 } }, { lastSpeedKmh: null }] },
+        { OR: [{ ignition: false }, { ignition: null }] },
+      ] }],
     });
   });
 
-  test('idle and stopped split the slow vehicles on the ignition', () => {
-    const parked = { OR: [{ lastSpeedKmh: { lte: 3 } }, { lastSpeedKmh: null }] };
-    expect(buildVehicleWhere({ status: ['idle'] }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { gte: cutoff }, AND: [parked, { ignition: true }] }],
-    });
-    expect(buildVehicleWhere({ status: ['stopped'] }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { gte: cutoff }, AND: [parked, { OR: [{ ignition: false }, { ignition: null }] }] }],
+  test('idle is standing still with the engine on', () => {
+    expect(buildVehicleWhere({ state: ['idle'] }, ctx)).toEqual({
+      AND: [{ AND: [
+        { lastPositionAt: { gte: cutoff } },
+        { OR: [{ lastSpeedKmh: { lte: 3 } }, { lastSpeedKmh: null }] },
+        { ignition: true },
+      ] }],
     });
   });
 
-  test('several statuses become one OR so they add up', () => {
-    const where = buildVehicleWhere({ status: ['moving', 'stopped'] }, ctx) as { AND: { OR: unknown[] }[] };
+  test('expired is a SIM that ran out today or earlier', () => {
+    expect(buildVehicleWhere({ state: ['expired'] }, ctx)).toEqual({ AND: [{ simExpiresAt: { lte: today } }] });
+  });
+
+  test('inactive is a vehicle whose devices are all switched off', () => {
+    expect(buildVehicleWhere({ state: ['inactive'] }, ctx)).toEqual({
+      AND: [{ AND: [{ devices: { some: {} } }, { devices: { none: { enabled: true } } }] }],
+    });
+  });
+
+  test('several states are OR-ed, so they add up', () => {
+    const where = buildVehicleWhere({ state: ['move', 'offline'] }, ctx) as { AND: { OR: unknown[] }[] };
     expect(where.AND[0].OR).toHaveLength(2);
   });
+});
 
-  test('from/to are ages in minutes, so they bound the timestamp from both sides', () => {
-    expect(buildVehicleWhere({ lastContactMinutesFrom: 30 }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { lte: new Date(now.getTime() - 30 * 60_000) } }],
+describe('buildVehicleWhere: the rest of the filter', () => {
+  test('last contact is measured in seconds, and a vehicle that never reported is infinitely old', () => {
+    expect(buildVehicleWhere({ seenFromSeconds: 3600 }, ctx)).toEqual({
+      AND: [{ OR: [
+        { lastPositionAt: null },
+        { lastPositionAt: { lte: new Date(now.getTime() - 3_600_000) } },
+      ] }],
     });
-    expect(buildVehicleWhere({ lastContactMinutesTo: 5 }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { gte: new Date(now.getTime() - 5 * 60_000) } }],
-    });
-    expect(buildVehicleWhere({ lastContactMinutesFrom: 30, lastContactMinutesTo: 5 }, ctx)).toEqual({
-      AND: [{ lastPositionAt: { gte: new Date(now.getTime() - 5 * 60_000), lte: new Date(now.getTime() - 30 * 60_000) } }],
+    expect(buildVehicleWhere({ seenToSeconds: 300 }, ctx)).toEqual({
+      AND: [{ lastPositionAt: { gte: new Date(now.getTime() - 300_000) } }],
     });
   });
 
-  test('groups filter by membership, ungrouped by having none', () => {
-    const groupId = '3f1a6f0e-0d3d-4f4f-9f0e-111111111111';
-    expect(buildVehicleWhere({ groupIds: [groupId] }, ctx)).toEqual({
-      AND: [{ groups: { some: { groupId: { in: [groupId] } } } }],
-    });
-    expect(buildVehicleWhere({ ungrouped: true }, ctx)).toEqual({ AND: [{ groups: { none: {} } }] });
-    // groupIds wins over ungrouped when both arrive.
-    expect(buildVehicleWhere({ groupIds: [groupId], ungrouped: true }, ctx)).toEqual({
-      AND: [{ groups: { some: { groupId: { in: [groupId] } } } }],
-    });
+  test('groups filter by membership, "none" by having none', () => {
+    expect(buildVehicleWhere({ groupId }, ctx)).toEqual({ AND: [{ groupId }] });
+    expect(buildVehicleWhere({ groupId: 'none' }, ctx)).toEqual({ AND: [{ groupId: null }] });
   });
 
-  test('free text searches the name and the plate', () => {
+  test('free text searches name, plate, owner and IMEI', () => {
     expect(buildVehicleWhere({ q: ' شاحنة ' }, ctx)).toEqual({
       AND: [{ OR: [
         { name: { contains: 'شاحنة', mode: 'insensitive' } },
         { plate: { contains: 'شاحنة', mode: 'insensitive' } },
+        { ownerName: { contains: 'شاحنة', mode: 'insensitive' } },
+        { devices: { some: { imei: { contains: 'شاحنة' } } } },
       ] }],
     });
   });
@@ -78,8 +114,9 @@ describe('buildVehicleOrder', () => {
   });
 
   test('maps the sortable columns', () => {
-    expect(buildVehicleOrder('lastPositionAt', 'desc')).toEqual({ lastPositionAt: 'desc' });
+    expect(buildVehicleOrder('lastSeen', 'desc')).toEqual({ lastPositionAt: 'desc' });
     expect(buildVehicleOrder('speedKmh')).toEqual({ lastSpeedKmh: 'asc' });
-    expect(buildVehicleOrder('createdAt')).toEqual({ createdAt: 'asc' });
+    expect(buildVehicleOrder('group', 'asc')).toEqual({ group: { name: 'asc' } });
+    expect(buildVehicleOrder('plate', 'desc')).toEqual({ plate: 'desc' });
   });
 });

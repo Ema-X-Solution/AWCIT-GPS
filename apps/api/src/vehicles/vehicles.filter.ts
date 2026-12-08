@@ -1,61 +1,35 @@
 import { Prisma } from '@awcit/db';
-import { MOVING_SPEED_KMH } from '../common/vehicle-status';
-import { ListVehiclesQuery } from './vehicles.query';
+import { StatusContext, stateOption } from './status-options';
+import { TABLE_SORTS, VehicleFilterQuery } from './vehicles.query';
 
-const MINUTE_MS = 60_000;
-
-/**
- * SQL for one status, written to match vehicleStatus() in common/vehicle-status.ts:
- * no position or one older than the offline window is offline; above the speed
- * threshold is moving; at or below it the ignition decides idle against stopped.
- */
-function statusWhere(status: string, offlineCutoff: Date): Prisma.VehicleWhereInput {
-  const parkedOrMoving = { OR: [{ lastSpeedKmh: { lte: MOVING_SPEED_KMH } }, { lastSpeedKmh: null }] };
-  switch (status) {
-    case 'offline':
-      return { OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: offlineCutoff } }] };
-    case 'moving':
-      return { lastPositionAt: { gte: offlineCutoff }, lastSpeedKmh: { gt: MOVING_SPEED_KMH } };
-    case 'idle':
-      return { lastPositionAt: { gte: offlineCutoff }, AND: [parkedOrMoving, { ignition: true }] };
-    case 'stopped':
-      return { lastPositionAt: { gte: offlineCutoff }, AND: [parkedOrMoving, { OR: [{ ignition: false }, { ignition: null }] }] };
-    default:
-      return {};
-  }
-}
+const SECOND_MS = 1_000;
 
 /**
- * Turns the list query into a Prisma where. Status is computed, so it becomes an
- * OR over the status clauses; everything else is a plain column filter.
+ * The Prisma where behind GET /vehicles. The status options carry their own clauses
+ * (status-options.ts), so the map and the table agree on what a status means.
  */
 export function buildVehicleWhere(
-  query: ListVehiclesQuery,
-  ctx: { now: Date; offlineAfterSeconds: number },
+  query: VehicleFilterQuery,
+  ctx: StatusContext & { now: Date },
 ): Prisma.VehicleWhereInput {
   const and: Prisma.VehicleWhereInput[] = [];
 
-  if (query.status?.length) {
-    const offlineCutoff = new Date(ctx.now.getTime() - ctx.offlineAfterSeconds * 1000);
-    const clauses = query.status.map((status) => statusWhere(status, offlineCutoff));
-    and.push(clauses.length === 1 ? clauses[0] : { OR: clauses });
+  if (query.state?.length) {
+    const clauses = query.state.map((key) => stateOption(key)?.prisma?.(ctx)).filter(Boolean) as Prisma.VehicleWhereInput[];
+    if (clauses.length === 1) and.push(clauses[0]);
+    else if (clauses.length > 1) and.push({ OR: clauses });
   }
 
-  if (query.groupIds?.length) {
-    and.push({ groups: { some: { groupId: { in: query.groupIds } } } });
-  } else if (query.ungrouped) {
-    and.push({ groups: { none: {} } });
-  }
+  if (query.groupId === 'none') and.push({ groupId: null });
+  else if (query.groupId) and.push({ groupId: query.groupId });
 
-  // From/to are ages in minutes, so the older bound becomes the smaller timestamp.
-  const lastContact: Prisma.DateTimeNullableFilter = {};
-  if (query.lastContactMinutesFrom !== undefined) {
-    lastContact.lte = new Date(ctx.now.getTime() - query.lastContactMinutesFrom * MINUTE_MS);
+  // A vehicle that never reported is "older than anything": it passes seenFrom, not seenTo.
+  if (query.seenFromSeconds !== undefined) {
+    and.push({ OR: [{ lastPositionAt: null }, { lastPositionAt: { lte: new Date(ctx.now.getTime() - query.seenFromSeconds * SECOND_MS) } }] });
   }
-  if (query.lastContactMinutesTo !== undefined) {
-    lastContact.gte = new Date(ctx.now.getTime() - query.lastContactMinutesTo * MINUTE_MS);
+  if (query.seenToSeconds !== undefined) {
+    and.push({ lastPositionAt: { gte: new Date(ctx.now.getTime() - query.seenToSeconds * SECOND_MS) } });
   }
-  if (Object.keys(lastContact).length) and.push({ lastPositionAt: lastContact });
 
   const text = query.q?.trim();
   if (text) {
@@ -63,6 +37,8 @@ export function buildVehicleWhere(
       OR: [
         { name: { contains: text, mode: 'insensitive' } },
         { plate: { contains: text, mode: 'insensitive' } },
+        { ownerName: { contains: text, mode: 'insensitive' } },
+        { devices: { some: { imei: { contains: text } } } },
       ],
     });
   }
@@ -73,13 +49,17 @@ export function buildVehicleWhere(
 /** Default order stays name-ascending, the order the map list always had. */
 export function buildVehicleOrder(
   sort?: string,
-  order?: 'asc' | 'desc',
+  dir?: 'asc' | 'desc',
 ): Prisma.VehicleOrderByWithRelationInput {
-  const direction = order ?? 'asc';
+  const direction = dir ?? 'asc';
   switch (sort) {
-    case 'lastPositionAt': return { lastPositionAt: direction };
+    case 'plate': return { plate: direction };
     case 'speedKmh': return { lastSpeedKmh: direction };
-    case 'createdAt': return { createdAt: direction };
+    case 'lastSeen': return { lastPositionAt: direction };
+    case 'simExpires': return { simExpiresAt: direction };
+    case 'group': return { group: { name: direction } };
     default: return { name: direction };
   }
 }
+
+export const SORT_KEYS = TABLE_SORTS;

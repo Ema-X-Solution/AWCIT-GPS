@@ -3,22 +3,94 @@ import { readPowerState } from '@awcit/core';
 import { Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
-import { vehicleStatus } from '../common/vehicle-status';
+import { startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
+import { STATE_COLUMNS, StateOption, stateOption, statusLabel } from './status-options';
 import { buildVehicleOrder, buildVehicleWhere } from './vehicles.filter';
-import { ListVehiclesQuery } from './vehicles.query';
+import { QueryContext, countRowsSql, exportRowsSql, tableRowsSql } from './vehicles.sql';
+import { resolveColumns, toCsv } from './vehicles.csv';
+import { ListVehiclesQuery, MAX_EXPORT_ROWS, VehicleExportQuery, VehicleTableQuery } from './vehicles.query';
 
-/** A vehicle row plus the groups it belongs to, when the query asked for them. */
-type VehicleRow = Vehicle & { groups?: { group: { id: string; name: string } }[] };
+/** A vehicle row with the group and devices the list needs, when the query asked for them. */
+type VehicleRow = Vehicle & {
+  group?: { id: string; name: string } | null;
+  devices?: { imei: string; enabled: boolean; lastSeenAt: Date | null }[];
+};
 
-/** Groups travel with the row so the list can group and label without a second call. */
-const GROUPS_INCLUDE = { groups: { select: { group: { select: { id: true, name: true } } } } };
+/** One row of the table SQL. */
+interface TableRow {
+  id: string; name: string; plate: string | null; type: string | null;
+  speedLimitKmh: number | null; lat: number | null; lon: number | null; speedKmh: number | null;
+  heading: number | null; ignition: boolean | null; lastPositionAt: Date | null; address: string | null;
+  simExpiresAt: Date | null; simActivatedAt: Date | null; ownerName: string | null;
+  registrationNo: string | null; vin: string | null; phone: string | null; notes: string | null;
+  comment: string | null; createdAt: Date; groupId: string | null; groupName: string | null;
+  batteryJson: unknown; imei: string | null; model: string | null; protocol: string | null;
+  lastSeenAt: Date | null; deviceEnabled: boolean; online: boolean; isExpired: boolean;
+  active: boolean; status: string;
+  status_rank: number; total?: string;
+}
+
+const RELATIONS_INCLUDE = {
+  group: { select: { id: true, name: true } },
+  devices: { select: { imei: true, enabled: true, lastSeenAt: true }, orderBy: { createdAt: 'asc' as const } },
+};
+
+/** The fields the map draws, for GET /vehicles?fields=live. */
+const LIVE_FIELDS = ['id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading', 'ignition', 'status', 'lastPositionAt', 'groupId'] as const;
 
 @Injectable()
 export class VehiclesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private view(v: VehicleRow) {
+  private ctx(now: Date = new Date()): QueryContext {
+    return {
+      now,
+      offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
+      today: startOfDay(now),
+    };
+  }
+
+  /**
+   * The filter popup's ten options, laid out the way the platform shows them: five rows
+   * of two, each option carrying the code the "state" parameter takes.
+   */
+  states(): { columns: Pick<StateOption, 'key' | 'labelAr' | 'labelEn' | 'supported'>[][] } {
+    return {
+      columns: STATE_COLUMNS.map((pair) =>
+        pair.map((key) => {
+          const option = stateOption(key) as StateOption;
+          return { key: option.key, labelAr: option.labelAr, labelEn: option.labelEn, supported: option.supported };
+        }),
+      ),
+    };
+  }
+
+  /** Rejects the options we cannot answer, so nothing is silently filtered the wrong way. */
+  private assertStates(states?: string[]): void {
+    for (const key of states ?? []) {
+      const option = stateOption(key);
+      if (!option) throw new BadRequestException(`unknown state "${key}"`);
+      if (!option.supported) {
+        throw new BadRequestException(`state "${key}" (${option.labelAr}) is not supported yet: ${option.note}`);
+      }
+    }
+  }
+
+  private assertSeenRange(from?: number, to?: number): void {
+    if (from !== undefined && to !== undefined && from > to) {
+      throw new BadRequestException('seenFromSeconds must not be greater than seenToSeconds');
+    }
+  }
+
+  private view(v: VehicleRow, ctx: QueryContext = this.ctx()) {
     const attrs = (v.lastAttributes ?? {}) as Record<string, unknown>;
+    const devices = v.devices ?? [];
+    const primary = devices[0] ?? null;
+    const deviceEnabled = devices.length ? devices.some((d) => d.enabled) : null;
+    const lastSeenAt = devices.reduce<Date | null>(
+      (latest, d) => (d.lastSeenAt && (!latest || d.lastSeenAt > latest) ? d.lastSeenAt : latest),
+      null,
+    );
     return {
       id: v.id, name: v.name, plate: v.plate, type: v.type, speedLimitKmh: v.speedLimitKmh,
       lat: v.lastLat, lon: v.lastLon, speedKmh: v.lastSpeedKmh, heading: v.lastHeading,
@@ -26,12 +98,25 @@ export class VehiclesService {
       batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
       power: readPowerState(attrs as Record<string, number | boolean | string>),
       address: v.lastAddress,
-      status: vehicleStatus(v.lastPositionAt, v.lastSpeedKmh, v.ignition, apiConfig.offlineAfterSeconds),
-      // Groups the vehicle is in: [{ id, name }].
-      groups: (v.groups ?? []).map((row) => row.group),
+      // The three facts the platform sends as their own columns beside the badge.
+      online: !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
+      engineStatus: v.ignition === true ? 'on' : v.ignition === false ? 'off' : null,
+      isExpired: simExpired(v.simExpiresAt, ctx.now),
+      active: deviceEnabled !== false,
+      status: vehicleStatus(
+        {
+          lastPositionAt: v.lastPositionAt, lastSpeedKmh: v.lastSpeedKmh, ignition: v.ignition,
+          deviceEnabled, simExpiresAt: v.simExpiresAt,
+        },
+        apiConfig.offlineAfterSeconds,
+        ctx.now,
+      ),
+      // Group, device and SIM facts the list and the table columns show.
+      groupId: v.groupId, groupName: v.group?.name ?? null,
+      imei: primary?.imei ?? null, deviceEnabled, simExpiresAt: v.simExpiresAt, lastSeenAt,
       // Dialog tabs, so the edit form opens on what is stored.
-      groupName: v.groupName, phone: v.phone,
-      installDate: v.installDate, simActivatedAt: v.simActivatedAt, simExpiresAt: v.simExpiresAt,
+      phone: v.phone,
+      installDate: v.installDate, simActivatedAt: v.simActivatedAt,
       registrationNo: v.registrationNo, vin: v.vin, ownerName: v.ownerName,
       notes: v.notes, comment: v.comment,
       iconType: v.iconType, iconColorMoving: v.iconColorMoving, iconColorStopped: v.iconColorStopped,
@@ -44,33 +129,93 @@ export class VehiclesService {
   }
 
   /**
-   * The vehicle list. Without page/pageSize it returns the plain array the map and
-   * the live list read today; with either one it returns { items, total, page, ... }.
+   * The live feed. Without page/pageSize it returns the plain array the map and the
+   * floating list read today; with either one it returns { items, total, page, ... }.
    */
   async list(query: ListVehiclesQuery = {}) {
-    const { lastContactMinutesFrom: from, lastContactMinutesTo: to } = query;
-    if (from !== undefined && to !== undefined && from > to) {
-      throw new BadRequestException('lastContactMinutesFrom must not be greater than lastContactMinutesTo');
-    }
-    const where = buildVehicleWhere(query, { now: new Date(), offlineAfterSeconds: apiConfig.offlineAfterSeconds });
-    const orderBy = buildVehicleOrder(query.sort, query.order);
+    this.assertStates(query.state);
+    this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
+    const ctx = this.ctx();
+    const where = buildVehicleWhere(query, ctx);
+    const orderBy = buildVehicleOrder(query.sort, query.dir);
+    const project = (v: VehicleRow) => {
+      const row = this.view(v, ctx) as Record<string, unknown>;
+      if (query.fields !== 'live') return row;
+      return Object.fromEntries(LIVE_FIELDS.filter((f) => f in row).map((f) => [f, row[f]]));
+    };
 
     if (query.page === undefined && query.pageSize === undefined) {
-      const rows = await this.prisma.vehicle.findMany({ where, orderBy, include: GROUPS_INCLUDE });
-      return rows.map((v) => this.view(v));
+      const rows = await this.prisma.vehicle.findMany({ where, orderBy, include: RELATIONS_INCLUDE });
+      return rows.map(project);
     }
-
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.vehicle.findMany({ where, orderBy, include: GROUPS_INCLUDE, skip: (page - 1) * pageSize, take: pageSize }),
+      this.prisma.vehicle.findMany({ where, orderBy, include: RELATIONS_INCLUDE, skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.vehicle.count({ where }),
     ]);
-    return { items: rows.map((v) => this.view(v)), total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+    return { items: rows.map(project), total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  /** One page of the table: filtered, sorted and counted in the same statement. */
+  async table(query: VehicleTableQuery) {
+    this.assertStates(query.state);
+    this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
+    const ctx = this.ctx();
+    const rows = await this.prisma.$queryRaw<TableRow[]>(tableRowsSql(query, ctx));
+    const total = rows.length
+      ? Number(rows[0].total ?? rows.length)
+      : ((await this.prisma.$queryRaw<{ total: number }[]>(countRowsSql(query, ctx)))[0]?.total ?? 0);
+    return {
+      rows: rows.map((row) => this.tableRow(row)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      generatedAt: ctx.now.toISOString(),
+    };
+  }
+
+  /** The same filter and sort as the table, every matching row, as CSV. */
+  async exportCsv(query: VehicleExportQuery) {
+    this.assertStates(query.state);
+    this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
+    const ctx = this.ctx();
+    const rows = await this.prisma.$queryRaw<TableRow[]>(exportRowsSql(query, ctx));
+    if (rows.length > MAX_EXPORT_ROWS) {
+      throw new BadRequestException(
+        `the filter matches more than ${MAX_EXPORT_ROWS} vehicles; narrow it and try again`,
+      );
+    }
+    const columns = resolveColumns(query.columns);
+    return {
+      filename: `vehicles-${ctx.now.toISOString().slice(0, 10)}.csv`,
+      body: toCsv(rows.map((row) => this.exportRow(row, query.lang)), columns, query.lang),
+    };
+  }
+
+  private tableRow(r: TableRow) {
+    return {
+      id: r.id, name: r.name, plate: r.plate, groupId: r.groupId, groupName: r.groupName,
+      status: r.status, online: r.online, speedKmh: r.speedKmh, ignition: r.ignition, imei: r.imei,
+      engineStatus: r.ignition === true ? 'on' : r.ignition === false ? 'off' : null,
+      isExpired: r.isExpired, active: r.active,
+      deviceEnabled: r.deviceEnabled, lastSeenAt: r.lastSeenAt, lastPositionAt: r.lastPositionAt,
+      simExpiresAt: r.simExpiresAt, batteryPct: batteryOf(r.batteryJson), address: r.address,
+    };
+  }
+
+  private exportRow(r: TableRow, lang: 'ar' | 'en') {
+    return {
+      ...this.tableRow(r),
+      status: statusLabel(r.status, lang),
+      type: r.type, speedLimitKmh: r.speedLimitKmh, simActivatedAt: r.simActivatedAt,
+      ownerName: r.ownerName, registrationNo: r.registrationNo, vin: r.vin, phone: r.phone,
+      notes: r.notes, comment: r.comment, createdAt: r.createdAt, model: r.model, protocol: r.protocol,
+    };
   }
 
   async get(id: string) {
-    const v = await this.prisma.vehicle.findUnique({ where: { id }, include: GROUPS_INCLUDE });
+    const v = await this.prisma.vehicle.findUnique({ where: { id }, include: RELATIONS_INCLUDE });
     if (!v) throw new NotFoundException();
     return { ...this.view(v), attributes: v.lastAttributes };
   }
@@ -86,11 +231,18 @@ export class VehiclesService {
     for (const key of ['installDate', 'simActivatedAt', 'simExpiresAt']) {
       if (key in data) data[key] = data[key] ? new Date(String(data[key])) : null;
     }
-    return this.view(await this.prisma.vehicle.update({ where: { id }, data: data as never, include: GROUPS_INCLUDE }));
+    return this.view(
+      await this.prisma.vehicle.update({ where: { id }, data: data as never, include: RELATIONS_INCLUDE }),
+    );
   }
 
   async remove(id: string): Promise<void> {
     await this.get(id);
     await this.prisma.vehicle.delete({ where: { id } });
   }
+}
+
+/** last_attributes.batteryLevelPct arrives as parsed JSON; anything but a number is "unknown". */
+function batteryOf(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
 }

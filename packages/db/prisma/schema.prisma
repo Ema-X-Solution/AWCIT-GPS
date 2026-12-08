@@ -25,6 +25,8 @@ model User {
   role         UserRole @default(viewer)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  preference UserPreference?
+
   @@map("users")
 }
 
@@ -48,8 +50,8 @@ model Vehicle {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   // Advanced tab of the vehicle dialog: fleet metadata that never comes from the device.
-  // Legacy free-text group name from the dialog; real groups live in Group/GroupVehicle.
-  groupName      String?   @map("group_name")
+  // The group (مجموعة) this vehicle belongs to, if any. One group per vehicle.
+  groupId        String?   @map("group_id") @db.Uuid
   phone          String?
   installDate    DateTime? @map("install_date") @db.Date
   simActivatedAt DateTime? @map("sim_activated_at") @db.Date
@@ -84,9 +86,10 @@ model Vehicle {
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
-  // Named sets this vehicle belongs to (the "groups" menu of the vehicle list).
-  groups    GroupVehicle[]
+  group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
+  @@index([groupId])
+  @@index([lastPositionAt])
   @@map("vehicles")
 }
 
@@ -193,26 +196,27 @@ model Alert {
   @@map("alerts")
 }
 
-// A named set of vehicles (مجموعة). Vehicles belong to any number of groups.
-model Group {
+// A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
+model VehicleGroup {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String   @unique
+  name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  vehicles GroupVehicle[]
+  vehicles Vehicle[]
 
+  @@unique([name])
   @@map("vehicle_groups")
 }
 
-model GroupVehicle {
-  groupId   String  @map("group_id") @db.Uuid
-  vehicleId String  @map("vehicle_id") @db.Uuid
-  group     Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+// Per-user screen settings; today only the vehicles table.
+model UserPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  vehiclesTable Json     @default("{}") @map("vehicles_table")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@id([groupId, vehicleId])
-  @@index([vehicleId])
-  @@map("group_vehicles")
+  @@map("user_preferences")
 }
 
 // Reverse-geocode results keyed by rounded "lat,lon" (~111 m), shared across vehicles.

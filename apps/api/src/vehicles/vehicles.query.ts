@@ -1,71 +1,90 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { toStringList } from '../common/query-transformers';
+import { STATE_KEYS } from './status-options';
 
-/** The statuses the list can filter on. Must stay in step with VehicleStatus in common/vehicle-status.ts. */
-export const VEHICLE_STATUSES = ['moving', 'idle', 'stopped', 'offline'] as const;
-export type VehicleStatusFilter = (typeof VEHICLE_STATUSES)[number];
+/** Sort keys the table accepts, mapped to columns in vehicles.sql.ts. */
+export const TABLE_SORTS = ['name', 'plate', 'status', 'speedKmh', 'lastSeen', 'simExpires', 'group', 'imei'] as const;
+export type TableSort = (typeof TABLE_SORTS)[number];
 
-/** Sortable columns. "status" is derived per row, so it cannot be sorted in SQL yet. */
-export const VEHICLE_SORTS = ['name', 'lastPositionAt', 'speedKmh', 'createdAt'] as const;
-export type VehicleSort = (typeof VEHICLE_SORTS)[number];
+export const PAGE_SIZES = [20, 50, 100, 200] as const;
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_EXPORT_ROWS = 50_000;
 
-/** "moving,idle" and "?status=moving&status=idle" both arrive as a string list. */
-const toStringList = ({ value }: { value: unknown }): string[] | undefined => {
-  if (value === undefined || value === null || value === '') return undefined;
-  const raw = Array.isArray(value) ? value : String(value).split(',');
-  const list = raw.map((v) => String(v).trim()).filter(Boolean);
-  return list.length ? list : undefined;
-};
+/** The filter shared by the live list, the table and the export. Every field maps onto the URL. */
+export class VehicleFilterQuery {
+  /**
+   * The filter: any of the ten options of the platform's filter, OR-ed together.
+   * This is the filter, not the row badge the response calls "status".
+   */
+  @IsOptional() @Transform(toStringList) @IsArray() @IsIn(STATE_KEYS, { each: true })
+  state?: string[];
 
-const toBoolean = ({ value }: { value: unknown }): unknown => {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value === 'boolean') return value;
-  const text = String(value).toLowerCase();
-  if (['true', '1', 'yes'].includes(text)) return true;
-  if (['false', '0', 'no'].includes(text)) return false;
-  return value; // anything else is rejected by @IsBoolean
-};
-
-/**
- * Query of GET /vehicles. Every field is optional, so the map's plain
- * `GET /vehicles` keeps returning the whole list. All of it maps onto the URL,
- * which is how the screen remembers a filter.
- */
-export class ListVehiclesQuery {
-  /** Multi-select status filter. Empty means every status. */
-  @IsOptional() @Transform(toStringList) @IsArray() @IsIn(VEHICLE_STATUSES, { each: true })
-  status?: VehicleStatusFilter[];
-
-  /** Only vehicles in any of these groups. */
-  @IsOptional() @Transform(toStringList) @IsArray() @IsUUID('all', { each: true })
-  groupIds?: string[];
-
-  /** Only vehicles that are in no group at all. Ignored when groupIds is set. */
-  @IsOptional() @Transform(toBoolean) @IsBoolean()
-  ungrouped?: boolean;
-
-  /** Age of the last contact, in minutes: "من" of the from/to range. 0 = right now. */
+  /** Seconds since the last position: the "من" of the last-contact range. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(0)
-  lastContactMinutesFrom?: number;
+  seenFromSeconds?: number;
 
-  /** Age of the last contact, in minutes: "إلى" of the from/to range. */
+  /** Seconds since the last position: the "إلى" of the last-contact range. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(0)
-  lastContactMinutesTo?: number;
+  seenToSeconds?: number;
 
-  @IsOptional() @IsIn(VEHICLE_SORTS)
-  sort?: VehicleSort;
+  /** A group id, or "none" for the vehicles that are in no group. */
+  @IsOptional() @Matches(/^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, {
+    message: 'groupId must be a group id or "none"',
+  })
+  groupId?: string;
+
+  /** Free text over the name, plate, IMEI and owner. */
+  @IsOptional() @IsString() @MaxLength(60)
+  q?: string;
+}
+
+/** GET /vehicles: the live feed behind the map and the floating list. */
+export class ListVehiclesQuery extends VehicleFilterQuery {
+  /** "live" trims every row to the fields the map draws. */
+  @IsOptional() @IsIn(['live'])
+  fields?: 'live';
+
+  @IsOptional() @IsIn(TABLE_SORTS)
+  sort?: TableSort;
 
   @IsOptional() @IsIn(['asc', 'desc'])
-  order?: 'asc' | 'desc';
+  dir?: 'asc' | 'desc';
 
-  /** Page number, 1-based. Sending page or pageSize switches the response to the paged envelope. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1)
   page?: number;
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
   pageSize?: number;
+}
 
-  /** Free text over the vehicle name and plate. */
-  @IsOptional() @IsString() @MaxLength(80)
-  q?: string;
+/** GET /vehicles/table: the paged, sorted table. */
+export class VehicleTableQuery extends VehicleFilterQuery {
+  @IsOptional() @IsIn(TABLE_SORTS)
+  sort: TableSort = 'name';
+
+  @IsOptional() @IsIn(['asc', 'desc'])
+  dir: 'asc' | 'desc' = 'asc';
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  page: number = 1;
+
+  @IsOptional() @Type(() => Number) @IsIn(PAGE_SIZES as unknown as number[])
+  pageSize: number = DEFAULT_PAGE_SIZE;
+}
+
+/** GET /vehicles/export.csv: the same filter and sort, no paging, chosen columns. */
+export class VehicleExportQuery extends VehicleFilterQuery {
+  @IsOptional() @IsIn(TABLE_SORTS)
+  sort: TableSort = 'name';
+
+  @IsOptional() @IsIn(['asc', 'desc'])
+  dir: 'asc' | 'desc' = 'asc';
+
+  /** Column keys, in the order the file should carry them. */
+  @IsOptional() @Transform(toStringList) @IsArray() @IsString({ each: true })
+  columns?: string[];
+
+  @IsOptional() @IsIn(['ar', 'en'])
+  lang: 'ar' | 'en' = 'ar';
 }
