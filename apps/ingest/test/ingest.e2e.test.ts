@@ -9,17 +9,47 @@ import { buildPacket, loginPacket } from './helpers';
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
+/** How long one packet may take to be answered before the test gives up. */
+const REPLY_TIMEOUT_MS = 8000;
+
+/** Waits until `done()` holds, so nothing here depends on how fast the machine is. */
+async function until(done: () => boolean): Promise<void> {
+  const started = Date.now();
+  while (!done()) {
+    if (Date.now() - started > REPLY_TIMEOUT_MS) throw new Error('the server did not answer in time');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/**
+ * Sends the packets one after another, waiting for each answer before the next one goes out. The
+ * server acks only once the packet is stored and its rules have run, so when talk() resolves the
+ * database holds everything the packet caused. A device that is hung up on is a valid end: a
+ * rejected login and a records frame with no device are answered with a close, not a reply.
+ */
 function talk(port: number, sends: Buffer[]): Promise<Buffer[]> {
   return new Promise((resolve, reject) => {
     const replies: Buffer[] = [];
     const sock = new Socket();
-    sock.connect(port, '127.0.0.1', async () => {
-      for (const b of sends) { sock.write(b); await new Promise((r) => setTimeout(r, 300)); }
-      sock.end();
-    });
+    let hungUp = false;
     sock.on('data', (d) => replies.push(d));
-    sock.on('close', () => resolve(replies));
-    sock.on('error', reject);
+    sock.on('end', () => { hungUp = true; });
+    sock.on('close', () => { hungUp = true; });
+    sock.on('error', (e) => { if (replies.length === 0) reject(e); });
+    sock.connect(port, '127.0.0.1', async () => {
+      try {
+        for (const b of sends) {
+          const before = replies.length;
+          sock.write(b);
+          await until(() => replies.length > before || hungUp);
+        }
+        sock.end();
+        resolve(replies);
+      } catch (e) {
+        sock.destroy();
+        reject(e as Error);
+      }
+    });
   });
 }
 
