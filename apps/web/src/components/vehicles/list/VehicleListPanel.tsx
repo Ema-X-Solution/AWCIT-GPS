@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -7,6 +7,8 @@ import { FilterChips } from '../filter/FilterChips';
 import { VehicleFilter, isFiltered } from '../filter/vehicleFilter';
 import { vehicleMenuItems } from '../menu/vehicleMenuItems';
 import { VehicleGroupSection } from './VehicleGroupSection';
+import { GroupChip } from './GroupChip';
+import { VehicleRow } from './VehicleRow';
 import { VehicleListToolbar } from './VehicleListToolbar';
 import { buildSections } from './groupSections';
 import { useCollapsedGroups } from './useCollapsedGroups';
@@ -35,6 +37,8 @@ export function VehicleListPanel({
 }: Props) {
   const t = useT();
   const { collapsed, toggle } = useCollapsedGroups();
+  // The folder chip groups the list or flattens it; the platform keeps it on by default.
+  const [grouped, setGrouped] = useState(true);
   const filtered = isFiltered(filter) || query.trim() !== '';
   const sections = useMemo(() => buildSections(vehicles, groups, {
     // The api's counts cover the states and the last-contact range only, and they are the truth
@@ -50,6 +54,10 @@ export function VehicleListPanel({
   return (
     <div className="flex h-full flex-col">
       <VehicleListToolbar filter={filter} onFilter={onFilter} groups={groups} query={query} onQuery={onQuery} onAdd={onAdd} />
+      {/* The folder sits on its own row under the search row, as the platform draws it. */}
+      <div className="flex shrink-0 items-center px-2.5 py-1.5">
+        <GroupChip on={grouped} onToggle={() => setGrouped((g) => !g)} />
+      </div>
       <FilterChips filter={filter} onChange={onFilter} />
 
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5 text-[11px] text-ink-dim">
@@ -70,7 +78,10 @@ export function VehicleListPanel({
             )}
           </li>
         )}
-        {!loading && sections.map((section) => (
+        {!loading && !grouped && vehicles.map((v) => (
+          <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)} menu={menuFor(v)} />
+        ))}
+        {!loading && grouped && sections.map((section) => (
           <VehicleGroupSection key={section.id} section={section} open={!collapsed.includes(section.id)}
             onToggle={() => toggle(section.id)} selectedId={selectedId} onSelect={onSelect} menuFor={menuFor} />
         ))}

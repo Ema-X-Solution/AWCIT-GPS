@@ -1,8 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
 import { useT } from '@/lib/i18n';
-import { FolderIcon, ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
+import { ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { VehicleFilterButton } from '../filter/VehicleFilterButton';
 import type { VehicleFilter } from '../filter/vehicleFilter';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -23,8 +22,6 @@ interface Props {
  */
 export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, onAdd }: Props) {
   const t = useT();
-  const [groupsOpen, setGroupsOpen] = useState(false);
-  const pickGroup = (group: string | null) => { setGroupsOpen(false); onFilter({ ...filter, group }); };
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
       {/* One box, as the platform draws it: the lens and the funnel sit inside it, no divider. */}
@@ -35,26 +32,6 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
         <div className="absolute inset-y-0 end-0 flex items-center">
           <VehicleFilterButton bare filter={filter} groups={groups} onChange={onFilter} />
         </div>
-      </div>
-      {/* The platform's folder chip: 36x24 in #0AA5CA with an 18px white folder, opening the groups. */}
-      <div className="relative shrink-0">
-        <button type="button" onClick={() => setGroupsOpen((o) => !o)} aria-expanded={groupsOpen}
-          aria-label={t.filter.group} title={t.filter.group}
-          className="grid h-[24px] w-[36px] place-items-center rounded-[6px] bg-[#0AA5CA] text-white transition hover:brightness-95">
-          <FolderIcon className="size-[18px]" />
-        </button>
-        {groupsOpen && (
-          <div className="absolute end-0 top-[30px] z-[2000] w-[190px] overflow-hidden rounded-[10px] bg-shell py-1 shadow-[rgba(48,49,61,0.14)_0_10px_30px] ring-1 ring-line">
-            <button type="button" onClick={() => pickGroup(null)}
-              className="flex w-full items-center px-3 py-1.5 text-start text-[12px] text-ink hover:bg-shell-2">{t.filter.allGroups}</button>
-            <button type="button" onClick={() => pickGroup('none')}
-              className="flex w-full items-center px-3 py-1.5 text-start text-[12px] text-ink hover:bg-shell-2">{t.filter.noGroup}</button>
-            {groups.map((g) => (
-              <button key={g.id} type="button" onClick={() => pickGroup(g.id)}
-                className="flex w-full items-center px-3 py-1.5 text-start text-[12px] text-ink hover:bg-shell-2">{g.name}</button>
-            ))}
-          </div>
-        )}
       </div>
       <Link href="/vehicles/table" title={t.table.open} aria-label={t.list.fullView}
         className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
