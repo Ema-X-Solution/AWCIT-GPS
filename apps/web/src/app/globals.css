@@ -105,3 +105,27 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 /* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */
 html[lang='zh'] { --font-sans: var(--font-noto-sc), var(--font-cairo), system-ui, sans-serif; }
 html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui, sans-serif; }
+
+/*
+ * The rail has to show every screen on one column without a scrollbar. Nothing about the boxes
+ * changes: the glyph stays 14px in its 47x34 box and the account group stays pinned to the floor.
+ * What gives way is the air around them, in two steps as the viewport loses height, so 1280x720
+ * fits as well as 1920x1080 does.
+ */
+@media (max-height: 960px) {
+  .rail-head { padding-block: 6px; }
+  .rail-nav { padding-bottom: 2px; }
+  .rail-nav ul > li + li { margin-top: 0; }
+  .rail-divider { margin-block: 4px; }
+  .rail-foot { padding: 6px; }
+  .rail-foot-group { gap: 4px; }
+  .rail-row { padding-block: 6px; }
+}
+@media (max-height: 740px) {
+  .rail-head { padding-block: 2px; }
+  .rail-nav { padding-bottom: 0; }
+  .rail-divider { margin-block: 1px; }
+  .rail-foot { padding: 2px; }
+  .rail-foot-group { gap: 1px; }
+  .rail-row { padding-block: 4px; }
+}

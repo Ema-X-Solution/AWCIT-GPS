@@ -21,7 +21,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   // Shut, the rail keeps the glyph alone in a 47x34 box 8px from the edge.
   const shared = collapsed
     ? 'relative mx-2 grid h-[34px] w-[47px] place-items-center rounded-[8px] transition'
-    : 'relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
+    : 'rail-row relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
   const body = (
     <>
       <item.Icon className={collapsed ? 'size-[14px] shrink-0' : 'size-[21px] shrink-0'} />
@@ -68,7 +68,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     <>
       <aside style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-[#DDE3E8] bg-[#F8FAFD] transition-[width] duration-200 md:flex">
-        <div className={`flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
+        <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
           {!collapsed && <Logo className="h-10 max-w-[11rem]" />}
           <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
             className={collapsed
@@ -80,7 +80,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           </button>
         </div>
 
-        <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           <ul className="space-y-0.5">
             {NAV_ITEMS.map((item) => (
               <li key={item.key} className="relative">
@@ -92,15 +92,15 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
               </li>
             ))}
           </ul>
-          <div className="my-2 border-t border-line" />
+          <div className="rail-divider my-2 border-t border-line" />
           <ul className="space-y-0.5">
             {NAV_FOOTER.map((item) => <li key={item.key}><Row item={item} path={path} collapsed={collapsed} /></li>)}
           </ul>
         </nav>
 
-        <div className="border-t border-line p-2">
+        <div className="rail-foot border-t border-line p-2">
           {collapsed ? (
-            <div className="flex flex-col items-center gap-2">
+            <div className="rail-foot-group flex flex-col items-center gap-2">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
               <LanguageSwitcher variant="pill" compact />
@@ -110,7 +110,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="rail-foot-group flex items-center gap-2">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[11.5px] font-semibold text-ink" title={me?.email}>{me?.email ?? t.account.title}</div>
