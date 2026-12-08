@@ -1,0 +1,64 @@
+'use client';
+import { useT } from '@/lib/i18n';
+import type { Vehicle } from '@/lib/types';
+import { FilterChips } from '../filter/FilterChips';
+import { VehicleFilter, isFiltered } from '../filter/vehicleFilter';
+import { vehicleMenuItems } from '../menu/vehicleMenuItems';
+import { VehicleListToolbar } from './VehicleListToolbar';
+import { VehicleRow } from './VehicleRow';
+
+interface Props {
+  /** The vehicles the list shows: the live feed already narrowed by the filter. */
+  vehicles: Vehicle[];
+  /** How many the feed holds, so the counter can say "12 من 100" while a filter is on. */
+  total: number;
+  filter: VehicleFilter;
+  onFilter: (next: VehicleFilter) => void;
+  query: string;
+  onQuery: (next: string) => void;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onAdd?: () => void;
+  onFollow?: (id: string) => void;
+  onEdit?: (id: string) => void;
+  loading: boolean;
+}
+
+/** The floating panel: the tools, the applied conditions, the counter and the rows. */
+export function VehicleListPanel({
+  vehicles, total, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, loading,
+}: Props) {
+  const t = useT();
+  const filtered = isFiltered(filter) || query.trim() !== '';
+
+  return (
+    <div className="flex h-full flex-col">
+      <VehicleListToolbar filter={filter} onFilter={onFilter} query={query} onQuery={onQuery} onAdd={onAdd} />
+      <FilterChips filter={filter} onChange={onFilter} />
+
+      <div className="flex shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5 text-[11px] text-ink-dim">
+        <span className="rounded-full bg-shell-2 px-2 py-0.5 font-semibold text-ink">{t.list.count(vehicles.length)}</span>
+        {filtered && <span className="truncate">{t.list.ofTotal(total)}</span>}
+      </div>
+
+      <ul className="min-h-0 flex-1 overflow-y-auto">
+        {loading && <li className="p-6 text-center text-[12.5px] text-ink-dim">{t.common.loading}</li>}
+        {!loading && vehicles.length === 0 && (
+          <li className="flex flex-col items-center gap-2 p-6 text-center">
+            <span className="text-[12.5px] text-ink-dim">{filtered ? t.list.emptyFiltered : t.list.empty}</span>
+            {filtered && (
+              <button type="button" onClick={() => { onFilter({ ...filter, states: [], seenFrom: null, seenTo: null, group: null, q: '' }); onQuery(''); }}
+                className="rounded-lg bg-brand-soft px-3 py-1.5 text-[11.5px] font-semibold text-brand-ink transition hover:bg-shell-3">
+                {t.list.clearFilter}
+              </button>
+            )}
+          </li>
+        )}
+        {!loading && vehicles.map((v) => (
+          <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)}
+            menu={vehicleMenuItems(v, t, { onEdit, onFollow })} />
+        ))}
+      </ul>
+    </div>
+  );
+}

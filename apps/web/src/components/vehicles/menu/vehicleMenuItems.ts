@@ -1,0 +1,43 @@
+import type { Strings } from '@/lib/i18n';
+import type { Vehicle } from '@/lib/types';
+import type { MenuAction } from '@/components/ui/RowMenu';
+
+const iso = (d: Date) => d.toISOString();
+
+/** The three trip-history shortcuts, worked out at click time. */
+export function historyRanges(now: Date = new Date()) {
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  return {
+    lastHour: { from: iso(new Date(now.getTime() - 3_600_000)), to: iso(now) },
+    today: { from: iso(today), to: iso(now) },
+    yesterday: { from: iso(yesterday), to: iso(new Date(today.getTime() - 1)) },
+  };
+}
+
+export const tripsHref = (id: string, range: { from: string; to: string }) =>
+  `/trips?vehicle=${id}&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
+
+export interface VehicleMenuHandlers {
+  /** Opens the edit dialog; only the screens that have one pass it. */
+  onEdit?: (id: string) => void;
+  /** Keeps the map on this vehicle; only the map screen passes it. */
+  onFollow?: (id: string) => void;
+}
+
+/**
+ * One menu for every vehicle row, so the floating list, the table and the map panel cannot
+ * drift apart. Entries whose screen does not exist yet stay visible and marked as coming.
+ */
+export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHandlers = {}): MenuAction[] {
+  const ranges = historyRanges();
+  return [
+    ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, onSelect: () => handlers.onEdit?.(v.id) }] : []),
+    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour) },
+    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today) },
+    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday) },
+    { key: 'commands', label: t.menu.commands, soon: true },
+    ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, onSelect: () => handlers.onFollow?.(v.id) }] : []),
+    { key: 'share', label: t.menu.share, soon: true },
+  ];
+}

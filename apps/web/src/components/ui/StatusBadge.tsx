@@ -6,6 +6,9 @@ export const STATUS_COLOR: Record<VehicleStatus, string> = {
   idle: '#f2b632',
   stopped: '#FF0000',
   offline: '#333333',
+  // The two states the filter knows that the old badge did not: a switched-off device and an expired SIM.
+  disabled: '#7b8798',
+  expired: '#b46bd4',
 };
 
 export function StatusBadge({ status }: { status: VehicleStatus }) {
