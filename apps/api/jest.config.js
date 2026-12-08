@@ -1,1 +1,10 @@
-module.exports = { preset: 'ts-jest', testEnvironment: 'node', roots: ['<rootDir>/test'], testTimeout: 30000 };
+// e2e suites share one database and clean it between tests, so they must not run in parallel.
+// reflect-metadata has to load before any file that uses class-validator decorators.
+module.exports = {
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  roots: ['<rootDir>/test'],
+  setupFiles: ['reflect-metadata'],
+  testTimeout: 30000,
+  maxWorkers: 1,
+};

@@ -25,6 +25,8 @@ model User {
   role         UserRole @default(viewer)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  preference UserPreference?
+
   @@map("users")
 }
 
@@ -48,7 +50,8 @@ model Vehicle {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   // Advanced tab of the vehicle dialog: fleet metadata that never comes from the device.
-  groupName      String?   @map("group_name")
+  // The group (مجموعة) this vehicle belongs to, if any. One group per vehicle.
+  groupId        String?   @map("group_id") @db.Uuid
   phone          String?
   installDate    DateTime? @map("install_date") @db.Date
   simActivatedAt DateTime? @map("sim_activated_at") @db.Date
@@ -83,7 +86,10 @@ model Vehicle {
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
+  group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
+  @@index([groupId])
+  @@index([lastPositionAt])
   @@map("vehicles")
 }
 
@@ -188,6 +194,29 @@ model Alert {
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
+model VehicleGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicles Vehicle[]
+
+  @@unique([name])
+  @@map("vehicle_groups")
+}
+
+// Per-user screen settings; today only the vehicles table.
+model UserPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  vehiclesTable Json     @default("{}") @map("vehicles_table")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
 }
 
 // Reverse-geocode results keyed by rounded "lat,lon" (~111 m), shared across vehicles.

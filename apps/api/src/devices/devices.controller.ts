@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
 
@@ -11,6 +11,8 @@ class CreateDeviceDto {
 }
 class UpdateDeviceDto {
   @IsOptional() @IsString() model?: string;
+  /** Switching a device off takes its vehicle out of the active ones (the "inactive" state). */
+  @IsOptional() @IsBoolean() enabled?: boolean;
   @IsOptional() @IsUUID() vehicleId?: string | null;
 }
 
