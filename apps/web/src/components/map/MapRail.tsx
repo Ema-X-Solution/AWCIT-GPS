@@ -35,7 +35,7 @@ export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscr
   );
 
   return (
-    <div className="absolute right-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-1.5" role="toolbar" aria-label={t.map.tools}>
+    <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-1.5" role="toolbar" aria-label={t.map.tools}>
       <button className={`${OFF} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={onFullscreen}><FullscreenIcon className="size-3.5" /></button>
       <LayerToggle rail layer={layer} onChange={onLayer} />
       {toggle('cluster', t.map.cluster, ClusterIcon)}
