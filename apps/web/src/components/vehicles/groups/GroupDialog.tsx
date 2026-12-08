@@ -17,7 +17,7 @@ interface Props {
   onSaved: () => void;
 }
 
-const PAGE = 20;
+const PAGE = 12;
 
 /**
  * «مجموعة السيارات»: the title box and the device list, in the platform's own dialog. The
@@ -83,8 +83,16 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3">
           <label className="block">
             <span className="mb-1 block text-[12.5px] text-ink-dim">{t.groups.nameLabel}</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.groups.namePlaceholder}
-              className="h-[30px] w-full rounded-[10px] border border-line bg-shell px-2.5 text-[12px] text-ink outline-none focus:ring-brand" />
+            <span className="relative block">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.groups.namePlaceholder}
+                className="h-[30px] w-full rounded-[10px] border border-line bg-shell ps-2.5 pe-8 text-[12px] text-ink outline-none focus:ring-brand" />
+              {name !== '' && (
+                <button type="button" onClick={() => setName('')} aria-label={t.groups.clearName}
+                  className="absolute end-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-md text-ink-dim hover:bg-shell-2 hover:text-ink">
+                  <CloseIcon className="size-3.5" />
+                </button>
+              )}
+            </span>
           </label>
 
           <div>
@@ -115,8 +123,8 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
               <div className="grid max-h-[300px] grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto px-3 py-2">
                 {slice.map((d) => (
                   <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-[12px] text-ink hover:bg-shell-2">
+                    <input type="checkbox" checked={picked.includes(d.id)} onChange={() => toggle(d.id)} className="size-[14px] shrink-0 rounded" />
                     <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                    <input type="checkbox" checked={picked.includes(d.id)} onChange={() => toggle(d.id)} className="size-[14px] rounded" />
                   </label>
                 ))}
                 {shown.length === 0 && <p className="col-span-2 py-6 text-center text-[12px] text-ink-dim">{t.groups.empty}</p>}
@@ -135,11 +143,11 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
 
         <div className="flex h-[70px] shrink-0 items-center gap-2 border-t border-line px-5">
           <button type="button" onClick={onClose}
-            className="h-[34px] rounded-[8px] border border-line bg-shell px-[18px] text-[14px] font-semibold text-ink hover:bg-shell-2">
+            className="h-[34px] w-[58px] rounded-[8px] border border-line bg-shell text-[13px] font-semibold text-ink hover:bg-shell-2">
             {t.groups.cancel}
           </button>
           <button type="button" disabled={saving} onClick={() => void save()}
-            className="h-[34px] rounded-[8px] bg-brand px-[18px] text-[14px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
+            className="h-[34px] w-[57px] rounded-[8px] bg-brand text-[13px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
             {t.groups.save}
           </button>
         </div>

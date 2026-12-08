@@ -65,6 +65,11 @@ export const en: Strings = {
     devices: 'Devices', notInGroup: 'Not in a group', allDevices: 'All devices',
     selectAll: 'Select all', clearAll: 'Clear selection', searchDevices: 'Search',
     save: 'Save', cancel: 'Cancel', deleteTitle: 'Delete group',
+    menuDevices: 'Devices', menuEdit: 'Edit', menuDelete: 'Delete',
+    confirmTitle: 'Delete', confirmBody: 'Are you sure you want to delete?', confirmYes: 'Confirm',
+    savedToast: 'Saved successfully', deletedToast: 'Deleted', clearName: 'Clear the title',
+    rowsPerPage: 'Rows per page', rowsRange: (a: number, b: number) => `${a} to ${b}`,
+    noDevices: 'No devices in this group',
   },
   table: {
     title: 'Vehicles table', open: 'Table', back: 'Map',
@@ -84,7 +89,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share' },
+  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',

@@ -65,6 +65,11 @@ export const hi: Strings = {
     devices: 'डिवाइस', notInGroup: 'किसी समूह में नहीं', allDevices: 'सभी डिवाइस',
     selectAll: 'सभी चुनें', clearAll: 'चयन हटाएं', searchDevices: 'खोजें',
     save: 'सहेजें', cancel: 'रद्द करें', deleteTitle: 'समूह हटाएं',
+    menuDevices: 'डिवाइस', menuEdit: 'संपादित करें', menuDelete: 'हटाएं',
+    confirmTitle: 'हटाएं', confirmBody: 'क्या आप वाकई हटाना चाहते हैं?', confirmYes: 'पुष्टि करें',
+    savedToast: 'सफलतापूर्वक सहेजा गया', deletedToast: 'हटा दिया गया', clearName: 'शीर्षक साफ़ करें',
+    rowsPerPage: 'प्रति पृष्ठ पंक्तियाँ', rowsRange: (a: number, b: number) => `${a} से ${b}`,
+    noDevices: 'इस समूह में कोई डिवाइस नहीं',
   },
   table: {
     title: 'वाहन तालिका', open: 'तालिका', back: 'नक्शा',
@@ -84,7 +89,7 @@ export const hi: Strings = {
     },
   },
 
-  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें' },
+  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें', options: 'सूची विकल्प' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
     title: 'अलर्ट', empty: 'कोई अलर्ट नहीं', markAll: 'सभी को पढ़ा हुआ करें',
