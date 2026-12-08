@@ -59,6 +59,24 @@ export const ar = {
   },
    navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
+  table: {
+    title: 'جدول السيارات', open: 'الجدول', back: 'الخريطة',
+    chooseStatus: 'يختار الحالة…', chooseGroup: 'يختار مجموعة…', allGroups: 'كل المجموعات',
+    settings: 'الإعدادات', export: 'تصدير', refresh: 'ينعش',
+    columns: 'الأعمدة', selectAll: 'اختر الكل', searchColumns: 'بحث في الأعمدة',
+    defaultSort: 'عمود الفرز الافتراضي', direction: 'الاتجاه', asc: 'تصاعدي', desc: 'تنازلي',
+    pageSize: 'الصفوف لكل صفحة', perPage: 'لكل صفحة', goToPage: 'انتقل إلى صفحة', page: 'صفحة',
+    of: 'من', total: (n: number) => `${n} سيارة`, loading: 'بيحمّل…',
+    empty: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',
+    hideColumn: 'إخفاء العمود', sortBy: 'ترتيب حسب', yes: 'نعم', no: 'لا',
+    col: {
+      name: 'الاسم', status: 'الحالة', plate: 'اللوحة', imei: 'IMEI', group: 'المجموعة',
+      online: 'متصل', lastSeen: 'آخر اتصال', speed: 'السرعة', ignition: 'المحرك',
+      engineStatus: 'حالة المحرك', battery: 'البطارية', address: 'العنوان', deviceEnabled: 'الجهاز مفعل',
+      active: 'نشط', simExpires: 'انتهاء الشريحة', isExpired: 'الشريحة منتهية', deviceLastSeen: 'آخر باكت',
+    },
+  },
+
   menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
@@ -88,7 +106,7 @@ export const ar = {
     hint: 'اضغط على الخريطة لتحديد مركز المنطقة', save: 'حفظ المنطقة', remove: 'حذف', empty: 'لا توجد مناطق', adminOnly: 'إضافة المناطق للمدير فقط',
   },
   theme: { light: 'التحويل إلى الوضع الفاتح', dark: 'التحويل إلى الوضع الداكن' },
-  common: { loading: 'جارٍ التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق' },
+  common: { loading: 'جارٍ التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
 };
 export type Strings = typeof ar;
