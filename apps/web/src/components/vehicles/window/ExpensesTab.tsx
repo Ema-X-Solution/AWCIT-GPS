@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { formatTableDate } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
 
@@ -85,24 +86,25 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
             <th className="w-[90px] px-3 text-start">{t.window.quantity}</th>
             <th className="w-[110px] px-3 text-start">{t.window.unitCost}</th>
             <th className="w-[110px] px-3 text-start">{t.window.total}</th>
-            <th className="w-[92px]" />
+            <th className="w-[112px]" />
           </tr>
         </thead>
         <tbody>
           {rows?.items.map((e) => (
             <tr key={e.id} className="h-8 border-b border-line hover:bg-[#F3F5F7]">
               <td className="truncate px-3">{e.name}</td>
-              <td className="truncate px-3 tabular-nums text-ink-dim">{e.spentAt?.slice(0, 10) ?? '-'}</td>
+              <td className="truncate px-3 tabular-nums text-ink-dim">{e.spentAt ? formatTableDate(e.spentAt) : '-'}</td>
               <td className="truncate px-3 text-ink-dim">{e.type?.name ?? '-'}</td>
               <td className="truncate px-3 tabular-nums">{e.quantity}</td>
               <td className="truncate px-3 tabular-nums">{e.unitCost}</td>
               <td className="truncate px-3 tabular-nums font-semibold">{e.total}</td>
-              <td className="text-center">
+              <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <button type="button"
                   onClick={() => setDraft({ id: e.id, name: e.name, spentAt: e.spentAt?.slice(0, 10) ?? '', typeId: e.typeId ?? '', quantity: e.quantity, unitCost: e.unitCost, supplier: e.supplier ?? '', buyer: e.buyer ?? '', invoiceNumber: e.invoiceNumber ?? '', notes: e.notes ?? '' })}
                   className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(e)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
+                </div>
               </td>
             </tr>
           ))}

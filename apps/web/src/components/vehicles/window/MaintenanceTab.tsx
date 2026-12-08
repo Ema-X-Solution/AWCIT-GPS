@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { formatTableDate, formatTableTime } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
 
@@ -66,25 +67,26 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
             <th className="px-3 text-start">{t.window.expiryType}</th>
             <th className="px-3 text-start">{t.window.currentOdometer}</th>
             <th className="px-3 text-start">{t.window.currentEngineHours}</th>
-            <th className="w-12" />
+            <th className="w-[112px]" />
           </tr>
         </thead>
         <tbody>
           {rows?.items.map((s) => (
             <tr key={s.id} className="h-8 border-b border-line hover:bg-[#F3F5F7]">
               <td className="truncate px-3">{s.name}</td>
-              <td className="px-3 tabular-nums">
-                {s.expiresAt ?? dash}
-                {s.expired && <span className="ms-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">{t.window.expired}</span>}
+              <td className="whitespace-nowrap px-3 tabular-nums">
+                {s.expiresAt ? (s.expiryType === 'date' ? formatTableDate(s.expiresAt) : formatTableTime(s.expiresAt)) : dash}
+                {s.expired && <span className="ms-2 inline-block rounded bg-red-50 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-red-700">{t.window.expired}</span>}
               </td>
               <td className="truncate px-3 text-ink-dim">{t.window.expiryTypes[s.expiryType]}</td>
               <td className="px-3 tabular-nums">{s.currentOdometer ?? dash}</td>
               <td className="px-3 tabular-nums">{s.currentEngineHours ?? dash}</td>
-              <td className="text-center">
+              <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <button type="button" onClick={() => setDraft({ ...s })} aria-label={t.window.edit}
                   className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(s)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
+                </div>
               </td>
             </tr>
           ))}

@@ -65,7 +65,7 @@ export function CamerasTab({ vehicleId }: { vehicleId: string }) {
             <th className="px-3 text-start">{t.window.model}</th>
             <th className="px-3 text-start">{t.window.ftpUsername}</th>
             <th className="px-3 text-start">{t.window.ftpPassword}</th>
-            <th className="w-12" />
+            <th className="w-[112px]" />
           </tr>
         </thead>
         <tbody>
@@ -75,11 +75,12 @@ export function CamerasTab({ vehicleId }: { vehicleId: string }) {
               <td className="truncate px-3 text-ink-dim">{c.modelName}</td>
               <td className="truncate px-3">{c.ftpUsername ?? '-'}</td>
               <td className="px-3">{c.hasFtpPassword ? t.window.stored : '-'}</td>
-              <td className="text-center">
+              <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <button type="button" onClick={() => setDraft({ id: c.id, cameraModelId: c.cameraModelId, name: c.name ?? '', showPiece: c.showPiece, ftpUsername: c.ftpUsername ?? '', ftpPassword: '' })}
                   aria-label={t.window.edit} className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(c)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
+                </div>
               </td>
             </tr>
           ))}

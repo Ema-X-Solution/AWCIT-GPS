@@ -54,7 +54,7 @@ export function SensorsTab({ vehicleId }: { vehicleId: string }) {
           <tr className="h-8">
             <th className="px-3 text-start">{t.window.name}</th>
             <th className="px-3 text-start">{t.window.template}</th>
-            <th className="w-12" />
+            <th className="w-[112px]" />
           </tr>
         </thead>
         <tbody>
@@ -62,11 +62,12 @@ export function SensorsTab({ vehicleId }: { vehicleId: string }) {
             <tr key={s.id} className="h-8 border-b border-line hover:bg-[#F3F5F7]">
               <td className="truncate px-3">{s.name}</td>
               <td className="truncate px-3 text-ink-dim">{s.template}</td>
-              <td className="text-center">
+              <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <button type="button" onClick={() => setDraft({ id: s.id, name: s.name, template: s.template })} aria-label={t.menu.edit}
                   className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(s)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
+                </div>
               </td>
             </tr>
           ))}
