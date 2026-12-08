@@ -135,6 +135,7 @@ export const en: Strings = {
     departureEventCapture: 'Capture the departure event', renewAfterExpiry: 'Renew after expiry', allowExpiredValue: 'Allow an expired value',
     currentOdometer: 'Current odometer', currentEngineHours: 'Current engine hours', description: 'Description', email: 'Email',
     expired: 'Expired', expiryTypes: { date: 'Date', odometer: 'Odometer', engineHours: 'Engine hours' },
+    model: 'Model', showPiece: 'Show piece', ftpUsername: 'FTP user', ftpPassword: 'FTP password', stored: 'Stored', passwordClear: 'Type a new password, or leave it empty to clear it',
     notYet: 'This screen is still being built.',
     tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
   },
