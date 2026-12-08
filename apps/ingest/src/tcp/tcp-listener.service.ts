@@ -16,7 +16,9 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
 
   async onModuleInit(): Promise<void> {
     for (const [port, adapter] of buildAdapterPorts(ingestConfig.port)) {
-      const server = createServer((socket) => {
+      // Half-open: a device may hang up right after sending, and the frames it already sent are
+      // still stored and answered before the server closes its side.
+      const server = createServer({ allowHalfOpen: true }, (socket) => {
         const ip = socket.remoteAddress ?? 'unknown';
         if (!this.limiter.tryAcquire(ip)) { socket.destroy(); return; }
         socket.on('close', () => this.limiter.release(ip));
