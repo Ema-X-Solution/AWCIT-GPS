@@ -10,14 +10,18 @@ import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers
 
 
 /**
- * The platform's cluster: a 58px disc with a 3px green ring, a 3px teal ring inside it, and the
- * count in white bold 12px on a teal core. Real clustering by distance, not a fixed zoom.
+ * The platform's cluster: a 58px bullseye drawn entirely on the inner element. A green ring with a
+ * gap at the bottom, a teal ring inside it with the same gap, and the count on a 30px teal disc.
+ * Nothing on the outer element, and no animation. Ten or more lose the green.
  */
-const clusterIcon = (c: MarkerCluster) => L.divIcon({
-  className: 'vehicle-cluster', iconSize: [58, 58], iconAnchor: [29, 29],
-  html: `<div style="width:58px;height:58px;box-sizing:border-box;border-radius:50%;border:3px solid #00AD5C;background:#0AA5CA;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.35);color:#fff;font-weight:bold;font-size:12px">`
-    + `<span style="display:block;width:100%;height:100%;box-sizing:border-box;border-radius:50%;border:3px solid #0AA5CA;display:grid;place-items:center">${c.getChildCount()}</span></div>`,
-});
+const clusterIcon = (c: MarkerCluster) => {
+  const n = c.getChildCount();
+  const size = n >= 10 ? 'large' : n >= 5 ? 'largemedium' : 'largesmall';
+  return L.divIcon({
+    className: 'vehicle-cluster', iconSize: [58, 58], iconAnchor: [29, 29],
+    html: `<div class="map-cluster map-cluster--${size}"><div class="map-cluster__inner"><b>${n}</b></div></div>`,
+  });
+};
 
 /** Zoom level from which every vehicle shows its name chip. */
 const LABEL_ZOOM = 16;

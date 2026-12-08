@@ -79,6 +79,23 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 .leaflet-container .leaflet-bar a:hover { background: #0f1f45; }
 .leaflet-container .leaflet-bar a.leaflet-disabled { background: #0a1530; color: #55617a; }
 .vehicle-cluster, .vehicle-marker { background: transparent; border: 0; }
+/* The cluster bullseye exactly as the platform draws it: the rings live on the inner element and
+   each carries a quarter-gap at the bottom, the count sits on a 30px disc, and nothing animates. */
+.map-cluster { width: 58px; height: 58px; background: none; border: 0; box-shadow: none; }
+.map-cluster__inner { position: relative; width: 100%; height: 100%; text-align: center; }
+.map-cluster__inner::before {
+  content: " "; position: absolute; inset: 0; box-sizing: border-box;
+  border: 3px solid #00AD5C; border-bottom-color: transparent; border-radius: 50%;
+}
+.map-cluster__inner::after {
+  content: " "; position: absolute; inset: 7px; box-sizing: border-box;
+  border: 3px solid #0AA5CA; border-bottom-color: transparent; border-radius: 50%;
+}
+.map-cluster__inner b {
+  position: absolute; left: 14px; top: 14px; width: 30px; height: 30px; border-radius: 50%;
+  background: #0AA5CA; color: #fff; font: 700 12px/30px sans-serif; text-align: center;
+}
+.map-cluster--large .map-cluster__inner::before { border-color: #0AA5CA; border-bottom-color: transparent; }
 /* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
 .leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
 /* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
