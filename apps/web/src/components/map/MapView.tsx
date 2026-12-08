@@ -31,13 +31,15 @@ const NO_TRAIL: TrailPoint[] = [];
 
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
+  /** A double-click on a marker opens that vehicle's device window. */
+  onOpen?: (id: string) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** Keep this vehicle under the centre of the map as it moves. */
   followId?: string | null;
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -48,6 +50,8 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
   const trailLine = useRef<L.Polyline | undefined>(undefined);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
   /** Fits the map to the vehicles, but only once the container has a real size. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
@@ -137,7 +141,9 @@ export default function MapView({ vehicles, selectedId, onSelect, layer = DEFAUL
       const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh, unit: unit });
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
-      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon }).on('click', () => onSelectRef.current(v.id)));
+      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon })
+        .on('click', () => onSelectRef.current(v.id))
+        .on('dblclick', () => onOpenRef.current?.(v.id)));
       if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
     }
     for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }

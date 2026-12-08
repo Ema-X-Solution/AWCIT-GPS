@@ -14,6 +14,7 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
+import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { GroupDialog } from '../vehicles/groups/GroupDialog';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
@@ -57,6 +58,8 @@ export function LiveMap() {
   const [stripOpen, setStripOpen] = useState(true);
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The vehicle whose device window is open, from a marker double-click. */
+  const [windowId, setWindowId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -66,6 +69,7 @@ export function LiveMap() {
   const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
   const following = vehicles.find((v) => v.id === followId) ?? null;
+  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
   const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
@@ -92,7 +96,7 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} layer={layer}
+      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} onOpen={setWindowId} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
 
       {/* Inline-end corner: the theme, the language and the base map, as the platform has it. */}
@@ -177,6 +181,11 @@ export function LiveMap() {
         groups={groups} onClose={() => setGroupDialog(false)} onSaved={() => { setGroupDialog(false); reload(); }} />
       <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
         onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
+
+      {windowVehicle && (
+        <VehicleWindow vehicle={windowVehicle} onClose={() => setWindowId(null)}
+          onLocate={() => { setSelectedId(windowVehicle.id); setFollowId(windowVehicle.id); }} />
+      )}
 
       {selected && stripOpen && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}

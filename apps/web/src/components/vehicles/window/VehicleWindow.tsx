@@ -70,7 +70,7 @@ export function VehicleWindow({ vehicle, onClose, onLocate }: { vehicle: Vehicle
         {/* The platform's page tabs: 47 px strip, 129x48 tabs, a teal underline on the open one. */}
         <div className="shrink-0 border-b border-[rgb(221,227,232)] px-4">
           <div role="tablist" aria-label={t.window.title} className="flex h-[47px] items-stretch">
-            {TABS.map((key) => {
+            {TABS.filter((key) => BUILT.includes(key)).map((key) => {
               const active = key === tab;
               return (
                 <button key={key} role="tab" aria-selected={active} type="button" onClick={() => setTab(key)}
@@ -85,12 +85,6 @@ export function VehicleWindow({ vehicle, onClose, onLocate }: { vehicle: Vehicle
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {!BUILT.includes(tab) && (
-            <p className="mx-auto mt-10 max-w-md rounded-xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-ink-dim">
-              {t.window.notYet}
-            </p>
-          )}
-
           {tab === 'main' && (
             <div className="grid gap-3 md:grid-cols-2">
               <Panel title={t.window.identity}>
