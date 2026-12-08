@@ -93,7 +93,7 @@ export const ar = {
     },
   },
 
-  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة', options: 'خيارات القائمة' },
+  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',

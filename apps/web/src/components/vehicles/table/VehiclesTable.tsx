@@ -1,7 +1,7 @@
 'use client';
 import { useT } from '@/lib/i18n';
 import type { TableSortKey, VehicleTableRow } from '@/lib/types';
-import { GearIcon, KebabIcon } from '@/components/ui/icons';
+import { GearIcon } from '@/components/ui/icons';
 import { SortableHeader } from './SortableHeader';
 import { VehicleCell } from './VehicleCell';
 import type { TableColumn } from './vehicleColumns';
@@ -17,6 +17,8 @@ interface Props {
   onClearFilter: () => void;
   /** The gear in the last column opens the table settings, as the platform's does. */
   onOpenSettings: () => void;
+  /** The row's own menu, built by the screen that knows the vehicle behind the row. */
+  renderMenu: (row: VehicleTableRow) => React.ReactNode;
 }
 
 /** Grey rows while the first page loads, never a blank screen. */
@@ -35,7 +37,7 @@ function Skeleton({ columns }: { columns: number }) {
 }
 
 /** The table itself: a sticky header of sortable columns, the rows, and the two states it can be in. */
-export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loading, onClearFilter, onOpenSettings }: Props) {
+export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loading, onClearFilter, onOpenSettings, renderMenu }: Props) {
   const t = useT();
   return (
     <div className="min-w-0 flex-1 overflow-auto bg-shell">
@@ -58,12 +60,7 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
         <tbody>
           {loading && rows.length === 0 ? <Skeleton columns={columns.length} /> : rows.map((row) => (
             <tr key={row.id} className="border-b border-line transition hover:bg-shell-2">
-              <td className="w-[42px] px-1 text-center">
-                <button type="button" aria-label={t.list.options} title={t.list.options}
-                  className="grid size-7 place-items-center rounded-lg text-ink-dim hover:bg-shell-3 hover:text-ink">
-                  <KebabIcon className="size-3.5" />
-                </button>
-              </td>
+              <td className="w-[42px] px-1 text-center">{renderMenu(row)}</td>
               {columns.map((column) => (
                 <td key={column.key} className={`max-w-[22rem] px-3 py-2 align-middle ${column.align === 'end' ? 'text-end' : ''}`}>
                   <VehicleCell row={row} columnKey={column.key} kind={column.kind} />

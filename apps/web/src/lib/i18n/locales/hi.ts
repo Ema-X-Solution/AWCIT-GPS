@@ -89,7 +89,7 @@ export const hi: Strings = {
     },
   },
 
-  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें', options: 'सूची विकल्प' },
+  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें', options: 'सूची विकल्प' , sharings: 'Sharings', activateGps: 'GPS डिवाइस सक्रिय करें', alerts: 'अलर्ट' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
     title: 'अलर्ट', empty: 'कोई अलर्ट नहीं', markAll: 'सभी को पढ़ा हुआ करें',

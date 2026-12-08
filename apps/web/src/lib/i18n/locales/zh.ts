@@ -89,7 +89,7 @@ export const zh: Strings = {
     },
   },
 
-  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享', options: '列表选项' },
+  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享', options: '列表选项' , sharings: 'Sharings', activateGps: '激活 GPS 设备', alerts: '警报' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
     title: '提醒', empty: '暂无提醒', markAll: '全部标为已读',

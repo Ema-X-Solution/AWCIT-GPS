@@ -1,9 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
 import { getToken } from '@/lib/auth';
 import { MapIcon } from '@/components/ui/icons';
+import { RowMenu } from '@/components/ui/RowMenu';
+import { useVehicles } from '@/lib/use-vehicles';
+import { vehicleMenuItems } from '../menu/vehicleMenuItems';
+import { VehicleWindow } from '../window/VehicleWindow';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
 import { useTablePrefs } from '@/lib/use-table-prefs';
@@ -30,6 +35,11 @@ export function VehiclesTablePage() {
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState(filter.q);
+  const router = useRouter();
+  const { vehicles } = useVehicles();
+  /** The vehicle whose device window is open. */
+  const [windowId, setWindowId] = useState<string | null>(null);
+  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
 
   // A choice made on this screen wins; otherwise the saved preference decides.
   const sortKey = sort ?? prefs.sort;
@@ -98,10 +108,27 @@ export function VehiclesTablePage() {
         onRefresh={refresh} onExport={() => void onExport()} onOpenSettings={() => setColumnsOpen(true)} exporting={exporting} />
 
       <VehiclesTable rows={data?.rows ?? []} columns={columns} sort={sortKey} dir={dirKey} onSort={onSort} onHide={onHide}
-        loading={loading || !ready} onOpenSettings={() => setColumnsOpen(true)} onClearFilter={() => setFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' })} />
+        loading={loading || !ready} onOpenSettings={() => setColumnsOpen(true)} onClearFilter={() => setFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' })}
+        renderMenu={(row) => {
+          const vehicle = vehicles.find((v) => v.id === row.id);
+          if (!vehicle) return null;
+          return (
+            <RowMenu label={t.menu.options} soonLabel={t.nav.soon}
+              items={vehicleMenuItems(vehicle, t, {
+                onEdit: (id) => setWindowId(id),
+                onFollow: (id) => router.push(`/?follow=${id}`),
+                onAlerts: (id) => router.push(`/alerts?vehicle=${id}`),
+              })} />
+          );
+        }} />
 
       <TablePagination page={data?.page ?? page} totalPages={data?.totalPages ?? 1} total={data?.total ?? 0} pageSize={size}
         onPage={setPage} onPageSize={(next) => { setPageSize(next); save({ ...prefs, pageSize: next }); }} />
+
+      {windowVehicle && (
+        <VehicleWindow vehicle={windowVehicle} initialTab="advanced" onClose={() => setWindowId(null)}
+          onLocate={() => router.push(`/?follow=${windowVehicle.id}`)} />
+      )}
 
       <TableSettingsDialog open={columnsOpen} prefs={prefs} onClose={() => setColumnsOpen(false)}
         onSave={(next) => { save(next); setSort(next.sort); setDir(next.dir); setPageSize(next.pageSize); setColumnsOpen(false); }} />

@@ -89,7 +89,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' },
+  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',

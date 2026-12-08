@@ -41,9 +41,9 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
  * screen already holds; the rest wait for their screens, and say so instead of showing invented
  * numbers.
  */
-export function VehicleWindow({ vehicle, onClose, onLocate }: { vehicle: Vehicle; onClose: () => void; onLocate?: () => void }) {
+export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' }: { vehicle: Vehicle; onClose: () => void; onLocate?: () => void; initialTab?: TabKey }) {
   const t = useT();
-  const [tab, setTab] = useState<TabKey>('main');
+  const [tab, setTab] = useState<TabKey>(initialTab);
   const dash = '—';
   const ranges = historyRanges();
   const yesNo = (v: boolean | null | undefined) => (v === null || v === undefined ? dash : v ? t.window.yes : t.window.no);
