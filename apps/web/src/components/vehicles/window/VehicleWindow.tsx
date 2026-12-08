@@ -49,7 +49,7 @@ export function VehicleWindow({ vehicle, onClose, onLocate }: { vehicle: Vehicle
   const yesNo = (v: boolean | null | undefined) => (v === null || v === undefined ? dash : v ? t.window.yes : t.window.no);
 
   return (
-    <div className="fixed inset-0 z-[1900] flex flex-col bg-shell-2/60 backdrop-blur-[1px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[1900] flex flex-col" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`${vehicle.name} · ${t.window.title}`} onMouseDown={(e) => e.stopPropagation()}
         className="mx-auto mt-6 flex max-h-[calc(100dvh-3rem)] w-[1100px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">

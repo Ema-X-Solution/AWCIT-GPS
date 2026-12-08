@@ -56,10 +56,10 @@ export function VehicleFilterPanel({ filter, onApply, onClose }: Props) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[2000] grid place-items-center bg-[rgba(0,0,0,0.45)] p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[2000] flex items-start justify-center px-4 pt-[28px]" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={t.filter.title}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[564px] w-[690px] max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_2px_4px_rgba(0,0,0,0.08),0_5px_12px_rgba(0,0,0,0.3),0_10px_30px_rgba(48,49,61,0.14)]">
+        className="flex h-[564px] w-[690px] max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
 
         <div className="flex h-14 shrink-0 items-center gap-2 px-5" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
           <h2 className="text-[15px] font-bold text-ink">{t.filter.title}</h2>
