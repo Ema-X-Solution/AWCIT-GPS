@@ -101,7 +101,8 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
 
         <div className="rail-foot border-t border-line p-2">
           {collapsed ? (
-            <div className="rail-foot-group flex flex-col items-center gap-2">
+            {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
+            <div className="rail-foot-group flex flex-col items-center gap-2 ps-[14px]">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
               <LanguageSwitcher variant="pill" compact />
