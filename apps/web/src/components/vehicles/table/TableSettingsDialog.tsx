@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLang, useT } from '@/lib/i18n';
 import { CloseIcon, GearIcon, SearchIcon } from '@/components/ui/icons';
 import type { PageSize, TableSortKey, VehiclesTablePrefs } from '@/lib/types';
-import { TABLE_COLUMNS, columnLabel, visibleColumns } from './vehicleColumns';
+import { COLUMN_KEYS, TABLE_COLUMNS, columnLabel, visibleColumns } from './vehicleColumns';
 
 interface Props {
   open: boolean;
@@ -27,12 +27,20 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
   const t = useT();
   const { lang } = useLang();
   const [draft, setDraft] = useState(prefs);
+  /** Every column in the order it is drawn in: the platform's order until someone drags one. */
+  const [order, setOrder] = useState<string[]>(COLUMN_KEYS);
   const [query, setQuery] = useState('');
   const [dragKey, setDragKey] = useState<string | null>(null);
 
-  // The dialog opens on the order the table is actually drawn in, so the two never disagree.
   useEffect(() => {
-    if (open) { setDraft({ ...prefs, columns: visibleColumns(prefs.columns).map((c) => c.key) }); setQuery(''); setDragKey(null); }
+    if (!open) return;
+    const selected = visibleColumns(prefs.columns).map((c) => c.key);
+    // The chosen columns keep their saved relative order, sitting in the platform's own slots.
+    let i = 0;
+    setOrder(COLUMN_KEYS.map((k) => (selected.includes(k) ? selected[i++] : k)));
+    setDraft({ ...prefs, columns: selected });
+    setQuery('');
+    setDragKey(null);
   }, [open, prefs]);
   useEffect(() => {
     if (!open) return;
@@ -48,8 +56,7 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
     return c ? columnLabel(c, lang) : key;
   };
   const withData = TABLE_COLUMNS.filter((c) => c.hasData);
-  // The chosen ones first, in the order they are drawn, then the rest of the catalogue.
-  const ordered = [...draft.columns.map((k) => TABLE_COLUMNS.find((c) => c.key === k)).filter(Boolean), ...TABLE_COLUMNS.filter((c) => !draft.columns.includes(c.key))] as typeof TABLE_COLUMNS;
+  const ordered = order.map((k) => TABLE_COLUMNS.find((c) => c.key === k)).filter(Boolean) as typeof TABLE_COLUMNS;
   const shown = ordered.filter((c) => label(c.key).toLowerCase().includes(query.trim().toLowerCase()));
   const allOn = withData.every((c) => draft.columns.includes(c.key));
 
@@ -57,14 +64,16 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
     ...d, columns: on ? [...d.columns, key] : d.columns.filter((k) => k !== key),
   }));
 
-  const move = (from: string, to: string) => setDraft((d) => {
-    const next = [...d.columns];
+  const move = (from: string, to: string) => setOrder((current) => {
+    const next = [...current];
     const i = next.indexOf(from);
     const j = next.indexOf(to);
-    if (i < 0 || j < 0) return d;
+    if (i < 0 || j < 0) return current;
     next.splice(j, 0, ...next.splice(i, 1));
-    return { ...d, columns: next };
+    return next;
   });
+  /** What the table keeps: the chosen columns, in the order they sit in the dialog. */
+  const chosen = () => order.filter((k) => draft.columns.includes(k));
 
   return (
     <div className="fixed inset-0 z-[2000] flex items-start justify-center px-4 pt-[28px]" onMouseDown={onClose}>
@@ -119,15 +128,15 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
             </div>
           </div>
 
-          <div className="mt-2 grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto p-0.5">
+          <div className="mt-2 grid max-h-[300px] grid-cols-3 gap-2 overflow-y-auto p-0.5">
             {shown.map((column) => {
               const on = draft.columns.includes(column.key);
               return (
                 <div key={column.key}
-                  draggable={on}
+                  draggable
                   onDragStart={() => setDragKey(column.key)}
-                  onDragOver={(e) => { if (dragKey && on) e.preventDefault(); }}
-                  onDrop={() => { if (dragKey && on) move(dragKey, column.key); setDragKey(null); }}
+                  onDragOver={(e) => { if (dragKey) e.preventDefault(); }}
+                  onDrop={() => { if (dragKey) move(dragKey, column.key); setDragKey(null); }}
                   className={`flex items-center gap-1.5 rounded-[8px] border px-2 py-[6px] text-[12px] ${
                     column.hasData ? 'border-line bg-shell text-ink' : 'border-line/60 bg-shell-2/40 text-ink-dim'}`}>
                   <span aria-hidden className={`select-none text-[11px] ${on ? 'cursor-grab text-ink-dim' : 'opacity-30'}`}>≡</span>
@@ -146,7 +155,7 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
             style={{ borderColor: ACCENT, color: ACCENT }}>
             {t.common.cancel}
           </button>
-          <button type="button" disabled={draft.columns.length === 0} onClick={() => onSave(draft)}
+          <button type="button" disabled={draft.columns.length === 0} onClick={() => onSave({ ...draft, columns: chosen() })}
             className="h-[34px] rounded-[8px] px-[18px] text-[13px] font-bold text-white transition hover:brightness-95 disabled:opacity-40"
             style={{ backgroundColor: ACCENT }}>
             {t.common.save}
