@@ -35,7 +35,7 @@ export const hi: Strings = {
     chooseState: 'स्थिति चुनें', searchStates: 'खोजें', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएँ',
     noMatch: 'इस खोज से कोई स्थिति नहीं मिली',
     lastSeen: 'अंतिम संपर्क (मिनट)', from: 'से', to: 'तक', unit: 'मिनट',
-    clean: 'साफ़ करें', apply: 'लागू करें', remove: 'हटाएँ', clearAllFilters: 'सभी फ़िल्टर हटाएँ',
+    clean: 'साफ़ करें', cancel: 'रद्द करें', apply: 'लागू करें', remove: 'हटाएँ', clearAllFilters: 'सभी फ़िल्टर हटाएँ',
     group: 'समूह', allGroups: 'सभी समूह', noGroup: 'कोई समूह नहीं',
     states: {
       move: 'चल रहा', stop: 'रुका हुआ', engine_on: 'इंजन चालू', engine_off: 'इंजन बंद', online: 'ऑनलाइन',

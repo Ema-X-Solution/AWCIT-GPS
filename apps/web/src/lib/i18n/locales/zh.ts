@@ -35,7 +35,7 @@ export const zh: Strings = {
     chooseState: '选择状态', searchStates: '搜索', selectAll: '全选', clearAll: '取消全选',
     noMatch: '没有匹配的状态',
     lastSeen: '最后连接（分钟）', from: '从', to: '到', unit: '分钟',
-    clean: '清除', apply: '应用', remove: '移除', clearAllFilters: '清除所有筛选',
+    clean: '清除', cancel: '取消', apply: '应用', remove: '移除', clearAllFilters: '清除所有筛选',
     group: '分组', allGroups: '所有分组', noGroup: '未分组',
     states: {
       move: '行驶', stop: '停止', engine_on: '发动机开启', engine_off: '发动机熄火', online: '在线',
