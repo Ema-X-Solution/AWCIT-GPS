@@ -65,6 +65,11 @@ export const zh: Strings = {
     devices: '设备', notInGroup: '不在分组中', allDevices: '所有设备',
     selectAll: '全选', clearAll: '取消选择', searchDevices: '搜索',
     save: '保存', cancel: '取消', deleteTitle: '删除分组',
+    menuDevices: '设备', menuEdit: '编辑', menuDelete: '删除',
+    confirmTitle: '删除', confirmBody: '确定要删除吗？', confirmYes: '确认',
+    savedToast: '保存成功', deletedToast: '已删除', clearName: '清除标题',
+    rowsPerPage: '每页行数', rowsRange: (a: number, b: number) => `${a} 至 ${b}`,
+    noDevices: '该分组没有设备',
   },
   table: {
     title: '车辆表格', open: '表格', back: '地图',
@@ -84,7 +89,7 @@ export const zh: Strings = {
     },
   },
 
-  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享' },
+  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享', options: '列表选项' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
     title: '提醒', empty: '暂无提醒', markAll: '全部标为已读',

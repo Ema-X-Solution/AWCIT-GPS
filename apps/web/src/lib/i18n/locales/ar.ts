@@ -69,6 +69,11 @@ export const ar = {
     devices: 'الاجهزة', notInGroup: 'ليست في مجموعة', allDevices: 'كل الأجهزة',
     selectAll: 'اختر الكل', clearAll: 'الغاء تحديد الكل', searchDevices: 'بحث',
     save: 'حفظ', cancel: 'الغاء', deleteTitle: 'حذف المجموعة',
+    menuDevices: 'الاجهزة', menuEdit: 'تعديل', menuDelete: 'حذف',
+    confirmTitle: 'حذف', confirmBody: 'هل انت متاكد من عملية الحذف ؟', confirmYes: 'يتأكد',
+    savedToast: 'حفظ بنجاح', deletedToast: 'تم الحذف', clearName: 'مسح العنوان',
+    rowsPerPage: 'الصفوف لكل صفحة', rowsRange: (a: number, b: number) => `${a} ل ${b}`,
+    noDevices: 'لا توجد أجهزة في هذه المجموعة',
   },
   table: {
     title: 'جدول السيارات', open: 'الجدول', back: 'الخريطة',
@@ -88,7 +93,7 @@ export const ar = {
     },
   },
 
-  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
+  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة', options: 'خيارات القائمة' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',
