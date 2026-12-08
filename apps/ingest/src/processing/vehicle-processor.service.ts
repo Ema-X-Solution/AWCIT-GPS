@@ -3,13 +3,13 @@ import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../persistence/prisma.service';
 import { AlertPublisher } from './alert-publisher.service';
 import { TripStore } from './trip-store.service';
-import { CircleFence, detectGeofence } from './geofence-detector';
+import { detectGeofence, Fence, readPolygon } from './geofence-detector';
 import { checkOverspeed, emptyOverspeedState, OverspeedState } from './overspeed-detector';
 import { advanceTrip, Point } from './trip-tracker';
 
 const CACHE_MS = 30_000;
 
-interface VehicleConfig { speedLimitKmh: number; fences: Array<CircleFence & { inside: boolean | null }>; loadedAt: number }
+interface VehicleConfig { speedLimitKmh: number; fences: Array<Fence & { inside: boolean | null; linked: boolean }>; loadedAt: number }
 
 /** Runs trips, overspeed and geofence rules on new records for one vehicle. */
 @Injectable()
@@ -59,7 +59,11 @@ export class VehicleProcessor {
         const g = detectGeofence(f, f.inside, r.latitude, r.longitude);
         if (g.inside !== f.inside) {
           f.inside = g.inside;
-          await this.prisma.geofenceVehicle.update({ where: { geofenceId_vehicleId: { geofenceId: f.id, vehicleId } }, data: { inside: g.inside } });
+          // A zone linked to this vehicle keeps its state in the link row; a zone that watches every
+          // vehicle keeps it in the config cache, since there is no row of its own to write.
+          if (f.linked) {
+            await this.prisma.geofenceVehicle.update({ where: { geofenceId_vehicleId: { geofenceId: f.id, vehicleId } }, data: { inside: g.inside } });
+          }
         }
         if (g.alert) {
           await this.alerts.publish({ type: g.alert, vehicleId, geofenceId: f.id, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude });
@@ -73,28 +77,43 @@ export class VehicleProcessor {
   private async config(vehicleId: string): Promise<VehicleConfig | null> {
     const cached = this.configs.get(vehicleId);
     if (cached && Date.now() - cached.loadedAt < CACHE_MS) return cached;
-    const v = await this.prisma.vehicle.findUnique({
-      where: { id: vehicleId },
-      select: { speedLimitKmh: true, geofences: { include: { geofence: true } } },
-    });
+    const [v, globalZones] = await Promise.all([
+      this.prisma.vehicle.findUnique({
+        where: { id: vehicleId },
+        select: { speedLimitKmh: true, geofences: { include: { geofence: true } } },
+      }),
+      // Zones with no vehicles on them watch every vehicle, the way the platform treats them.
+      this.prisma.geofence.findMany({ where: { vehicles: { none: {} } } }),
+    ]);
     if (!v) return null;
     const previous = new Map((cached?.fences ?? []).map((f) => [f.id, f.inside]));
+    const linked = v.geofences.map((g) => ({ fence: g.geofence, inside: g.inside, linked: true }));
+    const global = globalZones.map((f) => ({ fence: f, inside: null as boolean | null, linked: false }));
     const config: VehicleConfig = {
       speedLimitKmh: v.speedLimitKmh,
       loadedAt: Date.now(),
-      fences: v.geofences
-        .filter((g) => g.geofence.centerLat !== null && g.geofence.centerLon !== null && g.geofence.radiusM !== null)
-        .map((g) => ({
-          id: g.geofenceId,
-          centerLat: g.geofence.centerLat as number,
-          centerLon: g.geofence.centerLon as number,
-          radiusM: g.geofence.radiusM as number,
-          alertOnEnter: g.geofence.alertOnEnter,
-          alertOnExit: g.geofence.alertOnExit,
-          inside: previous.get(g.geofenceId) ?? g.inside,
-        })),
+      fences: [...linked, ...global]
+        .map(({ fence, inside, linked: isLinked }) => toFence(fence, previous.get(fence.id) ?? inside, isLinked))
+        .filter((f): f is Fence & { inside: boolean | null; linked: boolean } => f !== null),
     };
     this.configs.set(vehicleId, config);
     return config;
   }
+}
+
+interface FenceRow {
+  id: string; shape: string; polygon: unknown;
+  centerLat: number | null; centerLon: number | null; radiusM: number | null;
+  alertOnEnter: boolean; alertOnExit: boolean;
+}
+
+/** A stored zone as the detector wants it, or null when it does not carry its shape's own fields. */
+function toFence(row: FenceRow, inside: boolean | null, linked: boolean): (Fence & { inside: boolean | null; linked: boolean }) | null {
+  const base = { id: row.id, alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit, inside, linked };
+  if (row.shape === 'polygon') {
+    const polygon = readPolygon(row.polygon);
+    return polygon ? { ...base, shape: 'polygon' as const, polygon } : null;
+  }
+  if (row.centerLat === null || row.centerLon === null || row.radiusM === null) return null;
+  return { ...base, shape: 'circle' as const, centerLat: row.centerLat, centerLon: row.centerLon, radiusM: row.radiusM };
 }

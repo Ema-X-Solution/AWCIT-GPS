@@ -123,7 +123,14 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     g.clearLayers();
     if (!tools.geofences) return;
     for (const f of fences) {
-      L.circle([f.centerLat, f.centerLon], { radius: f.radiusM, color: '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false }).bindTooltip(f.name).addTo(g);
+      // A zone is a circle or a polygon now, and only the visible ones are drawn.
+      if (!f.visible) continue;
+      const look = { color: f.color || '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false } as const;
+      if (f.shape === 'polygon' && f.polygon && f.polygon.length > 2) {
+        L.polygon(f.polygon.map((p): [number, number] => [p.lat, p.lon]), look).bindTooltip(f.name).addTo(g);
+      } else if (f.centerLat !== null && f.centerLon !== null) {
+        L.circle([f.centerLat, f.centerLon], { ...look, radius: f.radiusM ?? 0 }).bindTooltip(f.name).addTo(g);
+      }
     }
   }, [fences, tools.geofences]);
 

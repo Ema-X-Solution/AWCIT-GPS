@@ -57,8 +57,16 @@ export interface Trip {
 
 export interface TrackPoint { ts: string; lat: number; lon: number; speedKmh: number; heading: number }
 
+/** A zone: either a polygon of corners or a circle of a centre and a radius. */
+export type GeofenceShape = 'polygon' | 'circle';
+
+export interface GeofencePoint { lat: number; lon: number }
+
 export interface Geofence {
-  id: string; name: string; centerLat: number; centerLon: number; radiusM: number;
+  id: string; name: string; shape: GeofenceShape; color: string; visible: boolean;
+  speedLimitKmh: number | null;
+  centerLat: number | null; centerLon: number | null; radiusM: number | null;
+  polygon: GeofencePoint[] | null;
   alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
 }
 
