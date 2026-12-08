@@ -24,6 +24,10 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onAdd?: () => void;
+  /** Groups whose switch is off: their vehicles stay off the map. */
+  offGroups: string[];
+  onToggleGroupMap: (id: string) => void;
+  onAddGroup?: () => void;
   onFollow?: (id: string) => void;
   onEdit?: (id: string) => void;
   loading: boolean;
@@ -32,6 +36,7 @@ interface Props {
 /** The floating panel: the tools, the applied conditions, the counter and the list grouped by group. */
 export function VehicleListPanel({
   vehicles, total, groups, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, loading,
+  offGroups, onToggleGroupMap, onAddGroup,
 }: Props) {
   const t = useT();
   const { collapsed, toggle } = useCollapsedGroups();
@@ -72,7 +77,9 @@ export function VehicleListPanel({
         )}
         {!loading && sections.map((section) => (
           <VehicleGroupSection key={section.id} section={section} open={!collapsed.includes(section.id)}
-            onToggle={() => toggle(section.id)} selectedId={selectedId} onSelect={onSelect} menuFor={menuFor} />
+            onToggle={() => toggle(section.id)} selectedId={selectedId} onSelect={onSelect} menuFor={menuFor}
+            onMap={!offGroups.includes(section.id)} onToggleMap={() => onToggleGroupMap(section.id)}
+            onAddGroup={onAddGroup} />
         ))}
       </ul>
     </div>

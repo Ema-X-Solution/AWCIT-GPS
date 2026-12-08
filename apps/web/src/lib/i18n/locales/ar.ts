@@ -58,7 +58,8 @@ export const ar = {
     duration: (h: number, m: number) => `${h} س ${m} د`,
   },
    navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
-  list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
+  list: {
+    addNew: 'اضف جديد', title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
   groups: {
     title: 'المجموعات', breadcrumb: 'السيارات', search: 'بحث',
     withDevices: 'مع الأجهزة', withOption: 'بها أجهزة', withoutOption: 'بدون أجهزة',

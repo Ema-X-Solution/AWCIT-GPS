@@ -54,7 +54,8 @@ export const en: Strings = {
     duration: (h: number, m: number) => `${h}h ${m}m`,
   },
    navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
-  list: { title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
+  list: {
+    addNew: 'Add new', title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
   groups: {
     title: 'Groups', breadcrumb: 'Vehicles', search: 'Search',
     withDevices: 'With devices', withOption: 'Has devices', withoutOption: 'No devices',

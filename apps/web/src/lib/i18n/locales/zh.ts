@@ -54,7 +54,8 @@ export const zh: Strings = {
     duration: (h: number, m: number) => `${h}小时${m}分`,
   },
    navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
-  list: { title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
+  list: {
+    addNew: '新增', title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
   groups: {
     title: '分组', breadcrumb: '车辆', search: '搜索',
     withDevices: '按设备', withOption: '有设备', withoutOption: '无设备',
