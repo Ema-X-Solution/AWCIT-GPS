@@ -5,7 +5,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
-import { CameraIcon, CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '../ui/icons';
+import { CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null }
@@ -46,8 +46,10 @@ function Line({ label, value, action }: { label: string; value: React.ReactNode;
  * One column of the strip: a fixed header (icon, title, fold chevron) and a body that
  * scrolls on its own. Folding a column leaves its icon and chevron on the edge.
  */
-function Column({ icon, title, collapsed, onToggle, children }: {
+function Column({ icon, title, collapsed, onToggle, children, width }: {
   icon: React.ReactNode; title: string; collapsed: boolean; onToggle: () => void; children: React.ReactNode;
+  /** The platform's width for this card, on a screen wide enough to hold it. */
+  width?: string;
 }) {
   if (collapsed) {
     return (
@@ -61,7 +63,7 @@ function Column({ icon, title, collapsed, onToggle, children }: {
     );
   }
   return (
-    <section className="flex min-w-0 flex-1 flex-col border-s border-line first:border-s-0 max-md:w-full max-md:flex-none max-md:snap-start">
+    <section className={`flex min-w-0 flex-1 flex-col border-s border-line first:border-s-0 max-md:w-full max-md:flex-none max-md:snap-start ${width ? `${width} md:flex-none` : ''}`}>
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-ink md:text-[13px]">{title}</h3>
@@ -112,9 +114,9 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   return (
     <div className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
       {/* One surface: the columns and the rail share it, hairlines only. */}
-      <div className="flex h-[13rem] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:h-[12rem]">
+      <div className="flex h-[200px] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
         <div className="flex min-w-0 flex-1 max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:overflow-y-hidden">
-          <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')}>
+          <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:w-[280px]">
             <Line label={t.widgets.state} value={t.status[vehicle.status]} />
             <Line label={t.vehicle.address} value={vehicle.address ?? dash}
               action={
@@ -128,7 +130,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             <Line label={t.widgets.driver} value={dash} />
           </Column>
 
-          <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')}>
+          <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:w-[381px]">
             <Line label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
             <Line label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
             <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
@@ -152,16 +154,6 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             </div>
           </Column>
 
-          <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} collapsed={isFolded('cameras')} onToggle={fold('cameras')}>
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
-              <button type="button" disabled
-                className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-dim">
-                <span className="text-sm leading-none">+</span>{t.widgets.addCamera}
-                <span className="rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold">{soon}</span>
-              </button>
-            </div>
-          </Column>
         </div>
 
         {/* The strip's own controls on its inline-end edge: fold it away, or pin it to the page width. */}
