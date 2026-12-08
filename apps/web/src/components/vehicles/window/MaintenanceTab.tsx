@@ -76,7 +76,8 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
               <td className="truncate px-3">{s.name}</td>
               <td className="whitespace-nowrap px-3 tabular-nums">
                 <span className="inline-flex items-center gap-2">
-                  {s.expiresAt ? (s.expiryType === 'date' ? formatTableDate(s.expiresAt) : formatTableTime(s.expiresAt)) : dash}
+                  {/* Latin digits left to right, so the date never swaps places with the time under RTL. */}
+                  <span dir="ltr">{s.expiresAt ? (s.expiryType === 'date' ? formatTableDate(s.expiresAt) : formatTableTime(s.expiresAt)) : dash}</span>
                   {s.expired && <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">{t.window.expired}</span>}
                 </span>
               </td>
