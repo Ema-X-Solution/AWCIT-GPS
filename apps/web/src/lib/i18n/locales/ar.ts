@@ -36,10 +36,10 @@ export const ar = {
   filter: {
     title: 'منقي', open: 'عوامل التصفية',
     inList: 'تصفية في القائمة', onMap: 'تصفية على الخريطة',
-    chooseState: 'اختر الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
+    chooseState: 'الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'الغاء تحديد الكل',
     noMatch: 'لا توجد حالة بهذا الاسم',
-    lastSeen: 'آخر اتصال (دقائق)', from: 'من', to: 'إلى', unit: 'دقائق',
-    clean: 'تنضيف', apply: 'تطبيق', remove: 'إزالة', clearAllFilters: 'مسح كل الفلاتر',
+    lastSeen: 'اخر اتصال (دقائق)', from: 'من', to: 'الى', unit: 'دقائق',
+    clean: 'تنضيف', cancel: 'الغاء', apply: 'تطبيق', remove: 'إزالة', clearAllFilters: 'مسح كل الفلاتر',
     group: 'المجموعة', allGroups: 'كل المجموعات', noGroup: 'ليست في مجموعة',
     states: {
       move: 'متحرك', stop: 'متوقف', engine_on: 'المحرك شغال', engine_off: 'المحرك واقف', online: 'متصل',

@@ -16,6 +16,8 @@ export function StatusMultiSelect({ value, onChange }: { value: VehicleStateKey[
       options={STATE_KEYS.map((key) => ({ key, label: t.filter.states[key] }))}
       value={value}
       onChange={(next) => onChange(next as VehicleStateKey[])}
+      label={t.filter.chooseState}
+      boxClassName="mt-2 grid h-[225px] content-start gap-x-6 overflow-y-auto rounded-xl border border-line px-3 py-2"
       searchLabel={t.filter.searchStates}
       selectAllLabel={t.filter.selectAll}
       clearAllLabel={t.filter.clearAll}
