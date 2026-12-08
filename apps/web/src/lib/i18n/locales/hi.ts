@@ -34,9 +34,9 @@ export const hi: Strings = {
     inList: 'सूची फ़िल्टर करें', onMap: 'मैप फ़िल्टर करें',
     chooseState: 'स्थिति चुनें', searchStates: 'खोजें', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएँ',
     noMatch: 'इस खोज से कोई स्थिति नहीं मिली',
-    lastSeen: 'अंतिम संपर्क (सेकंड)', from: 'से', to: 'तक', unit: 'सेकंड',
+    lastSeen: 'अंतिम संपर्क (मिनट)', from: 'से', to: 'तक', unit: 'मिनट',
     clean: 'साफ़ करें', apply: 'लागू करें', remove: 'हटाएँ', clearAllFilters: 'सभी फ़िल्टर हटाएँ',
-    group: 'समूह', noGroup: 'कोई समूह नहीं',
+    group: 'समूह', allGroups: 'सभी समूह', noGroup: 'कोई समूह नहीं',
     states: {
       move: 'चल रहा', stop: 'रुका हुआ', engine_on: 'इंजन चालू', engine_off: 'इंजन बंद', online: 'ऑनलाइन',
       offline: 'ऑफ़लाइन', park: 'पार्क', idle: 'निष्क्रिय', expired: 'समाप्त', inactive: 'अक्षम',

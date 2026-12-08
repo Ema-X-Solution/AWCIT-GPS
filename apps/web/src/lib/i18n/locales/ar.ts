@@ -38,9 +38,9 @@ export const ar = {
     inList: 'تصفية في القائمة', onMap: 'تصفية على الخريطة',
     chooseState: 'اختر الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
     noMatch: 'لا توجد حالة بهذا الاسم',
-    lastSeen: 'آخر اتصال (ثاني)', from: 'من', to: 'إلى', unit: 'ثاني',
+    lastSeen: 'آخر اتصال (دقائق)', from: 'من', to: 'إلى', unit: 'دقائق',
     clean: 'تنضيف', apply: 'تطبيق', remove: 'إزالة', clearAllFilters: 'مسح كل الفلاتر',
-    group: 'المجموعة', noGroup: 'ليست في مجموعة',
+    group: 'المجموعة', allGroups: 'كل المجموعات', noGroup: 'ليست في مجموعة',
     states: {
       move: 'متحرك', stop: 'متوقف', engine_on: 'المحرك شغال', engine_off: 'المحرك واقف', online: 'متصل',
       offline: 'غير متصل', park: 'موقف', idle: 'خامل', expired: 'منتهي', inactive: 'غير نشط',

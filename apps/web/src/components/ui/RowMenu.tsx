@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { KebabIcon } from './icons';
+import { MENU_ICONS, type MenuIconKey } from './menu-icons';
 
 export interface MenuAction {
   key: string;
@@ -11,6 +12,8 @@ export interface MenuAction {
   onSelect?: () => void;
   /** Not built yet: shown, marked with the "soon" chip, and not clickable. */
   soon?: boolean;
+  /** The command's glyph, from the shared map. */
+  icon?: MenuIconKey;
 }
 
 /**
@@ -31,6 +34,12 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
   }, [open]);
 
   const rowClass = 'flex items-center gap-2 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-ink transition hover:bg-shell-2';
+  // The glyph sits at the far end of the row, like the platform's own menus.
+  const glyph = (key?: MenuIconKey) => {
+    if (!key) return null;
+    const Glyph = MENU_ICONS[key];
+    return <Glyph className="ms-auto size-4 shrink-0 text-ink-dim" />;
+  };
   const soonBadge = <span className="ms-auto shrink-0 rounded-full bg-shell-3 px-1.5 py-0.5 text-[9.5px] font-semibold text-ink-dim">{soonLabel}</span>;
 
   return (
@@ -46,15 +55,15 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
           {items.map((item) => item.soon ? (
             <span key={item.key} role="menuitem" aria-disabled="true"
               className="flex cursor-not-allowed items-center gap-2 rounded-lg px-2.5 py-2 text-start text-[12.5px] text-ink-dim/60">
-              {item.label}{soonBadge}
+              {item.label}{soonBadge}{glyph(item.icon)}
             </span>
           ) : item.href ? (
             <Link key={item.key} role="menuitem" href={item.href} onClick={() => setOpen(false)} className={rowClass}>
-              {item.label}
+              {item.label}{glyph(item.icon)}
             </Link>
           ) : (
             <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }} className={rowClass}>
-              {item.label}
+              {item.label}{glyph(item.icon)}
             </button>
           ))}
         </div>

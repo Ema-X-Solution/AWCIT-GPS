@@ -1,5 +1,6 @@
 import {
-  EMPTY_FILTER, VehicleFilter, activeCount, applyFilter, matchesFilter, parseFilter, toQuery,
+  EMPTY_FILTER, VehicleFilter, activeCount, applyFilter, lastSeenParams, matchesFilter, minutesToSeconds,
+  parseFilter, toQuery,
 } from '../src/components/vehicles/filter/vehicleFilter';
 import type { Vehicle } from '../src/lib/types';
 
@@ -27,16 +28,17 @@ describe('vehicleFilter parse', () => {
     expect(parseFilter(params(''))).toEqual(EMPTY_FILTER);
   });
 
-  test('a backwards last-contact range is dropped rather than guessed', () => {
-    const f = parseFilter(params('seenFrom=600&seenTo=60'));
-    expect(f.seenFrom).toBeNull();
-    expect(f.seenTo).toBeNull();
+  test('the two last-contact conditions are independent, so neither constrains the other', () => {
+    const f = parseFilter(params('online=0&offline=60'));
+    expect(f.online).toBe(0);
+    expect(f.offline).toBe(60);
   });
 
-  test('seconds must be whole and not negative', () => {
-    expect(parseFilter(params('seenFrom=-5&seenTo=1.5')).seenTo).toBeNull();
-    expect(parseFilter(params('seenFrom=abc')).seenFrom).toBeNull();
-    expect(parseFilter(params('seenFrom=0')).seenFrom).toBe(0);
+  test('the last-contact boxes take whole minutes and nothing negative', () => {
+    expect(parseFilter(params('online=-5&offline=1.5')).offline).toBeNull();
+    expect(parseFilter(params('online=-5')).online).toBeNull();
+    expect(parseFilter(params('online=abc')).online).toBeNull();
+    expect(parseFilter(params('online=0')).online).toBe(0);
   });
 
   test('the group is a group id or "none", anything else is ignored', () => {
@@ -64,13 +66,13 @@ describe('vehicleFilter serialize', () => {
   });
 
   test('what is written reads back the same', () => {
-    const f = filter({ states: ['move', 'expired'], seenFrom: 0, seenTo: 60, q: 'أ ب ج', inList: true, onMap: false });
+    const f = filter({ states: ['move', 'expired'], online: 0, offline: 60, q: 'أ ب ج', inList: true, onMap: false });
     expect(parseFilter(params(toQuery(f).slice(1)))).toEqual(f);
   });
 
   test('the count is one per applied condition, states counted one by one', () => {
     expect(activeCount(EMPTY_FILTER)).toBe(0);
-    expect(activeCount(filter({ states: ['move', 'idle'], seenTo: 60 }))).toBe(3);
+    expect(activeCount(filter({ states: ['move', 'idle'], offline: 60 }))).toBe(3);
     expect(activeCount(filter({ group: 'none', q: 'x' }))).toBe(2);
   });
 });
@@ -103,12 +105,35 @@ describe('vehicleFilter matching', () => {
     expect(matchesFilter(vehicle({ deviceEnabled: null }), filter({ states: ['inactive'] }), now)).toBe(false);
   });
 
-  test('the last-contact range is in seconds, and a vehicle with no position is the oldest', () => {
-    expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), filter({ seenTo: 60 }), now)).toBe(true);
-    expect(matchesFilter(vehicle({ lastPositionAt: ago(90) }), filter({ seenTo: 60 }), now)).toBe(false);
-    expect(matchesFilter(vehicle({ lastPositionAt: ago(90) }), filter({ seenFrom: 60 }), now)).toBe(true);
-    expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ seenTo: 60 }), now)).toBe(false);
-    expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ seenFrom: 60 }), now)).toBe(true);
+  test('the last contact is read in minutes, and a vehicle with no position is the oldest', () => {
+    expect(minutesToSeconds(5)).toBe(300);
+    expect(minutesToSeconds(null)).toBeNull();
+    // "online" keeps what was seen within the given minutes.
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), filter({ online: 1 }), now)).toBe(true);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(90) }), filter({ online: 1 }), now)).toBe(false);
+    // "offline" keeps what was seen longer ago than that.
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(90) }), filter({ offline: 1 }), now)).toBe(true);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), filter({ offline: 1 }), now)).toBe(false);
+    expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ online: 60 }), now)).toBe(false);
+    expect(matchesFilter(vehicle({ lastPositionAt: null }), filter({ offline: 60 }), now)).toBe(true);
+  });
+
+  test('both boxes at once are AND-ed, so a contradictory pair keeps nothing', () => {
+    const contradiction = filter({ online: 0, offline: 60 });
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), contradiction, now)).toBe(false);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(7200) }), contradiction, now)).toBe(false);
+    // The same pair the platform checks: online=0&offline=60 comes back empty.
+    expect(applyFilter([vehicle({ lastPositionAt: ago(30) }), vehicle({ lastPositionAt: ago(7200) })], contradiction, 'list', now)).toEqual([]);
+    // A pair that can both hold keeps only what sits between them.
+    const middle = filter({ online: 60, offline: 1 });
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(120) }), middle, now)).toBe(true);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(30) }), middle, now)).toBe(false);
+    expect(matchesFilter(vehicle({ lastPositionAt: ago(7200) }), middle, now)).toBe(false);
+  });
+
+  test('the request adapter turns minutes into the api it talks to today, in one place', () => {
+    expect(lastSeenParams(EMPTY_FILTER)).toEqual({});
+    expect(lastSeenParams(filter({ online: 0, offline: 60 }))).toEqual({ seenToSeconds: '0', seenFromSeconds: '3600' });
   });
 
   test('"none" means the vehicles in no group', () => {

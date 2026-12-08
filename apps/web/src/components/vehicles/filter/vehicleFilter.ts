@@ -18,14 +18,19 @@ export const STATE_KEYS: VehicleStateKey[] = STATE_ROWS.flat();
 
 /** Above this speed a vehicle counts as moving; apps/api uses the same threshold. */
 const MOVING_SPEED_KMH = 3;
+/** The screen reads the last contact in minutes; the api takes seconds. */
+export const SECONDS_PER_MINUTE = 60;
+export const minutesToSeconds = (minutes: number | null): number | null =>
+  (minutes === null ? null : minutes * SECONDS_PER_MINUTE);
 const MAX_QUERY = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface VehicleFilter {
   states: VehicleStateKey[];
-  /** Seconds since the last position: the "from" and "to" of the last-contact range. */
-  seenFrom: number | null;
-  seenTo: number | null;
+  /** Minutes: keep the vehicles whose last contact is at most this recent (the api's `online`). */
+  online: number | null;
+  /** Minutes: keep the vehicles whose last contact is older than this (the api's `offline`). */
+  offline: number | null;
   /** A group id, or "none" for the vehicles that are in no group. */
   group: string | null;
   q: string;
@@ -35,12 +40,12 @@ export interface VehicleFilter {
 }
 
 export const EMPTY_FILTER: VehicleFilter = {
-  states: [], seenFrom: null, seenTo: null, group: null, q: '', inList: true, onMap: true,
+  states: [], online: null, offline: null, group: null, q: '', inList: true, onMap: true,
 };
 
 const isStateKey = (value: string): value is VehicleStateKey => (STATE_KEYS as string[]).includes(value);
 
-function seconds(raw: string | null): number | null {
+function wholeNumber(raw: string | null): number | null {
   if (raw === null || raw.trim() === '') return null;
   const n = Number(raw);
   return Number.isInteger(n) && n >= 0 ? n : null;
@@ -51,10 +56,9 @@ export function parseFilter(params: { get(key: string): string | null }): Vehicl
   const states = [...new Set((params.get('state') ?? '').split(',').map((s) => s.trim()).filter(isStateKey))]
     .sort((a, b) => STATE_KEYS.indexOf(a) - STATE_KEYS.indexOf(b));
 
-  let seenFrom = seconds(params.get('seenFrom'));
-  let seenTo = seconds(params.get('seenTo'));
-  // A range that runs backwards is not a filter; drop both ends rather than invent one.
-  if (seenFrom !== null && seenTo !== null && seenFrom > seenTo) { seenFrom = null; seenTo = null; }
+  // The two last-contact conditions are independent, so neither one constrains the other.
+  const online = wholeNumber(params.get('online'));
+  const offline = wholeNumber(params.get('offline'));
 
   const groupRaw = (params.get('group') ?? '').trim();
   const group = groupRaw === 'none' || UUID.test(groupRaw) ? groupRaw : null;
@@ -65,15 +69,15 @@ export function parseFilter(params: { get(key: string): string | null }): Vehicl
   const mapped = scope.includes('map');
   // Neither switch on would hide everything, so that reads as the default: both on.
   const none = !listed && !mapped;
-  return { states, seenFrom, seenTo, group, q, inList: listed || none, onMap: mapped || none };
+  return { states, online, offline, group, q, inList: listed || none, onMap: mapped || none };
 }
 
 /** The filter back as a query string, leaving out everything that sits at its default. */
 export function toQuery(filter: VehicleFilter): string {
   const parts: string[] = [];
   if (filter.states.length) parts.push(`state=${filter.states.join(',')}`);
-  if (filter.seenFrom !== null) parts.push(`seenFrom=${filter.seenFrom}`);
-  if (filter.seenTo !== null) parts.push(`seenTo=${filter.seenTo}`);
+  if (filter.online !== null) parts.push(`online=${filter.online}`);
+  if (filter.offline !== null) parts.push(`offline=${filter.offline}`);
   if (filter.group) parts.push(`group=${filter.group}`);
   if (filter.q) parts.push(`q=${encodeURIComponent(filter.q)}`);
   if (!filter.inList || !filter.onMap) {
@@ -86,7 +90,7 @@ export function toQuery(filter: VehicleFilter): string {
 /** How many conditions are applied, for the badge on the funnel and the chips. */
 export function activeCount(filter: VehicleFilter): number {
   return filter.states.length
-    + (filter.seenFrom !== null || filter.seenTo !== null ? 1 : 0)
+    + (filter.online !== null || filter.offline !== null ? 1 : 0)
     + (filter.group ? 1 : 0)
     + (filter.q ? 1 : 0);
 }
@@ -122,10 +126,13 @@ const secondsSince = (iso: string | null | undefined, now: number): number =>
 export function matchesFilter(v: Vehicle, filter: VehicleFilter, now: number = Date.now()): boolean {
   const f = facts(v);
   if (filter.states.length && !filter.states.some((key) => CONDITIONS[key](f))) return false;
-  if (filter.seenFrom !== null || filter.seenTo !== null) {
+  // Both conditions apply together: "seen within N minutes" AND "seen longer ago than M minutes".
+  if (filter.online !== null || filter.offline !== null) {
     const age = secondsSince(v.lastPositionAt, now);
-    if (filter.seenFrom !== null && age < filter.seenFrom) return false;
-    if (filter.seenTo !== null && age > filter.seenTo) return false;
+    const online = minutesToSeconds(filter.online);
+    const offline = minutesToSeconds(filter.offline);
+    if (online !== null && age > online) return false;
+    if (offline !== null && age <= offline) return false;
   }
   if (filter.group && (filter.group === 'none' ? !!v.groupId : v.groupId !== filter.group)) return false;
   if (filter.q) {
@@ -133,6 +140,20 @@ export function matchesFilter(v: Vehicle, filter: VehicleFilter, now: number = D
     if (!hay.includes(filter.q.toLowerCase())) return false;
   }
   return true;
+}
+
+/**
+ * The last-contact conditions as query parameters, in the one place that knows the unit. The api
+ * on this branch still reads a seconds range, so the minutes become that here; when its own
+ * `online`/`offline` minutes land, this function is the only line that changes.
+ */
+export function lastSeenParams(filter: VehicleFilter): Record<string, string> {
+  const params: Record<string, string> = {};
+  const offline = minutesToSeconds(filter.offline);
+  const online = minutesToSeconds(filter.online);
+  if (offline !== null) params.seenFromSeconds = String(offline);
+  if (online !== null) params.seenToSeconds = String(online);
+  return params;
 }
 
 /** What a target shows: the list and the map each follow their own switch in the popup. */

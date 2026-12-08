@@ -2,13 +2,15 @@
 import { useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { CloseIcon } from '../../ui/icons';
-import { NumberRange } from '../../ui/NumberRange';
+import { LastSeenFields } from '../../ui/LastSeenFields';
+import type { VehicleGroup } from '@/lib/use-groups';
 import { EMPTY_FILTER, VehicleFilter } from './vehicleFilter';
 import { StatusMultiSelect } from './StatusMultiSelect';
 
 interface Props {
   /** The filter in force; the panel opens on it, as the platform does. */
   filter: VehicleFilter;
+  groups: VehicleGroup[];
   onApply: (next: VehicleFilter) => void;
   onClose: () => void;
 }
@@ -25,15 +27,15 @@ function Scope({ label, checked, onChange }: { label: string; checked: boolean; 
 
 /**
  * The filter panel, laid out the way the platform's "منقي" is: the two scope switches, the
- * ten statuses in a two-column grid, the last-contact range in seconds, then clean / cancel /
+ * ten statuses in a two-column grid, the two last-contact boxes in minutes, then clean / cancel /
  * apply. Choices stay a draft until apply, so closing the panel never changes the screen.
  */
-export function VehicleFilterPanel({ filter, onApply, onClose }: Props) {
+export function VehicleFilterPanel({ filter, groups, onApply, onClose }: Props) {
   const t = useT();
   const [draft, setDraft] = useState<VehicleFilter>(filter);
   const patch = (next: Partial<VehicleFilter>) => setDraft((d) => ({ ...d, ...next }));
-  const setRange = ({ from, to }: { from: string; to: string }) =>
-    patch({ seenFrom: from === '' ? null : Number(from), seenTo: to === '' ? null : Number(to) });
+  const setLastSeen = ({ online, offline }: { online: string; offline: string }) =>
+    patch({ online: online === '' ? null : Number(online), offline: offline === '' ? null : Number(offline) });
 
   const clean = () => {
     // Cleaning drops the conditions but keeps the two view switches where the user put them.
@@ -63,16 +65,26 @@ export function VehicleFilterPanel({ filter, onApply, onClose }: Props) {
           <StatusMultiSelect value={draft.states} onChange={(states) => patch({ states })} />
         </div>
 
+        <label className="block">
+          <span className="mb-1.5 block text-[12px] font-semibold text-ink-dim">{t.filter.group}</span>
+          <select value={draft.group ?? ''} onChange={(e) => patch({ group: e.target.value === '' ? null : e.target.value })}
+            className="h-9 w-full rounded-lg bg-shell-2 px-2.5 text-[12.5px] text-ink outline-none ring-1 ring-transparent focus:bg-shell focus:ring-brand">
+            <option value="">{t.filter.allGroups}</option>
+            <option value="none">{t.filter.noGroup}</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        </label>
+
         <div>
           <div className="mb-1.5 text-[12px] font-semibold text-ink-dim">{t.filter.lastSeen}</div>
-          <NumberRange
-            from={draft.seenFrom === null ? '' : String(draft.seenFrom)}
-            to={draft.seenTo === null ? '' : String(draft.seenTo)}
-            onChange={setRange}
-            fromLabel={t.filter.from}
-            toLabel={t.filter.to}
-            unit={t.filter.unit}
-            unitLabel={t.filter.lastSeen}
+          <LastSeenFields
+            online={draft.online === null ? '' : String(draft.online)}
+            offline={draft.offline === null ? '' : String(draft.offline)}
+            onChange={setLastSeen}
+            onlineLabel={t.filter.from}
+            offlineLabel={t.filter.to}
+            placeholder={t.filter.unit}
+            ariaLabel={t.filter.lastSeen}
           />
         </div>
       </div>

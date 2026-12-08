@@ -4,8 +4,10 @@ import { useT } from '@/lib/i18n';
 import { ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { VehicleFilterButton } from '../filter/VehicleFilterButton';
 import type { VehicleFilter } from '../filter/vehicleFilter';
+import type { VehicleGroup } from '@/lib/use-groups';
 
 interface Props {
+  groups: VehicleGroup[];
   filter: VehicleFilter;
   onFilter: (next: VehicleFilter) => void;
   query: string;
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** The four tools above the list, in the platform's order: add, full view, filter, search. */
-export function VehicleListToolbar({ filter, onFilter, query, onQuery, onAdd }: Props) {
+export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, onAdd }: Props) {
   const t = useT();
   return (
     <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
@@ -29,7 +31,7 @@ export function VehicleListToolbar({ filter, onFilter, query, onQuery, onAdd }: 
         className="grid size-8 shrink-0 place-items-center rounded-lg bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
         <ListIcon className="size-4" />
       </Link>
-      <VehicleFilterButton filter={filter} onChange={onFilter} />
+      <VehicleFilterButton filter={filter} groups={groups} onChange={onFilter} />
       <div className="relative min-w-0 flex-1">
         <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
         <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.search}

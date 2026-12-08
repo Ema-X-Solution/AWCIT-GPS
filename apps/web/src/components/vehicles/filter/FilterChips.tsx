@@ -17,10 +17,15 @@ export function FilterChips({ filter, onChange }: Props) {
     next: { ...filter, states: filter.states.filter((s) => s !== state) },
   }));
 
-  if (filter.seenFrom !== null || filter.seenTo !== null) {
-    const from = filter.seenFrom === null ? '0' : String(filter.seenFrom);
-    const to = filter.seenTo === null ? '∞' : String(filter.seenTo);
-    chips.push({ key: 'seen', label: `${t.filter.lastSeen}: ${from} – ${to}`, next: { ...filter, seenFrom: null, seenTo: null } });
+  if (filter.online !== null || filter.offline !== null) {
+    const parts: string[] = [];
+    if (filter.online !== null) parts.push(`${t.filter.from} ${filter.online}`);
+    if (filter.offline !== null) parts.push(`${t.filter.to} ${filter.offline}`);
+    chips.push({
+      key: 'lastSeen',
+      label: `${t.filter.lastSeen}: ${parts.join('، ')}`,
+      next: { ...filter, online: null, offline: null },
+    });
   }
   if (filter.group) {
     chips.push({ key: 'group', label: filter.group === 'none' ? t.filter.noGroup : t.filter.group, next: { ...filter, group: null } });
@@ -42,7 +47,7 @@ export function FilterChips({ filter, onChange }: Props) {
         </span>
       ))}
       {chips.length > 1 && (
-        <button type="button" onClick={() => onChange({ ...filter, states: [], seenFrom: null, seenTo: null, group: null, q: '' })}
+        <button type="button" onClick={() => onChange({ ...filter, states: [], online: null, offline: null, group: null, q: '' })}
           className="ms-auto text-[11px] font-semibold text-ink-dim hover:text-ink hover:underline">{t.filter.clearAllFilters}</button>
       )}
     </div>

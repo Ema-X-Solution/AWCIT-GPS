@@ -3,17 +3,20 @@ import { useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { FunnelIcon } from '../../ui/icons';
 import { Popover } from '../../ui/Popover';
+import type { VehicleGroup } from '@/lib/use-groups';
 import { VehicleFilter, activeCount } from './vehicleFilter';
 import { VehicleFilterPanel } from './VehicleFilterPanel';
 
 interface Props {
   filter: VehicleFilter;
+  /** The groups the popup's picker offers. */
+  groups: VehicleGroup[];
   onChange: (next: VehicleFilter) => void;
   className?: string;
 }
 
 /** The funnel in the list and table toolbars, with a badge for how many conditions are on. */
-export function VehicleFilterButton({ filter, onChange, className = '' }: Props) {
+export function VehicleFilterButton({ filter, groups, onChange, className = '' }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -30,7 +33,7 @@ export function VehicleFilterButton({ filter, onChange, className = '' }: Props)
         )}
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={button} label={t.filter.title}>
-        <VehicleFilterPanel filter={filter} onClose={() => setOpen(false)}
+        <VehicleFilterPanel filter={filter} groups={groups} onClose={() => setOpen(false)}
           onApply={(next) => { onChange(next); setOpen(false); }} />
       </Popover>
     </>

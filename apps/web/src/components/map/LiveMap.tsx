@@ -18,6 +18,7 @@ import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
+import { useGroups } from '@/lib/use-groups';
 import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
@@ -36,6 +37,7 @@ export function LiveMap() {
   const params = useSearchParams();
   const { vehicles, loading, reload } = useVehicles();
   const { filter, setFilter } = useVehicleFilter();
+  const { groups } = useGroups(filter);
   // The search box narrows the list only; the filter panel decides which of the list and the map it touches.
   const [query, setQuery] = useState('');
   const listVehicles = useMemo(() => applyFilter(vehicles, { ...filter, q: query.trim() }, 'list'), [vehicles, filter, query]);
@@ -129,7 +131,7 @@ export function LiveMap() {
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            <VehicleListPanel vehicles={listVehicles} total={vehicles.length} filter={filter} onFilter={setFilter}
+            <VehicleListPanel vehicles={listVehicles} total={vehicles.length} groups={groups} filter={filter} onFilter={setFilter}
               query={query} onQuery={setQuery} selectedId={selectedId} onSelect={select} loading={loading}
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
               onFollow={(id) => { setSelectedId(id); setFollowId(id); }}

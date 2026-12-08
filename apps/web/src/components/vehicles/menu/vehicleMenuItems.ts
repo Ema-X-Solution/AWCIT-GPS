@@ -31,13 +31,15 @@ export interface VehicleMenuHandlers {
  */
 export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHandlers = {}): MenuAction[] {
   const ranges = historyRanges();
-  return [
-    ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, onSelect: () => handlers.onEdit?.(v.id) }] : []),
-    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour) },
-    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today) },
-    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday) },
-    { key: 'commands', label: t.menu.commands, soon: true },
-    ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, onSelect: () => handlers.onFollow?.(v.id) }] : []),
-    { key: 'share', label: t.menu.share, soon: true },
+  // Order and glyphs follow the platform's row menu: the three history shortcuts first.
+  const items: MenuAction[] = [
+    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour), icon: 'history' },
+    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today), icon: 'history' },
+    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday), icon: 'history' },
+    { key: 'commands', label: t.menu.commands, icon: 'commands', soon: true },
+    ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, icon: 'edit' as const, onSelect: () => handlers.onEdit?.(v.id) }] : []),
+    ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, icon: 'follow' as const, onSelect: () => handlers.onFollow?.(v.id) }] : []),
+    { key: 'share', label: t.menu.share, icon: 'share', soon: true },
   ];
+  return items;
 }

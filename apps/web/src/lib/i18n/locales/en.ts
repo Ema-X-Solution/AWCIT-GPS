@@ -34,9 +34,9 @@ export const en: Strings = {
     inList: 'Filter the list', onMap: 'Filter the map',
     chooseState: 'Choose status', searchStates: 'Search', selectAll: 'Select all', clearAll: 'Clear selection',
     noMatch: 'No status matches that search',
-    lastSeen: 'Last contact (seconds)', from: 'From', to: 'To', unit: 'seconds',
+    lastSeen: 'Last contact (minutes)', from: 'From', to: 'To', unit: 'minutes',
     clean: 'Clean', apply: 'Apply', remove: 'Remove', clearAllFilters: 'Clear all filters',
-    group: 'Group', noGroup: 'No group',
+    group: 'Group', allGroups: 'All groups', noGroup: 'No group',
     states: {
       move: 'Moving', stop: 'Stopped', engine_on: 'Engine on', engine_off: 'Engine off', online: 'Online',
       offline: 'Offline', park: 'Parked', idle: 'Idle', expired: 'Expired', inactive: 'Inactive',
