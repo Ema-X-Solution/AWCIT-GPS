@@ -55,6 +55,24 @@ export const zh: Strings = {
   },
    navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: { title: '车辆', search: '按名称或车牌搜索', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
+  table: {
+    title: '车辆表格', open: '表格', back: '地图',
+    chooseStatus: '选择状态…', chooseGroup: '选择分组…', allGroups: '所有分组',
+    settings: '设置', export: '导出', refresh: '刷新',
+    columns: '列', selectAll: '全选', searchColumns: '搜索列',
+    defaultSort: '默认排序列', direction: '方向', asc: '升序', desc: '降序',
+    pageSize: '每页行数', perPage: '每页', goToPage: '跳转到页', page: '页',
+    of: '共', total: (n: number) => `${n} 辆车`, loading: '加载中…',
+    empty: '没有符合筛选的车辆', clearFilter: '清除筛选',
+    hideColumn: '隐藏此列', sortBy: '排序方式', yes: '是', no: '否',
+    col: {
+      name: '名称', status: '状态', plate: '车牌', imei: 'IMEI', group: '分组',
+      online: '在线', lastSeen: '最后连接', speed: '速度', ignition: '点火',
+      engineStatus: '发动机', battery: '电池', address: '地址', deviceEnabled: '设备已启用',
+      active: '有效', simExpires: '卡到期', isExpired: '卡已过期', deviceLastSeen: '最后数据包',
+    },
+  },
+
   menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
@@ -85,6 +103,6 @@ export const zh: Strings = {
     hint: '点击地图设置区域中心', save: '保存区域', remove: '删除', empty: '暂无区域', adminOnly: '仅管理员可添加区域',
   },
   theme: { light: '切换到浅色模式', dark: '切换到深色模式' },
-  common: { loading: '加载中...', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭' },
+  common: { loading: '加载中...', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭', save: '保存' },
   time: { now: '刚刚', minutes: (n: number) => `${n} 分钟前`, hours: (n: number) => `${n} 小时前`, days: (n: number) => `${n} 天前` },
 };

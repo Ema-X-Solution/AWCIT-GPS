@@ -55,6 +55,24 @@ export const en: Strings = {
   },
    navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: { title: 'Vehicles', search: 'Search by name or plate', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
+  table: {
+    title: 'Vehicles table', open: 'Table', back: 'Map',
+    chooseStatus: 'Choose status…', chooseGroup: 'Choose group…', allGroups: 'All groups',
+    settings: 'Settings', export: 'Export', refresh: 'Refresh',
+    columns: 'Columns', selectAll: 'Select all', searchColumns: 'Search columns',
+    defaultSort: 'Default sort column', direction: 'Direction', asc: 'Ascending', desc: 'Descending',
+    pageSize: 'Rows per page', perPage: 'per page', goToPage: 'Go to page', page: 'Page',
+    of: 'of', total: (n: number) => `${n} vehicles`, loading: 'Loading…',
+    empty: 'No vehicles match the filter', clearFilter: 'Clear filter',
+    hideColumn: 'Hide column', sortBy: 'Sort by', yes: 'Yes', no: 'No',
+    col: {
+      name: 'Name', status: 'Status', plate: 'Plate', imei: 'IMEI', group: 'Group',
+      online: 'Online', lastSeen: 'Last contact', speed: 'Speed', ignition: 'Ignition',
+      engineStatus: 'Engine', battery: 'Battery', address: 'Address', deviceEnabled: 'Device on',
+      active: 'Active', simExpires: 'SIM expires', isExpired: 'SIM expired', deviceLastSeen: 'Last packet',
+    },
+  },
+
   menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
@@ -85,6 +103,6 @@ export const en: Strings = {
     hint: 'Click the map to set the zone center', save: 'Save zone', remove: 'Delete', empty: 'No zones', adminOnly: 'Only admins can add zones',
   },
   theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
-  common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close' },
+  common: { loading: 'Loading...', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
 };

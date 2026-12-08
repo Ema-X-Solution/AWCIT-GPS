@@ -55,6 +55,24 @@ export const hi: Strings = {
   },
    navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
+  table: {
+    title: 'वाहन तालिका', open: 'तालिका', back: 'नक्शा',
+    chooseStatus: 'स्थिति चुनें…', chooseGroup: 'समूह चुनें…', allGroups: 'सभी समूह',
+    settings: 'सेटिंग्स', export: 'निर्यात', refresh: 'रीफ़्रेश',
+    columns: 'कॉलम', selectAll: 'सभी चुनें', searchColumns: 'कॉलम खोजें',
+    defaultSort: 'डिफ़ॉल्ट क्रम', direction: 'दिशा', asc: 'बढ़ता', desc: 'घटता',
+    pageSize: 'प्रति पेज पंक्तियाँ', perPage: 'प्रति पेज', goToPage: 'पेज पर जाएँ', page: 'पेज',
+    of: 'में से', total: (n: number) => `${n} वाहन`, loading: 'लोड हो रहा है…',
+    empty: 'फ़िल्टर से मेल खाता कोई वाहन नहीं', clearFilter: 'फ़िल्टर साफ़ करें',
+    hideColumn: 'कॉलम छिपाएँ', sortBy: 'क्रमबद्ध करें', yes: 'हाँ', no: 'नहीं',
+    col: {
+      name: 'नाम', status: 'स्थिति', plate: 'नंबर प्लेट', imei: 'IMEI', group: 'समूह',
+      online: 'ऑनलाइन', lastSeen: 'अंतिम संपर्क', speed: 'गति', ignition: 'इग्निशन',
+      engineStatus: 'इंजन', battery: 'बैटरी', address: 'पता', deviceEnabled: 'डिवाइस चालू',
+      active: 'सक्रिय', simExpires: 'सिम समाप्ति', isExpired: 'सिम समाप्त', deviceLastSeen: 'अंतिम पैकेट',
+    },
+  },
+
   menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
@@ -85,6 +103,6 @@ export const hi: Strings = {
     hint: 'ज़ोन का केंद्र चुनने के लिए मैप पर क्लिक करें', save: 'ज़ोन सहेजें', remove: 'हटाएँ', empty: 'कोई ज़ोन नहीं', adminOnly: 'केवल एडमिन ज़ोन जोड़ सकते हैं',
   },
   theme: { light: 'लाइट मोड पर जाएँ', dark: 'डार्क मोड पर जाएँ' },
-  common: { loading: 'लोड हो रहा है...', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें' },
+  common: { loading: 'लोड हो रहा है...', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें' },
   time: { now: 'अभी', minutes: (n: number) => `${n} मिनट पहले`, hours: (n: number) => `${n} घंटे पहले`, days: (n: number) => `${n} दिन पहले` },
 };

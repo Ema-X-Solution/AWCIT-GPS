@@ -27,7 +27,7 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
           <PlusIcon className="size-4" />
         </button>
       )}
-      <Link href="/vehicles" title={t.list.fullView} aria-label={t.list.fullView}
+      <Link href="/vehicles/table" title={t.table.open} aria-label={t.list.fullView}
         className="grid size-8 shrink-0 place-items-center rounded-lg bg-shell text-ink-dim ring-1 ring-line transition hover:bg-shell-2 hover:text-ink">
         <ListIcon className="size-4" />
       </Link>

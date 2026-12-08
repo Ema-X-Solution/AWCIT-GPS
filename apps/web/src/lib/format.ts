@@ -14,3 +14,14 @@ export function timeAgo(iso: string | null, t: Strings, now: number = Date.now()
 
 export const formatTime = (iso: string, dateLocale: string): string =>
   new Date(iso).toLocaleString(dateLocale, { dateStyle: 'short', timeStyle: 'short' });
+
+/**
+ * The absolute time the table shows, always left to right and in latin digits: 2026/12/08 04:47.
+ * A localized short date reverses under the Arabic direction and reads as nonsense in a column.
+ */
+export const formatTableTime = (iso: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};

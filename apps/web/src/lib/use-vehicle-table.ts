@@ -1,0 +1,53 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api';
+import type { PageSize, TableSortKey, VehicleTableResponse } from './types';
+import { VehicleFilter, lastSeenParams } from '@/components/vehicles/filter/vehicleFilter';
+
+export interface TableRequest {
+  filter: VehicleFilter;
+  sort: TableSortKey;
+  dir: 'asc' | 'desc';
+  page: number;
+  pageSize: PageSize;
+}
+
+/** The query the api takes for one page of the table, built in one place. */
+export function tableQuery(request: TableRequest, extra: Record<string, string> = {}): string {
+  const params = new URLSearchParams();
+  if (request.filter.states.length) params.set('state', request.filter.states.join(','));
+  for (const [key, value] of Object.entries(lastSeenParams(request.filter))) params.set(key, value);
+  if (request.filter.group) params.set('groupId', request.filter.group);
+  if (request.filter.q) params.set('q', request.filter.q);
+  params.set('sort', request.sort);
+  params.set('dir', request.dir);
+  params.set('page', String(request.page));
+  params.set('pageSize', String(request.pageSize));
+  for (const [key, value] of Object.entries(extra)) params.set(key, value);
+  return params.toString();
+}
+
+/**
+ * The table from the server, which is where the paging, sorting and filtering happen. The page on
+ * screen stays put while the next one loads, so the table never blinks empty between clicks.
+ */
+export function useVehicleTable(request: TableRequest) {
+  const query = tableQuery(request);
+  const [data, setData] = useState<VehicleTableResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setLoading(true);
+    api<VehicleTableResponse>(`/vehicles/table?${query}`, { signal: ctrl.signal })
+      .then((next) => { setData(next); setError(null); })
+      .catch((e: Error) => { if (e.name !== 'AbortError') setError(e.message); })
+      .finally(() => setLoading(false));
+    return () => ctrl.abort();
+  }, [query, tick]);
+
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  return { data, loading, error, refresh };
+}

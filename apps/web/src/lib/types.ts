@@ -61,3 +61,23 @@ export interface Geofence {
   id: string; name: string; centerLat: number; centerLon: number; radiusM: number;
   alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
 }
+
+/** The sort keys the table endpoint accepts, mapped to its own columns. */
+export type TableSortKey = 'name' | 'plate' | 'status' | 'speedKmh' | 'lastSeen' | 'simExpires' | 'group' | 'imei';
+export type PageSize = 20 | 100 | 200;
+
+/** One row of GET /vehicles/table: only the fields that endpoint fills. */
+export interface VehicleTableRow {
+  id: string; name: string; plate: string | null; groupId: string | null; groupName: string | null;
+  status: VehicleStatus; online: boolean; speedKmh: number | null; ignition: boolean | null;
+  imei: string | null; engineStatus: 'on' | 'off' | null; isExpired: boolean; active: boolean;
+  deviceEnabled: boolean | null; lastSeenAt: string | null; lastPositionAt: string | null;
+  simExpiresAt: string | null; batteryPct: number | null; address: string | null;
+}
+
+export interface VehicleTableResponse {
+  rows: VehicleTableRow[]; total: number; page: number; pageSize: number; totalPages: number; generatedAt: string;
+}
+
+/** The per-user table settings the profile keeps. */
+export interface VehiclesTablePrefs { columns: string[]; sort: TableSortKey; dir: 'asc' | 'desc'; pageSize: PageSize }

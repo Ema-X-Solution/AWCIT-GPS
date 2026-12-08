@@ -1,0 +1,37 @@
+'use client';
+import { useT } from '@/lib/i18n';
+import { formatTableTime } from '@/lib/format';
+import type { VehicleTableRow } from '@/lib/types';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import type { CellKind } from './vehicleColumns';
+
+/** The row read through the column's key: the same names the api uses. */
+const valueOf = (row: VehicleTableRow, key: string): unknown => ({
+  name: row.name, status: row.status, plate: row.plate, imei: row.imei, group: row.groupName,
+  online: row.online, lastSeen: row.lastPositionAt, speed: row.speedKmh, ignition: row.ignition,
+  engineStatus: row.engineStatus, battery: row.batteryPct, address: row.address,
+  deviceEnabled: row.deviceEnabled, active: row.active, simExpires: row.simExpiresAt,
+  isExpired: row.isExpired, deviceLastSeen: row.lastSeenAt,
+}[key] as unknown);
+
+/** One cell, drawn the way its column asks for: a badge, a date, a boolean, a speed. */
+export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; columnKey: string; kind: CellKind }) {
+  const t = useT();
+  const value = valueOf(row, columnKey);
+
+  if (kind === 'status') return <StatusBadge status={row.status} />;
+  if (kind === 'bool') {
+    if (value === null || value === undefined) return <span className="text-ink-dim">{t.common.never}</span>;
+    return <span className={value ? 'text-emerald-600' : 'text-ink-dim'}>{value ? t.table.yes : t.table.no}</span>;
+  }
+  if (kind === 'date') {
+    // The platform shows an absolute time in the table, never "5 minutes ago".
+    if (!value) return <span className="text-ink-dim">{t.common.never}</span>;
+    return <span dir="ltr" className="inline-block whitespace-nowrap tabular-nums">{formatTableTime(String(value))}</span>;
+  }
+  if (kind === 'speed') return <span className="tabular-nums">{value === null || value === undefined ? t.common.never : `${Math.round(Number(value))} ${t.vehicle.kmh}`}</span>;
+  if (kind === 'percent') return <span className="tabular-nums">{value === null || value === undefined ? t.common.never : `${value}%`}</span>;
+  const text = value === null || value === undefined || value === '' ? null : String(value);
+  if (columnKey === 'engineStatus') return <span>{text === 'on' ? t.vehicle.on : text === 'off' ? t.vehicle.off : t.common.never}</span>;
+  return <span className="truncate">{text ?? <span className="text-ink-dim">{t.common.never}</span>}</span>;
+}
