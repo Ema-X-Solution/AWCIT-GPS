@@ -1,4 +1,10 @@
-export type VehicleStatus = 'moving' | 'idle' | 'stopped' | 'offline';
+/** The one badge a row shows, in the api's precedence: disabled, expired, offline, moving, idle, stopped. */
+export type VehicleStatus = 'moving' | 'idle' | 'stopped' | 'offline' | 'disabled' | 'expired';
+
+/** The ten options of the filter popup, in the api's own codes (its `state` parameter). */
+export type VehicleStateKey =
+  | 'move' | 'stop' | 'engine_on' | 'engine_off' | 'online'
+  | 'offline' | 'park' | 'idle' | 'expired' | 'inactive';
 
 /** Where the tracker gets its power, decided by the api from the last record's IO. */
 export type PowerSource = 'vehicle' | 'battery' | 'unknown';
@@ -15,6 +21,9 @@ export interface Vehicle {
   lat: number | null; lon: number | null; speedKmh: number | null; heading: number | null;
   ignition: boolean | null; lastPositionAt: string | null; status: VehicleStatus;
   batteryPct: number | null; address: string | null;
+  // The facts the ten-state filter reads, all computed on the api so the screen never re-derives them.
+  online?: boolean; engineStatus?: 'on' | 'off' | null; isExpired?: boolean; active?: boolean;
+  groupId?: string | null; imei?: string | null; deviceEnabled?: boolean | null; lastSeenAt?: string | null;
   power?: PowerState;
   // Dialog tabs (present once the vehicle is saved with them).
   groupName?: string | null; phone?: string | null;

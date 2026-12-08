@@ -32,7 +32,20 @@ export const ar = {
     soon: 'قريبًا', soonHint: 'هذه الشاشة غير متاحة في النسخة الحالية',
  },
   account: { title: 'الحساب', admin: 'مدير', viewer: 'مشاهد' },
-  status: { moving: 'متحركة', idle: 'متوقفة والمحرك يعمل', stopped: 'متوقفة والمحرك متوقف', offline: 'غير متصلة' },
+  status: { moving: 'متحركة', idle: 'متوقفة والمحرك يعمل', stopped: 'متوقفة والمحرك متوقف', offline: 'غير متصلة', disabled: 'غير نشطة', expired: 'منتهية' },
+  filter: {
+    title: 'منقي', open: 'عوامل التصفية',
+    inList: 'تصفية في القائمة', onMap: 'تصفية على الخريطة',
+    chooseState: 'اختر الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
+    noMatch: 'لا توجد حالة بهذا الاسم',
+    lastSeen: 'آخر اتصال (دقائق)', from: 'من', to: 'إلى', unit: 'دقائق',
+    clean: 'تنضيف', apply: 'تطبيق', remove: 'إزالة', clearAllFilters: 'مسح كل الفلاتر',
+    group: 'المجموعة', allGroups: 'كل المجموعات', noGroup: 'ليست في مجموعة',
+    states: {
+      move: 'متحرك', stop: 'متوقف', engine_on: 'المحرك شغال', engine_off: 'المحرك واقف', online: 'متصل',
+      offline: 'غير متصل', park: 'موقف', idle: 'خامل', expired: 'منتهي', inactive: 'غير نشط',
+    },
+  },
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'يعمل', off: 'متوقف', lastUpdate: 'وقت آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية السيارة', powerInternal: 'البطارية الداخلية', volt: 'فولت', data: 'بيانات السيارة', state: 'الحالة', power: 'مصدر الطاقة' },
   map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربية', satelliteEn: 'قمر صناعي بالإنجليزية', fitAll: 'عرض جميع السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', settings: 'الإعدادات' },
   widgets: {
@@ -45,7 +58,7 @@ export const ar = {
     duration: (h: number, m: number) => `${h} س ${m} د`,
   },
    navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
-  list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة' },
+  list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
   menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {

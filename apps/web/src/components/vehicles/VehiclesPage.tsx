@@ -7,26 +7,11 @@ import { useT } from '@/lib/i18n';
 import { useVehicles } from '@/lib/use-vehicles';
 import { Vehicle, VehicleStatus } from '@/lib/types';
 import { RowMenu, MenuAction } from '../ui/RowMenu';
+import { vehicleMenuItems } from './menu/vehicleMenuItems';
 import { STATUS_COLOR } from '../ui/StatusBadge';
 import { ChevronIcon, GaugeIcon, PlusIcon } from '../ui/icons';
 import { VehicleDialog } from './VehicleDialog';
 import { STATUS_ORDER, StatusFilter } from './StatusFilter';
-
-const iso = (d: Date) => d.toISOString();
-
-/** The three trip-history shortcuts, worked out at click time. */
-function historyRanges() {
-  const now = new Date();
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-  return {
-    lastHour: { from: iso(new Date(now.getTime() - 3_600_000)), to: iso(now) },
-    today: { from: iso(today), to: iso(now) },
-    yesterday: { from: iso(yesterday), to: iso(new Date(today.getTime() - 1)) },
-  };
-}
-const tripsHref = (id: string, range: { from: string; to: string }) =>
-  `/trips?vehicle=${id}&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
 
 /**
  * The vehicles screen the map panel's filter opens, laid out the way the platform AWCIT compares us
@@ -50,17 +35,7 @@ export function VehiclesPage() {
   const apply = (next: VehicleStatus[]) =>
     router.push(next.length ? `/vehicles?status=${next.join(',')}` : '/vehicles');
 
-  const menuItems = (v: Vehicle): MenuAction[] => {
-    const r = historyRanges();
-    return [
-      { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, r.lastHour) },
-      { key: 'today', label: t.menu.today, href: tripsHref(v.id, r.today) },
-      { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, r.yesterday) },
-      { key: 'commands', label: t.menu.commands, soon: true },
-      { key: 'follow', label: t.menu.follow, href: `/?follow=${v.id}` },
-      { key: 'share', label: t.menu.share, soon: true },
-    ];
-  };
+  const menuItems = (v: Vehicle): MenuAction[] => vehicleMenuItems(v, t);
 
   return (
     <div className="mx-auto h-full max-w-6xl overflow-y-auto p-4">

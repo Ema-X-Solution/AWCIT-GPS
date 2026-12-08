@@ -28,7 +28,20 @@ export const hi: Strings = {
     soon: 'जल्द आ रहा है', soonHint: 'यह स्क्रीन इस संस्करण में अभी उपलब्ध नहीं है',
  },
   account: { title: 'खाता', admin: 'एडमिन', viewer: 'व्यूअर' },
-  status: { moving: 'चल रहा है', idle: 'खड़ा (इंजन चालू)', stopped: 'खड़ा (इंजन बंद)', offline: 'ऑफ़लाइन' },
+  status: { moving: 'चल रहा है', idle: 'खड़ा (इंजन चालू)', stopped: 'खड़ा (इंजन बंद)', offline: 'ऑफ़लाइन', disabled: 'निष्क्रिय', expired: 'समाप्त' },
+  filter: {
+    title: 'फ़िल्टर', open: 'फ़िल्टर',
+    inList: 'सूची फ़िल्टर करें', onMap: 'मैप फ़िल्टर करें',
+    chooseState: 'स्थिति चुनें', searchStates: 'खोजें', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएँ',
+    noMatch: 'इस खोज से कोई स्थिति नहीं मिली',
+    lastSeen: 'अंतिम संपर्क (मिनट)', from: 'से', to: 'तक', unit: 'मिनट',
+    clean: 'साफ़ करें', apply: 'लागू करें', remove: 'हटाएँ', clearAllFilters: 'सभी फ़िल्टर हटाएँ',
+    group: 'समूह', allGroups: 'सभी समूह', noGroup: 'कोई समूह नहीं',
+    states: {
+      move: 'चल रहा', stop: 'रुका हुआ', engine_on: 'इंजन चालू', engine_off: 'इंजन बंद', online: 'ऑनलाइन',
+      offline: 'ऑफ़लाइन', park: 'पार्क', idle: 'निष्क्रिय', expired: 'समाप्त', inactive: 'अक्षम',
+    },
+  },
   vehicle: { speed: 'गति', ignition: 'इग्निशन', on: 'चालू', off: 'बंद', lastUpdate: 'समय', limit: 'गति सीमा', plate: 'नंबर प्लेट', battery: 'बैटरी', address: 'पता', none: 'कोई डेटा नहीं', kmh: 'किमी/घं', distanceToday: 'आज की दूरी', trips: 'यात्राएँ', replay: 'यात्रा दोबारा देखें', noTripToday: 'आज कोई यात्रा नहीं', powerVehicle: 'वाहन पावर', powerInternal: 'आंतरिक बैटरी', volt: 'वोल्ट', data: 'वाहन डेटा', state: 'स्थिति', power: 'पावर स्रोत' },
   map: { showList: 'वाहन सूची दिखाएँ', hideList: 'वाहन सूची छिपाएँ', fullscreen: 'पूर्ण स्क्रीन', street: 'मैप', satellite: 'सैटेलाइट', satelliteAr: 'सैटेलाइट (अरबी नाम)', satelliteEn: 'सैटेलाइट (अंग्रेज़ी नाम)', fitAll: 'सभी वाहन दिखाएँ', layers: 'मैप प्रकार', zoomIn: 'ज़ूम इन', zoomOut: 'ज़ूम आउट', settings: 'सेटिंग्स' },
   widgets: {
@@ -41,7 +54,7 @@ export const hi: Strings = {
     duration: (h: number, m: number) => `${h}घं ${m}मि`,
   },
    navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
-  list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें' },
+  list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
   menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {

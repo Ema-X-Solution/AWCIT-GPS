@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type L from 'leaflet';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useTrail } from '@/lib/use-trail';
@@ -15,7 +15,10 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
-import { VehicleList } from '../vehicles/VehicleList';
+import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
+import { applyFilter } from '../vehicles/filter/vehicleFilter';
+import { useVehicleFilter } from '@/lib/use-vehicle-filter';
+import { useGroups } from '@/lib/use-groups';
 import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
@@ -33,6 +36,12 @@ export function LiveMap() {
   const t = useT();
   const params = useSearchParams();
   const { vehicles, loading, reload } = useVehicles();
+  const { filter, setFilter } = useVehicleFilter();
+  const { groups } = useGroups(filter);
+  // The search box narrows the list only; the filter panel decides which of the list and the map it touches.
+  const [query, setQuery] = useState('');
+  const listVehicles = useMemo(() => applyFilter(vehicles, { ...filter, q: query.trim() }, 'list'), [vehicles, filter, query]);
+  const mapVehicles = useMemo(() => applyFilter(vehicles, filter, 'map'), [vehicles, filter]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [followId, setFollowId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -74,7 +83,7 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={vehicles} selectedId={selectedId} onSelect={select} layer={layer}
+      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
 
       {/* Inline-end corner: language, base map, settings. */}
@@ -116,18 +125,17 @@ export function LiveMap() {
             <h2 className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
               <CarIcon className="size-5 text-brand" />{t.list.title}
             </h2>
-            <span className="text-[11px] font-medium text-ink-dim">{t.list.count(vehicles.length)}</span>
             <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
               className="ms-auto grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
               <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
             </button>
           </div>
           <div className="min-h-0 flex-1">
-            {loading ? <div className="p-6 text-sm text-ink-dim">{t.common.loading}</div>
-              : <VehicleList vehicles={vehicles} selectedId={selectedId} onSelect={select}
-                  onAdd={canAdd ? () => setAddOpen(true) : undefined}
-                  onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
-                  onEdit={(id) => setEditingId(id)} />}
+            <VehicleListPanel vehicles={listVehicles} total={vehicles.length} groups={groups} filter={filter} onFilter={setFilter}
+              query={query} onQuery={setQuery} selectedId={selectedId} onSelect={select} loading={loading}
+              onAdd={canAdd ? () => setAddOpen(true) : undefined}
+              onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
+              onEdit={(id) => setEditingId(id)} />
           </div>
         </aside>
       ) : (
