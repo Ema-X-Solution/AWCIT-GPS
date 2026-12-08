@@ -87,9 +87,9 @@ export const ar = {
     hideColumn: 'إخفاء العمود', sortBy: 'ترتيب حسب', yes: 'نعم', no: 'لا',
     col: {
       name: 'الاسم', status: 'الحالة', plate: 'اللوحة', imei: 'IMEI', group: 'المجموعة',
-      online: 'متصل', lastSeen: 'آخر اتصال', speed: 'السرعة', ignition: 'المحرك',
+      online: 'متصل', lastSeen: 'اخر اتصال', speed: 'السرعة', ignition: 'المحرك',
       engineStatus: 'حالة المحرك', battery: 'البطارية', address: 'العنوان', deviceEnabled: 'الجهاز مفعل',
-      active: 'نشط', simExpires: 'انتهاء الشريحة', isExpired: 'الشريحة منتهية', deviceLastSeen: 'آخر باكت',
+      active: 'نشط', simExpires: 'تاريخ انتهاء الصلاحية', isExpired: 'الشريحة منتهية', deviceLastSeen: 'آخر باكت',
     },
   },
 
@@ -103,7 +103,7 @@ export const ar = {
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
     imei: 'رقم IMEI (15 رقمًا)', imeiOptional: 'اختياري: لربط جهاز GPS بالسيارة', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
-  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'آخر اتصال', noDevices: 'لا توجد أجهزة بعد',
+  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'اخر اتصال', noDevices: 'لا توجد أجهزة بعد',
     edit: 'تعديل الجهاز', remove: 'حذف الجهاز', delete: 'حذف', deleteTitle: 'حذف الجهاز', deviceMenu: 'خيارات الجهاز',
     deleteBody: (imei: string) => `سيتم حذف الجهاز ${imei} نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟`,
   },
@@ -128,7 +128,7 @@ export const ar = {
     title: 'نافذة الجهاز', plate: 'اللوحة', group: 'المجموعة', lastConnection: 'آخر اتصال',
     identity: 'بيانات العربية', position: 'الموقع والحالة', device: 'الجهاز', sim: 'الشريحة',
     imei: 'IMEI', deviceEnabled: 'الجهاز مفعّل', installDate: 'تاريخ التركيب', type: 'النوع',
-    simActivated: 'تفعيل الشريحة', simExpires: 'انتهاء الشريحة', registration: 'رقم التسجيل', vin: 'رقم الهيكل',
+    simActivated: 'تفعيل الشريحة', simExpires: 'تاريخ انتهاء الصلاحية', registration: 'رقم التسجيل', vin: 'رقم الهيكل',
     detection: 'كشف الحركة', gpsCheck: 'فحص GPS', detectMoveBy: 'كشف الحركة بـ', detectSpeedBy: 'كشف السرعة بـ',
     minMoveSpeed: 'أقل سرعة حركة', fuel: 'الوقود', fuelIncrease: 'حد الزيادة', fuelTheft: 'حد السرقة',
     trail: 'الذيل', trailColor: 'لون الذيل', trailLength: 'طول الذيل', history: 'السجل',
