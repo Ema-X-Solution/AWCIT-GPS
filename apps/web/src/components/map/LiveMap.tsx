@@ -103,8 +103,8 @@ export function LiveMap() {
       <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} onOpen={setWindowId} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} tools={tools} />
 
-      {/* Inline-end corner: the theme and the language, as the platform has it. */}
-      <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
+      {/* Top corner of the map: the theme and the language, on the same edge as the rail. */}
+      <div className="absolute right-3 top-3 z-[1000] flex items-center gap-2">
         <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
       </div>
@@ -116,7 +116,7 @@ export function LiveMap() {
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
 
       {listOpen ? (
-        <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
+        <aside className={`absolute left-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
           stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-auto' : 'bottom-3 max-md:bottom-auto'}`}>
           <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
@@ -160,7 +160,7 @@ export function LiveMap() {
         </aside>
       ) : (
         <button onClick={() => setListOpen(true)} title={t.map.showList} aria-label={t.map.showList}
-          className="absolute start-3 top-3 z-[1000] flex h-10 items-center gap-1.5 rounded-xl bg-shell px-2.5 text-brand shadow-xl ring-1 ring-line transition hover:bg-shell-2">
+          className="absolute left-3 top-3 z-[1000] flex h-10 items-center gap-1.5 rounded-xl bg-shell px-2.5 text-brand shadow-xl ring-1 ring-line transition hover:bg-shell-2">
           {/* The arrow turns around when the panel is folded away. */}
           <ChevronIcon className="size-4 rtl:rotate-180" />
           <CarIcon className="size-5" />
