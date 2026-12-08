@@ -23,7 +23,8 @@ export function FilterChips({ filter, onChange }: Props) {
     if (filter.offline !== null) parts.push(`${t.filter.to} ${filter.offline}`);
     chips.push({
       key: 'lastSeen',
-      label: `${t.filter.lastSeen}: ${parts.join('، ')}`,
+      // The separator follows the screen's direction, so the English chip never shows an Arabic comma.
+      label: `${t.filter.lastSeen}: ${parts.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')}`,
       next: { ...filter, online: null, offline: null },
     });
   }
