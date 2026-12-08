@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
+import { ListVehiclesQuery } from './vehicles.query';
 import { VehiclesService } from './vehicles.service';
 
 class CreateVehicleDto {
@@ -56,7 +57,7 @@ class UpdateVehicleDto {
 export class VehiclesController {
   constructor(private readonly vehicles: VehiclesService) {}
 
-  @Get() list() { return this.vehicles.list(); }
+  @Get() list(@Query() query: ListVehiclesQuery) { return this.vehicles.list(query); }
   @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.vehicles.get(id); }
   @AdminOnly() @Post() create(@Body() dto: CreateVehicleDto) { return this.vehicles.create(dto); }
   @AdminOnly() @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto) { return this.vehicles.update(id, dto); }

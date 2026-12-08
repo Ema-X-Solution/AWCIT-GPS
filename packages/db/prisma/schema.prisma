@@ -48,6 +48,7 @@ model Vehicle {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   // Advanced tab of the vehicle dialog: fleet metadata that never comes from the device.
+  // Legacy free-text group name from the dialog; real groups live in Group/GroupVehicle.
   groupName      String?   @map("group_name")
   phone          String?
   installDate    DateTime? @map("install_date") @db.Date
@@ -83,6 +84,8 @@ model Vehicle {
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
+  // Named sets this vehicle belongs to (the "groups" menu of the vehicle list).
+  groups    GroupVehicle[]
 
   @@map("vehicles")
 }
@@ -188,6 +191,28 @@ model Alert {
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// A named set of vehicles (مجموعة). Vehicles belong to any number of groups.
+model Group {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicles GroupVehicle[]
+
+  @@map("vehicle_groups")
+}
+
+model GroupVehicle {
+  groupId   String  @map("group_id") @db.Uuid
+  vehicleId String  @map("vehicle_id") @db.Uuid
+  group     Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, vehicleId])
+  @@index([vehicleId])
+  @@map("group_vehicles")
 }
 
 // Reverse-geocode results keyed by rounded "lat,lon" (~111 m), shared across vehicles.
