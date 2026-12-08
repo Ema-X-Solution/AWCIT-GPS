@@ -4,7 +4,8 @@ import { Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
 import { startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
-import { STATE_COLUMNS, StateOption, stateOption, statusLabel } from './status-options';
+import { STATE_COLUMNS, StateOption, StateView, stateOption, statusLabel } from './status-options';
+import { normalizeGroupName } from '../groups/groups.service';
 import { buildVehicleOrder, buildVehicleWhere } from './vehicles.filter';
 import { QueryContext, countRowsSql, exportRowsSql, tableRowsSql } from './vehicles.sql';
 import { resolveColumns, toCsv } from './vehicles.csv';
@@ -54,15 +55,15 @@ export class VehiclesService {
    * The filter popup's ten options, laid out the way the platform shows them: five rows
    * of two, each option carrying the code the "state" parameter takes.
    */
-  states(): { columns: Pick<StateOption, 'key' | 'labelAr' | 'labelEn' | 'supported'>[][] } {
+  states(): { rows: { right: StateView; left: StateView }[] } {
     return {
-      columns: STATE_COLUMNS.map((pair) =>
-        pair.map((key) => {
-          const option = stateOption(key) as StateOption;
-          return { key: option.key, labelAr: option.labelAr, labelEn: option.labelEn, supported: option.supported };
-        }),
-      ),
+      rows: STATE_COLUMNS.map(([right, left]) => ({ right: this.stateView(right), left: this.stateView(left) })),
     };
+  }
+
+  private stateView(key: string): StateView {
+    const option = stateOption(key) as StateOption;
+    return { key: option.key, labelAr: option.labelAr, labelEn: option.labelEn, supported: option.supported };
   }
 
   /** Rejects the options we cannot answer, so nothing is silently filtered the wrong way. */
@@ -171,6 +172,7 @@ export class VehiclesService {
       total,
       page: query.page,
       pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
       generatedAt: ctx.now.toISOString(),
     };
   }
@@ -227,6 +229,11 @@ export class VehiclesService {
   async update(id: string, input: object) {
     await this.get(id);
     const data = { ...(input as Record<string, unknown>) };
+    // The dialog that is live today still sends the group as a name; keep it working.
+    if (data.groupName !== undefined) {
+      data.groupId = await this.groupIdByName(data.groupName as string | null);
+      delete data.groupName;
+    }
     // Date columns arrive as ISO strings (or '' to clear) and Prisma wants Date or null.
     for (const key of ['installDate', 'simActivatedAt', 'simExpiresAt']) {
       if (key in data) data[key] = data[key] ? new Date(String(data[key])) : null;
@@ -234,6 +241,16 @@ export class VehiclesService {
     return this.view(
       await this.prisma.vehicle.update({ where: { id }, data: data as never, include: RELATIONS_INCLUDE }),
     );
+  }
+
+  /** The group with this name, created when it is new; null for a blank name. */
+  private async groupIdByName(raw: string | null): Promise<string | null> {
+    const name = raw ? normalizeGroupName(raw) : '';
+    if (!name) return null;
+    const found = await this.prisma.vehicleGroup.findUnique({ where: { name } });
+    if (found) return found.id;
+    const created = await this.prisma.vehicleGroup.create({ data: { name } });
+    return created.id;
   }
 
   async remove(id: string): Promise<void> {

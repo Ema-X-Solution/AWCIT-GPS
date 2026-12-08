@@ -25,6 +25,12 @@ class UpdateVehicleDto {
 
   // Group: an id to join one, null to leave the current one.
   @IsOptional() @IsUUID() groupId?: string | null;
+  /**
+   * Compatibility with the dialog that is live today, which still saves the group as a
+   * free-text name: the name is matched to a group, or a group is created for it.
+   * The new dialog sends groupId instead.
+   */
+  @IsOptional() @IsString() groupName?: string | null;
 
   // Advanced tab
   @IsOptional() @IsString() phone?: string | null;

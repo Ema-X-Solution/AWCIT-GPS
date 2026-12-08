@@ -141,12 +141,11 @@ run('vehicles screen', () => {
 
   test('the popup gets the ten options from the api, five rows of two', async () => {
     const body = (await get('/vehicles/states').expect(200)).body;
-    const codes = body.columns.map((pair: { key: string }[]) => pair.map((o) => o.key));
-    expect(codes).toEqual([
-      ['move', 'stop'], ['engine_on', 'engine_off'], ['online', 'offline'],
-      ['park', 'idle'], ['expired', 'inactive'],
-    ]);
-    expect(body.columns[0][0]).toMatchObject({ labelAr: 'متحرك', supported: true });
+    const right = body.rows.map((r: { right: { key: string } }) => r.right.key);
+    const left = body.rows.map((r: { left: { key: string } }) => r.left.key);
+    expect(right).toEqual(['move', 'engine_on', 'online', 'park', 'expired']);
+    expect(left).toEqual(['stop', 'engine_off', 'offline', 'idle', 'inactive']);
+    expect(body.rows[0].right).toMatchObject({ labelAr: 'متحرك', supported: true });
   });
 
   test('several conditions add up, and an unknown one is rejected', async () => {
@@ -171,7 +170,7 @@ run('vehicles screen', () => {
 
   test('the table pages, counts and sorts on the server', async () => {
     const page = (await get('/vehicles/table').expect(200)).body;
-    expect(page).toMatchObject({ total: 8, page: 1, pageSize: 20 });
+    expect(page).toMatchObject({ total: 8, page: 1, pageSize: 20, totalPages: 1 });
     expect(page.rows).toHaveLength(8);
     expect(typeof page.generatedAt).toBe('string');
     expect(page.rows[0]).toHaveProperty('imei');
@@ -259,6 +258,22 @@ run('vehicles screen', () => {
     expect(keys(await list(`?groupId=${group.id}`)).sort()).toEqual(['idle', 'moving']);
     expect(keys(await list('?groupId=none'))).toHaveLength(6);
     await get('/vehicles?groupId=not-a-group').expect(400);
+  });
+
+  test('the old dialog can still save the group by name', async () => {
+    const patched = await request(app.getHttpServer()).patch(`/vehicles/${id.stopped}`).set(auth)
+      .send({ groupName: '  جدة  ' }).expect(200);
+    expect(patched.body.groupName).toBe('جدة');
+    expect(patched.body.groupId).toEqual(expect.any(String));
+    // The same name again reuses the group instead of making a second one.
+    const again = await request(app.getHttpServer()).patch(`/vehicles/${id.offline}`).set(auth)
+      .send({ groupName: 'جدة' }).expect(200);
+    expect(again.body.groupId).toBe(patched.body.groupId);
+    // A blank name takes the vehicle out of its group.
+    const cleared = await request(app.getHttpServer()).patch(`/vehicles/${id.stopped}`).set(auth)
+      .send({ groupName: null }).expect(200);
+    expect(cleared.body).toMatchObject({ groupId: null, groupName: null });
+    await prisma.vehicleGroup.deleteMany({ where: { name: 'جدة' } });
   });
 
   test('the groups call takes the vehicle filter, so the counts follow it', async () => {

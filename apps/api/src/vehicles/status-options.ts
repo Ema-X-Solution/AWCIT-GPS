@@ -109,11 +109,20 @@ export const STATE_OPTIONS: StateOption[] = [
   },
 ];
 
+/** What the popup needs per option: its code and the label to show. */
+export interface StateView {
+  key: string;
+  labelAr: string;
+  labelEn: string;
+  supported: boolean;
+}
+
 export const STATE_KEYS = STATE_OPTIONS.map((o) => o.key);
 
 /**
- * The popup's two columns, right to left: each row holds a pair that sits opposite
- * each other, which is the layout the platform shows.
+ * The popup's rows, right to left: each row holds the pair that sits opposite each
+ * other, which is the layout the platform shows (right: move, engine_on, online,
+ * park, expired / left: stop, engine_off, offline, idle, inactive).
  */
 export const STATE_COLUMNS: string[][] = [
   ['move', 'stop'],
