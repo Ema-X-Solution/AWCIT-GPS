@@ -75,8 +75,10 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
             <tr key={s.id} className="h-8 border-b border-line hover:bg-[#F3F5F7]">
               <td className="truncate px-3">{s.name}</td>
               <td className="whitespace-nowrap px-3 tabular-nums">
-                {s.expiresAt ? (s.expiryType === 'date' ? formatTableDate(s.expiresAt) : formatTableTime(s.expiresAt)) : dash}
-                {s.expired && <span className="ms-2 inline-block rounded bg-red-50 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-red-700">{t.window.expired}</span>}
+                <span className="inline-flex items-center gap-2">
+                  {s.expiresAt ? (s.expiryType === 'date' ? formatTableDate(s.expiresAt) : formatTableTime(s.expiresAt)) : dash}
+                  {s.expired && <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">{t.window.expired}</span>}
+                </span>
               </td>
               <td className="truncate px-3 text-ink-dim">{t.window.expiryTypes[s.expiryType]}</td>
               <td className="px-3 tabular-nums">{s.currentOdometer ?? dash}</td>
