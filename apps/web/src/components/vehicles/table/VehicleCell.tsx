@@ -20,6 +20,15 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
   const value = valueOf(row, columnKey);
 
   if (kind === 'status') return <StatusBadge status={row.status} />;
+  if (columnKey === 'online') {
+    // The platform draws this column as one solid dot, green when connected and red when not.
+    const label = value ? t.filter.states.online : t.filter.states.offline;
+    return (
+      <span className="inline-flex items-center" title={label} aria-label={label} role="img">
+        <span className="inline-block size-2 rounded-full" style={{ backgroundColor: value ? '#008000' : '#FF0000' }} />
+      </span>
+    );
+  }
   if (kind === 'bool') {
     if (value === null || value === undefined) return <span className="text-ink-dim">{t.common.never}</span>;
     return <span className={value ? 'text-emerald-600' : 'text-ink-dim'}>{value ? t.table.yes : t.table.no}</span>;
