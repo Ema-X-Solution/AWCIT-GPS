@@ -55,6 +55,16 @@ export const zh: Strings = {
   },
    navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: { title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
+  groups: {
+    title: '分组', breadcrumb: '车辆', search: '搜索',
+    withDevices: '按设备', withOption: '有设备', withoutOption: '无设备',
+    deviceCount: '设备数量', countZero: '无设备', countMore: '有设备',
+    columnTitle: '标题', columnDevices: '设备', empty: '未找到任何数据。',
+    addTitle: '车辆分组', nameLabel: '标题', namePlaceholder: '输入标题...',
+    devices: '设备', notInGroup: '不在分组中', allDevices: '所有设备',
+    selectAll: '全选', clearAll: '取消选择', searchDevices: '搜索',
+    save: '保存', cancel: '取消', deleteTitle: '删除分组',
+  },
   table: {
     title: '车辆表格', open: '表格', back: '地图',
     chooseStatus: '选择状态…', chooseGroup: '选择分组…', allGroups: '所有分组',

@@ -55,6 +55,16 @@ export const hi: Strings = {
   },
    navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: { title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', searchShort: 'खोज', groupsItem: 'समूह', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
+  groups: {
+    title: 'समूह', breadcrumb: 'वाहन', search: 'खोजें',
+    withDevices: 'डिवाइस के साथ', withOption: 'डिवाइस हैं', withoutOption: 'डिवाइस नहीं',
+    deviceCount: 'डिवाइस संख्या', countZero: 'डिवाइस नहीं', countMore: 'डिवाइस हैं',
+    columnTitle: 'शीर्षक', columnDevices: 'डिवाइस', empty: 'कोई डेटा नहीं मिला।',
+    addTitle: 'वाहन समूह', nameLabel: 'शीर्षक', namePlaceholder: 'शीर्षक लिखें...',
+    devices: 'डिवाइस', notInGroup: 'किसी समूह में नहीं', allDevices: 'सभी डिवाइस',
+    selectAll: 'सभी चुनें', clearAll: 'चयन हटाएं', searchDevices: 'खोजें',
+    save: 'सहेजें', cancel: 'रद्द करें', deleteTitle: 'समूह हटाएं',
+  },
   table: {
     title: 'वाहन तालिका', open: 'तालिका', back: 'नक्शा',
     chooseStatus: 'स्थिति चुनें…', chooseGroup: 'समूह चुनें…', allGroups: 'सभी समूह',
