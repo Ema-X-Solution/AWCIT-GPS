@@ -42,9 +42,9 @@ export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHa
     ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, icon: 'edit' as const, onSelect: () => handlers.onEdit?.(v.id) }] : []),
     ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, icon: 'follow' as const, onSelect: () => handlers.onFollow?.(v.id) }] : []),
     { key: 'share', label: t.menu.share, icon: 'share', soon: true },
-    { key: 'sharings', label: t.menu.sharings, soon: true },
-    { key: 'activate', label: t.menu.activateGps, soon: true },
-    ...(handlers.onAlerts ? [{ key: 'alerts', label: t.menu.alerts, onSelect: () => handlers.onAlerts?.(v.id) }] : []),
+    { key: 'sharings', label: t.menu.sharings, icon: 'sharings', soon: true },
+    { key: 'activate', label: t.menu.activateGps, icon: 'activate', soon: true },
+    ...(handlers.onAlerts ? [{ key: 'alerts', label: t.menu.alerts, icon: 'alerts' as const, onSelect: () => handlers.onAlerts?.(v.id) }] : []),
   ];
   return items;
 }
