@@ -36,7 +36,7 @@ export const ar = {
   filter: {
     title: 'منقي', open: 'عوامل التصفية',
     inList: 'تصفية في القائمة', onMap: 'تصفية على الخريطة',
-    chooseState: 'اختر الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
+    chooseState: 'الحالة', searchStates: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
     noMatch: 'لا توجد حالة بهذا الاسم',
     lastSeen: 'آخر اتصال (دقائق)', from: 'من', to: 'إلى', unit: 'دقائق',
     clean: 'تنضيف', apply: 'تطبيق', remove: 'إزالة', clearAllFilters: 'مسح كل الفلاتر',
