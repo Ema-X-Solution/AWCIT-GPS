@@ -12,13 +12,13 @@ import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, GearIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
+import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
 import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
@@ -51,6 +51,8 @@ export function LiveMap() {
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
@@ -86,14 +88,11 @@ export function LiveMap() {
       <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
 
-      {/* Inline-end corner: language, base map, settings. */}
+      {/* Inline-end corner: the theme, the language and the base map, as the platform has it. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
         <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
         <LayerToggle layer={layer} onChange={setLayer} />
-        <Link href="/settings" title={t.map.settings} aria-label={t.map.settings} className={MAP_TOOL_BUTTON}>
-          <GearIcon className="size-5" />
-        </Link>
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
@@ -107,28 +106,34 @@ export function LiveMap() {
       {listOpen ? (
         <aside className={`absolute start-3 top-3 z-[1000] flex w-[335px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
           stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-auto' : 'bottom-3 max-md:bottom-auto'}`}>
-          <div className="flex h-16 shrink-0 items-center gap-1.5 border-b border-line px-3">
-            <div className="relative">
-              <button onClick={() => setMenuOpen((o) => !o)} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
+          <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
+            <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
+            </button>
+            <h2 className="flex items-center gap-1.5 text-[15px] font-medium text-ink">
+              <CarIcon className="size-4 text-brand" />{t.list.title}
+            </h2>
+            <div className="relative ms-auto">
+              <button ref={menuBtn} onClick={() => {
+                const r = menuBtn.current?.getBoundingClientRect();
+                // The button's own box is invisible, so the menu lines up on the glyph's edge.
+                if (r) setMenuPos({ top: r.bottom + 5, left: r.left + 8 });
+                setMenuOpen((o) => !o);
+              }} title={t.list.options} aria-label={t.list.options} aria-expanded={menuOpen}
                 className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
                 <KebabIcon className="size-4" />
               </button>
               {menuOpen && (
-                <div className="absolute end-0 top-full z-20 mt-1 flex w-48 flex-col gap-0.5 rounded-xl bg-shell p-1.5 shadow-2xl ring-1 ring-line">
-                  <button onClick={() => { setListOpen(false); setMenuOpen(false); }}
-                    className="rounded-lg px-3 py-2 text-start text-[13px] text-ink hover:bg-shell-2">{t.map.hideList}</button>
-                  <button onClick={() => { setSelectedId(null); setMenuOpen(false); }} disabled={!selectedId}
-                    className="rounded-lg px-3 py-2 text-start text-[13px] text-ink hover:bg-shell-2 disabled:cursor-not-allowed disabled:text-ink-dim/50">{t.list.clear}</button>
+                // Fixed, so the panel's rounded overflow can never clip it; it hangs under the
+                // button with its own edge on the button's edge and opens inward.
+                <div className="fixed z-[3000] flex w-[160px] flex-col rounded-[10px] bg-shell p-1 shadow-[rgba(60,66,87,0.2)_0_15px_35px,rgba(0,0,0,0.08)_0_5px_15px] ring-1 ring-line"
+                  style={{ top: menuPos.top, left: menuPos.left }}>
+                  <Link href="/vehicles/groups" onClick={() => setMenuOpen(false)}
+                    className="flex h-[34px] items-center rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.list.groupsItem}</Link>
                 </div>
               )}
             </div>
-            <h2 className="flex items-center gap-1.5 text-[14px] font-bold text-ink">
-              <CarIcon className="size-5 text-brand" />{t.list.title}
-            </h2>
-            <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
-              className="ms-auto grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-              <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
-            </button>
           </div>
           <div className="min-h-0 flex-1">
             <VehicleListPanel vehicles={listVehicles} total={vehicles.length} groups={groups} filter={filter} onFilter={setFilter}
