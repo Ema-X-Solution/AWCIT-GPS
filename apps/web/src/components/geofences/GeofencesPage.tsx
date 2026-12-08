@@ -133,7 +133,8 @@ export function GeofencesPage() {
         onPick={pick} onFinish={() => setShapeDone(true)}
         draft={form ? { shape: draft.shape, polygon: draft.polygon, center: draft.center, radiusM: draft.radiusM, color: draft.color } : null} />
 
-      <div className="pointer-events-none absolute inset-y-2 end-2 z-[900] flex items-start">
+      {/* The vehicles panel opens on the start edge at 12px; the zones panel opens there too. */}
+      <div className="absolute start-3 top-3 bottom-3 z-[1000] flex items-start">
         <GeofencePanel fences={rows} query={query} onQuery={setQuery} showZones={showZones} onShowZones={setShowZones}
           selectedId={selectedId} onSelect={setSelectedId} onAdd={isAdmin && !form ? openCreate : undefined}
           onTableView={() => setView('table')} onGroups={() => router.push('/geofences/groups')}

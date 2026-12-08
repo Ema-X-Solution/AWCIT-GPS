@@ -20,7 +20,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   const active = item.href ? isActive(path, item.href) : false;
   // Shut, the rail keeps the glyph alone in a 47x34 box 8px from the edge.
   const shared = collapsed
-    ? 'relative mx-2 grid h-[34px] w-[47px] place-items-center rounded-[8px] transition'
+    ? 'relative mx-2 grid h-[30px] w-[47px] place-items-center rounded-[8px] transition'
     : 'rail-row relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
   const body = (
     <>
@@ -81,8 +81,8 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           </button>
         </div>
 
-        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          <ul className="space-y-0.5">
+        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 pb-1">
+          <ul className="space-y-px">
             {NAV_ITEMS.map((item) => (
               <li key={item.key} className="relative">
                 <Row item={item} path={path} collapsed={collapsed} />
@@ -93,16 +93,16 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
               </li>
             ))}
           </ul>
-          <div className="rail-divider my-2 border-t border-line" />
-          <ul className="space-y-0.5">
+          <div className="rail-divider my-1 border-t border-line" />
+          <ul className="space-y-px">
             {NAV_FOOTER.map((item) => <li key={item.key}><Row item={item} path={path} collapsed={collapsed} /></li>)}
           </ul>
         </nav>
 
-        <div className="rail-foot border-t border-line p-2">
+        <div className="rail-foot border-t border-line p-1">
           {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
           {collapsed ? (
-            <div className="rail-foot-group flex flex-col items-center gap-2 ps-[14px]">
+            <div className="rail-foot-group flex flex-col items-center gap-1 ps-[15px]">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
               <LanguageSwitcher variant="pill" compact />
