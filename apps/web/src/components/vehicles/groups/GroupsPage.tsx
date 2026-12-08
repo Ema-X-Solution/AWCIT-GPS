@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
-import { ChevronIcon, GearIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
+import { GearIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import type { VehicleGroup } from '@/lib/use-groups';
 import { GroupDialog } from './GroupDialog';
 
@@ -66,11 +66,7 @@ export function GroupsPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 pb-2">
-        <button type="button" onClick={() => { setEditing(null); setDialogOpen(true); }} aria-label={t.groups.addTitle}
-          className="grid size-9 place-items-center rounded-lg bg-brand text-white transition hover:bg-brand-strong">
-          <PlusIcon className="size-4" />
-        </button>
-        <div className="relative ms-auto w-[240px]">
+        <div className="relative w-[240px]">
           <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.groups.search}
             className="h-9 w-full rounded-lg bg-shell-2 ps-3 pe-8 text-[12.5px] text-ink outline-none placeholder:text-ink-dim focus:ring-brand" />
@@ -87,18 +83,16 @@ export function GroupsPage() {
           <option value="small">{t.groups.countZero}</option>
           <option value="large">{t.groups.countMore}</option>
         </select>
+        <button type="button" onClick={() => { setEditing(null); setDialogOpen(true); }} aria-label={t.groups.addTitle}
+          className="ms-auto grid size-9 place-items-center rounded-lg bg-brand text-white transition hover:bg-brand-strong">
+          <PlusIcon className="size-4" />
+        </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full border-collapse text-[12.5px] text-ink">
           <thead className="sticky top-0 z-10 bg-shell-2 shadow-[0_1px_0_0_var(--color-line)]">
             <tr className="text-[11.5px] font-semibold text-ink-dim">
-              <th scope="col" className="w-9 px-2 py-2">
-                <button type="button" onClick={refresh} aria-label={t.table.refresh} title={t.table.refresh}
-                  className="grid size-6 place-items-center rounded-lg hover:bg-shell-3 hover:text-ink">
-                  <GearIcon className="size-3.5" />
-                </button>
-              </th>
               <th scope="col" className="px-3 py-2 text-start">
                 <span className="inline-flex items-center gap-1">
                   <input type="checkbox" checked={allChecked} aria-label={t.groups.selectAll}
@@ -109,12 +103,17 @@ export function GroupsPage() {
               <th scope="col" className="px-3 py-2 text-start">{t.groups.columnDevices} <span aria-hidden className="text-[9px]">⇅</span></th>
               <th scope="col" className="w-12 px-2 py-2" aria-label={t.menu.edit} />
               <th scope="col" className="w-12 px-2 py-2" aria-label={t.groups.deleteTitle} />
+              <th scope="col" className="w-9 px-2 py-2">
+                <button type="button" onClick={refresh} aria-label={t.table.refresh} title={t.table.refresh}
+                  className="grid size-6 place-items-center rounded-lg hover:bg-shell-3 hover:text-ink">
+                  <GearIcon className="size-3.5" />
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>
             {groups.map((group) => (
               <tr key={group.id} className="border-b border-line hover:bg-shell-2">
-                <td className="px-2 py-2 text-ink-dim"><ChevronIcon className="size-3.5 rotate-90 rtl:-rotate-90" /></td>
                 <td className="px-3 py-2">
                   <input type="checkbox" checked={selected.includes(group.id)} aria-label={group.name}
                     onChange={() => setSelected((s) => (s.includes(group.id) ? s.filter((x) => x !== group.id) : [...s, group.id]))}
@@ -134,6 +133,7 @@ export function GroupsPage() {
                     <TrashIcon className="size-3.5" />
                   </button>
                 </td>
+                <td className="w-9" />
               </tr>
             ))}
           </tbody>
