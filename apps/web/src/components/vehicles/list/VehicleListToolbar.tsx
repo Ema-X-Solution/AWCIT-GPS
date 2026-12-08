@@ -28,7 +28,8 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
         <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.search}
           className="h-[34px] w-full rounded-[20px] bg-[#F3F5F7] ps-9 pe-11 text-[12px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand" />
         <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-3 -translate-y-1/2 text-ink-dim" />
-        <div className="absolute end-0.5 top-1/2 -translate-y-1/2">
+        {/* No transform here: it would turn the popover into a child box and push it off the screen. */}
+        <div className="absolute inset-y-0 end-0.5 flex items-center">
           <VehicleFilterButton filter={filter} groups={groups} onChange={onFilter} />
         </div>
       </div>
