@@ -24,13 +24,13 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
   const t = useT();
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-      <div className="relative min-w-0 flex-1">
-        <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.search}
-          className="h-[34px] w-full rounded-[20px] bg-[#F3F5F7] ps-9 pe-11 text-[12px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand" />
-        <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-3 -translate-y-1/2 text-ink-dim" />
-        {/* No transform here: it would turn the popover into a child box and push it off the screen. */}
-        <div className="absolute inset-y-0 end-0.5 flex items-center">
-          <VehicleFilterButton filter={filter} groups={groups} onChange={onFilter} />
+      {/* One box, as the platform draws it: the lens and the funnel sit inside it, no divider. */}
+      <div className="relative h-[34px] w-[193px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+        <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.searchShort}
+          className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-[49px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+        <div className="absolute inset-y-0 end-0 flex items-center">
+          <VehicleFilterButton bare filter={filter} groups={groups} onChange={onFilter} />
         </div>
       </div>
       <Link href="/vehicles/table" title={t.table.open} aria-label={t.list.fullView}
