@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLang, useT } from '@/lib/i18n';
 import { CloseIcon, GearIcon, SearchIcon } from '@/components/ui/icons';
 import type { PageSize, TableSortKey, VehiclesTablePrefs } from '@/lib/types';
-import { TABLE_COLUMNS, columnLabel } from './vehicleColumns';
+import { TABLE_COLUMNS, columnLabel, visibleColumns } from './vehicleColumns';
 
 interface Props {
   open: boolean;
@@ -30,7 +30,10 @@ export function TableSettingsDialog({ open, prefs, onClose, onSave }: Props) {
   const [query, setQuery] = useState('');
   const [dragKey, setDragKey] = useState<string | null>(null);
 
-  useEffect(() => { if (open) { setDraft(prefs); setQuery(''); setDragKey(null); } }, [open, prefs]);
+  // The dialog opens on the order the table is actually drawn in, so the two never disagree.
+  useEffect(() => {
+    if (open) { setDraft({ ...prefs, columns: visibleColumns(prefs.columns).map((c) => c.key) }); setQuery(''); setDragKey(null); }
+  }, [open, prefs]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

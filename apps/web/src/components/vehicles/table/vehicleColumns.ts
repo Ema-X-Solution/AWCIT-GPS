@@ -90,7 +90,12 @@ const LEGACY: Record<string, string> = {
 
 /** The chosen keys as columns, in the saved order; anything unknown or without data is dropped. */
 export function visibleColumns(keys: string[]): TableColumn[] {
-  const wanted = (keys.length ? keys : DEFAULT_COLUMN_KEYS).map((k) => LEGACY[k] ?? k);
+  const saved = keys.length ? keys : DEFAULT_COLUMN_KEYS;
+  const migrated = saved.map((k) => LEGACY[k] ?? k);
+  // A list saved before the forty-column catalogue comes back in the platform's own order.
+  const wanted = saved.some((k) => LEGACY[k])
+    ? [...migrated].sort((a, b) => COLUMN_KEYS.indexOf(a) - COLUMN_KEYS.indexOf(b))
+    : migrated;
   return wanted
     .map((key) => TABLE_COLUMNS.find((c) => c.key === key))
     .filter((c): c is TableColumn => Boolean(c) && c!.hasData);
