@@ -55,6 +55,16 @@ export const en: Strings = {
   },
    navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: { title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
+  groups: {
+    title: 'Groups', breadcrumb: 'Vehicles', search: 'Search',
+    withDevices: 'With devices', withOption: 'Has devices', withoutOption: 'No devices',
+    deviceCount: 'Device count', countZero: 'No devices', countMore: 'Has devices',
+    columnTitle: 'Title', columnDevices: 'Devices', empty: 'No data found.',
+    addTitle: 'Vehicle group', nameLabel: 'Title', namePlaceholder: 'Insert the title...',
+    devices: 'Devices', notInGroup: 'Not in a group', allDevices: 'All devices',
+    selectAll: 'Select all', clearAll: 'Clear selection', searchDevices: 'Search',
+    save: 'Save', cancel: 'Cancel', deleteTitle: 'Delete group',
+  },
   table: {
     title: 'Vehicles table', open: 'Table', back: 'Map',
     chooseStatus: 'Choose status…', chooseGroup: 'Choose group…', allGroups: 'All groups',
@@ -69,7 +79,7 @@ export const en: Strings = {
       name: 'Name', status: 'Status', plate: 'Plate', imei: 'IMEI', group: 'Group',
       online: 'Online', lastSeen: 'Last contact', speed: 'Speed', ignition: 'Ignition',
       engineStatus: 'Engine', battery: 'Battery', address: 'Address', deviceEnabled: 'Device on',
-      active: 'Active', simExpires: 'SIM expiry date', isExpired: 'SIM expired', deviceLastSeen: 'Last packet',
+      active: 'Active', simExpires: 'SIM expires', isExpired: 'SIM expired', deviceLastSeen: 'Last packet',
     },
   },
 

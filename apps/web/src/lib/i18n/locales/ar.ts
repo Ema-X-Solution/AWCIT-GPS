@@ -59,6 +59,16 @@ export const ar = {
   },
    navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: { title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
+  groups: {
+    title: 'المجموعات', breadcrumb: 'السيارات', search: 'بحث',
+    withDevices: 'مع الأجهزة', withOption: 'بها أجهزة', withoutOption: 'بدون أجهزة',
+    deviceCount: 'عدد الأجهزة', countZero: 'بدون أجهزة', countMore: 'فيها أجهزة',
+    columnTitle: 'العنوان', columnDevices: 'الاجهزة', empty: 'لم يتم العثور على أي بيانات.',
+    addTitle: 'مجموعة السيارات', nameLabel: 'العنوان', namePlaceholder: 'إدراج العنوان...',
+    devices: 'الاجهزة', notInGroup: 'ليست في مجموعة', allDevices: 'كل الأجهزة',
+    selectAll: 'اختر الكل', clearAll: 'الغاء تحديد الكل', searchDevices: 'بحث',
+    save: 'حفظ', cancel: 'الغاء', deleteTitle: 'حذف المجموعة',
+  },
   table: {
     title: 'جدول السيارات', open: 'الجدول', back: 'الخريطة',
     chooseStatus: 'يختار الحالة…', chooseGroup: 'يختار مجموعة…', allGroups: 'كل المجموعات',
@@ -71,9 +81,9 @@ export const ar = {
     hideColumn: 'إخفاء العمود', sortBy: 'ترتيب حسب', yes: 'نعم', no: 'لا',
     col: {
       name: 'الاسم', status: 'الحالة', plate: 'اللوحة', imei: 'IMEI', group: 'المجموعة',
-      online: 'متصل', lastSeen: 'اخر اتصال', speed: 'السرعة', ignition: 'المحرك',
+      online: 'متصل', lastSeen: 'آخر اتصال', speed: 'السرعة', ignition: 'المحرك',
       engineStatus: 'حالة المحرك', battery: 'البطارية', address: 'العنوان', deviceEnabled: 'الجهاز مفعل',
-      active: 'نشط', simExpires: 'تاريخ انتهاء الصلاحية', isExpired: 'الصلاحية منتهية', deviceLastSeen: 'آخر باكت',
+      active: 'نشط', simExpires: 'انتهاء الشريحة', isExpired: 'الشريحة منتهية', deviceLastSeen: 'آخر باكت',
     },
   },
 
@@ -87,7 +97,7 @@ export const ar = {
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
     imei: 'رقم IMEI (15 رقمًا)', imeiOptional: 'اختياري: لربط جهاز GPS بالسيارة', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
-  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'اخر اتصال', noDevices: 'لا توجد أجهزة بعد',
+  addDevice: 'إضافة جهاز', model: 'الموديل', lastSeen: 'آخر اتصال', noDevices: 'لا توجد أجهزة بعد',
     edit: 'تعديل الجهاز', remove: 'حذف الجهاز', delete: 'حذف', deleteTitle: 'حذف الجهاز', deviceMenu: 'خيارات الجهاز',
     deleteBody: (imei: string) => `سيتم حذف الجهاز ${imei} نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟`,
   },
