@@ -33,9 +33,9 @@ export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHa
   const ranges = historyRanges();
   // Order and glyphs follow the platform's row menu: the three history shortcuts first.
   const items: MenuAction[] = [
-    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour), icon: 'history' },
-    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today), icon: 'history' },
-    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday), icon: 'history' },
+    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour), icon: 'historyHour' },
+    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today), icon: 'historyToday' },
+    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday), icon: 'historyYesterday' },
     { key: 'commands', label: t.menu.commands, icon: 'commands', soon: true },
     ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, icon: 'edit' as const, onSelect: () => handlers.onEdit?.(v.id) }] : []),
     ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, icon: 'follow' as const, onSelect: () => handlers.onFollow?.(v.id) }] : []),
