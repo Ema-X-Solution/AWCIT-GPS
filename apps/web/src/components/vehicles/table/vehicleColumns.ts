@@ -1,7 +1,7 @@
 import type { TableSortKey } from '@/lib/types';
 
 /** How a column draws its value. */
-export type CellKind = 'text' | 'bool' | 'date' | 'status' | 'speed' | 'percent';
+export type CellKind = 'text' | 'bool' | 'date' | 'dateOnly' | 'status' | 'speed' | 'percent';
 
 export interface TableColumn {
   /** Also the api's own column key: the export and the saved preferences use the same names. */
@@ -31,7 +31,7 @@ export const TABLE_COLUMNS: TableColumn[] = [
   { key: 'address', kind: 'text', align: 'start' },
   { key: 'deviceEnabled', kind: 'bool', align: 'start' },
   { key: 'active', kind: 'bool', align: 'start' },
-  { key: 'simExpires', kind: 'date', align: 'start', sort: 'simExpires' },
+  { key: 'simExpires', kind: 'dateOnly', align: 'start', sort: 'simExpires' },
   { key: 'isExpired', kind: 'bool', align: 'start' },
   { key: 'deviceLastSeen', kind: 'date', align: 'start' },
 ];
