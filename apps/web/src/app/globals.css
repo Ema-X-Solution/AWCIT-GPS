@@ -98,8 +98,10 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 .map-cluster--large .map-cluster__inner::before { border-color: #0AA5CA; border-bottom-color: transparent; }
 /* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
 .leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
-/* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
-.vehicle-label { display: block; }
+/* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom.
+   The rail's names switch takes them all off, so they follow the class the map carries. */
+.vehicle-label { display: none; }
+.show-vehicle-labels .vehicle-label { display: block; }
 .vehicle-marker .leaflet-interactive, .vehicle-marker svg { pointer-events: none; }
 
 /* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */

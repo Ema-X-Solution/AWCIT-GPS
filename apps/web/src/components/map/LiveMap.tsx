@@ -19,8 +19,8 @@ import { GroupDialog } from '../vehicles/groups/GroupDialog';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
-import { CarIcon, ChevronIcon, FitIcon, FullscreenIcon, KebabIcon, MinusIcon, PlusIcon, WidgetsIcon } from '../ui/icons';
-import { LayerToggle, MAP_RAIL_BUTTON, MAP_TOOL_BUTTON } from './LayerToggle';
+import { CarIcon, ChevronIcon, FenceIcon, FitIcon, FullscreenIcon, KebabIcon, ListIcon, MinusIcon, PlusIcon, RoadIcon, WidgetsIcon } from '../ui/icons';
+import { LayerToggle, MAP_RAIL_BUTTON, MAP_RAIL_BUTTON_ON, MAP_TOOL_BUTTON } from './LayerToggle';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
 
 // Leaflet touches `window`, so it only loads in the browser.
@@ -62,6 +62,12 @@ export function LiveMap() {
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   const [fitSignal, setFitSignal] = useState(0);
+  // The rail's switches, on the states the platform's rail opens with.
+  const [clusterOn, setClusterOn] = useState(true);
+  const [objectsOn, setObjectsOn] = useState(true);
+  const [fencesOn, setFencesOn] = useState(false);
+  const [namesOn, setNamesOn] = useState(true);
+  const [trailOn, setTrailOn] = useState(false);
   const [fences, setFences] = useState<Geofence[]>([]);
   const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
@@ -93,21 +99,50 @@ export function LiveMap() {
   return (
     <div className="relative h-full overflow-hidden">
       <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} layer={layer}
-        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} />
+        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId}
+        showObjects={objectsOn} showCluster={clusterOn} showFences={fencesOn} showNames={namesOn} showTrail={trailOn} />
 
       {/* Inline-end corner: the theme, the language and the base map, as the platform has it. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
         <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
-        <LayerToggle layer={layer} onChange={setLayer} />
       </div>
 
-      {/* Tool rail on the inline-end edge of the map. */}
+      {/* Tool rail on the inline-end edge of the map, in the platform's own order. */}
       <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2">
-        <button className={MAP_RAIL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}><FitIcon className="size-5" /></button>
-        <button className={MAP_RAIL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}><PlusIcon className="size-5" /></button>
-        <button className={MAP_RAIL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}><MinusIcon className="size-5" /></button>
-        <button className={`${MAP_RAIL_BUTTON} hidden md:grid`} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}><FullscreenIcon className="size-5" /></button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={fullscreen}>
+          <FullscreenIcon className="size-3.5" />
+        </button>
+        <LayerToggle rail layer={layer} onChange={setLayer} />
+        <button className={clusterOn ? MAP_RAIL_BUTTON_ON : MAP_RAIL_BUTTON} aria-pressed={clusterOn}
+          title={t.map.cluster} aria-label={t.map.cluster} onClick={() => setClusterOn((v) => !v)}>
+          <span aria-hidden className="size-3.5 rounded-full border-[2.5px] border-current" />
+        </button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.fitAll} aria-label={t.map.fitAll} onClick={() => setFitSignal((n) => n + 1)}>
+          <FitIcon className="size-3.5" />
+        </button>
+        <button className={objectsOn ? MAP_RAIL_BUTTON_ON : MAP_RAIL_BUTTON} aria-pressed={objectsOn}
+          title={t.map.objects} aria-label={t.map.objects} onClick={() => setObjectsOn((v) => !v)}>
+          <CarIcon className="size-3.5" />
+        </button>
+        <button className={fencesOn ? MAP_RAIL_BUTTON_ON : MAP_RAIL_BUTTON} aria-pressed={fencesOn}
+          title={t.map.geofences} aria-label={t.map.geofences} onClick={() => setFencesOn((v) => !v)}>
+          <FenceIcon className="size-3.5" />
+        </button>
+        <button className={namesOn ? MAP_RAIL_BUTTON_ON : MAP_RAIL_BUTTON} aria-pressed={namesOn}
+          title={t.map.names} aria-label={t.map.names} onClick={() => setNamesOn((v) => !v)}>
+          <ListIcon className="size-3.5" />
+        </button>
+        <button className={trailOn ? MAP_RAIL_BUTTON_ON : MAP_RAIL_BUTTON} aria-pressed={trailOn}
+          title={t.map.trail} aria-label={t.map.trail} onClick={() => setTrailOn((v) => !v)}>
+          <RoadIcon className="size-3.5" />
+        </button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.zoomIn} aria-label={t.map.zoomIn} onClick={() => mapRef.current?.zoomIn()}>
+          <PlusIcon className="size-3.5" />
+        </button>
+        <button className={MAP_RAIL_BUTTON} title={t.map.zoomOut} aria-label={t.map.zoomOut} onClick={() => mapRef.current?.zoomOut()}>
+          <MinusIcon className="size-3.5" />
+        </button>
       </div>
 
       {listOpen ? (
