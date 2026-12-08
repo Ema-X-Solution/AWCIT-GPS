@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import { CloseIcon } from '../../ui/icons';
+import { CloseIcon, FunnelIcon } from '../../ui/icons';
 import { LastSeenFields } from '../../ui/LastSeenFields';
 import type { VehicleGroup } from '@/lib/use-groups';
 import { EMPTY_FILTER, VehicleFilter } from './vehicleFilter';
@@ -44,24 +44,35 @@ export function VehicleFilterPanel({ filter, groups, onApply, onClose }: Props) 
     onApply(next);
   };
 
-  return (
-    <div>
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <h2 className="min-w-0 flex-1 text-[15px] font-bold text-ink">{t.filter.title}</h2>
-        <button type="button" onClick={onClose} aria-label={t.common.close}
-          className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-          <CloseIcon className="size-4" />
-        </button>
-      </div>
+  // Escape closes it, as any dialog should; the backdrop stays clear, the way the platform's is.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+  return (
+    <div className="fixed inset-0 z-[2000]" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={t.filter.title}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="absolute left-1/2 top-[28px] w-[690px] max-w-[calc(100vw-1rem)] -translate-x-1/2 overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
+        <div className="flex h-14 items-center gap-2 border-b border-line px-5">
+          <h2 className="text-[15px] font-bold text-ink">{t.filter.title}</h2>
+          <FunnelIcon className="size-4 text-brand" />
+          <button type="button" onClick={onClose} aria-label={t.common.close}
+            className="ms-auto grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+            <CloseIcon className="size-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[438px] space-y-2.5 overflow-y-auto px-5 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
           <Scope label={t.filter.inList} checked={draft.inList} onChange={(inList) => patch({ inList })} />
           <Scope label={t.filter.onMap} checked={draft.onMap} onChange={(onMap) => patch({ onMap })} />
         </div>
 
-        <div className="rounded-xl border border-line p-3">
-          <div className="mb-2 text-[12px] font-semibold text-ink-dim">{t.filter.chooseState}</div>
+        <div className="text-[12.5px] text-ink-dim">{t.filter.chooseState}</div>
+        <div className="h-[225px] overflow-y-auto rounded-xl border border-line">
           <StatusMultiSelect value={draft.states} onChange={(states) => patch({ states })} />
         </div>
 
@@ -89,19 +100,20 @@ export function VehicleFilterPanel({ filter, groups, onApply, onClose }: Props) 
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-line px-4 py-3">
-        <button type="button" onClick={clean}
-          className="rounded-lg border border-line px-4 py-2 text-[12.5px] font-semibold text-ink transition hover:bg-shell-2">
-          {t.filter.clean}
-        </button>
-        <button type="button" onClick={onClose}
-          className="ms-auto rounded-lg border border-line px-4 py-2 text-[12.5px] font-semibold text-ink transition hover:bg-shell-2">
-          {t.common.cancel}
-        </button>
-        <button type="button" onClick={() => onApply(draft)}
-          className="rounded-lg bg-brand px-5 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
-          {t.filter.apply}
-        </button>
+        <div className="flex h-[70px] items-center gap-2 border-t border-line px-5">
+          <button type="button" onClick={clean}
+            className="h-[34px] rounded-[8px] px-[18px] text-[14px] font-semibold text-ink transition hover:bg-shell-2">
+            {t.filter.clean}
+          </button>
+          <button type="button" onClick={onClose}
+            className="h-[34px] rounded-[8px] border border-line bg-shell px-[18px] text-[14px] font-semibold text-ink transition hover:bg-shell-2">
+            {t.common.cancel}
+          </button>
+          <button type="button" onClick={() => onApply(draft)}
+            className="h-[34px] rounded-[8px] bg-brand px-[18px] text-[14px] font-bold text-white transition hover:bg-brand-strong">
+            {t.filter.apply}
+          </button>
+        </div>
       </div>
     </div>
   );
