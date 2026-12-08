@@ -83,6 +83,10 @@ model Vehicle {
   trailLength Int    @default(5) @map("trail_length")
 
   devices   Device[]
+  services  VehicleService[]
+  sensors   VehicleSensor[]
+  expenses  VehicleExpense[]
+  cameras   VehicleCamera[]
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
@@ -91,6 +95,127 @@ model Vehicle {
   @@index([groupId])
   @@index([lastPositionAt])
   @@map("vehicles")
+}
+
+// The "maintenance" tab: a service the vehicle has and when it runs out.
+model VehicleService {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  name      String
+  expiresAt DateTime? @map("expires_at") @db.Date
+  // What the expiry is measured against: "odometer", "date" or "engineHours".
+  expiryType            String   @default("odometer") @map("expiry_type")
+  period                String?
+  lastServiceAt         String?  @map("last_service_at")
+  departureEventCapture String?  @map("departure_event_capture")
+  renewAfterExpiry      Boolean  @default(false) @map("renew_after_expiry")
+  allowExpiredValue     Boolean  @default(false) @map("allow_expired_value")
+  // Snapshots of the vehicle at the moment the service was added; never edited.
+  currentOdometer       Decimal? @map("current_odometer") @db.Decimal(12, 2)
+  currentEngineHours    Decimal? @map("current_engine_hours") @db.Decimal(12, 4)
+  description           String?
+  email                 String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, expiresAt])
+  @@map("vehicle_services")
+}
+
+// The "cameras" tab: the catalogue of camera models the dialog picks from.
+model CameraModel {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cameras VehicleCamera[]
+
+  @@map("camera_models")
+}
+
+// A camera on a vehicle: a plain link to a catalogue model, plus what it is called there.
+model VehicleCamera {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId     String   @map("vehicle_id") @db.Uuid
+  cameraModelId String   @map("camera_model_id") @db.Uuid
+  name          String?
+  // "إظهار القطعة": whether the camera's piece is shown on the map.
+  showPiece     Boolean  @default(false) @map("show_piece")
+  ftpUsername   String?  @map("ftp_username")
+  // AES-GCM ciphertext of the camera's FTP password. Never leaves the api in clear.
+  ftpPasswordEnc String? @map("ftp_password_enc")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle     Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  cameraModel CameraModel @relation(fields: [cameraModelId], references: [id], onDelete: Restrict)
+
+  @@index([vehicleId])
+  @@index([cameraModelId])
+  @@map("vehicle_cameras")
+}
+
+// The "sensors" tab: the sensor definitions a vehicle carries, not live readings.
+model VehicleSensor {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  name      String
+  template  String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, name])
+  @@index([vehicleId])
+  @@map("vehicle_sensors")
+}
+
+// The "expenses" tab: what was spent on a vehicle, with the total computed here.
+model ExpenseType {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  expenses VehicleExpense[]
+
+  @@map("expense_types")
+}
+
+model VehicleExpense {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId     String    @map("vehicle_id") @db.Uuid
+  name          String
+  spentAt       DateTime? @map("spent_at") @db.Date
+  typeId        String?   @map("type_id") @db.Uuid
+  quantity      Decimal   @db.Decimal(12, 2)
+  unitCost      Decimal   @map("unit_cost") @db.Decimal(12, 2)
+  // Always quantity * unitCost, written by the api and never sent by a client.
+  total         Decimal   @db.Decimal(14, 2)
+  supplier      String?
+  buyer         String?
+  invoiceNumber String?   @map("invoice_number")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type    ExpenseType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId, spentAt])
+  @@map("vehicle_expenses")
+}
+
+// Platform-wide settings, such as the currency the expenses are shown in.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("settings")
 }
 
 model Device {
