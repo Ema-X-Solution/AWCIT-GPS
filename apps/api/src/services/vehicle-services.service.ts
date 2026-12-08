@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { VehicleService } from '@awcit/db';
+import { Prisma, VehicleService } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
 import { pageArgs, pageOf } from '../common/pagination';
 import { CreateVehicleServiceDto, UpdateVehicleServiceDto, VehicleServicesQuery } from './services.dto';
@@ -18,6 +18,17 @@ function toDate(value: string | null | undefined): Date | null {
   return date;
 }
 
+/** Text fields: trimmed, with an empty string stored as null. */
+function text(value: string | null | undefined): string | null {
+  const clean = value?.trim();
+  return clean ? clean : null;
+}
+
+/** A decimal column as the number the dialog shows. */
+function num(value: Prisma.Decimal | null): number | null {
+  return value === null ? null : Number(value);
+}
+
 @Injectable()
 export class VehicleServicesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -29,14 +40,29 @@ export class VehicleServicesService {
       name: s.name,
       expiresAt: s.expiresAt,
       expired: !!s.expiresAt && s.expiresAt.getTime() <= today().getTime(),
+      expiryType: s.expiryType,
+      period: s.period,
+      lastServiceAt: s.lastServiceAt,
+      departureEventCapture: s.departureEventCapture,
+      renewAfterExpiry: s.renewAfterExpiry,
+      allowExpiredValue: s.allowExpiredValue,
+      // Snapshots taken when the service was added, never edited afterwards.
+      currentOdometer: num(s.currentOdometer),
+      currentEngineHours: num(s.currentEngineHours),
+      description: s.description,
+      email: s.email,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     };
   }
 
-  private async assertVehicle(vehicleId: string): Promise<void> {
-    const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } });
+  private async assertVehicle(vehicleId: string) {
+    const vehicle = await this.prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { id: true, lastAttributes: true },
+    });
     if (!vehicle) throw new NotFoundException('vehicle not found');
+    return vehicle;
   }
 
   private async find(vehicleId: string, id: string): Promise<VehicleService> {
@@ -45,13 +71,24 @@ export class VehicleServicesService {
     return row;
   }
 
+  /** The odometer (km) and engine hours the vehicle reports right now, for the snapshot. */
+  private snapshot(attributes: Prisma.JsonValue | null) {
+    const attrs = (attributes ?? {}) as Record<string, unknown>;
+    const odometerM = attrs.totalOdometerM;
+    const engineHours = attrs.engineHours;
+    return {
+      currentOdometer: typeof odometerM === 'number' ? new Prisma.Decimal(odometerM / 1000).toDecimalPlaces(2) : null,
+      currentEngineHours: typeof engineHours === 'number' ? new Prisma.Decimal(engineHours).toDecimalPlaces(4) : null,
+    };
+  }
+
   async list(vehicleId: string, query: VehicleServicesQuery = {}) {
     await this.assertVehicle(vehicleId);
     const { page, pageSize, skip, take } = pageArgs(query);
-    const text = query.q?.trim();
+    const search = query.q?.trim();
     const where = {
       vehicleId,
-      ...(text ? { name: { contains: text, mode: 'insensitive' as const } } : {}),
+      ...(search ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
     };
     const dir = query.dir ?? 'asc';
     const orderBy =
@@ -66,9 +103,22 @@ export class VehicleServicesService {
   }
 
   async create(vehicleId: string, dto: CreateVehicleServiceDto) {
-    await this.assertVehicle(vehicleId);
+    const vehicle = await this.assertVehicle(vehicleId);
     const row = await this.prisma.vehicleService.create({
-      data: { vehicleId, name: dto.name.trim(), expiresAt: toDate(dto.expiresAt) },
+      data: {
+        vehicleId,
+        name: dto.name.trim(),
+        expiresAt: toDate(dto.expiresAt),
+        expiryType: dto.expiryType ?? 'odometer',
+        period: text(dto.period),
+        lastServiceAt: text(dto.lastServiceAt),
+        departureEventCapture: text(dto.departureEventCapture),
+        renewAfterExpiry: dto.renewAfterExpiry ?? false,
+        allowExpiredValue: dto.allowExpiredValue ?? false,
+        description: text(dto.description),
+        email: text(dto.email),
+        ...this.snapshot(vehicle.lastAttributes),
+      },
     });
     return this.view(row);
   }
@@ -80,6 +130,14 @@ export class VehicleServicesService {
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.expiresAt !== undefined ? { expiresAt: toDate(dto.expiresAt) } : {}),
+        ...(dto.expiryType !== undefined ? { expiryType: dto.expiryType } : {}),
+        ...(dto.period !== undefined ? { period: text(dto.period) } : {}),
+        ...(dto.lastServiceAt !== undefined ? { lastServiceAt: text(dto.lastServiceAt) } : {}),
+        ...(dto.departureEventCapture !== undefined ? { departureEventCapture: text(dto.departureEventCapture) } : {}),
+        ...(dto.renewAfterExpiry !== undefined ? { renewAfterExpiry: dto.renewAfterExpiry } : {}),
+        ...(dto.allowExpiredValue !== undefined ? { allowExpiredValue: dto.allowExpiredValue } : {}),
+        ...(dto.description !== undefined ? { description: text(dto.description) } : {}),
+        ...(dto.email !== undefined ? { email: text(dto.email) } : {}),
       },
     });
     return this.view(row);

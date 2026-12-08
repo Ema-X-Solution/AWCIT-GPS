@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { readPowerState } from '@awcit/core';
 import { Vehicle } from '@awcit/db';
+import { DEFAULT_SENSORS } from '../sensors/default-sensors';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
 import { startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
@@ -223,7 +224,13 @@ export class VehiclesService {
   }
 
   async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number }) {
-    return this.view(await this.prisma.vehicle.create({ data }));
+    const vehicle = await this.prisma.vehicle.create({ data });
+    // Every new vehicle starts with the platform's eight sensors, as in the vehicles screen.
+    await this.prisma.vehicleSensor.createMany({
+      data: DEFAULT_SENSORS.map((sensor) => ({ vehicleId: vehicle.id, ...sensor })),
+      skipDuplicates: true,
+    });
+    return this.view(vehicle);
   }
 
   async update(id: string, input: object) {

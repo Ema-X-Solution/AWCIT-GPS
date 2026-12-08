@@ -2,9 +2,10 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { CameraModel, VehicleCamera } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
 import { mapPrismaError } from '../common/prisma-errors';
+import { encryptSecret } from '../common/crypto';
 import { pageArgs, pageOf } from '../common/pagination';
 import {
-  CameraModelsQuery, CreateCameraModelDto, CreateVehicleCameraDto, VehicleCamerasQuery,
+  CameraModelsQuery, CreateCameraModelDto, CreateVehicleCameraDto, UpdateVehicleCameraDto, VehicleCamerasQuery,
 } from './cameras.dto';
 
 type CameraRow = VehicleCamera & { cameraModel: CameraModel };
@@ -24,6 +25,10 @@ export class VehicleCamerasService {
       cameraModelId: c.cameraModelId,
       modelName: c.cameraModel?.name ?? null,
       name: c.name,
+      showPiece: c.showPiece,
+      ftpUsername: c.ftpUsername,
+      // The password itself is never returned; only whether one is stored.
+      hasFtpPassword: !!c.ftpPasswordEnc,
       createdAt: c.createdAt,
     };
   }
@@ -51,7 +56,13 @@ export class VehicleCamerasService {
     const where = {
       vehicleId,
       ...(text
-        ? { OR: [{ name: { contains: text, mode: 'insensitive' as const } }, { cameraModel: { name: { contains: text, mode: 'insensitive' as const } } }] }
+        ? {
+            OR: [
+              { name: { contains: text, mode: 'insensitive' as const } },
+              { ftpUsername: { contains: text, mode: 'insensitive' as const } },
+              { cameraModel: { name: { contains: text, mode: 'insensitive' as const } } },
+            ],
+          }
         : {}),
     };
     const dir = query.dir ?? 'asc';
@@ -76,7 +87,34 @@ export class VehicleCamerasService {
     });
     if (clash) throw new ConflictException('الكاميرا مربوطة بالعربية بالفعل');
     const row = await this.prisma.vehicleCamera.create({
-      data: { vehicleId, cameraModelId: dto.cameraModelId, name },
+      data: {
+        vehicleId,
+        cameraModelId: dto.cameraModelId,
+        name,
+        showPiece: dto.showPiece ?? false,
+        ftpUsername: dto.ftpUsername?.trim() || null,
+        ftpPasswordEnc: dto.ftpPassword ? encryptSecret(dto.ftpPassword) : null,
+      },
+      include: { cameraModel: true },
+    });
+    return this.view(row);
+  }
+
+  /** Edits one camera on a vehicle. A missing field keeps its value. */
+  async update(vehicleId: string, cameraId: string, dto: UpdateVehicleCameraDto) {
+    const existing = await this.prisma.vehicleCamera.findFirst({ where: { id: cameraId, vehicleId } });
+    if (!existing) throw new NotFoundException('camera not found');
+    const row = await this.prisma.vehicleCamera.update({
+      where: { id: cameraId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name?.trim() || null } : {}),
+        ...(dto.showPiece !== undefined ? { showPiece: dto.showPiece } : {}),
+        ...(dto.ftpUsername !== undefined ? { ftpUsername: dto.ftpUsername?.trim() || null } : {}),
+        // An empty password clears the stored one, a value replaces it.
+        ...(dto.ftpPassword !== undefined
+          ? { ftpPasswordEnc: dto.ftpPassword ? encryptSecret(dto.ftpPassword) : null }
+          : {}),
+      },
       include: { cameraModel: true },
     });
     return this.view(row);

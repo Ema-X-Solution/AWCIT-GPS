@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PageQuery } from '../common/pagination';
 
 export const CAMERA_SORTS = ['name', 'model', 'createdAt'] as const;
@@ -14,6 +14,20 @@ export class CreateVehicleCameraDto {
   @IsUUID() cameraModelId!: string;
   /** What this camera is called on the vehicle, e.g. "أمامية". */
   @IsOptional() @IsString() @MaxLength(80) name?: string;
+  /** "إظهار القطعة": show the camera's piece on the map. */
+  @IsOptional() @IsBoolean() showPiece?: boolean;
+  @IsOptional() @IsString() @MaxLength(120) ftpUsername?: string | null;
+  /** Write-only. Stored encrypted and never returned by any response. */
+  @IsOptional() @IsString() @MaxLength(200) ftpPassword?: string | null;
+}
+
+/** PATCH of one camera on a vehicle; leave a field out to keep its value. */
+export class UpdateVehicleCameraDto {
+  @IsOptional() @IsString() @MaxLength(80) name?: string | null;
+  @IsOptional() @IsBoolean() showPiece?: boolean;
+  @IsOptional() @IsString() @MaxLength(120) ftpUsername?: string | null;
+  /** A new password re-encrypts; an empty string or null clears the stored one. */
+  @IsOptional() @IsString() @MaxLength(200) ftpPassword?: string | null;
 }
 
 /** GET /camera-models: the list the dialog picks from. */
