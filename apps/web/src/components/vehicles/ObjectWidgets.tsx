@@ -110,7 +110,8 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   const soon = t.nav.soon;
 
   return (
-    <div className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
+    // The vehicle panel sits on the left of the map in both directions, so the cards step past it from the left.
+    <div className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'inset-x-3' : 'inset-x-3 md:left-[22rem]'}`}>
       {/* One surface: the columns and the rail share it, hairlines only. */}
       <div className="flex h-[13rem] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:h-[12rem]">
         <div className="flex min-w-0 flex-1 max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:overflow-y-hidden">
