@@ -127,7 +127,7 @@ export function GeofencePanel({
             </div>
           )}
 
-          <div className="min-h-0 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {fences.length === 0 ? (
               <div className="flex h-[93px] flex-col items-center justify-center gap-2 p-4 text-center">
                 <SearchIcon className="size-8 text-[#AAB3C0]" />

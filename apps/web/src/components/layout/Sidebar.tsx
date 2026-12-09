@@ -20,7 +20,7 @@ function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed
   const active = item.href ? isActive(path, item.href) : false;
   // Shut, the rail keeps the glyph alone in a 47x34 box 8px from the edge.
   const shared = collapsed
-    ? 'relative mx-2 grid h-[30px] w-[47px] place-items-center rounded-[8px] transition'
+    ? 'relative ms-[15.5px] grid size-[30px] place-items-center rounded-[8px] transition'
     : 'rail-row relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
   const body = (
     <>

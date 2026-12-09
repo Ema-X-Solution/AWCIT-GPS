@@ -33,8 +33,9 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
     : [];
 
   return (
-    <li className="rounded-[10px] border border-[#DDE3E8]">
-      <div className="flex h-[42px] items-center gap-2 px-2">
+    // Flat like the platform: the group is a plain 42px header, not a bordered card.
+    <li className="border-b border-[#EEF1F4] last:border-b-0">
+      <div className="flex h-[42px] items-center gap-2 px-2 py-3">
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
           className="grid size-4 shrink-0 place-items-center">
           <ChevronIcon className={`size-[10px] text-[#6B7485] transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />

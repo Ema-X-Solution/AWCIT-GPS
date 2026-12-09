@@ -57,20 +57,21 @@ export function VehicleListPanel({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <VehicleListToolbar filter={filter} onFilter={onFilter} groups={groups} query={query} onQuery={onQuery} onAdd={onAdd} />
-      {/* The folder sits on its own row under the search row, as the platform draws it. */}
-      <div className="flex shrink-0 items-center px-2.5 py-1.5">
-        <GroupChip on={grouped} onToggle={() => setGrouped((g) => !g)} />
+      {/* The counter and the folder share one row: the counter on the start edge, the folder on the other. */}
+      <div className="flex shrink-0 items-center gap-2 px-2.5 py-1.5 text-[11px] text-ink-dim">
+        <span className="rounded-full bg-shell-2 px-2 py-0.5 font-semibold text-ink">{t.list.count(vehicles.length)}</span>
+        {filtered && <span className="truncate">{t.list.ofTotal(total)}</span>}
+        <span className="ms-auto shrink-0">
+          <GroupChip on={grouped} onToggle={() => setGrouped((g) => !g)} />
+        </span>
       </div>
       <FilterChips filter={filter} onChange={onFilter} />
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5 text-[11px] text-ink-dim">
-        <span className="rounded-full bg-shell-2 px-2 py-0.5 font-semibold text-ink">{t.list.count(vehicles.length)}</span>
-        {filtered && <span className="truncate">{t.list.ofTotal(total)}</span>}
-      </div>
+      <div className="border-b border-line" />
 
-      <ul className="min-h-0 flex-1 overflow-y-auto">
+      <ul className="min-h-0 flex-1 overflow-y-auto p-2">
         {loading && <li className="p-6 text-center text-[12.5px] text-ink-dim">{t.common.loading}</li>}
         {!loading && vehicles.length === 0 && (
           <li className="flex flex-col items-center gap-2 p-6 text-center">
