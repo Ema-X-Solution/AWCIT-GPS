@@ -28,7 +28,7 @@ export function VehicleFilterButton({ filter, groups, onChange, className = '', 
       <button ref={button} type="button" onClick={() => setOpen((o) => !o)} title={t.filter.open} aria-label={t.filter.open}
         aria-expanded={open} aria-haspopup="dialog"
         className={bare
-          ? `relative grid h-8 w-9 shrink-0 place-items-center rounded-[10px] border-0 bg-transparent px-3 py-1.5 text-[#6B7485] ${className}`
+          ? `relative grid h-8 w-9 shrink-0 place-items-center rounded-[10px] border-0 bg-transparent px-3 py-1.5 text-muted ${className}`
           : `relative grid size-8 shrink-0 place-items-center rounded-lg transition ${open || count ? 'bg-brand-soft text-brand-ink' : 'bg-shell text-ink-dim ring-1 ring-line hover:bg-shell-2 hover:text-ink'} ${className}`}>
         <FunnelIcon className={bare ? 'size-3' : 'size-4'} />
         {count > 0 && (

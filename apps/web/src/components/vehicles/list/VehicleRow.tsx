@@ -37,17 +37,17 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
   return (
     <li className="relative px-1">
       <div role="button" tabIndex={0} onClick={onSelect} onKeyDown={onKey} aria-pressed={selected}
-        className={`group relative flex h-[51px] cursor-pointer items-center gap-2 rounded-[10px] border px-1 transition ${selected ? 'border-[#0AA5CA] bg-[#F3F5F7]' : 'border-transparent hover:bg-[#F3F5F7]'}`}>
+        className={`group relative flex h-[51px] cursor-pointer items-center gap-2 rounded-[10px] border px-1 transition ${selected ? 'border-[#0AA5CA] bg-row-hover' : 'border-transparent hover:bg-row-hover'}`}>
         <input type="checkbox" checked={selected} onChange={onSelect} onClick={(e) => e.stopPropagation()}
           aria-label={`${t.list.select} ${v.name}`}
           className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
 
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[12px]" style={{ color: 'rgb(76,78,97)' }} title={v.name}>{v.name}</div>
-          <div className="truncate text-[10px]" style={{ color: 'rgb(170,179,192)' }}>{timeAgo(v.lastPositionAt, t)}</div>
+          <div className="truncate text-[12px] text-row-ink" title={v.name}>{v.name}</div>
+          <div className="truncate text-[10px] text-row-sub">{timeAgo(v.lastPositionAt, t)}</div>
         </div>
 
-        <span className="shrink-0 text-[10px] text-[#6B7485]" title={`${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh}`}>
+        <span className="shrink-0 text-[10px] text-muted" title={`${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh}`}>
           {Math.round(v.speedKmh ?? 0)} {t.vehicle.kmh}
         </span>
 
@@ -62,8 +62,7 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
           className={`shrink-0 transition ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
       </div>
       {!selected && (
-        <span aria-hidden className="pointer-events-none absolute inset-x-1 bottom-0 h-px"
-          style={{ background: 'linear-gradient(90deg,#ffffff,#DDE3E8,#ffffff)' }} />
+        <span aria-hidden className="pointer-events-none absolute inset-x-1 bottom-0 h-px bg-row-divider" />
       )}
     </li>
   );

@@ -17,7 +17,7 @@ export function GroupChip({ on, onToggle }: Props) {
   return (
     <button type="button" onClick={onToggle} aria-pressed={on} aria-label={t.filter.group} title={t.filter.group}
       className="grid h-[24px] w-[36px] place-items-center bg-transparent">
-      <span className="transition-colors" style={{ color: on ? '#0AA5CA' : 'rgb(107,116,133)' }}>
+      <span className={`transition-colors ${on ? 'text-brand' : 'text-muted'}`}>
         <FolderIcon className="size-[18px]" />
       </span>
     </button>

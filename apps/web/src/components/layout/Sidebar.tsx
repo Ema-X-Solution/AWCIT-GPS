@@ -13,32 +13,47 @@ import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
 export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
 
+/**
+ * One hue per row: the glyph and, when the row is the current screen, the 3px bar on its start edge.
+ * The colours are theme tokens, so light and dark each get the shade that reads on their surface.
+ */
+const ACCENTS = [
+  { icon: 'text-accent-sky', bar: 'border-s-accent-sky' },
+  { icon: 'text-accent-violet', bar: 'border-s-accent-violet' },
+  { icon: 'text-accent-emerald', bar: 'border-s-accent-emerald' },
+  { icon: 'text-accent-amber', bar: 'border-s-accent-amber' },
+] as const;
+const accentFor = (i: number) => ACCENTS[i % ACCENTS.length];
+
 /** One sidebar row: a link for a screen that exists, a marked-up label for one that does not yet. */
-function Row({ item, path, collapsed }: { item: NavItem; path: string; collapsed: boolean }) {
+function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; collapsed: boolean; accent: (typeof ACCENTS)[number] }) {
   const t = useT();
   const label = t.nav[item.key];
   const active = item.href ? isActive(path, item.href) : false;
-  // Shut, the rail keeps the glyph alone in a 47x34 box 8px from the edge.
+  // Shut, the rail keeps the glyph alone in a 30x30 box; open, the row is 44px with the bar's width
+  // always reserved, so nothing shifts sideways when the current screen changes.
   const shared = collapsed
     ? 'relative ms-[15.5px] grid size-[30px] place-items-center rounded-[8px] transition'
-    : 'rail-row relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition';
+    : 'rail-row relative flex items-center gap-3 rounded-xl border-s-[3px] ps-[9px] pe-3 py-[11.5px] transition';
   const body = (
     <>
-      <item.Icon className={collapsed ? 'size-[14px] shrink-0' : 'size-[21px] shrink-0'} />
+      <item.Icon className={`${collapsed ? 'size-[14px]' : 'size-[21px]'} shrink-0 ${accent.icon}`} />
       {!collapsed && <span className="min-w-0 flex-1 truncate text-[13.5px]">{label}</span>}
       {!collapsed && !item.href && (
-        <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-0.5 text-[10px] font-semibold text-ink-dim">{t.nav.soon}</span>
+        <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-0.5 text-[10px] font-semibold text-rail-ink/55">{t.nav.soon}</span>
       )}
     </>
   );
   if (!item.href) {
     return (
-      <span aria-disabled="true" title={t.nav.soonHint} className={`${shared} cursor-not-allowed text-ink-dim/60`}>{body}</span>
+      <span aria-disabled="true" title={t.nav.soonHint} className={`${shared} border-transparent cursor-not-allowed text-rail-ink/45`}>{body}</span>
     );
   }
   return (
     <Link href={item.href} title={label} aria-current={active ? 'page' : undefined}
-      className={`${shared} ${active ? 'bg-brand-soft font-semibold text-brand-ink' : 'text-ink hover:bg-shell-2'}`}>
+      className={`${shared} ${active
+        ? `bg-rail-active font-semibold text-rail-ink-strong ${accent.bar}`
+        : 'border-transparent text-rail-ink hover:bg-rail-hover'}`}>
       {body}
     </Link>
   );
@@ -67,10 +82,10 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
   return (
     <>
       <aside style={{ width: 'var(--rail)' }}
-        className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-[#DDE3E8] bg-[#F8FAFD] transition-[width] duration-200 md:flex">
+        className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
         {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
         <div className={`rail-head flex items-center ${collapsed ? 'justify-start py-3 ps-4' : 'gap-2 px-3 py-4'}`}>
-          {!collapsed && <Logo className="h-10 max-w-[11rem]" />}
+          {!collapsed && <Logo className="rail-logo h-10 max-w-[11rem]" />}
           <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
             className={collapsed
               ? 'grid h-[34px] w-[47px] place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2'
@@ -83,9 +98,9 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
 
         <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 pb-1">
           <ul className="space-y-px">
-            {NAV_ITEMS.map((item) => (
+            {NAV_ITEMS.map((item, i) => (
               <li key={item.key} className="relative">
-                <Row item={item} path={path} collapsed={collapsed} />
+                <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} />
                 {item.key === 'alerts' && !collapsed && badge}
                 {item.key === 'alerts' && collapsed && unread > 0 && (
                   <span className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-danger" />
@@ -95,7 +110,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           </ul>
           <div className="rail-divider my-1 border-t border-line" />
           <ul className="space-y-px">
-            {NAV_FOOTER.map((item) => <li key={item.key}><Row item={item} path={path} collapsed={collapsed} /></li>)}
+            {NAV_FOOTER.map((item, i) => <li key={item.key}><Row item={item} path={path} collapsed={collapsed} accent={accentFor(NAV_ITEMS.length + i)} /></li>)}
           </ul>
         </nav>
 
