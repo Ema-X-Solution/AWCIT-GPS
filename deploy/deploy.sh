@@ -1,59 +1,186 @@
 #!/usr/bin/env bash
 # Runs on the server (called over SSH by GitHub Actions): ./deploy.sh <image:tag>
-# Pulls the new image, restarts the stack, checks health, and rolls back to the previous image if the check fails.
+#
+# Blue/green. Two slots exist for api and web (api-blue/api-green, web-blue/web-green). A deploy
+# starts the idle slot on the new image, waits until it answers, and only then points the proxy at
+# it. If the new slot never turns healthy the switch never happens, so the live site keeps serving
+# the previous image the whole time. After the switch the previous slot stays up for a grace
+# period so in-flight requests and nginx's cached DNS entry land on something that still answers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NEW="$1"
-PREV_FILE=.current-image
 
-# Read only API_HOST_PORT from .env (the file is not sourced, so odd characters in other values cannot break the script).
-API_HOST_PORT="$(grep -E '^API_HOST_PORT=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r' || true)"
-API_HOST_PORT="${API_HOST_PORT:-4000}"
-
-# A server-local override (for example different host ports) is used when present.
+NEW="${1:?usage: deploy.sh <image:tag>}"
 COMPOSE=(docker compose -f docker-compose.yml)
 if [ -f docker-compose.override.yml ]; then COMPOSE+=(-f docker-compose.override.yml); fi
-PREV="$(cat "$PREV_FILE" 2>/dev/null || true)"
+PROXY=awcit-front-proxy
+PROXY_CONF=/etc/nginx/conf.d/awcit-https.conf
+# Deliberately not *.conf: nginx includes /etc/nginx/conf.d/*.conf at the http level, and `set`
+# is only allowed inside a server block, so the file has to be included by name.
+ACTIVE_CONF=/etc/nginx/conf.d/active-slot.inc
+GRACE_SECONDS="${DEPLOY_GRACE_SECONDS:-30}"
+STATE_FILE=.active-slot
+IMAGE_FILE=.current-image
+PROJECT=awcit-gps
 
-health() {
-  for _ in $(seq 30); do
-    if curl -fsS "http://127.0.0.1:${API_HOST_PORT}/api/health" >/dev/null 2>&1; then return 0; fi
+log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+
+ACTIVE="$(cat "$STATE_FILE" 2>/dev/null || true)"
+case "$ACTIVE" in
+  blue) NEXT=green ;;
+  green) NEXT=blue ;;
+  *) ACTIVE=""; NEXT=blue ;;   # first run on the slot layout
+esac
+log "deploying $NEW to slot $NEXT (live slot: ${ACTIVE:-none})"
+
+# --- helpers -------------------------------------------------------------
+# The slots are not published on the host, so ask the container itself.
+container_ok() { # service url
+  "${COMPOSE[@]}" exec -T "$1" node -e "fetch('$2').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1
+}
+wait_healthy() { # container url [tries]
+  local i
+  for i in $(seq "${3:-${DEPLOY_HEALTH_TRIES:-40}}"); do
+    if container_ok "$1" "$2"; then log "$1 is answering"; return 0; fi
     sleep 3
   done
   return 1
 }
+write_active() { # slot
+  printf 'set $awcit_api api-%s:4000;\nset $awcit_web web-%s:3000;\n' "$1" "$1" \
+    | docker exec -i "$PROXY" sh -c "cat > $ACTIVE_CONF"
+  log "proxy include now points at slot $1"
+}
+proxy_test() { docker exec "$PROXY" nginx -t >/dev/null 2>&1; }
+proxy_reload() { docker exec "$PROXY" nginx -s reload >/dev/null 2>&1; }
+through_proxy() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "https://awcit.tech$1" 2>/dev/null || true; }
 
-# If the host is nearly full, free unused images before pulling the new one.
+# The one-time change to the server's proxy config: the two fixed upstreams become the include the
+# deploy rewrites on every switch. Backed up first; nothing is reloaded unless nginx -t passes.
+BACKUP=""
+# Returns non-zero when the file is neither patched already nor in the one shape this script knows
+# how to patch. The caller then aborts before the switch: a surprise on the server must never leave
+# the proxy pointing at containers the deploy is about to remove.
+patch_proxy_conf() {
+  if docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF" 2>/dev/null; then
+    log "$PROXY_CONF already includes $ACTIVE_CONF"
+    return 0
+  fi
+  if ! docker exec "$PROXY" grep -qF 'set $awcit_api api:4000;' "$PROXY_CONF" 2>/dev/null; then
+    log "ERROR: $PROXY_CONF has neither the active-slot include nor the old fixed upstream"
+    return 1
+  fi
+  BACKUP="$PROXY_CONF.bak-$(date -u +%Y%m%d%H%M%S)"
+  log "one-time patch of $PROXY_CONF (backup $BACKUP)"
+  docker exec "$PROXY" cp "$PROXY_CONF" "$BACKUP"
+  docker exec "$PROXY" sed -i 's#^\([[:space:]]*\)set \$awcit_api api:4000;.*#\1include '"$ACTIVE_CONF"';#' "$PROXY_CONF"
+  docker exec "$PROXY" sed -i '/^[[:space:]]*set \$awcit_web web:3000;/d' "$PROXY_CONF"
+  docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF"
+}
+
+rollback_proxy() {
+  log "rolling the proxy back"
+  if [ -n "$ACTIVE" ]; then
+    write_active "$ACTIVE" || true
+  elif [ -n "$BACKUP" ]; then
+    docker exec "$PROXY" cp "$BACKUP" "$PROXY_CONF" || true
+  fi
+  proxy_test && proxy_reload || log "warning: could not reload the proxy after the rollback"
+}
+
+# --- 1. free space if the host is nearly full ----------------------------
 avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
 if [ "${avail_kb:-0}" -lt 3145728 ]; then
-  echo "Low disk (${avail_kb}K free), pruning unused images first" >&2
+  log "low disk (${avail_kb}K free), pruning unused images first"
   docker image prune -a -f >/dev/null 2>&1 || true
 fi
 
+# --- 2. pull and migrate; the live slot keeps serving --------------------
 IMAGE="$NEW" "${COMPOSE[@]}" pull
-IMAGE="$NEW" "${COMPOSE[@]}" up -d --remove-orphans
-if health; then
-  echo "$NEW" > "$PREV_FILE"
-  # The front proxy resolves the web container's name once at startup; a deploy gives the web
-  # container a new address, so reload the proxy to pick it up instead of serving 502.
-  if docker inspect awcit-front-proxy >/dev/null 2>&1; then
-    docker exec awcit-front-proxy nginx -s reload >/dev/null 2>&1 || echo "warning: could not reload the front proxy" >&2
-  fi
-  # Drop every older build of this app from the host. Tagged images were never pruned before, so
-  # they piled up until the disk filled and a deploy failed with "no space left on device".
-  # The current image and the previous one (the rollback target) are kept.
-  keep_images="$NEW $PREV"
-  docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-    | awk -v keep="$keep_images" 'BEGIN { n = split(keep, k, " ") } $1 ~ /^ghcr\.io\/ema-x-solution\/awcit-gps:/ { for (i = 1; i <= n; i++) if ($1 == k[i]) next; print $2 }' \
-    | sort -u | xargs -r docker rmi -f >/dev/null 2>&1 || true
-  # Dangling layers and stopped build containers left by the pull.
-  docker image prune -f >/dev/null || true
-  echo "Deployed $NEW"
-else
-  echo "Health check failed for $NEW" >&2
-  if [ -n "$PREV" ]; then
-    echo "Rolling back to $PREV" >&2
-    IMAGE="$PREV" "${COMPOSE[@]}" up -d --remove-orphans
-  fi
+log "running migrations with $NEW"
+IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
+
+# --- 3. start the idle slot and wait for it -----------------------------
+log "starting api-$NEXT and web-$NEXT"
+IMAGE="$NEW" "${COMPOSE[@]}" up -d --no-deps "api-$NEXT" "web-$NEXT"
+if ! wait_healthy "api-$NEXT" http://127.0.0.1:4000/api/health; then
+  log "api-$NEXT never answered; the live slot was never touched, stopping the new slot"
+  "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
   exit 1
 fi
+if ! wait_healthy "web-$NEXT" http://127.0.0.1:3000/; then
+  log "web-$NEXT never answered; the live slot was never touched, stopping the new slot"
+  "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+  exit 1
+fi
+
+# --- 4. switch the proxy to the healthy slot ----------------------------
+write_active "$NEXT"
+written="$(docker exec "$PROXY" cat "$ACTIVE_CONF" 2>/dev/null || true)"
+case "$written" in
+  *"api-$NEXT:4000"*"web-$NEXT:3000"*) log "proxy include points at slot $NEXT" ;;
+  *)
+    log "the proxy include did not take slot $NEXT; the live slot was never switched"
+    "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+    exit 1 ;;
+esac
+if ! patch_proxy_conf; then
+  log "not touching the proxy: its config on the server is not what this deploy expects"
+  "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+  exit 1
+fi
+if ! proxy_test; then
+  log "nginx rejected the config after the switch"
+  rollback_proxy
+  "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+  exit 1
+fi
+proxy_reload
+log "proxy reloaded onto slot $NEXT"
+
+code=""; page=""
+for _ in $(seq 1 10); do
+  code="$(through_proxy /api/health)"; page="$(through_proxy /)"
+  if [ "$code" = "200" ] && [ "$page" = "200" ]; then break; fi
+  sleep 1
+done
+if [ "$code" != "200" ] || [ "$page" != "200" ]; then
+  log "the proxy answered health=$code page=$page after the switch; going back"
+  rollback_proxy
+  exit 1
+fi
+log "https://awcit.tech answers 200 on /api/health and /"
+
+# --- 5. the new slot is live --------------------------------------------
+printf '%s\n' "$NEXT" > "$STATE_FILE"
+printf '%s\n' "$NEW" > "$IMAGE_FILE"
+log "slot $NEXT is live on $NEW"
+
+# --- 6. ingest and the retired containers -------------------------------
+log "restarting ingest on the new image"
+IMAGE="$NEW" "${COMPOSE[@]}" up -d --no-deps ingest
+
+# The old slot, and the pre-slot api/web containers on the very first run, keep their sockets for
+# the grace period: nginx holds a resolved address for up to 10s after the reload, and requests
+# already proxied still need an answer. Then they go.
+log "leaving the previous containers up for ${GRACE_SECONDS}s"
+sleep "$GRACE_SECONDS"
+if [ -n "$ACTIVE" ] && [ "$ACTIVE" != "$NEXT" ]; then
+  "${COMPOSE[@]}" stop "api-$ACTIVE" "web-$ACTIVE" >/dev/null 2>&1 || true
+fi
+for svc in api web; do
+  ids="$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$svc" || true)"
+  if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086
+    docker rm -f $ids >/dev/null 2>&1 || true
+  fi
+done
+
+# --- 7. images: keep this build and the one before it -------------------
+keep_images="$NEW $(cat "$IMAGE_FILE.prev" 2>/dev/null || true)"
+printf '%s\n' "$NEW" > "$IMAGE_FILE"
+docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
+  | awk -v keep="$keep_images" 'BEGIN { n = split(keep, k, " ") } $1 ~ /^ghcr\.io\/ema-x-solution\/awcit-gps:/ { for (i = 1; i <= n; i++) if ($1 == k[i]) next; print $2 }' \
+  | sort -u | xargs -r docker rmi -f >/dev/null 2>&1 || true
+docker image prune -f >/dev/null || true
+
+log "deployed $NEW on slot $NEXT"
