@@ -33,23 +33,37 @@ services:
     <<: *app
     command: ["node", "apps/ingest/dist/main.js"]
     ports: ["5027:5027"] # devices connect straight to this port (TCP, not HTTP)
-    depends_on: { migrate: { condition: service_completed_successfully } }
+    depends_on: { db: { condition: service_healthy } }
 
-  api:
+  # Two slots each, so a deploy can start the idle one and let nginx switch only once it answers.
+  # The front proxy resolves api-blue/api-green and web-blue/web-green through the active-slot
+  # include; neither slot publishes a host port.
+  api-blue:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
-    ports: ["127.0.0.1:4000:4000"] # the front proxy forwards /api and /ws here
-    depends_on: { migrate: { condition: service_completed_successfully } }
-    healthcheck:
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: &api-health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       retries: 6
 
-  web:
+  api-green:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: *api-health
+
+  web-blue:
     <<: *app
     command: ["npm", "start", "-w", "@awcit/web"]
-    ports: ["127.0.0.1:3000:3000"] # the front proxy forwards everything else here
-    depends_on: [api]
+    environment: { API_URL: "http://api-blue:4000" } # the slot's own api, whatever .env says
+    depends_on: { db: { condition: service_healthy } }
+
+  web-green:
+    <<: *app
+    command: ["npm", "start", "-w", "@awcit/web"]
+    environment: { API_URL: "http://api-green:4000" }
+    depends_on: { db: { condition: service_healthy } }
 
   backup:
     image: postgres:16-alpine
