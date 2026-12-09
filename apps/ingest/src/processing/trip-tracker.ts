@@ -1,7 +1,11 @@
 import { distanceMeters } from '@awcit/core';
 import { Rules, rules as defaultRules } from './rules.config';
 
-export interface Point { ts: number; lat: number; lon: number; speedKmh: number; ignition: boolean | null }
+export interface Point {
+  ts: number; lat: number; lon: number; speedKmh: number; ignition: boolean | null;
+  /** Average of the last few readings, used when the vehicle validates movement by average speed. */
+  avgSpeedKmh?: number;
+}
 
 export interface OpenTrip {
   startedAt: number; startLat: number; startLon: number;
@@ -27,7 +31,7 @@ export const emptyTripState = (): TripState => ({ trip: null, pending: null, pre
 export function advanceTrip(state: TripState, p: Point, rules: Rules = defaultRules): { state: TripState; events: TripEvent[] } {
   if (state.prev && p.ts <= state.prev.ts) return { state, events: [] };
   const events: TripEvent[] = [];
-  const moving = p.speedKmh > rules.movingSpeedKmh;
+  const moving = isMoving(p, rules);
   let { trip, pending } = state;
 
   if (!trip) {
@@ -48,6 +52,13 @@ export function advanceTrip(state: TripState, p: Point, rules: Rules = defaultRu
     trip = addPoint(trip, state.prev ?? p, p, moving);
   }
   return { state: { trip, pending, prev: p }, events };
+}
+
+/** The vehicle is moving by its own rule: the ignition bit when the vehicle asks for it, else speed. */
+function isMoving(p: Point, rules: Rules): boolean {
+  if (rules.movingByIgnition && p.ignition !== null) return p.ignition;
+  const speed = rules.validByAvgSpeed && typeof p.avgSpeedKmh === 'number' ? p.avgSpeedKmh : p.speedKmh;
+  return speed > rules.movingSpeedKmh;
 }
 
 function addPoint(trip: OpenTrip, from: Point, p: Point, moving: boolean): OpenTrip {

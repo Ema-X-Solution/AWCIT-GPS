@@ -29,12 +29,15 @@ const LABEL_ZOOM = 16;
 
 const NO_FENCES: Geofence[] = [];
 const NO_TRAIL: TrailPoint[] = [];
+const DEFAULT_TRAIL_COLOR = '#33cc33';
 
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
   /** A double-click on a marker opens that vehicle's device window. */
   onOpen?: (id: string) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
+  /** The trail tab's colour for the selected vehicle. */
+  trailColor?: string;
   /** Keep this vehicle under the centre of the map as it moves. */
   followId?: string | null;
   /** The rail's switches: which layers the map draws. */
@@ -42,7 +45,7 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null, tools = DEFAULT_MAP_TOOLS }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -144,9 +147,10 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false }).addTo(m);
+    if (!trailLine.current) trailLine.current = L.polyline([], { color: trailColor, weight: 4, opacity: 0.85, interactive: false }).addTo(m);
+    trailLine.current.setStyle({ color: trailColor });
     trailLine.current.setLatLngs(tools.trail ? trail : []);
-  }, [trail, tools.trail]);
+  }, [trail, trailColor, tools.trail]);
 
   // The vehicles themselves: the cluster group goes on and off the map with the switch.
   useEffect(() => {
