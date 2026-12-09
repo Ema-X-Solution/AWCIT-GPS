@@ -57,7 +57,7 @@ export function VehicleListPanel({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <VehicleListToolbar filter={filter} onFilter={onFilter} groups={groups} query={query} onQuery={onQuery} onAdd={onAdd} />
       {/* The counter and the folder share one row: the counter on the start edge, the folder on the other. */}
       <div className="flex shrink-0 items-center gap-2 px-2.5 py-1.5 text-[11px] text-ink-dim">
@@ -71,7 +71,7 @@ export function VehicleListPanel({
 
       <div className="border-b border-line" />
 
-      <ul className="min-h-0 flex-1 overflow-y-auto">
+      <ul className="min-h-0 flex-1 overflow-y-auto p-2">
         {loading && <li className="p-6 text-center text-[12.5px] text-ink-dim">{t.common.loading}</li>}
         {!loading && vehicles.length === 0 && (
           <li className="flex flex-col items-center gap-2 p-6 text-center">

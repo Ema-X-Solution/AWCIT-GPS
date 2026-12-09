@@ -116,8 +116,8 @@ export function LiveMap() {
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
 
       {listOpen ? (
-        <aside className={`absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
-          stripOpen && stripPinned && selected ? 'bottom-[13.25rem] max-md:bottom-auto' : 'bottom-3 max-md:bottom-auto'}`}>
+        <aside className={`absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
+          stripOpen && stripPinned && selected ? 'max-h-[calc(100dvh-14.75rem)]' : 'max-h-[calc(100dvh-1.5rem)]'}`}>
           <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -147,7 +147,7 @@ export function LiveMap() {
               )}
             </div>
           </div>
-          <div className="min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 flex-col">
             <VehicleListPanel vehicles={listVehicles} total={vehicles.length} groups={groups} filter={filter} onFilter={setFilter}
               query={query} onQuery={setQuery} selectedId={selectedId} onSelect={select} loading={loading}
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
