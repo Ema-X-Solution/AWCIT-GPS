@@ -41,6 +41,7 @@ export const en: Strings = {
     rowActions: 'Link actions', copyLink: 'Copy link', openLink: 'Open link', extend: 'Extend',
     rowEdit: 'Edit', rowPreview: 'Preview', rowDelete: 'Delete', confirm: 'Confirm',
     tabMain: 'Main', tabDevices: 'Devices', tabZones: 'Geofences', selectAll: 'Select all', clearAll: 'Clear all',
+    tabLandmarks: 'Landmarks', tabRoads: 'Roads',
     expiresLabelPlain: 'Expiry date',
     description: 'Description', descriptionPlaceholder: 'Add a description...',
     emails: 'Email', emailsPlaceholder: 'Add an email...',

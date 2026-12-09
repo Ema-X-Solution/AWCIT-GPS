@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Share, shareDate, shareUrl } from '@/lib/shares';
-import { Geofence, Vehicle } from '@/lib/types';
+import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import { CheckIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
@@ -17,10 +17,13 @@ const PAGE = 20;
 
 interface ShareForm {
   name: string; description: string; emails: string; expiresAt: string; active: boolean;
-  vehicleIds: string[]; geofenceIds: string[];
+  vehicleIds: string[]; geofenceIds: string[]; landmarkIds: string[]; roadIds: string[];
 }
 
-const EMPTY_FORM: ShareForm = { name: '', description: '', emails: '', expiresAt: '', active: true, vehicleIds: [], geofenceIds: [] };
+const EMPTY_FORM: ShareForm = {
+  name: '', description: '', emails: '', expiresAt: '', active: true,
+  vehicleIds: [], geofenceIds: [], landmarkIds: [], roadIds: [],
+};
 
 /**
  * A list of things a share covers, drawn the way the platform draws it: a search box, "select all"
@@ -88,6 +91,8 @@ export function SharingPage() {
   const [rows, setRows] = useState<Share[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [geofences, setGeofences] = useState<Geofence[]>([]);
+  const [landmarks, setLandmarks] = useState<Landmark[]>([]);
+  const [roads, setRoads] = useState<Road[]>([]);
   const [vehicleId, setVehicleId] = useState('');
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -99,7 +104,7 @@ export function SharingPage() {
   const [deleting, setDeleting] = useState<Share | null>(null);
   /** The share dialog: closed, creating, or editing one row. */
   const [dialog, setDialog] = useState<{ mode: 'create' | 'edit'; share?: Share } | null>(null);
-  const [dialogTab, setDialogTab] = useState<'main' | 'devices' | 'zones'>('main');
+  const [dialogTab, setDialogTab] = useState<'main' | 'devices' | 'zones' | 'landmarks' | 'roads'>('main');
   const [form, setForm] = useState<ShareForm>(EMPTY_FORM);
 
   const load = useCallback(async () => {
@@ -112,6 +117,8 @@ export function SharingPage() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => undefined); }, []);
   useEffect(() => { api<Geofence[]>('/geofences').then(setGeofences).catch(() => undefined); }, []);
+  useEffect(() => { api<Landmark[]>('/landmarks').then(setLandmarks).catch(() => undefined); }, []);
+  useEffect(() => { api<Road[]>('/roads').then(setRoads).catch(() => undefined); }, []);
   const loadAccounts = useCallback(async () => { setAccounts(await api<Account[]>('/users')); }, []);
   useEffect(() => { if (tab === 'accounts') void loadAccounts(); }, [tab, loadAccounts]);
 
@@ -150,12 +157,14 @@ export function SharingPage() {
       active: row.active,
       vehicleIds: row.vehicleIds ?? [],
       geofenceIds: row.geofenceIds ?? [],
+      landmarkIds: row.landmarkIds ?? [],
+      roadIds: row.roadIds ?? [],
     });
     setDialogTab('main');
     setDialog({ mode: 'edit', share: row });
   }
 
-  function toggleIn(key: 'vehicleIds' | 'geofenceIds', id: string) {
+  function toggleIn(key: 'vehicleIds' | 'geofenceIds' | 'landmarkIds' | 'roadIds', id: string) {
     setForm((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
   }
 
@@ -172,6 +181,8 @@ export function SharingPage() {
         active: form.active,
         vehicleIds: form.vehicleIds,
         geofenceIds: form.geofenceIds,
+        landmarkIds: form.landmarkIds,
+        roadIds: form.roadIds,
       });
       if (dialog?.mode === 'edit' && dialog.share) {
         await api(`/shares/${dialog.share.id}`, { method: 'PATCH', body });
@@ -194,10 +205,12 @@ export function SharingPage() {
     } finally { setBusy(false); }
   }
 
-  const dialogTabs: { key: 'main' | 'devices' | 'zones'; label: string }[] = [
+  const dialogTabs: { key: 'main' | 'devices' | 'zones' | 'landmarks' | 'roads'; label: string }[] = [
     { key: 'main', label: t.share.tabMain },
     { key: 'devices', label: t.share.tabDevices },
     { key: 'zones', label: t.share.tabZones },
+    { key: 'landmarks', label: t.share.tabLandmarks },
+    { key: 'roads', label: t.share.tabRoads },
   ];
 
   return (
@@ -380,6 +393,20 @@ export function SharingPage() {
           {dialogTab === 'zones' && (
             <Picker items={geofences.map((g) => ({ id: g.id, name: g.name }))}
               chosen={form.geofenceIds} onToggle={(id) => toggleIn('geofenceIds', id)}
+              searchPlaceholder={t.share.search} selectAll={t.share.selectAll} clearAll={t.share.clearAll}
+              empty={t.share.empty} />
+          )}
+
+          {dialogTab === 'landmarks' && (
+            <Picker items={landmarks.map((l) => ({ id: l.id, name: l.name, note: l.description ?? undefined }))}
+              chosen={form.landmarkIds} onToggle={(id) => toggleIn('landmarkIds', id)}
+              searchPlaceholder={t.share.search} selectAll={t.share.selectAll} clearAll={t.share.clearAll}
+              empty={t.share.empty} />
+          )}
+
+          {dialogTab === 'roads' && (
+            <Picker items={roads.map((r) => ({ id: r.id, name: r.name, note: `${r.points?.length ?? 0}` }))}
+              chosen={form.roadIds} onToggle={(id) => toggleIn('roadIds', id)}
               searchPlaceholder={t.share.search} selectAll={t.share.selectAll} clearAll={t.share.clearAll}
               empty={t.share.empty} />
           )}

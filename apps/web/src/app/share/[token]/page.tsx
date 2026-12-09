@@ -4,10 +4,12 @@ import { useParams } from 'next/navigation';
 import MapView from '@/components/map/MapView';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Vehicle } from '@/lib/types';
+import { Landmark, Road, Vehicle } from '@/lib/types';
 
 interface PublicShare {
   available: boolean;
+  landmarks?: Landmark[];
+  roads?: Road[];
   reason?: 'revoked' | 'expired';
   name?: string;
   expiresAt?: string | null;
@@ -78,7 +80,8 @@ export default function SharePage() {
             </div>
           </div>
         ) : (
-          <MapView vehicles={vehicles} selectedId={data?.vehicle?.id ?? null} onSelect={() => undefined} />
+          <MapView vehicles={vehicles} selectedId={data?.vehicle?.id ?? null} onSelect={() => undefined}
+            poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
         )}
       </main>
     </div>

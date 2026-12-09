@@ -238,9 +238,59 @@ model VehicleShare {
 
   vehicles  VehicleShareDevice[]
   geofences VehicleShareGeofence[]
+  landmarks VehicleShareLandmark[]
+  roads     VehicleShareRoad[]
 
   @@index([createdAt(sort: Desc)])
   @@map("vehicle_shares")
+}
+
+// A landmark the fleet cares about: a name, an optional note, a pin glyph and a point.
+model Landmark {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String?
+  icon        String   @default("pin")
+  lat         Float
+  lon         Float
+  groupId     String?  @map("group_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  group  MapGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  shares VehicleShareLandmark[]
+
+  @@index([groupId])
+  @@map("landmarks")
+}
+
+// A road the fleet watches: a name, a colour and the line drawn on the map.
+model Road {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  color     String   @default("#1938ff")
+  // [{"lat": 24.7, "lon": 46.6}, ...] the line, in order.
+  points    Json
+  groupId   String?  @map("group_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  group  MapGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  shares VehicleShareRoad[]
+
+  @@index([groupId])
+  @@map("roads")
+}
+
+// The platform groups landmarks and roads; one table holds both kinds.
+model MapGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  kind      String   @default("landmark")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  landmarks Landmark[]
+  roads     Road[]
+
+  @@map("map_groups")
 }
 
 // A link covers a set of vehicles, the way the platform's share form does: the devices tab picks them.
@@ -254,6 +304,32 @@ model VehicleShareDevice {
   @@id([shareId, vehicleId])
   @@index([vehicleId])
   @@map("vehicle_share_devices")
+}
+
+// The landmarks tab: the points the link shows.
+model VehicleShareLandmark {
+  shareId    String @map("share_id") @db.Uuid
+  landmarkId String @map("landmark_id") @db.Uuid
+
+  share    VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  landmark Landmark     @relation(fields: [landmarkId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, landmarkId])
+  @@index([landmarkId])
+  @@map("vehicle_share_landmarks")
+}
+
+// The roads tab: the lines the link draws.
+model VehicleShareRoad {
+  shareId String @map("share_id") @db.Uuid
+  roadId  String @map("road_id") @db.Uuid
+
+  share VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  road  Road         @relation(fields: [roadId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, roadId])
+  @@index([roadId])
+  @@map("vehicle_share_roads")
 }
 
 // The geofences tab: the zones the link draws.

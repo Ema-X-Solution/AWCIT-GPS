@@ -2,7 +2,7 @@
 import L from 'leaflet';
 import { MarkerClusterGroup, type MarkerCluster } from 'leaflet.markercluster';
 import { useEffect, useRef } from 'react';
-import { Geofence, Vehicle } from '@/lib/types';
+import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
 import { useT } from '@/lib/i18n';
@@ -28,6 +28,8 @@ const clusterIcon = (c: MarkerCluster) => {
 const LABEL_ZOOM = 16;
 
 const NO_FENCES: Geofence[] = [];
+const NO_POI: Landmark[] = [];
+const NO_ROADS: Road[] = [];
 const NO_TRAIL: TrailPoint[] = [];
 const DEFAULT_TRAIL_COLOR = '#33cc33';
 
@@ -42,10 +44,12 @@ interface Props {
   followId?: string | null;
   /** The rail's switches: which layers the map draws. */
   tools?: MapTools;
+  /** Landmarks and roads a share link carries. */
+  poi?: Landmark[]; routes?: Road[];
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -171,6 +175,34 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       else if (m.hasLayer(g)) m.removeLayer(g);
     }
   }, [tools.routes, tools.poi, tools.traffic]);
+
+  // Landmarks: one pin per point the link carries.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const g = (extra.current.poi ??= L.layerGroup());
+    g.clearLayers();
+    for (const p of poi) {
+      L.marker([p.lat, p.lon], { title: p.name }).bindTooltip(p.name).addTo(g);
+    }
+    if (poi.length && !m.hasLayer(g)) m.addLayer(g);
+  }, [poi]);
+
+  // Roads: the coloured line the link carries.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const g = (extra.current.routes ??= L.layerGroup());
+    g.clearLayers();
+    for (const r of routes) {
+      if ((r.points?.length ?? 0) > 1) {
+        L.polyline(r.points.map((p): [number, number] => [p.lat, p.lon]), { color: r.color, weight: 5, opacity: 0.9 })
+          .bindTooltip(r.name)
+          .addTo(g);
+      }
+    }
+    if (routes.length && !m.hasLayer(g)) m.addLayer(g);
+  }, [routes]);
 
   useEffect(() => {
     namesOn.current = tools.names;

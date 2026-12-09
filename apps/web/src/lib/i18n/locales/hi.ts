@@ -41,6 +41,7 @@ export const hi: Strings = {
     rowActions: 'लिंक क्रियाएँ', copyLink: 'लिंक कॉपी करें', openLink: 'लिंक खोलें', extend: 'बढ़ाएँ',
     rowEdit: 'संपादित करें', rowPreview: 'पूर्वावलोकन', rowDelete: 'हटाएं', confirm: 'पुष्टि करें',
     tabMain: 'मुख्य', tabDevices: 'डिवाइस', tabZones: 'भू-सीमाएं', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएं',
+    tabLandmarks: 'महत्वपूर्ण स्थान', tabRoads: 'सड़कें',
     expiresLabelPlain: 'समाप्ति तिथि',
     description: 'विवरण', descriptionPlaceholder: 'विवरण दर्ज करें...',
     emails: 'ईमेल', emailsPlaceholder: 'ईमेल दर्ज करें...',

@@ -12,6 +12,8 @@ export interface Share {
   vehicles: { id: string; name: string; plate: string | null }[];
   vehicleIds: string[];
   geofenceIds: string[];
+  landmarkIds: string[];
+  roadIds: string[];
   plate: string | null;
   expiresAt: string | null;
   expired: boolean;

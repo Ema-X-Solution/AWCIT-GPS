@@ -10,6 +10,8 @@ const VEHICLE_FIELDS = { select: { id: true, name: true, plate: true } };
 const SHARE_INCLUDE = {
   vehicles: { include: { vehicle: VEHICLE_FIELDS } },
   geofences: { select: { geofenceId: true } },
+  landmarks: { select: { landmarkId: true } },
+  roads: { select: { roadId: true } },
 };
 
 /** What the sharing screen sends to create a link. */
@@ -23,6 +25,10 @@ class CreateShareDto {
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) vehicleIds?: string[];
   /** The geofences tab: every zone the link draws. */
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) geofenceIds?: string[];
+  /** The landmarks tab: every point the link shows. */
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) landmarkIds?: string[];
+  /** The roads tab: every line the link draws. */
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) roadIds?: string[];
 }
 
 /** What the edit dialog sends: the same fields the platform's share form has. */
@@ -35,6 +41,8 @@ class UpdateShareDto {
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) vehicleIds?: string[];
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) geofenceIds?: string[];
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) landmarkIds?: string[];
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) roadIds?: string[];
 }
 
 interface ShareRecord {
@@ -42,6 +50,8 @@ interface ShareRecord {
   token: string; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date;
   vehicles: { vehicle: { id: string; name: string; plate: string | null } }[];
   geofences: { geofenceId: string }[];
+  landmarks: { landmarkId: string }[];
+  roads: { roadId: string }[];
 }
 
 /** The row the sharing screen draws: the same five columns the platform has. */
@@ -56,6 +66,8 @@ function toRow(s: ShareRecord, now = new Date()) {
     // The first vehicle is repeated here so older screens keep drawing a row.
     vehicleId: first?.id ?? null, vehicleName: first?.name ?? '', plate: first?.plate ?? null,
     geofenceIds: s.geofences.map((g) => g.geofenceId),
+    landmarkIds: s.landmarks.map((l) => l.landmarkId),
+    roadIds: s.roads.map((r) => r.roadId),
     expiresAt: s.expiresAt, expired, active: !s.revokedAt && !expired, createdAt: s.createdAt,
   };
 }
@@ -106,6 +118,8 @@ export class SharesController {
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
         vehicles: { create: vehicleIds.map((vehicleId) => ({ vehicleId })) },
         geofences: { create: (dto.geofenceIds ?? []).map((geofenceId) => ({ geofenceId })) },
+        landmarks: { create: (dto.landmarkIds ?? []).map((landmarkId) => ({ landmarkId })) },
+        roads: { create: (dto.roadIds ?? []).map((roadId) => ({ roadId })) },
       },
       include: SHARE_INCLUDE,
     });
@@ -148,6 +162,20 @@ export class SharesController {
           });
         }
       }
+      if (dto.landmarkIds) {
+        await tx.vehicleShareLandmark.deleteMany({ where: { shareId: id } });
+        if (dto.landmarkIds.length) {
+          await tx.vehicleShareLandmark.createMany({
+            data: dto.landmarkIds.map((landmarkId) => ({ shareId: id, landmarkId })),
+          });
+        }
+      }
+      if (dto.roadIds) {
+        await tx.vehicleShareRoad.deleteMany({ where: { shareId: id } });
+        if (dto.roadIds.length) {
+          await tx.vehicleShareRoad.createMany({ data: dto.roadIds.map((roadId) => ({ shareId: id, roadId })) });
+        }
+      }
     });
     const row = await this.prisma.vehicleShare.findUnique({ where: { id }, include: SHARE_INCLUDE });
     return row ? toRow(row) : null;
@@ -185,6 +213,8 @@ export class SharesController {
             },
           },
         },
+        landmarks: { include: { landmark: true } },
+        roads: { include: { road: true } },
       },
     });
     const now = new Date();
@@ -202,6 +232,8 @@ export class SharesController {
       expiresAt: share.expiresAt,
       vehicles,
       geofences: share.geofences.map((g) => g.geofence),
+      landmarks: share.landmarks.map((l) => l.landmark),
+      roads: share.roads.map((r) => r.road),
       // The first vehicle is repeated here so the page keeps working while it draws one at a time.
       vehicle: vehicles[0],
     };

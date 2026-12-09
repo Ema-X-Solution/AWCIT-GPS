@@ -45,6 +45,7 @@ export const ar = {
     rowActions: 'خيارات الرابط', copyLink: 'نسخ الرابط', openLink: 'فتح الرابط', extend: 'تمديد',
     rowEdit: 'تعديل', rowPreview: 'معاينة', rowDelete: 'حذف', confirm: 'تأكيد',
     tabMain: 'رئيسي', tabDevices: 'الأجهزة', tabZones: 'حدود جغرافية', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل',
+    tabLandmarks: 'المعالم الهامة', tabRoads: 'طرق',
     expiresLabelPlain: 'تاريخ انتهاء الصلاحية',
     description: 'الوصف', descriptionPlaceholder: 'إدراج الوصف...',
     emails: 'البريد الإلكتروني', emailsPlaceholder: 'إدراج البريد الإلكتروني...',
