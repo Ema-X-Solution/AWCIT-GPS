@@ -101,15 +101,16 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       const dy = Math.round(box.top - last.top);
       const grew = Math.round(box.width) !== Math.round(last.width) || Math.round(box.height) !== Math.round(last.height);
       last = box;
-      if (!fitted.current) { fitted.current = fitToMarkers.current(); return; }
       // The rail sits at the start edge, so opening or shutting it moves this container's width and
       // leaves its corner where it was: the corner offsets stay zero and only the size changes. Both
       // cases have to re-measure, or Leaflet keeps drawing tiles for the old width and the strip the
       // container gained on the far side stays empty. The pan that follows cancels the corner's move
-      // only, so the ground under the map still never slides sideways.
+      // only, so the ground under the map still never slides sideways. Re-measuring comes before the
+      // first fit, so a frame with nothing to fit still fills its width.
       if (!dx && !dy && !grew) return;
       m.invalidateSize({ pan: false, animate: false });
       if (dx || dy) m.panBy([dx, dy], { animate: false });
+      if (!fitted.current) fitted.current = fitToMarkers.current();
     });
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
