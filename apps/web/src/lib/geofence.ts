@@ -75,7 +75,7 @@ export function canSaveDraft(draft: { name: string; shape: GeofenceShape; polygo
 export function toFenceBody(draft: {
   name: string; shape: GeofenceShape; color: string; visible: boolean;
   speedLimitKmh: number | null; polygon: GeofencePoint[]; center: GeofencePoint | null; radiusM: number | null;
-  alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
+  alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[]; groupId: string | null;
 }): Record<string, unknown> {
   const base = {
     name: draft.name.trim(),
@@ -86,6 +86,7 @@ export function toFenceBody(draft: {
     alertOnEnter: draft.alertOnEnter,
     alertOnExit: draft.alertOnExit,
     vehicleIds: draft.vehicleIds,
+    groupId: draft.groupId,
   };
   if (draft.shape === 'polygon') {
     return { ...base, polygon: draft.polygon.map((p) => ({ lat: p.lat, lon: p.lon })), centerLat: null, centerLon: null, radiusM: null };
@@ -110,12 +111,12 @@ export function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: n
 export interface GeofenceDraft {
   name: string; shape: GeofenceShape; color: string; visible: boolean; speedLimitKmh: number | null;
   polygon: GeofencePoint[]; center: GeofencePoint | null; radiusM: number | null;
-  alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
+  alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[]; groupId: string | null;
 }
 
 export const EMPTY_DRAFT: GeofenceDraft = {
   name: '', shape: 'polygon', color: DEFAULT_GEOFENCE_COLOR, visible: true, speedLimitKmh: null,
-  polygon: [], center: null, radiusM: null, alertOnEnter: true, alertOnExit: true, vehicleIds: [],
+  polygon: [], center: null, radiusM: null, alertOnEnter: true, alertOnExit: true, vehicleIds: [], groupId: null,
 };
 
 /** Opens the form on an existing zone with everything the row already holds. */
@@ -125,5 +126,6 @@ export function draftFrom(fence: Geofence): GeofenceDraft {
     speedLimitKmh: fence.speedLimitKmh, polygon: fence.polygon ?? [],
     center: fence.centerLat != null && fence.centerLon != null ? { lat: fence.centerLat, lon: fence.centerLon } : null,
     radiusM: fence.radiusM, alertOnEnter: fence.alertOnEnter, alertOnExit: fence.alertOnExit, vehicleIds: fence.vehicleIds,
+    groupId: fence.groupId ?? null,
   };
 }

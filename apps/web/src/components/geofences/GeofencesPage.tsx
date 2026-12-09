@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import type { Geofence, GeofencePoint, Vehicle } from '@/lib/types';
+import type { Geofence, GeofenceGroup, GeofencePoint, Vehicle } from '@/lib/types';
 import {
   canSaveDraft, distanceMeters, draftFrom, EMPTY_DRAFT, toFenceBody, visibleRows,
   type GeofenceDraft, type GeofenceSortKey,
@@ -16,6 +16,7 @@ import { GeofenceForm } from './GeofenceForm';
 import { GeofenceTable } from './GeofenceTable';
 import { ConfirmDialog } from './ConfirmDialog';
 import { VehiclesDialog } from './VehiclesDialog';
+import { GroupDialog } from './GroupDialog';
 
 const GeofenceMap = dynamic(() => import('./GeofenceMap'), { ssr: false });
 
@@ -40,6 +41,9 @@ export function GeofencesPage() {
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<Geofence | null>(null);
   const [linking, setLinking] = useState<Geofence | null>(null);
+  const [groups, setGroups] = useState<GeofenceGroup[]>([]);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<GeofenceSortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [folded, setFolded] = useState(false);
@@ -49,7 +53,18 @@ export function GeofencesPage() {
   const isAdmin = tokenRole() === 'admin';
 
   const load = useCallback(async () => setFences(await api<Geofence[]>('/geofences')), []);
-  useEffect(() => { void load(); api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, [load]);
+  const loadGroups = useCallback(async () => setGroups(await api<GeofenceGroup[]>('/geofences/groups')), []);
+  useEffect(() => {
+    void load();
+    void loadGroups();
+    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
+  }, [load, loadGroups]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   const rows = useMemo(() => visibleRows(fences, query, true), [fences, query]);
   const drawn = useMemo(() => (showZones ? rows.filter((f) => f.visible) : []), [rows, showZones]);
@@ -76,6 +91,7 @@ export function GeofencesPage() {
       if (form.mode === 'edit' && form.id) await api(`/geofences/${form.id}`, { method: 'PATCH', body: JSON.stringify(body) });
       else await api('/geofences', { method: 'POST', body: JSON.stringify(body) });
       await load();
+      setToast(t.geofences.groupSaved);
       closeForm();
     } catch (e) {
       setError(e instanceof Error ? e.message : t.common.error);
@@ -141,13 +157,20 @@ export function GeofencesPage() {
           onToggleVisible={toggleVisible} menuFor={menuFor} canEdit={isAdmin}
           replacing={form !== null} folded={folded} onFold={setFolded}>
           {form && (
-            <GeofenceForm mode={form.mode} draft={draft}
+            <GeofenceForm mode={form.mode} draft={draft} groups={groups}
               onChange={(patch) => { if (patch.shape) setShapeDone(false); setDraft((d) => ({ ...d, ...patch })); }}
+              onAddGroup={() => setGroupOpen(true)}
               onCancel={closeForm} onSave={save} saving={saving} error={error}
               canSave={canSaveDraft(draft)} />
           )}
         </GeofencePanel>
       </div>
+
+      {form && !shapeDone && (draft.shape === 'polygon' ? draft.polygon.length === 0 : draft.center === null) && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-[8px] bg-[#0A152F]/85 px-3 py-1.5 text-[12px] font-medium text-white shadow-lg">
+          {t.geofences.drawHint}
+        </div>
+      )}
 
       {confirm && (
         <ConfirmDialog title={t.geofences.confirmTitle} body={t.geofences.confirmBody} confirm={t.geofences.confirmYes}
@@ -155,6 +178,19 @@ export function GeofencesPage() {
       )}
       {linking && (
         <VehiclesDialog vehicles={vehicles} selected={linking.vehicleIds} onSave={(ids) => void linkVehicles(ids)} onClose={() => setLinking(null)} />
+      )}
+
+      {groupOpen && (
+        <GroupDialog open group={null} zones={fences}
+          onClose={() => setGroupOpen(false)}
+          onSaved={(created) => { setDraft((d) => ({ ...d, groupId: created.id })); void loadGroups(); setToast(t.geofences.groupSaved); }} />
+      )}
+
+      {toast && (
+        <div role="status"
+          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
+          {toast}
+        </div>
       )}
     </div>
   );

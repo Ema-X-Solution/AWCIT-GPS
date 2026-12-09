@@ -1,10 +1,13 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@awcit/db';
 import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
+import { mapPrismaError } from '../common/prisma-errors';
 import { assertShape, GeofenceShape } from './geofence-shape';
+import { CreateGeofenceGroupDto, GeofenceGroupsQuery, RenameGeofenceGroupDto, SetGeofenceGroupZonesDto } from './geofence-groups.dto';
+import { GeofenceGroupsService } from './geofence-groups.service';
 
 class FencePointDto {
   @IsLatitude() lat!: number;
@@ -25,6 +28,8 @@ class GeofenceDto {
   @IsOptional() @IsBoolean() alertOnEnter?: boolean;
   @IsOptional() @IsBoolean() alertOnExit?: boolean;
   @IsOptional() @IsArray() @ArrayUnique() @IsUUID('all', { each: true }) vehicleIds?: string[];
+  /** The zone group the zone belongs to; null takes it out of any group. */
+  @IsOptional() @IsUUID('all') groupId?: string | null;
 }
 
 class UpdateGeofenceDto {
@@ -40,37 +45,75 @@ class UpdateGeofenceDto {
   @IsOptional() @IsBoolean() alertOnEnter?: boolean;
   @IsOptional() @IsBoolean() alertOnExit?: boolean;
   @IsOptional() @IsArray() @ArrayUnique() @IsUUID('all', { each: true }) vehicleIds?: string[];
+  /** The zone group the zone belongs to; null takes it out of any group. */
+  @IsOptional() @IsUUID('all') groupId?: string | null;
 }
 
 class VisibilityDto {
   @IsBoolean() visible!: boolean;
 }
 
+const UNKNOWN_GROUP = 'المجموعة غير موجودة';
+
 @Controller('geofences')
 export class GeofencesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly groups: GeofenceGroupsService,
+  ) {}
 
   @Get()
   async list() {
     const rows = await this.prisma.geofence.findMany({
-      include: { vehicles: { select: { vehicleId: true } } },
+      include: { vehicles: { select: { vehicleId: true } }, group: { select: { id: true, name: true } } },
       orderBy: { name: 'asc' },
     });
-    return rows.map(({ vehicles, ...g }) => ({ ...g, vehicleIds: vehicles.map((v) => v.vehicleId) }));
+    return rows.map(({ vehicles, group, ...g }) => ({
+      ...g,
+      groupId: group?.id ?? null,
+      groupName: group?.name ?? null,
+      vehicleIds: vehicles.map((v) => v.vehicleId),
+    }));
   }
+
+  // --- Zone groups live under /geofences/groups, so they are declared before the :id routes. ---
+
+  @Get('groups')
+  listGroups(@Query() query: GeofenceGroupsQuery) { return this.groups.list(query); }
+
+  @AdminOnly() @Post('groups')
+  createGroup(@Body() dto: CreateGeofenceGroupDto) { return this.groups.create(dto); }
+
+  @AdminOnly() @Patch('groups/:id')
+  renameGroup(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RenameGeofenceGroupDto) {
+    return this.groups.rename(id, dto.name);
+  }
+
+  @AdminOnly() @Put('groups/:id/zones')
+  setGroupZones(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetGeofenceGroupZonesDto) {
+    return this.groups.setZones(id, dto.geofenceIds);
+  }
+
+  @AdminOnly() @Delete('groups/:id') @HttpCode(204)
+  async removeGroup(@Param('id', ParseUUIDPipe) id: string) { await this.groups.remove(id); }
 
   @AdminOnly()
   @Post()
   async create(@Body() dto: GeofenceDto) {
     assertShape(dto);
-    const { vehicleIds = [], polygon, ...data } = dto;
-    return this.prisma.geofence.create({
-      data: {
-        ...data,
-        polygon: polygon ? (polygon.map((p) => ({ lat: p.lat, lon: p.lon })) as unknown as Prisma.InputJsonValue) : undefined,
-        vehicles: { create: vehicleIds.map((vehicleId) => ({ vehicleId })) },
-      },
-    });
+    const { vehicleIds = [], polygon, groupId, ...data } = dto;
+    try {
+      return await this.prisma.geofence.create({
+        data: {
+          ...data,
+          groupId: groupId ?? null,
+          polygon: polygon ? (polygon.map((p) => ({ lat: p.lat, lon: p.lon })) as unknown as Prisma.InputJsonValue) : undefined,
+          vehicles: { create: vehicleIds.map((vehicleId) => ({ vehicleId })) },
+        },
+      });
+    } catch (error) {
+      throw mapPrismaError(error, { foreignKey: UNKNOWN_GROUP });
+    }
   }
 
   @AdminOnly()
@@ -79,17 +122,22 @@ export class GeofencesController {
     const current = await this.prisma.geofence.findUniqueOrThrow({ where: { id } });
     const merged = { ...current, ...dto } as GeofenceDto;
     assertShape(merged);
-    const { vehicleIds, polygon, ...data } = dto;
-    return this.prisma.geofence.update({
-      where: { id },
-      data: {
-        ...data,
-        ...(polygon !== undefined ? { polygon: polygon === null ? Prisma.DbNull : (polygon.map((p) => ({ lat: p.lat, lon: p.lon })) as unknown as Prisma.InputJsonValue) } : {}),
-        ...(vehicleIds
-          ? { vehicles: { deleteMany: {}, create: vehicleIds.map((vehicleId) => ({ vehicleId })) } }
-          : {}),
-      },
-    });
+    const { vehicleIds, polygon, groupId, ...data } = dto;
+    try {
+      return await this.prisma.geofence.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(groupId !== undefined ? { groupId } : {}),
+          ...(polygon !== undefined ? { polygon: polygon === null ? Prisma.DbNull : (polygon.map((p) => ({ lat: p.lat, lon: p.lon })) as unknown as Prisma.InputJsonValue) } : {}),
+          ...(vehicleIds
+            ? { vehicles: { deleteMany: {}, create: vehicleIds.map((vehicleId) => ({ vehicleId })) } }
+            : {}),
+        },
+      });
+    } catch (error) {
+      throw mapPrismaError(error, { foreignKey: UNKNOWN_GROUP });
+    }
   }
 
   /** The eye in the list and the table: one field, no need to send the whole zone back. */

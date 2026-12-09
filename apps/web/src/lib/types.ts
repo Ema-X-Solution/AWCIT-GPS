@@ -68,6 +68,12 @@ export interface Geofence {
   centerLat: number | null; centerLon: number | null; radiusM: number | null;
   polygon: GeofencePoint[] | null;
   alertOnEnter: boolean; alertOnExit: boolean; vehicleIds: string[];
+  groupId: string | null; groupName: string | null;
+}
+
+/** A named set of zones (مجموعة الحدود الجغرافية): the form's group picker and the groups page. */
+export interface GeofenceGroup {
+  id: string; name: string; zoneCount: number; zoneIds: string[]; updatedAt?: string;
 }
 
 /** The sort keys the table endpoint accepts, mapped to its own columns. */
