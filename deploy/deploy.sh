@@ -11,13 +11,6 @@ cd "$(dirname "$0")/.."
 
 NEW="${1:?usage: deploy.sh <image:tag>}"
 COMPOSE=(docker compose -f docker-compose.yml)
-# The server still carries a docker-compose.override.yml from the single-container layout (it mapped
-# the host ports the old proxy needed). The slot layout publishes no host ports, and an override that
-# still names api/web would add services with no image, so it is reported and left out.
-if [ -f docker-compose.override.yml ]; then
-  log "ignoring the server's docker-compose.override.yml:"
-  sed -n '1,20p' docker-compose.override.yml | while IFS= read -r line; do log "    $line"; done
-fi
 PROXY=awcit-front-proxy
 PROXY_CONF=/etc/nginx/conf.d/awcit-https.conf
 # Deliberately not *.conf: nginx includes /etc/nginx/conf.d/*.conf at the http level, and `set`
@@ -29,6 +22,15 @@ IMAGE_FILE=.current-image
 PROJECT=awcit-gps
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+
+# The server still carries a docker-compose.override.yml from the single-container layout (it mapped
+# the host ports the old proxy needed). The slot layout publishes no host ports, and an override that
+# still names api/web would add services with no image, so it is reported and left out. This has to
+# sit after log() is defined: bash runs top-down, and the first version called log() before it existed.
+if [ -f docker-compose.override.yml ]; then
+  log "ignoring the server's docker-compose.override.yml:"
+  sed -n '1,20p' docker-compose.override.yml | while IFS= read -r line; do log "    $line"; done
+fi
 
 ACTIVE="$(cat "$STATE_FILE" 2>/dev/null || true)"
 case "$ACTIVE" in
