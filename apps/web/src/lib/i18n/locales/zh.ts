@@ -56,7 +56,7 @@ export const zh: Strings = {
     search: '搜索', empty: '未找到任何数据。',
     name: '名称', namePlaceholder: '输入名称...', description: '描述', descriptionPlaceholder: '输入描述...',
     group: '分组', chooseGroup: '选择分组...', addGroup: '添加分组', groupName: '分组名称',
-    icon: '图标标记', color: '颜色', save: '保存', cancel: '取消', edit: '编辑', remove: '删除', options: '选项',
+    icon: '图标标记', color: '颜色', save: '保存', colorSwatch: '颜色选择器', cancel: '取消', edit: '编辑', remove: '删除', options: '选项',
     pickPoint: '点击地图放置地标。', pickLine: '点击开始绘制线路。',
     points: (n: number) => `${n} 个点`, undoPoint: '删除最后一个点',
     perPage: (n: number) => `每页 ${n} 项`, jumpToPage: '跳到页面',

@@ -56,7 +56,7 @@ export const en: Strings = {
     search: 'Search', empty: 'No data found.',
     name: 'Name', namePlaceholder: 'Enter the name...', description: 'Description', descriptionPlaceholder: 'Enter the description...',
     group: 'Group', chooseGroup: 'Choose a group...', addGroup: 'Add group', groupName: 'Group name',
-    icon: 'Icon marker', color: 'Colour', save: 'Save', cancel: 'Cancel', edit: 'Edit', remove: 'Delete', options: 'Options',
+    icon: 'Icon marker', color: 'Colour', colorSwatch: 'Colour picker', save: 'Save', cancel: 'Cancel', edit: 'Edit', remove: 'Delete', options: 'Options',
     pickPoint: 'Click the map to place the landmark.', pickLine: 'Click to start drawing the line.',
     points: (n: number) => `${n} points`, undoPoint: 'Remove the last point',
     perPage: (n: number) => `${n} items per page`, jumpToPage: 'Go to page',

@@ -47,6 +47,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
   const [toast, setToast] = useState<string | null>(null);
   const [iconPage, setIconPage] = useState(0);
   const iconPageCount = Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE);
+  const swatch = /^#[0-9a-fA-F]{6}$/.test(road.color) ? road.color : '#1938ff';
 
   const load = useCallback(async () => {
     const [pins, lines] = await Promise.all([
@@ -272,8 +273,15 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
           <>
             <label className="block">
               <span className="mb-1 block text-[12px] font-medium text-ink">{m.color}</span>
-              <input type="color" value={road.color} onChange={(e) => setRoad((d) => ({ ...d, color: e.target.value }))}
-                aria-label={m.color} className="h-[34px] w-full cursor-pointer rounded-[8px] border border-line bg-shell px-1" />
+              <div className="flex h-[34px] items-center gap-2 rounded-[8px] border border-line bg-shell px-2" dir="ltr">
+                <input value={road.color} onChange={(e) => setRoad((d) => ({ ...d, color: e.target.value }))}
+                  aria-label={m.color} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none" />
+                <label className="relative grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-full border border-line"
+                  style={{ background: swatch }}>
+                  <input type="color" value={swatch} onChange={(e) => setRoad((d) => ({ ...d, color: e.target.value }))}
+                    aria-label={m.colorSwatch} className="absolute inset-0 cursor-pointer opacity-0" />
+                </label>
+              </div>
             </label>
             {groupSelect(road.groupId, (id) => setRoad((d) => ({ ...d, groupId: id })))}
             <div className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5">

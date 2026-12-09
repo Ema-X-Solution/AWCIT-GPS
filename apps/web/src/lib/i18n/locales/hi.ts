@@ -56,7 +56,7 @@ export const hi: Strings = {
     search: 'खोज', empty: 'कोई डेटा नहीं मिला।',
     name: 'नाम', namePlaceholder: 'नाम दर्ज करें...', description: 'विवरण', descriptionPlaceholder: 'विवरण दर्ज करें...',
     group: 'समूह', chooseGroup: 'समूह चुनें...', addGroup: 'समूह जोड़ें', groupName: 'समूह का नाम',
-    icon: 'आइकन चिह्न', color: 'रंग', save: 'सहेजें', cancel: 'रद्द करें', edit: 'संपादित करें', remove: 'हटाएं', options: 'विकल्प',
+    icon: 'आइकन चिह्न', color: 'रंग', save: 'सहेजें', colorSwatch: 'रंग चयनकर्ता', cancel: 'रद्द करें', edit: 'संपादित करें', remove: 'हटाएं', options: 'विकल्प',
     pickPoint: 'स्थान तय करने के लिए मानचित्र पर क्लिक करें।', pickLine: 'रेखा खींचना शुरू करने के लिए क्लिक करें।',
     points: (n: number) => `${n} बिंदु`, undoPoint: 'अंतिम बिंदु हटाएं',
     perPage: (n: number) => `प्रति पृष्ठ ${n} आइटम`, jumpToPage: 'पृष्ठ पर जाएं',
