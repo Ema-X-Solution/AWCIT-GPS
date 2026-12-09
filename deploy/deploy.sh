@@ -11,7 +11,13 @@ cd "$(dirname "$0")/.."
 
 NEW="${1:?usage: deploy.sh <image:tag>}"
 COMPOSE=(docker compose -f docker-compose.yml)
-if [ -f docker-compose.override.yml ]; then COMPOSE+=(-f docker-compose.override.yml); fi
+# The server still carries a docker-compose.override.yml from the single-container layout (it mapped
+# the host ports the old proxy needed). The slot layout publishes no host ports, and an override that
+# still names api/web would add services with no image, so it is reported and left out.
+if [ -f docker-compose.override.yml ]; then
+  log "ignoring the server's docker-compose.override.yml:"
+  sed -n '1,20p' docker-compose.override.yml | while IFS= read -r line; do log "    $line"; done
+fi
 PROXY=awcit-front-proxy
 PROXY_CONF=/etc/nginx/conf.d/awcit-https.conf
 # Deliberately not *.conf: nginx includes /etc/nginx/conf.d/*.conf at the http level, and `set`
