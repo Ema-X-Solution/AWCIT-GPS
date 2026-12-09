@@ -11,6 +11,11 @@ interface PublicShare {
   reason?: 'revoked' | 'expired';
   name?: string;
   expiresAt?: string | null;
+  vehicles?: {
+    id: string; name: string; plate: string | null; lat: number | null; lon: number | null;
+    speedKmh: number | null; heading: number | null; lastPositionAt: string | null;
+    address: string | null; ignition: boolean | null;
+  }[];
   vehicle?: {
     id: string; name: string; plate: string | null; lat: number | null; lon: number | null;
     speedKmh: number | null; heading: number | null; lastPositionAt: string | null;
@@ -37,21 +42,24 @@ export default function SharePage() {
       .catch(() => setError(true));
   }, [token]);
 
+  /** Every vehicle the link covers; the api sends the whole set. */
+  const covered = data?.vehicles ?? (data?.vehicle ? [data.vehicle] : []);
   const vehicles = useMemo<Vehicle[]>(() => {
-    const v = data?.vehicle;
-    if (!v) return [];
     // Only the fields the map draws are known here; the rest of the row never leaves the api.
-    return [{
+    return covered.map((v) => ({
       id: v.id, name: v.name, plate: v.plate, lat: v.lat, lon: v.lon, speedKmh: v.speedKmh,
       heading: v.heading, lastPositionAt: v.lastPositionAt, address: v.address, ignition: v.ignition,
-    } as unknown as Vehicle];
-  }, [data]);
+    } as unknown as Vehicle));
+  }, [covered]);
 
   return (
     <div className="flex h-dvh flex-col bg-shell">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-        <h1 className="text-[16px] font-bold text-ink">{data?.vehicle?.name ?? t.share.watchTitle}</h1>
-        {data?.vehicle?.plate && <span className="text-[12.5px] text-ink-dim">{data.vehicle.plate}</span>}
+        <h1 className="text-[16px] font-bold text-ink">
+          {covered.length > 1 ? `${covered.length} ${t.share.tabDevices}` : (covered[0]?.name ?? t.share.watchTitle)}
+        </h1>
+        {covered.length === 1 && covered[0]?.plate && <span className="text-[12.5px] text-ink-dim">{covered[0].plate}</span>}
+        {covered.length > 1 && <span className="text-[12.5px] text-ink-dim">{covered.map((v) => v.name).join(' · ')}</span>}
         <span className="rounded-full bg-shell-2 px-2.5 py-1 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{t.share.readOnly}</span>
         {data?.vehicle?.lastPositionAt && (
           <span className="ms-auto text-[12px] text-ink-dim">

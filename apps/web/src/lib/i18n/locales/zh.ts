@@ -40,6 +40,7 @@ export const zh: Strings = {
     noVehicles: '未分配车辆', accountsHint: '选择该账户可见的车辆。未分配即看不到任何车辆。',
     rowActions: '链接操作', copyLink: '复制链接', openLink: '打开链接', extend: '延长',
     rowEdit: '编辑', rowPreview: '预览', rowDelete: '删除', confirm: '确认',
+    tabMain: '主要', tabDevices: '设备', tabZones: '地理围栏', selectAll: '全选', clearAll: '取消全选',
     expiresLabelPlain: '到期日期',
     description: '描述', descriptionPlaceholder: '输入描述...',
     emails: '电子邮件', emailsPlaceholder: '输入电子邮件...',

@@ -40,6 +40,7 @@ export const en: Strings = {
     noVehicles: 'No vehicles assigned', accountsHint: 'Pick the vehicles this account may see. Nothing assigned means it sees nothing.',
     rowActions: 'Link actions', copyLink: 'Copy link', openLink: 'Open link', extend: 'Extend',
     rowEdit: 'Edit', rowPreview: 'Preview', rowDelete: 'Delete', confirm: 'Confirm',
+    tabMain: 'Main', tabDevices: 'Devices', tabZones: 'Geofences', selectAll: 'Select all', clearAll: 'Clear all',
     expiresLabelPlain: 'Expiry date',
     description: 'Description', descriptionPlaceholder: 'Add a description...',
     emails: 'Email', emailsPlaceholder: 'Add an email...',

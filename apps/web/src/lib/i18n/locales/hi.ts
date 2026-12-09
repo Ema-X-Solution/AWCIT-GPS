@@ -40,6 +40,7 @@ export const hi: Strings = {
     noVehicles: 'कोई वाहन नहीं सौंपा गया', accountsHint: 'इस खाते को दिखने वाले वाहन चुनें। कुछ भी न चुनने पर कुछ नहीं दिखेगा।',
     rowActions: 'लिंक क्रियाएँ', copyLink: 'लिंक कॉपी करें', openLink: 'लिंक खोलें', extend: 'बढ़ाएँ',
     rowEdit: 'संपादित करें', rowPreview: 'पूर्वावलोकन', rowDelete: 'हटाएं', confirm: 'पुष्टि करें',
+    tabMain: 'मुख्य', tabDevices: 'डिवाइस', tabZones: 'भू-सीमाएं', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएं',
     expiresLabelPlain: 'समाप्ति तिथि',
     description: 'विवरण', descriptionPlaceholder: 'विवरण दर्ज करें...',
     emails: 'ईमेल', emailsPlaceholder: 'ईमेल दर्ज करें...',
