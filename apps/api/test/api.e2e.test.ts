@@ -78,6 +78,26 @@ run('api end to end', () => {
     await prisma.vehicle.delete({ where: { id: v.body.id } });
   });
 
+  test('an admin hands a viewer their vehicles from the accounts list', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية الحساب' }).expect(201);
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+
+    const list = await request(app.getHttpServer()).get('/users').set(auth).expect(200);
+    expect(list.body.find((u: { email: string }) => u.email === 'viewer@awcit.test')).toBeTruthy();
+
+    const set = await request(app.getHttpServer()).put(`/users/${viewer.id}/vehicles`).set(auth)
+      .send({ vehicleIds: [v.body.id] }).expect(200);
+    expect(set.body.vehicleIds).toEqual([v.body.id]);
+
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const seen = await request(app.getHttpServer()).get('/vehicles').set({ Authorization: `Bearer ${viewerToken}` }).expect(200);
+    expect(seen.body.map((x: { id: string }) => x.id)).toEqual([v.body.id]);
+
+    await request(app.getHttpServer()).put(`/users/${viewer.id}/vehicles`).set(auth).send({ vehicleIds: [] }).expect(200);
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
   test('a viewer sees only the vehicles shared with them', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const shared = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية العميل' }).expect(201);
@@ -115,6 +135,12 @@ run('api end to end', () => {
 
     const list = await request(app.getHttpServer()).get(`/shares?vehicleId=${v.body.id}`).set(auth).expect(200);
     expect(list.body).toHaveLength(1);
+
+    // The row menu's تمديد moves the end date.
+    const later = new Date(Date.now() + 10 * 864e5).toISOString();
+    const extended = await request(app.getHttpServer()).patch(`/shares/${made.body.id}`).set(auth)
+      .send({ expiresAt: later }).expect(200);
+    expect(extended.body.expiresAt.slice(0, 10)).toBe(later.slice(0, 10));
 
     // The public page needs no token, and answers with the vehicle only.
     const open = await request(app.getHttpServer()).get(`/public/shares/${made.body.token}`).expect(200);

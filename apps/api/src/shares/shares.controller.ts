@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { IsISO8601, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AdminOnly, Public } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
@@ -8,6 +8,11 @@ import { PrismaService } from '../common/prisma.service';
 class CreateShareDto {
   @IsString() @MinLength(1) @MaxLength(80) name!: string;
   /** The last day the link works; nothing means it does not expire. */
+  @IsOptional() @IsISO8601() expiresAt?: string | null;
+}
+
+/** A new end date for a link; nothing means it stops expiring. */
+class ExtendShareDto {
   @IsOptional() @IsISO8601() expiresAt?: string | null;
 }
 
@@ -63,6 +68,18 @@ export class SharesController {
       include: { vehicle: { select: { name: true, plate: true } } },
     });
     return toRow(created);
+  }
+
+  /** Moves the end date, which is the menu's تمديد. */
+  @AdminOnly()
+  @Patch('shares/:id')
+  async extend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ExtendShareDto) {
+    const row = await this.prisma.vehicleShare.update({
+      where: { id },
+      data: { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null },
+      include: { vehicle: { select: { name: true, plate: true } } },
+    });
+    return toRow(row);
   }
 
   /** Ends the link now. The row stays, so the screen can still show it as ended. */
