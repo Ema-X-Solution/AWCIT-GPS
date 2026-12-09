@@ -1,4 +1,5 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query, BadRequestException, Req } from '@nestjs/common';
+import { Actor, assertVehicleAccess } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 
 /** A whole number in [1, max], or the fallback when the caller sent nothing. */
@@ -18,6 +19,9 @@ function isoDate(value: string | undefined, name: string): Date | undefined {
   return d;
 }
 
+/** The request, as far as these routes read it. */
+type Authed = { user: Actor };
+
 @Controller('vehicles/:id')
 export class PositionsController {
   constructor(private readonly prisma: PrismaService) {}
@@ -25,11 +29,13 @@ export class PositionsController {
   /** History for a time range, valid GPS points only, oldest first. Capped to keep responses small. */
   @Get('positions')
   async positions(
+    @Req() req: Authed,
     @Param('id', ParseUUIDPipe) id: string,
     @Query('from') from: string,
     @Query('to') to: string,
     @Query('limit') limit?: string,
   ) {
+    await assertVehicleAccess(this.prisma, req.user, id);
     const f = isoDate(from, 'from'), t = isoDate(to, 'to');
     if (!f || !t) throw new BadRequestException('from and to must be ISO dates');
     const rows = await this.prisma.position.findMany({
@@ -46,12 +52,14 @@ export class PositionsController {
    * that needs the whole range asks for the larger page instead of silently totalling a cut list.
    */
   @Get('trips')
-  trips(
+  async trips(
+    @Req() req: Authed,
     @Param('id', ParseUUIDPipe) id: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('limit') limit?: string,
   ) {
+    await assertVehicleAccess(this.prisma, req.user, id);
     const f = isoDate(from, 'from'), t = isoDate(to, 'to');
     return this.prisma.trip.findMany({
       where: {

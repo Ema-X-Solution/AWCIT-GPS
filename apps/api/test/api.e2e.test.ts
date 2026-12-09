@@ -61,6 +61,9 @@ run('api end to end', () => {
     const alert = await prisma.alert.create({ data: { type: 'overspeed', vehicleId: v.body.id, occurredAt: new Date(), data: { speedKmh: 120, limitKmh: 90 } } });
     const viewerToken = (await login('viewer@awcit.test')).body.token;
     const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
+    // The viewer sees this vehicle only because it is shared with them.
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+    await prisma.vehicleAccess.create({ data: { vehicleId: v.body.id, userId: viewer.id } });
 
     await request(app.getHttpServer()).post(`/alerts/${alert.id}/read`).set(viewerAuth).expect(201);
     const forViewer = await request(app.getHttpServer()).get('/alerts?unread=true').set(viewerAuth).expect(200);
@@ -73,6 +76,33 @@ run('api end to end', () => {
     expect(readForAdmin.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
     // Leave the fleet as the later tests expect to find it.
     await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
+  test('a viewer sees only the vehicles shared with them', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const shared = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية العميل' }).expect(201);
+    const hidden = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية تانية' }).expect(201);
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
+
+    // Nothing shared yet: a viewer account gets an empty fleet, not everybody's.
+    const before = await request(app.getHttpServer()).get('/vehicles').set(viewerAuth).expect(200);
+    expect(before.body).toHaveLength(0);
+    await request(app.getHttpServer()).get(`/vehicles/${hidden.body.id}`).set(viewerAuth).expect(404);
+    await request(app.getHttpServer()).get(`/vehicles/${hidden.body.id}/positions?from=2026-01-01&to=2026-01-02`).set(viewerAuth).expect(404);
+
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+    await request(app.getHttpServer()).put(`/vehicles/${shared.body.id}/access`).set(auth)
+      .send({ userIds: [viewer.id] }).expect(200);
+
+    const after = await request(app.getHttpServer()).get('/vehicles').set(viewerAuth).expect(200);
+    expect(after.body.map((v: { id: string }) => v.id)).toEqual([shared.body.id]);
+    await request(app.getHttpServer()).get(`/vehicles/${shared.body.id}`).set(viewerAuth).expect(200);
+    // The admin still sees both.
+    const all = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
+    expect(all.body).toHaveLength(2);
+
+    await prisma.vehicle.deleteMany({ where: { id: { in: [shared.body.id, hidden.body.id] } } });
   });
 
   test('admin creates a vehicle and device, list shows status offline', async () => {

@@ -1,9 +1,10 @@
 import { Controller, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { AlertType } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 
 /** The signed-in account, set by the auth guard. */
-type Authed = { user: { sub: string } };
+type Authed = { user: Actor };
 
 @Controller('alerts')
 export class AlertsController {
@@ -17,8 +18,11 @@ export class AlertsController {
     @Query('vehicleId') vehicleId?: string,
   ) {
     const userId = req.user.sub;
+    const scope = await vehicleScope(this.prisma, req.user);
     const rows = await this.prisma.alert.findMany({
       where: {
+        // Only alerts about vehicles this account may see.
+        ...(scope === null ? {} : { vehicleId: { in: scope } }),
         ...(type && type in AlertType ? { type: type as AlertType } : {}),
         // "Unread" is now a question about this account: one person reading an alert no longer
         // hides it from everyone else.
@@ -49,8 +53,9 @@ export class AlertsController {
   @Post('read-all')
   async markAllRead(@Req() req: Authed) {
     const userId = req.user.sub;
+    const scope = await vehicleScope(this.prisma, req.user);
     const unread = await this.prisma.alert.findMany({
-      where: { reads: { none: { userId } } },
+      where: { reads: { none: { userId } }, ...(scope === null ? {} : { vehicleId: { in: scope } }) },
       select: { id: true },
       take: 5000,
     });

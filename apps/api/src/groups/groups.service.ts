@@ -23,26 +23,31 @@ export function normalizeGroupName(name: string): string {
 export class VehicleGroupsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private view(g: GroupRow) {
+  private view(g: GroupRow, visible: (ids: string[]) => string[] = (ids) => ids) {
+    const memberIds = visible(g.vehicles.map((v) => v.id));
     return {
       id: g.id,
       name: g.name,
-      memberCount: g.vehicles.length,
-      memberIds: g.vehicles.map((v) => v.id),
+      memberCount: memberIds.length,
+      memberIds,
       updatedAt: g.updatedAt,
     };
   }
 
-  private ctx(now: Date = new Date()): QueryContext {
+  private ctx(now: Date = new Date(), scope: string[] | null = null): QueryContext {
     return {
+      scope,
       now,
       offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
       today: startOfDay(now),
     };
   }
 
-  async list(query: VehicleGroupsQuery = {}) {
+  async list(query: VehicleGroupsQuery = {}, scope: string[] | null = null) {
     const and: Prisma.VehicleGroupWhereInput[] = [];
+    // A customer sees the groups that hold vehicles they may see, and only those members.
+    const visible = (ids: string[]) => (scope === null ? ids : ids.filter((id) => scope.includes(id)));
+    if (scope !== null) and.push({ vehicles: { some: { id: { in: scope } } } });
     const text = query.q?.trim();
     if (text) and.push({ name: { contains: text, mode: 'insensitive' } });
     // "with devices" in the platform: the groups that hold these vehicles.
@@ -80,14 +85,14 @@ export class VehicleGroupsService {
     });
     if (query.minVehicles !== undefined) rows = rows.filter((g) => g.vehicles.length >= query.minVehicles!);
     if (query.maxVehicles !== undefined) rows = rows.filter((g) => g.vehicles.length <= query.maxVehicles!);
-    if (!filtered) return rows.map((g) => this.view(g));
+    if (!filtered) return rows.map((g) => this.view(g, visible));
 
     const counts = await this.prisma.$queryRaw<{ groupId: string | null; count: number }[]>(
-      groupMatchCountsSql(vehicleFilter, this.ctx()),
+      groupMatchCountsSql(vehicleFilter, this.ctx(new Date(), scope)),
     );
     const byGroup = new Map(counts.map((c) => [c.groupId ?? 'none', Number(c.count)]));
     return rows
-      .map((g) => ({ ...this.view(g), matchedCount: byGroup.get(g.id) ?? 0 }))
+      .map((g) => ({ ...this.view(g, visible), matchedCount: byGroup.get(g.id) ?? 0 }))
       .filter((g) => g.matchedCount > 0);
   }
 
