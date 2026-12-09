@@ -6,8 +6,12 @@ export interface Share {
   emails: string | null;
   token: string;
   path: string;
-  vehicleId: string;
+  vehicleId: string | null;
   vehicleName: string;
+  /** Every vehicle the link covers; the single fields above mirror the first one. */
+  vehicles: { id: string; name: string; plate: string | null }[];
+  vehicleIds: string[];
+  geofenceIds: string[];
   plate: string | null;
   expiresAt: string | null;
   expired: boolean;

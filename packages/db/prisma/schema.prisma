@@ -90,7 +90,7 @@ model Vehicle {
   geofences GeofenceVehicle[]
   group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
-  shares    VehicleShare[]
+  shares    VehicleShareDevice[]
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -173,6 +173,8 @@ model Geofence {
   group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
 
+  shareLinks VehicleShareGeofence[]
+
   @@index([groupId])
   @@map("geofences")
 }
@@ -225,20 +227,46 @@ model Alert {
 // A share link for one vehicle, the way the platform's مشاركة screen hands a customer a link to
 // watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at.
 model VehicleShare {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  vehicleId  String    @map("vehicle_id") @db.Uuid
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
   description String?
   emails      String?
   token       String    @unique
-  expiresAt  DateTime? @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  vehicles  VehicleShareDevice[]
+  geofences VehicleShareGeofence[]
 
-  @@index([vehicleId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
   @@map("vehicle_shares")
+}
+
+// A link covers a set of vehicles, the way the platform's share form does: the devices tab picks them.
+model VehicleShareDevice {
+  shareId   String @map("share_id") @db.Uuid
+  vehicleId String @map("vehicle_id") @db.Uuid
+
+  share   VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  vehicle Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, vehicleId])
+  @@index([vehicleId])
+  @@map("vehicle_share_devices")
+}
+
+// The geofences tab: the zones the link draws.
+model VehicleShareGeofence {
+  shareId    String @map("share_id") @db.Uuid
+  geofenceId String @map("geofence_id") @db.Uuid
+
+  share    VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  geofence Geofence     @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, geofenceId])
+  @@index([geofenceId])
+  @@map("vehicle_share_geofences")
 }
 
 // Which account may see which vehicle: the platform hands a customer their own objects, not the fleet.
