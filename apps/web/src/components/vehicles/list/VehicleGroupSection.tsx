@@ -36,7 +36,7 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
     // Flat like the platform: the group is a plain 42px header, not a bordered card.
     // Each group is its own card, as the platform draws it: a hairline border with a 10px radius,
     // the header inside it and the rows below, with the header's divider only while it is open.
-    <li className="overflow-hidden rounded-[10px] border border-row-divider">
+    <li className="mb-2 overflow-hidden rounded-[10px] border border-row-divider last:mb-0">
       <div className={`flex h-[43px] items-center gap-2 px-2 transition-colors hover:bg-row-hover ${open ? 'border-b border-row-divider' : ''}`}>
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
           className="grid size-4 shrink-0 place-items-center">

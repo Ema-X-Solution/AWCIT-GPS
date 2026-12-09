@@ -131,7 +131,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
             <div className="rail-foot-group flex items-center gap-2">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[11.5px] font-semibold text-ink" title={me?.email}>{me?.email ?? t.account.title}</div>
+                <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={me?.email}>{me?.email ?? t.account.title}</div>
                 <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
               </div>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
