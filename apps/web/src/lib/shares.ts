@@ -2,6 +2,8 @@
 export interface Share {
   id: string;
   name: string;
+  description: string | null;
+  emails: string | null;
   token: string;
   path: string;
   vehicleId: string;

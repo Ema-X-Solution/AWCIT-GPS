@@ -32,8 +32,9 @@ export function SharingPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [editing, setEditing] = useState<Account | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [extending, setExtending] = useState<Share | null>(null);
-  const [newExpiry, setNewExpiry] = useState('');
+  const [editingShare, setEditingShare] = useState<Share | null>(null);
+  const [shareForm, setShareForm] = useState({ name: '', description: '', emails: '', expiresAt: '', active: true });
+  const [deleting, setDeleting] = useState<Share | null>(null);
 
   const load = useCallback(async () => {
     const query = new URLSearchParams();
@@ -74,22 +75,46 @@ export function SharingPage() {
     } catch { setCopied(null); }
   }
 
-  async function revoke(row: Share) {
-    await api(`/shares/${row.id}`, { method: 'DELETE' });
-    await load();
+  function startEdit(row: Share) {
+    setEditingShare(row);
+    setShareForm({
+      name: row.name,
+      description: row.description ?? '',
+      emails: row.emails ?? '',
+      expiresAt: row.expiresAt ? row.expiresAt.slice(0, 10) : '',
+      active: row.active,
+    });
   }
 
-  function startExtend(row: Share) {
-    setExtending(row);
-    setNewExpiry(row.expiresAt ? row.expiresAt.slice(0, 10) : '');
-  }
-
-  async function saveExtend() {
-    if (!extending) return;
+  /** Saves the share form: the same fields the platform's share dialog has. */
+  async function saveShare() {
+    if (!editingShare || !shareForm.name.trim()) return;
     setBusy(true);
     try {
-      await api(`/shares/${extending.id}`, { method: 'PATCH', body: JSON.stringify({ expiresAt: newExpiry || null }) });
-      setExtending(null);
+      await api(`/shares/${editingShare.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: shareForm.name.trim(),
+          description: shareForm.description.trim() || null,
+          emails: shareForm.emails.trim() || null,
+          expiresAt: shareForm.expiresAt || null,
+          active: shareForm.active,
+        }),
+      });
+      setEditingShare(null);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The delete action: the row is removed for good, after the confirmation. */
+  async function removeShare() {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await api(`/shares/${deleting.id}`, { method: 'DELETE' });
+      setDeleting(null);
       await load();
     } finally {
       setBusy(false);
@@ -186,10 +211,9 @@ export function SharingPage() {
                   <div className="flex items-center justify-end gap-1">
                     <RowMenu label={t.share.rowActions} soonLabel={t.nav.soon}
                       items={[
-                        { key: 'copy', label: t.share.copyLink, icon: 'share', onSelect: () => copy(row) },
-                        { key: 'open', label: t.share.openLink, icon: 'follow', onSelect: () => window.open(shareUrl(row.path), '_blank', 'noopener') },
-                        { key: 'extend', label: t.share.extend, icon: 'edit', onSelect: () => startExtend(row) },
-                        ...(row.active ? [{ key: 'end', label: t.share.revoke, icon: 'alerts' as const, onSelect: () => revoke(row) }] : []),
+                        { key: 'edit', label: t.share.rowEdit, icon: 'edit', onSelect: () => startEdit(row) },
+                        { key: 'preview', label: t.share.rowPreview, icon: 'follow', onSelect: () => window.open(shareUrl(row.path), '_blank', 'noopener') },
+                        { key: 'delete', label: t.share.rowDelete, icon: 'alerts', onSelect: () => setDeleting(row) },
                       ]} />
                   </div>
                 </td>
@@ -265,15 +289,50 @@ export function SharingPage() {
         </div>
       </Modal>
 
-      <Modal open={!!extending} title={t.share.extendTitle} onClose={() => setExtending(null)} closeLabel={t.share.cancel}>
+      <Modal open={!!editingShare} title={t.share.addTitle} onClose={() => setEditingShare(null)} closeLabel={t.share.cancel}>
         <div className="space-y-3">
-          <p className="text-[12.5px] text-ink-dim">{t.share.extendHint}</p>
-          <input type="date" value={newExpiry} onChange={(e) => setNewExpiry(e.target.value)} className={field} dir="ltr" />
+          <label className="flex items-center justify-end gap-2">
+            <span className={label}>{t.share.active}</span>
+            <input type="checkbox" className="size-4 accent-brand" checked={shareForm.active}
+              onChange={(e) => setShareForm((f) => ({ ...f, active: e.target.checked }))} />
+          </label>
+          <label className="block space-y-1">
+            <span className={label}>{t.share.expiresLabelPlain}</span>
+            <input type="date" value={shareForm.expiresAt} onChange={(e) => setShareForm((f) => ({ ...f, expiresAt: e.target.value }))}
+              className={field} dir="ltr" />
+          </label>
+          <label className="block space-y-1">
+            <span className={label}>{t.share.nameLabel}</span>
+            <input value={shareForm.name} onChange={(e) => setShareForm((f) => ({ ...f, name: e.target.value }))} className={field} />
+          </label>
+          <label className="block space-y-1">
+            <span className={label}>{t.share.description}</span>
+            <textarea rows={3} value={shareForm.description} placeholder={t.share.descriptionPlaceholder}
+              onChange={(e) => setShareForm((f) => ({ ...f, description: e.target.value }))} className={field} />
+          </label>
+          <label className="block space-y-1">
+            <span className={label}>{t.share.emails}</span>
+            <input value={shareForm.emails} placeholder={t.share.emailsPlaceholder} dir="ltr"
+              onChange={(e) => setShareForm((f) => ({ ...f, emails: e.target.value }))} className={field} />
+            <span className="block text-[11.5px] text-ink-dim">{t.share.emailsHint}</span>
+          </label>
           <div className="flex items-center justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setExtending(null)}
+            <button type="button" onClick={() => setEditingShare(null)}
               className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
-            <button type="button" disabled={busy} onClick={saveExtend}
+            <button type="button" disabled={busy || !shareForm.name.trim()} onClick={saveShare}
               className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t.share.save}</button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={!!deleting} title={t.share.deleteTitle} onClose={() => setDeleting(null)} closeLabel={t.share.cancel}>
+        <div className="space-y-4">
+          <p className="text-[13px] text-ink">{t.share.deleteBody}</p>
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" onClick={() => setDeleting(null)}
+              className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
+            <button type="button" disabled={busy} onClick={removeShare}
+              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t.share.confirm}</button>
           </div>
         </div>
       </Modal>

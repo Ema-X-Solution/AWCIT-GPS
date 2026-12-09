@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { IsISO8601, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsISO8601, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AdminOnly, Public } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
 
@@ -11,19 +11,26 @@ class CreateShareDto {
   @IsOptional() @IsISO8601() expiresAt?: string | null;
 }
 
-/** A new end date for a link; nothing means it stops expiring. */
-class ExtendShareDto {
+/** What the edit dialog sends: the same fields the platform's share form has. */
+class UpdateShareDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(80) name?: string;
+  @IsOptional() @IsString() @MaxLength(500) description?: string | null;
+  @IsOptional() @IsString() @MaxLength(500) emails?: string | null;
   @IsOptional() @IsISO8601() expiresAt?: string | null;
+  /** The active checkbox: off stops the link without removing the row. */
+  @IsOptional() @IsBoolean() active?: boolean;
 }
 
 /** The row the sharing screen draws: the same five columns the platform has. */
 function toRow(s: {
-  id: string; name: string; token: string; vehicleId: string; expiresAt: Date | null;
+  id: string; name: string; description: string | null; emails: string | null;
+  token: string; vehicleId: string; expiresAt: Date | null;
   revokedAt: Date | null; createdAt: Date; vehicle: { name: string; plate: string | null };
 }, now = new Date()) {
   const expired = !!s.expiresAt && s.expiresAt.getTime() <= now.getTime();
   return {
-    id: s.id, name: s.name, token: s.token, path: `/share/${s.token}`,
+    id: s.id, name: s.name, description: s.description, emails: s.emails,
+    token: s.token, path: `/share/${s.token}`,
     vehicleId: s.vehicleId, vehicleName: s.vehicle.name, plate: s.vehicle.plate,
     expiresAt: s.expiresAt, expired, active: !s.revokedAt && !expired, createdAt: s.createdAt,
   };
@@ -70,24 +77,30 @@ export class SharesController {
     return toRow(created);
   }
 
-  /** Moves the end date, which is the menu's تمديد. */
+  /** The edit dialog: name, description, addresses, end date, and the active switch. */
   @AdminOnly()
   @Patch('shares/:id')
-  async extend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ExtendShareDto) {
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateShareDto) {
     const row = await this.prisma.vehicleShare.update({
       where: { id },
-      data: { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+        ...(dto.emails !== undefined ? { emails: dto.emails?.trim() || null } : {}),
+        ...(dto.expiresAt !== undefined ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null } : {}),
+        ...(dto.active !== undefined ? { revokedAt: dto.active ? null : new Date() } : {}),
+      },
       include: { vehicle: { select: { name: true, plate: true } } },
     });
     return toRow(row);
   }
 
-  /** Ends the link now. The row stays, so the screen can still show it as ended. */
+  /** The delete action: the row goes for good, as the platform's own delete does. */
   @AdminOnly()
   @Delete('shares/:id')
   @HttpCode(204)
-  async revoke(@Param('id', ParseUUIDPipe) id: string) {
-    await this.prisma.vehicleShare.update({ where: { id }, data: { revokedAt: new Date() } });
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.prisma.vehicleShare.delete({ where: { id } });
   }
 
   /** What a share link opens: the vehicle's name and last position, and nothing else. */
