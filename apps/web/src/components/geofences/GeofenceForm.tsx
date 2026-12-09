@@ -2,12 +2,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { GeofenceDraft } from '@/lib/geofence';
+import type { GeofenceGroup } from '@/lib/types';
 import { CheckIcon, ChevronIcon, CloseIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 
 interface Props {
   mode: 'create' | 'edit';
   draft: GeofenceDraft;
+  groups: GeofenceGroup[];
   onChange: (patch: Partial<GeofenceDraft>) => void;
+  /** The "+" beside the group field: the platform opens its group dialog from here. */
+  onAddGroup: () => void;
   onCancel: () => void;
   onSave: () => void;
   canSave: boolean;
@@ -18,6 +22,9 @@ interface Props {
 const field = 'h-[32px] w-full rounded-[10px] border border-[#DDE3E8] bg-shell px-3 text-[12px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-[#C5CAD3] focus:border-brand';
 const label = 'mb-[2px] block text-[12px] font-medium text-ink';
 const row = 'mt-6';
+const panel = 'absolute inset-x-0 top-[36px] z-30 rounded-[10px] bg-shell py-1 shadow-[0_8px_24px_rgba(10,21,48,0.16)] ring-1 ring-line';
+const searchBox = 'relative mx-1 mb-1 h-[32px] overflow-hidden rounded-[8px] bg-[#F3F5F7]';
+const searchInput = 'h-full w-full border-0 bg-[#F3F5F7] ps-8 pe-2 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]';
 
 /** The platform's shape picker: a field that opens a searchable list with a tick on the chosen one. */
 function ShapeSelect({ value, onChange }: { value: GeofenceDraft['shape']; onChange: (v: GeofenceDraft['shape']) => void }) {
@@ -47,11 +54,10 @@ function ShapeSelect({ value, onChange }: { value: GeofenceDraft['shape']; onCha
         <ChevronIcon className="size-3 shrink-0 rotate-90 text-[#6B7485]" />
       </button>
       {open && (
-        <div className="absolute inset-x-0 top-[36px] z-30 rounded-[10px] bg-shell py-1 shadow-[0_8px_24px_rgba(10,21,48,0.16)] ring-1 ring-line">
-          <div className="relative mx-1 mb-1 h-[32px] overflow-hidden rounded-[8px] bg-[#F3F5F7]">
+        <div className={panel}>
+          <div className={searchBox}>
             <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={g.search}
-              aria-label={g.search}
-              className="h-full w-full border-0 bg-[#F3F5F7] ps-8 pe-2 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]" />
+              aria-label={g.search} className={searchInput} />
             <SearchIcon className="pointer-events-none absolute start-2.5 top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
           </div>
           <ul role="listbox">
@@ -73,10 +79,73 @@ function ShapeSelect({ value, onChange }: { value: GeofenceDraft['shape']; onCha
 }
 
 /**
+ * The platform's group picker: the same field shape as the type picker, over the zone groups,
+ * with the chosen group shown in the field and an X to take the zone out of it again.
+ */
+function GroupSelect({ value, groups, onChange }: { value: string | null; groups: GeofenceGroup[]; onChange: (id: string | null) => void }) {
+  const t = useT();
+  const g = t.geofences;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const chosen = groups.find((x) => x.id === value) ?? null;
+  const shown = groups.filter((x) => x.name.includes(query.trim()));
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative min-w-0 flex-1">
+      <div className="flex h-[34px] w-full items-center rounded-[10px] border border-[#DDE3E8] bg-shell ps-3 pe-1">
+        <button type="button" id="fence-group" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 text-start">
+          <span className={`min-w-0 flex-1 truncate text-[12px] font-medium ${chosen ? 'text-ink' : 'text-[#C5CAD3]'}`}>
+            {chosen?.name ?? g.chooseGroup}
+          </span>
+          <ChevronIcon className="size-3 shrink-0 rotate-90 text-[#6B7485]" />
+        </button>
+        {chosen && (
+          <button type="button" onClick={() => onChange(null)} aria-label={g.clearGroup} title={g.clearGroup}
+            className="grid size-6 shrink-0 place-items-center rounded-[6px] text-[#6B7485] transition hover:bg-shell-2 hover:text-ink">
+            <CloseIcon className="size-3" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className={panel}>
+          <div className={searchBox}>
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={g.groupSearch}
+              aria-label={g.groupSearch} className={searchInput} />
+            <SearchIcon className="pointer-events-none absolute start-2.5 top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+          </div>
+          <ul role="listbox" className="max-h-[180px] overflow-y-auto">
+            {shown.map((x) => (
+              <li key={x.id}>
+                <button type="button" role="option" aria-selected={x.id === value}
+                  onClick={() => { onChange(x.id); setOpen(false); setQuery(''); }}
+                  className="flex h-[35px] w-full items-center gap-2 px-3 text-start text-[12px] text-ink transition hover:bg-shell-2">
+                  <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                  {x.id === value && <CheckIcon className="size-3 shrink-0 text-brand" />}
+                </button>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="px-3 py-3 text-center text-[12px] text-[#AAB3C0]">{g.empty}</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * The zone form, field for field in the platform's order and measurements: the name, the shape,
  * the group, the maximum speed and the background colour, then cancel and save.
  */
-export function GeofenceForm({ mode, draft, onChange, onCancel, onSave, canSave, saving, error }: Props) {
+export function GeofenceForm({ mode, draft, groups, onChange, onAddGroup, onCancel, onSave, canSave, saving, error }: Props) {
   const t = useT();
   const g = t.geofences;
   const [refused, setRefused] = useState(false);
@@ -104,12 +173,9 @@ export function GeofenceForm({ mode, draft, onChange, onCancel, onSave, canSave,
         <div className={row}>
           <label className={label} htmlFor="fence-group">{g.group}</label>
           <div className="flex items-center gap-2">
-            <button type="button" id="fence-group" disabled
-              className="h-[34px] min-w-0 flex-1 truncate rounded-[10px] border border-[#DDE3E8] bg-shell px-3 text-start text-[12px] text-[#C5CAD3]">
-              {g.chooseGroup}
-            </button>
-            <button type="button" disabled aria-label={g.add}
-              className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-[8px] bg-brand text-white opacity-60">
+            <GroupSelect value={draft.groupId} groups={groups} onChange={(groupId) => onChange({ groupId })} />
+            <button type="button" onClick={onAddGroup} aria-label={g.addGroup} title={g.addGroup}
+              className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
               <PlusIcon className="size-[14px]" />
             </button>
           </div>

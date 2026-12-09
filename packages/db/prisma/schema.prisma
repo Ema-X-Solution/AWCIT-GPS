@@ -164,10 +164,26 @@ model Geofence {
   alertOnEnter Boolean  @default(true) @map("alert_on_enter")
   alertOnExit  Boolean  @default(true) @map("alert_on_exit")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  groupId      String?  @map("group_id") @db.Uuid
 
+  group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
 
+  @@index([groupId])
   @@map("geofences")
+}
+
+// A named set of zones (مجموعة الحدود الجغرافية). A zone belongs to at most one group.
+model GeofenceGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  geofences Geofence[]
+
+  @@unique([name])
+  @@map("geofence_groups")
 }
 
 model GeofenceVehicle {
