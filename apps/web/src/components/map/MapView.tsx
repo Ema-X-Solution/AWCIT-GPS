@@ -29,6 +29,17 @@ const LABEL_ZOOM = 16;
 
 const NO_FENCES: Geofence[] = [];
 const NO_POI: Landmark[] = [];
+
+/** A pin drawn inline so a landmark never depends on Leaflet's default icon images. */
+function landmarkIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'awcit-landmark',
+    html: '<svg width="26" height="34" viewBox="0 0 26 34" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 33C13 33 25 20.6 25 13C25 6.4 19.6 1 13 1C6.4 1 1 6.4 1 13C1 20.6 13 33 13 33Z" fill="#0AA5CA" stroke="#ffffff" stroke-width="2"/><circle cx="13" cy="13" r="4.5" fill="#ffffff"/></svg>',
+    iconSize: [26, 34],
+    iconAnchor: [13, 33],
+    tooltipAnchor: [0, 0],
+  });
+}
 const NO_ROADS: Road[] = [];
 const NO_TRAIL: TrailPoint[] = [];
 const DEFAULT_TRAIL_COLOR = '#33cc33';
@@ -183,7 +194,9 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     const g = (extra.current.poi ??= L.layerGroup());
     g.clearLayers();
     for (const p of poi) {
-      L.marker([p.lat, p.lon], { title: p.name }).bindTooltip(p.name).addTo(g);
+      L.marker([p.lat, p.lon], { title: p.name, icon: landmarkIcon() })
+        .bindTooltip(p.name, { direction: 'top', offset: [0, -30] })
+        .addTo(g);
     }
     if (poi.length && !m.hasLayer(g)) m.addLayer(g);
   }, [poi]);
