@@ -30,10 +30,11 @@ function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; c
   const t = useT();
   const label = t.nav[item.key];
   const active = item.href ? isActive(path, item.href) : false;
-  // Shut, the rail keeps the glyph alone in a 30x30 box; open, the row is 44px with the bar's width
-  // always reserved, so nothing shifts sideways when the current screen changes.
+  // Shut, the rail keeps the glyph alone in a 30x30 box centred in the rail's column; open, the row
+  // is 44px with the bar's width always reserved, so nothing shifts sideways when the current screen
+  // changes.
   const shared = collapsed
-    ? 'relative ms-[15.5px] grid size-[30px] place-items-center rounded-[8px] transition'
+    ? 'relative mx-auto grid size-[30px] place-items-center rounded-[8px] transition'
     : 'rail-row relative flex items-center gap-3 rounded-xl border-s-[3px] ps-[9px] pe-3 py-[11.5px] transition';
   const body = (
     <>
@@ -84,11 +85,11 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
       <aside style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
         {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
-        <div className={`rail-head flex items-center ${collapsed ? 'justify-start py-3 ps-4' : 'gap-2 px-3 py-4'}`}>
+        <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
           {!collapsed && <Logo className="rail-logo h-10 max-w-[11rem]" />}
           <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
             className={collapsed
-              ? 'grid h-[34px] w-[47px] place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2'
+              ? 'grid size-[34px] place-items-center rounded-[8px] text-muted transition hover:bg-rail-hover'
               : 'ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink'}>
             {collapsed
               ? <MenuIcon className="size-[18px]" />
@@ -96,14 +97,14 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           </button>
         </div>
 
-        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 pb-1">
+        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <ul className="space-y-px">
             {NAV_ITEMS.map((item, i) => (
               <li key={item.key} className="relative">
                 <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} />
                 {item.key === 'alerts' && !collapsed && badge}
                 {item.key === 'alerts' && collapsed && unread > 0 && (
-                  <span className="pointer-events-none absolute end-1.5 top-1.5 size-2 rounded-full bg-danger" />
+                  <span className="pointer-events-none absolute start-1/2 top-1.5 ms-[9px] size-2 rounded-full bg-danger" />
                 )}
               </li>
             ))}
@@ -117,7 +118,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
         <div className="rail-foot border-t border-line p-1">
           {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
           {collapsed ? (
-            <div className="rail-foot-group flex flex-col items-center gap-1 ps-[15px]">
+            <div className="rail-foot-group flex flex-col items-center gap-1">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
               <LanguageSwitcher variant="pill" compact />
