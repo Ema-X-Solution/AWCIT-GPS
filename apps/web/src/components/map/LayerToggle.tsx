@@ -8,9 +8,9 @@ import { MAP_LAYER_ORDER, MapLayer } from './layers';
 export const MAP_TOOL_BUTTON =
   'grid size-10 place-items-center rounded-xl bg-shell text-ink shadow-xl ring-1 ring-line hover:bg-shell-2';
 
-/** Dark square button used by the vertical tool rail on the edge of the map. */
+/** Cell of the map tool rail: it carries the hairline that separates it from the cell below. */
 export const MAP_RAIL_BUTTON =
-  'grid size-9 place-items-center rounded-[10px] bg-navy-900/95 text-silver shadow-xl ring-1 ring-white/10 backdrop-blur hover:bg-navy-800';
+  'grid size-9 place-items-center border-b border-row-divider text-ink transition hover:bg-shell-2';
 
 interface Props {
   layer: MapLayer;
@@ -46,7 +46,7 @@ export function LayerToggle({ layer, onChange, className = '', rail = false }: P
         aria-expanded={open}
         className={rail ? MAP_RAIL_BUTTON : MAP_TOOL_BUTTON}
       >
-        <LayersIcon className={rail ? 'size-3.5' : 'size-5'} />
+        <LayersIcon className={rail ? 'size-4' : 'size-5'} />
       </button>
       {open && (
         <div className={`absolute end-0 top-full z-10 mt-2 flex w-48 flex-col gap-0.5 rounded-xl bg-shell p-1.5 shadow-2xl ring-1 ring-line`}>
