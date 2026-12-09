@@ -57,14 +57,24 @@ through_proxy() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "https://a
 # The one-time change to the server's proxy config: the two fixed upstreams become the include the
 # deploy rewrites on every switch. Backed up first; nothing is reloaded unless nginx -t passes.
 BACKUP=""
+# Returns non-zero when the file is neither patched already nor in the one shape this script knows
+# how to patch. The caller then aborts before the switch: a surprise on the server must never leave
+# the proxy pointing at containers the deploy is about to remove.
 patch_proxy_conf() {
-  if docker exec "$PROXY" grep -q 'set \$awcit_api api:4000;' "$PROXY_CONF" 2>/dev/null; then
-    BACKUP="$PROXY_CONF.bak-$(date -u +%Y%m%d%H%M%S)"
-    log "one-time patch of $PROXY_CONF (backup $BACKUP)"
-    docker exec "$PROXY" cp "$PROXY_CONF" "$BACKUP"
-    docker exec "$PROXY" sed -i 's#^\([[:space:]]*\)set \$awcit_api api:4000;.*#\1include '"$ACTIVE_CONF"';#' "$PROXY_CONF"
-    docker exec "$PROXY" sed -i '/^[[:space:]]*set \$awcit_web web:3000;/d' "$PROXY_CONF"
+  if docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF" 2>/dev/null; then
+    log "$PROXY_CONF already includes $ACTIVE_CONF"
+    return 0
   fi
+  if ! docker exec "$PROXY" grep -qF 'set $awcit_api api:4000;' "$PROXY_CONF" 2>/dev/null; then
+    log "ERROR: $PROXY_CONF has neither the active-slot include nor the old fixed upstream"
+    return 1
+  fi
+  BACKUP="$PROXY_CONF.bak-$(date -u +%Y%m%d%H%M%S)"
+  log "one-time patch of $PROXY_CONF (backup $BACKUP)"
+  docker exec "$PROXY" cp "$PROXY_CONF" "$BACKUP"
+  docker exec "$PROXY" sed -i 's#^\([[:space:]]*\)set \$awcit_api api:4000;.*#\1include '"$ACTIVE_CONF"';#' "$PROXY_CONF"
+  docker exec "$PROXY" sed -i '/^[[:space:]]*set \$awcit_web web:3000;/d' "$PROXY_CONF"
+  docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF"
 }
 
 rollback_proxy() {
@@ -105,7 +115,19 @@ fi
 
 # --- 4. switch the proxy to the healthy slot ----------------------------
 write_active "$NEXT"
-patch_proxy_conf
+written="$(docker exec "$PROXY" cat "$ACTIVE_CONF" 2>/dev/null || true)"
+case "$written" in
+  *"api-$NEXT:4000"*"web-$NEXT:3000"*) log "proxy include points at slot $NEXT" ;;
+  *)
+    log "the proxy include did not take slot $NEXT; the live slot was never switched"
+    "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+    exit 1 ;;
+esac
+if ! patch_proxy_conf; then
+  log "not touching the proxy: its config on the server is not what this deploy expects"
+  "${COMPOSE[@]}" stop "api-$NEXT" "web-$NEXT" >/dev/null 2>&1 || true
+  exit 1
+fi
 if ! proxy_test; then
   log "nginx rejected the config after the switch"
   rollback_proxy
