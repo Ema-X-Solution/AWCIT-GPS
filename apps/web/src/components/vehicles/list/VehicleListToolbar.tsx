@@ -25,10 +25,10 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
       {/* One box, as the platform draws it: the lens and the funnel sit inside it, no divider. */}
-      <div className="relative h-[34px] w-[193px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+      <div className="relative h-[34px] w-[193px] shrink-0 overflow-hidden rounded-[20px] border border-field-line bg-field">
         <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.searchShort}
-          className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-[49px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+          className="h-full w-full border-0 bg-field ps-[33px] pe-[49px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-muted" />
         <div className="absolute inset-y-0 end-0 flex items-center">
           <VehicleFilterButton bare filter={filter} groups={groups} onChange={onFilter} />
         </div>

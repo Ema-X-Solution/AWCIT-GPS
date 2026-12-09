@@ -15,7 +15,7 @@ interface Props {
 
 /** The platform's own accent, used on the footer's two buttons. */
 const ACCENT = '#0AA5CA';
-const HAIRLINE = '#DDE3E8';
+const HAIRLINE = 'var(--color-line)';
 
 /** One of the two switches at the top of the panel. */
 function Scope({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
@@ -97,7 +97,7 @@ export function VehicleFilterPanel({ filter, onApply, onClose }: Props) {
             {t.filter.clean}
           </button>
           <button type="button" onClick={onClose}
-            className="h-[34px] rounded-[8px] border bg-white px-[18px] text-[14px] font-semibold transition hover:bg-[#f2fbfe]"
+            className="h-[34px] rounded-[8px] border bg-shell px-[18px] text-[14px] font-semibold transition hover:bg-[#f2fbfe]"
             style={{ borderColor: ACCENT, color: ACCENT }}>
             {t.filter.cancel}
           </button>

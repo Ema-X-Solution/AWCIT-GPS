@@ -26,6 +26,29 @@
   --color-brand-strong: #0782b6;
   --color-brand-soft: #e6f5fc;
   --color-brand-ink: #0782b6;
+  /* Sidebar accents: one hue per row, deeper in light and brighter in dark so both stay legible. */
+  --color-accent-sky: #0284c7;
+  --color-accent-violet: #7c3aed;
+  --color-accent-emerald: #059669;
+  --color-accent-amber: #d97706;
+  /* The sidebar's own surface, so it follows the theme instead of being pinned to one palette. */
+  --color-rail: #ffffff;
+  --color-rail-hover: #f1f6fb;
+  --color-rail-active: #e8f3fd;
+  --color-rail-ink: #1b2a41;
+  --color-rail-ink-strong: #08304a;
+  /* The vehicles list, to the platform's numbers: row text and its sub-line, the hairline between
+     rows, the group header and its count badge, the search field and the quiet icons. */
+  --color-row-ink: #4c4e61;
+  --color-row-sub: #aab3c0;
+  --color-row-hover: #f3f5f7;
+  --color-row-divider: #dde3e8;
+  --color-group-head: #30313d;
+  --color-badge: #eff2f7;
+  --color-badge-ink: #30313d;
+  --color-field: #f3f5f7;
+  --color-field-line: #dde3e8;
+  --color-muted: #6b7485;
   --font-sans: var(--font-cairo), system-ui, sans-serif;
 }
 
@@ -43,7 +66,29 @@ html[data-theme='dark'] {
   --color-brand-ink: #7fd3f5;
   --color-danger: #ff6b6b;
   --color-ok: #35d493;
+  --color-accent-sky: #38bdf8;
+  --color-accent-violet: #a78bfa;
+  --color-accent-emerald: #34d399;
+  --color-accent-amber: #fbbf24;
+  --color-rail: #0e1726;
+  --color-rail-hover: #16233a;
+  --color-rail-active: rgba(255, 255, 255, 0.1);
+  --color-rail-ink: #dbe4f2;
+  --color-rail-ink-strong: #ffffff;
+  --color-row-ink: #e8eef8;
+  --color-row-sub: #9fb0c7;
+  --color-row-hover: #17233a;
+  --color-row-divider: #223049;
+  --color-group-head: #e8eef8;
+  --color-badge: #1e2c44;
+  --color-badge-ink: #d7e2f2;
+  --color-field: #131d30;
+  --color-field-line: #26334b;
+  --color-muted: #93a3ba;
 }
+/* The brand artwork carries its own white plate, so on the night rail it keeps a white chip. */
+html[data-theme='dark'] .rail-logo { background: #fff; border-radius: 10px; padding: 2px 8px; }
+
 html { color-scheme: light; }
 html[data-theme='dark'] { color-scheme: dark; }
 
@@ -56,12 +101,12 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 /* Thin, quiet scrollbars, as on the platform AWCIT compares us with: a 6px bar whose track stays
    clear and whose thumb fades in on hover or while the list is being used. */
 * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-*:hover, *:focus-within { scrollbar-color: color-mix(in srgb, var(--color-ink-dim) 38%, transparent) transparent; }
+*:hover, *:focus-within { scrollbar-color: color-mix(in srgb, var(--color-ink-dim) 42%, transparent) transparent; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
-*:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-ink-dim) 34%, transparent); }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--color-ink-dim) 55%, transparent); }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 5px; }
+*:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-ink-dim) 42%, transparent); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--color-ink-dim) 60%, transparent); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* The empty map background follows the light chrome; the controls stay dark so they read over imagery. */

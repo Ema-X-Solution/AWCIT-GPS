@@ -34,19 +34,19 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
 
   return (
     // Flat like the platform: the group is a plain 42px header, not a bordered card.
-    <li className="border-b border-[#EEF1F4] last:border-b-0">
+    <li className="border-b border-row-divider last:border-b-0">
       <div className="flex h-[42px] items-center gap-2 px-2 py-3">
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
           className="grid size-4 shrink-0 place-items-center">
-          <ChevronIcon className={`size-[10px] text-[#6B7485] transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
+          <ChevronIcon className={`size-[10px] text-muted transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
         </button>
         <input type="checkbox" checked={onMap} onChange={onToggleMap}
           aria-label={`${t.filter.onMap} ${section.name ?? t.filter.noGroup}`}
           className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
         <button type="button" onClick={onToggle} aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-start">
-          <span className="min-w-0 truncate text-[12px] font-medium" style={{ color: '#30313D' }}>{section.name ?? t.filter.noGroup}</span>
-          <span className="shrink-0 rounded-[4px] bg-[#EFF2F7] text-[10px] font-normal leading-none" style={{ padding: '3.5px 6.5px 4px', minWidth: 31, color: '#30313D' }}>{section.count}</span>
+          <span className="min-w-0 truncate text-[12px] font-medium text-group-head">{section.name ?? t.filter.noGroup}</span>
+          <span className="shrink-0 rounded-[4px] bg-badge text-[10px] font-normal leading-none text-badge-ink" style={{ padding: '3.5px 6.5px 4px', minWidth: 31 }}>{section.count}</span>
         </button>
         {items.length > 0 && <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={items} className="shrink-0" />}
       </div>
