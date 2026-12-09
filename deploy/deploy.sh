@@ -12,10 +12,16 @@ cd "$(dirname "$0")/.."
 NEW="${1:?usage: deploy.sh <image:tag>}"
 COMPOSE=(docker compose -f docker-compose.yml)
 PROXY=awcit-front-proxy
-PROXY_CONF=/etc/nginx/conf.d/awcit-https.conf
+# The proxy mounts this host directory read-only, so every file the deploy changes is written on the
+# host and only read inside the container.
+PROXY_DIR=/opt/awcit-front-proxy/conf.d
+PROXY_CONF=$PROXY_DIR/awcit-https.conf
 # Deliberately not *.conf: nginx includes /etc/nginx/conf.d/*.conf at the http level, and `set`
 # is only allowed inside a server block, so the file has to be included by name.
-ACTIVE_CONF=/etc/nginx/conf.d/active-slot.inc
+ACTIVE_NAME=active-slot.inc
+ACTIVE_CONF=/etc/nginx/conf.d/$ACTIVE_NAME
+# Any image already on the host; --user 0 because the directory is root-owned.
+HELPER="$NEW"
 GRACE_SECONDS="${DEPLOY_GRACE_SECONDS:-30}"
 STATE_FILE=.active-slot
 IMAGE_FILE=.current-image
@@ -53,9 +59,13 @@ wait_healthy() { # container url [tries]
   done
   return 1
 }
+# Writes one file into the proxy's directory. It is root-owned and mounted read-only into the
+# container, so the write goes through a throwaway container running as root with it mounted rw.
+proxy_put() { # filename, content on stdin
+  docker run --rm --user 0 -i -v "$PROXY_DIR:/c" "$HELPER" sh -c "cat > /c/$1"
+}
 write_active() { # slot
-  printf 'set $awcit_api api-%s:4000;\nset $awcit_web web-%s:3000;\n' "$1" "$1" \
-    | docker exec -i "$PROXY" sh -c "cat > $ACTIVE_CONF"
+  printf 'set $awcit_api api-%s:4000;\nset $awcit_web web-%s:3000;\n' "$1" "$1" | proxy_put "$ACTIVE_NAME"
   log "proxy include now points at slot $1"
 }
 proxy_test() { docker exec "$PROXY" nginx -t >/dev/null 2>&1; }
@@ -69,20 +79,22 @@ BACKUP=""
 # how to patch. The caller then aborts before the switch: a surprise on the server must never leave
 # the proxy pointing at containers the deploy is about to remove.
 patch_proxy_conf() {
-  if docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF" 2>/dev/null; then
+  if grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF" 2>/dev/null; then
     log "$PROXY_CONF already includes $ACTIVE_CONF"
     return 0
   fi
-  if ! docker exec "$PROXY" grep -qF 'set $awcit_api api:4000;' "$PROXY_CONF" 2>/dev/null; then
+  if ! grep -qF 'set $awcit_api api:4000;' "$PROXY_CONF" 2>/dev/null; then
     log "ERROR: $PROXY_CONF has neither the active-slot include nor the old fixed upstream"
     return 1
   fi
   BACKUP="$PROXY_CONF.bak-$(date -u +%Y%m%d%H%M%S)"
   log "one-time patch of $PROXY_CONF (backup $BACKUP)"
-  docker exec "$PROXY" cp "$PROXY_CONF" "$BACKUP"
-  docker exec "$PROXY" sed -i 's#^\([[:space:]]*\)set \$awcit_api api:4000;.*#\1include '"$ACTIVE_CONF"';#' "$PROXY_CONF"
-  docker exec "$PROXY" sed -i '/^[[:space:]]*set \$awcit_web web:3000;/d' "$PROXY_CONF"
-  docker exec "$PROXY" grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF"
+  docker run --rm --user 0 -v "$PROXY_DIR:/c" "$HELPER" \
+    cp "/c/$(basename "$PROXY_CONF")" "/c/$(basename "$BACKUP")"
+  # The canonical file from the repo: the fixed api upstream becomes the include, and the literal
+  # proxy_pass http://web:3000 becomes the variable - the live config never had that second half.
+  proxy_put "$(basename "$PROXY_CONF")" < deploy/proxy/awcit-https.conf
+  grep -qF "include $ACTIVE_CONF;" "$PROXY_CONF"
 }
 
 rollback_proxy() {
@@ -90,7 +102,7 @@ rollback_proxy() {
   if [ -n "$ACTIVE" ]; then
     write_active "$ACTIVE" || true
   elif [ -n "$BACKUP" ]; then
-    docker exec "$PROXY" cp "$BACKUP" "$PROXY_CONF" || true
+    proxy_put "$(basename "$PROXY_CONF")" < "$BACKUP" || true
   fi
   proxy_test && proxy_reload || log "warning: could not reload the proxy after the rollback"
 }
@@ -123,7 +135,7 @@ fi
 
 # --- 4. switch the proxy to the healthy slot ----------------------------
 write_active "$NEXT"
-written="$(docker exec "$PROXY" cat "$ACTIVE_CONF" 2>/dev/null || true)"
+written="$(cat "$PROXY_DIR/$ACTIVE_NAME" 2>/dev/null || true)"
 case "$written" in
   *"api-$NEXT:4000"*"web-$NEXT:3000"*) log "proxy include points at slot $NEXT" ;;
   *)
