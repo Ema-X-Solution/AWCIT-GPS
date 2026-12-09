@@ -68,7 +68,12 @@ services:
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
-    environment: { PGPASSWORD: "${DB_PASSWORD}" }
+    environment:
+      PGPASSWORD: "${DB_PASSWORD}"
+      # Set BACKUP_ENCRYPTION_KEY on the server and every archive is written with openssl
+      # aes-256-cbc. The key stays on the server; without it the backup runs as before.
+      BACKUP_ENCRYPTION_KEY: "${BACKUP_ENCRYPTION_KEY:-}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-14}"
     volumes: [./backups:/backups]
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -79,15 +84,33 @@ services:
           # Dump to a temporary file and promote it only when both steps succeeded. Piping straight
           # into the final name left a short archive behind whenever pg_dump died half way, and the
           # name made it look like a good backup.
-          if pg_dump -h db -U awcit awcit > "$$part" && gzip -c "$$part" > "$$part.gz"; then
-            mv "$$part.gz" "/backups/awcit-$$day.sql.gz"
+          out=/backups/awcit-$$day.sql.gz
+          if [ -n "$$BACKUP_ENCRYPTION_KEY" ]; then
+            # Encrypted: the archive on disk is useless without the key held on the server.
+            if ! command -v openssl >/dev/null 2>&1; then
+              echo "backup $$day FAILED: BACKUP_ENCRYPTION_KEY is set but openssl is missing" >&2
+              rm -f "$$part" "$$part.gz"
+              sleep 86400
+              continue
+            fi
+            out=/backups/awcit-$$day.sql.gz.enc
+            if pg_dump -h db -U awcit awcit > "$$part" \
+               && gzip -c "$$part" | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_ENCRYPTION_KEY -out "$$part.gz.enc"; then
+              mv "$$part.gz.enc" "$$out"
+              echo "backup $$day ok (encrypted)"
+            else
+              echo "backup $$day FAILED" >&2
+              rm -f "$$out"
+            fi
+          elif pg_dump -h db -U awcit awcit > "$$part" && gzip -c "$$part" > "$$part.gz"; then
+            mv "$$part.gz" "$$out"
             echo "backup $$day ok"
           else
             echo "backup $$day FAILED" >&2
-            rm -f "/backups/awcit-$$day.sql.gz"
+            rm -f "$$out"
           fi
-          rm -f "$$part" "$$part.gz"
-          find /backups -name 'awcit-*.sql.gz' -mtime +$${BACKUP_KEEP_DAYS:-14} -delete
+          rm -f "$$part" "$$part.gz" "$$part.gz.enc"
+          find /backups -name 'awcit-*.sql.gz*' -mtime +$${BACKUP_KEEP_DAYS:-14} -delete
           sleep 86400
         done
     depends_on: { db: { condition: service_healthy } }

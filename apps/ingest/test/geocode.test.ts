@@ -1,4 +1,5 @@
 import { Geocoder } from '../src/geocode/geocoder.service';
+import { geocodeConfig } from '../src/config/geocode.config';
 
 const ADDRESS = '77، ميدان الدكتور احمد زويل، الإسكندرية';
 
@@ -116,5 +117,37 @@ describe('Geocoder', () => {
     g.maybeUpdate('v1', 31.2001, 29.9187);
     await g.drain();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('geocoding in production', () => {
+  const saved = { ...process.env };
+  beforeEach(() => { process.env.GEOCODE_ENABLED = '1'; delete process.env.GEOCODE_ALLOW_PUBLIC; delete process.env.GEOCODE_URL; });
+  afterEach(() => { process.env = { ...saved }; });
+
+  test('the public Nominatim is refused in production unless it is allowed on purpose', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.GEOCODE_URL;
+    delete process.env.GEOCODE_ALLOW_PUBLIC;
+    expect(geocodeConfig.enabled).toBe(false);
+
+    process.env.GEOCODE_URL = 'https://nominatim.openstreetmap.org/reverse';
+    expect(geocodeConfig.enabled).toBe(false);
+
+    process.env.GEOCODE_ALLOW_PUBLIC = '1';
+    expect(geocodeConfig.enabled).toBe(true);
+  });
+
+  test('a self-hosted geocoder is used in production', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.GEOCODE_ALLOW_PUBLIC;
+    process.env.GEOCODE_URL = 'http://nominatim.internal:8080/reverse';
+    expect(geocodeConfig.enabled).toBe(true);
+  });
+
+  test('GEOCODE_ENABLED=0 still turns it off everywhere', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.GEOCODE_ENABLED = '0';
+    expect(geocodeConfig.enabled).toBe(false);
   });
 });

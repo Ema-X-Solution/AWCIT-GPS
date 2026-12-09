@@ -6,6 +6,12 @@ const int = (name: string, fallback: number): number => {
 export const ingestConfig = {
   port: int('INGEST_PORT', 5027),
   /**
+   * Which interface the device port listens on. The default accepts every network, which is how a
+   * tracker port ends up reachable from the internet; set INGEST_HOST to the private address the
+   * devices arrive on (a VPN or APN interface) and the port is closed everywhere else.
+   */
+  host: process.env.INGEST_HOST ?? '0.0.0.0',
+  /**
    * Per-address cap. Trackers on one mobile APN share a single public address, so this has to sit
    * well above a single fleet's size; INGEST_MAX_CONNECTIONS caps the server as a whole.
    */
