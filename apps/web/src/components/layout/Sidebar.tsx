@@ -73,7 +73,11 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
   const path = usePathname();
   const router = useRouter();
   const me = useMe();
-  const logout = () => { clearToken(); router.replace('/login'); };
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearToken();
+    router.replace('/login');
+  };
   const badge = unread > 0 && (
     <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );

@@ -8,6 +8,19 @@ export const AdminOnly = () => SetMetadata('adminOnly', true);
 
 interface TokenPayload { sub: string; role?: string }
 
+/** The session cookie the api sets at sign-in. HttpOnly: page scripts cannot read the token. */
+export const SESSION_COOKIE = 'awcit_session';
+
+/** Reads one cookie out of the Cookie header without pulling in a cookie-parser dependency. */
+export function readCookie(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(rest.join('='));
+  }
+  return undefined;
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -21,10 +34,23 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>('isPublic', targets)) return true;
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers.authorization;
-    if (!header?.startsWith('Bearer ')) throw new UnauthorizedException();
+    const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    const fromCookie = bearer ? undefined : readCookie(req.headers.cookie, SESSION_COOKIE);
+    const token = bearer ?? fromCookie;
+    if (!token) throw new UnauthorizedException();
+    // A cookie rides along on any request the browser makes, so a write that carries no bearer has to
+    // come from this site. SameSite=Lax already blocks cross-site form posts; this closes the rest.
+    if (fromCookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin: string | undefined = req.headers.origin;
+      if (origin) {
+        let host: string | null = null;
+        try { host = new URL(origin).host; } catch { host = null; }
+        if (!host || host !== req.headers.host) throw new ForbiddenException('Cross-origin write refused');
+      }
+    }
     let payload: TokenPayload;
     try {
-      payload = await this.jwt.verifyAsync<TokenPayload>(header.slice(7));
+      payload = await this.jwt.verifyAsync<TokenPayload>(token);
     } catch {
       throw new UnauthorizedException();
     }

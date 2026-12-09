@@ -41,6 +41,40 @@ run('api end to end', () => {
     token = r.body.token;
   });
 
+  test('sign-in sets an HttpOnly session cookie and the api accepts it without a bearer', async () => {
+    const r = await login('admin@awcit.test');
+    const cookies = ([] as string[]).concat(r.headers['set-cookie'] ?? []);
+    const session = cookies.find((c) => c.startsWith('awcit_session='));
+    expect(session).toContain('HttpOnly');
+    expect(session).toContain('SameSite=Lax');
+    const cookieHeader = cookies.map((c) => c.split(';')[0]).join('; ');
+    const me = await request(app.getHttpServer()).get('/auth/me').set({ Cookie: cookieHeader }).expect(200);
+    expect(me.body.email).toBe('admin@awcit.test');
+    // A cookie-authenticated write from another site is refused.
+    await request(app.getHttpServer()).post('/vehicles').set({ Cookie: cookieHeader, Origin: 'https://evil.example' })
+      .send({ name: 'من موقع تاني' }).expect(403);
+  });
+
+  test('an alert read by one account stays unread for the other', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية التنبيه' }).expect(201);
+    const alert = await prisma.alert.create({ data: { type: 'overspeed', vehicleId: v.body.id, occurredAt: new Date(), data: { speedKmh: 120, limitKmh: 90 } } });
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
+
+    await request(app.getHttpServer()).post(`/alerts/${alert.id}/read`).set(viewerAuth).expect(201);
+    const forViewer = await request(app.getHttpServer()).get('/alerts?unread=true').set(viewerAuth).expect(200);
+    expect(forViewer.body.map((a: { id: string }) => a.id)).not.toContain(alert.id);
+    const forAdmin = await request(app.getHttpServer()).get('/alerts?unread=true').set(auth).expect(200);
+    expect(forAdmin.body.map((a: { id: string }) => a.id)).toContain(alert.id);
+    const readForViewer = await request(app.getHttpServer()).get('/alerts').set(viewerAuth).expect(200);
+    expect(readForViewer.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeTruthy();
+    const readForAdmin = await request(app.getHttpServer()).get('/alerts').set(auth).expect(200);
+    expect(readForAdmin.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
+    // Leave the fleet as the later tests expect to find it.
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
   test('admin creates a vehicle and device, list shows status offline', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'شاحنة 1', plate: 'ABC', speedLimitKmh: 90 }).expect(201);

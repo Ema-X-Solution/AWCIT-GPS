@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
-import { getToken } from '@/lib/auth';
 import { MapIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { useVehicles } from '@/lib/use-vehicles';
@@ -81,8 +80,8 @@ export function VehiclesTablePage() {
     try {
       const query = tableQuery({ filter, sort: sortKey, dir: dirKey, page: 1, pageSize: size },
         { columns: exportKeys(prefs.columns).join(','), lang: lang === 'ar' ? 'ar' : 'en' });
-      const token = getToken();
-      const res = await fetch(`/api/vehicles/export.csv?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      // The session cookie travels with the request on its own.
+      const res = await fetch(`/api/vehicles/export.csv?${query}`);
       if (!res.ok) throw new Error(await res.text());
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement('a');

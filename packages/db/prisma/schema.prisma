@@ -26,6 +26,7 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   preference UserPreference?
+  alertReads AlertRead[]
 
   @@map("users")
 }
@@ -206,14 +207,30 @@ model Alert {
   lat        Float?
   lon        Float?
   data       Json?
+  /** Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`. */
   readAt     DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  reads   AlertRead[]
 
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// Which account has read which alert: "read" is a fact about a person, not about the alert.
+model AlertRead {
+  alertId String   @map("alert_id") @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  readAt  DateTime @default(now()) @map("read_at") @db.Timestamptz(3)
+
+  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([alertId, userId])
+  @@index([userId])
+  @@map("alert_reads")
 }
 
 // A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
