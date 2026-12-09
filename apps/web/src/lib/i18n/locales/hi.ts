@@ -59,6 +59,7 @@ export const hi: Strings = {
     icon: 'आइकन चिह्न', color: 'रंग', save: 'सहेजें', cancel: 'रद्द करें', edit: 'संपादित करें', remove: 'हटाएं', options: 'विकल्प',
     pickPoint: 'स्थान तय करने के लिए मानचित्र पर क्लिक करें।', pickLine: 'रेखा खींचना शुरू करने के लिए क्लिक करें।',
     points: (n: number) => `${n} बिंदु`, undoPoint: 'अंतिम बिंदु हटाएं',
+    perPage: (n: number) => `प्रति पृष्ठ ${n} आइटम`, jumpToPage: 'पृष्ठ पर जाएं',
     deleteTitle: 'हटाएं', deleteBody: 'क्या आप वाकई हटाना चाहते हैं?', confirm: 'पुष्टि करें',
     saved: 'सहेजा गया', deleted: 'हटा दिया गया',
     showOnMap: 'दिखाएं', hiddenOnMap: 'मानचित्र पर रुचि के बिंदु छिपे हैं।',

@@ -59,6 +59,7 @@ export const en: Strings = {
     icon: 'Icon marker', color: 'Colour', save: 'Save', cancel: 'Cancel', edit: 'Edit', remove: 'Delete', options: 'Options',
     pickPoint: 'Click the map to place the landmark.', pickLine: 'Click to start drawing the line.',
     points: (n: number) => `${n} points`, undoPoint: 'Remove the last point',
+    perPage: (n: number) => `${n} items per page`, jumpToPage: 'Go to page',
     deleteTitle: 'Delete', deleteBody: 'Are you sure you want to delete?', confirm: 'Confirm',
     saved: 'Saved', deleted: 'Deleted',
     showOnMap: 'Show', hiddenOnMap: 'Points of interest are hidden on the map.',

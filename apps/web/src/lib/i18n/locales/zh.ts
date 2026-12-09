@@ -59,6 +59,7 @@ export const zh: Strings = {
     icon: '图标标记', color: '颜色', save: '保存', cancel: '取消', edit: '编辑', remove: '删除', options: '选项',
     pickPoint: '点击地图放置地标。', pickLine: '点击开始绘制线路。',
     points: (n: number) => `${n} 个点`, undoPoint: '删除最后一个点',
+    perPage: (n: number) => `每页 ${n} 项`, jumpToPage: '跳到页面',
     deleteTitle: '删除', deleteBody: '您确定要删除吗？', confirm: '确认',
     saved: '已保存', deleted: '已删除',
     showOnMap: '显示', hiddenOnMap: '地图上的兴趣点已隐藏。',

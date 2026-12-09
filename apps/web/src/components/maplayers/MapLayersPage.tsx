@@ -46,6 +46,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
   const [groupName, setGroupName] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [iconPage, setIconPage] = useState(0);
+  const iconPageCount = Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE);
 
   const load = useCallback(async () => {
     const [pins, lines] = await Promise.all([
@@ -242,14 +243,25 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
                   </button>
                 ))}
               </div>
-              {/* The grid pages, like the platform's own icon picker. */}
-              <div className="mt-1.5 flex items-center justify-center gap-2 text-[11.5px] text-[#6B7485]">
+              {/* The pager under the grid, laid out like the platform's own icon picker. */}
+              <div dir="ltr" className="mt-1.5 flex items-center justify-center gap-1 text-[11.5px] text-[#6B7485]">
                 <button type="button" onClick={() => setIconPage((p) => Math.max(0, p - 1))} disabled={iconPage === 0}
-                  aria-label="prev" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'<'}</button>
-                <span>{iconPage + 1} / {Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE)}</span>
-                <button type="button" onClick={() => setIconPage((p) => Math.min(Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE) - 1, p + 1))}
-                  disabled={iconPage >= Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE) - 1}
-                  aria-label="next" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'>'}</button>
+                  aria-label="prev" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'‹'}</button>
+                {Array.from({ length: iconPageCount }, (_, i) => (
+                  <button key={i} type="button" onClick={() => setIconPage(i)} aria-pressed={iconPage === i} aria-label={`page-${i + 1}`}
+                    className={`grid size-6 place-items-center rounded-[6px] text-[11.5px] ${iconPage === i ? 'bg-brand font-bold text-white' : 'hover:bg-shell-2'}`}>{i + 1}</button>
+                ))}
+                <button type="button" onClick={() => setIconPage((p) => Math.min(iconPageCount - 1, p + 1))} disabled={iconPage >= iconPageCount - 1}
+                  aria-label="next" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'›'}</button>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[#6B7485]">
+                <span>{m.perPage(ICONS_PER_PAGE)}</span>
+                <label className="flex items-center gap-1">
+                  <span>{m.jumpToPage}</span>
+                  <input type="number" min={1} max={iconPageCount} value={iconPage + 1} aria-label="jump"
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 1 && v <= iconPageCount) setIconPage(v - 1); }}
+                    className="h-6 w-12 rounded-[6px] border border-line bg-shell px-1 text-center text-[11px] text-ink" />
+                </label>
               </div>
             </div>
             {landmark.lat == null && (
@@ -278,13 +290,13 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-line p-3">
-        <button type="button" onClick={() => void save()} disabled={!canSave || saving}
-          className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
-          {m.save}
-        </button>
         <button type="button" onClick={closeForm}
           className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink transition hover:bg-brand-soft">
           {m.cancel}
+        </button>
+        <button type="button" onClick={() => void save()} disabled={!canSave || saving}
+          className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
+          {m.save}
         </button>
       </div>
     </div>
