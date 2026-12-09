@@ -203,8 +203,8 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
 
   const formBody = form && (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
+        <span className="min-w-0 flex-1 truncate text-center text-[12.5px] font-bold text-ink">
           {isLandmark ? (form.mode === 'edit' ? m.editLandmark : m.addLandmark) : (form.mode === 'edit' ? m.editRoad : m.addRoad)}
         </span>
         <button type="button" onClick={closeForm} aria-label={m.cancel} title={m.cancel}
@@ -233,12 +233,12 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
             {groupSelect(landmark.groupId, (id) => setLandmark((d) => ({ ...d, groupId: id })))}
             <div>
               <span className="mb-1 block text-[12px] font-medium text-ink">{m.icon}</span>
-              <div className="grid grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-4 justify-items-center gap-2 rounded-[10px] border border-line p-2">
                 {LANDMARK_ICONS.slice(iconPage * ICONS_PER_PAGE, (iconPage + 1) * ICONS_PER_PAGE).map((key) => (
                   <button key={key} type="button" onClick={() => setLandmark((d) => ({ ...d, icon: key }))}
                     aria-label={key} title={key} aria-pressed={landmark.icon === key}
-                    className={`grid h-[34px] place-items-center rounded-[8px] border transition ${landmark.icon === key ? 'border-brand bg-brand-soft text-brand' : 'border-line text-[#6B7485] hover:bg-shell-2'}`}>
-                    <LandmarkGlyph name={key} className="size-[18px]" />
+                    className={`grid size-[42px] place-items-center rounded-full border transition ${landmark.icon === key ? 'border-2 border-brand bg-brand-soft text-brand' : 'border-line text-[#6B7485] hover:bg-shell-2'}`}>
+                    <LandmarkGlyph name={key} className="size-[20px]" />
                   </button>
                 ))}
               </div>
@@ -252,9 +252,9 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
                   aria-label="next" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'>'}</button>
               </div>
             </div>
-            <p className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5 text-[11.5px] text-[#6B7485]">
-              {landmark.lat == null ? m.pickPoint : `${landmark.lat.toFixed(5)}, ${landmark.lon?.toFixed(5)}`}
-            </p>
+            {landmark.lat == null && (
+              <p className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5 text-[11.5px] text-[#6B7485]">{m.pickPoint}</p>
+            )}
           </>
         ) : (
           <>

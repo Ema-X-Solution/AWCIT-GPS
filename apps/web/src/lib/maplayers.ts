@@ -4,10 +4,12 @@ import type { Landmark, Road } from './types';
 export const LANDMARK_ICONS = [
   'pin', 'home', 'fuel', 'park', 'shop', 'work', 'flag', 'star', 'alert', 'truck', 'person', 'camera',
   'wrench', 'phone', 'mail', 'bank', 'hospital', 'school', 'gate', 'water',
+  'clock', 'calendar', 'sun', 'moon', 'fire', 'bolt', 'tree', 'box', 'cart', 'users', 'arrow', 'dot',
+  'circle', 'square', 'triangle', 'cross', 'anchor', 'road', 'building', 'layers',
 ] as const;
 
 /** The form shows the grid a page at a time, the way the platform pages its own icons. */
-export const ICONS_PER_PAGE = 12;
+export const ICONS_PER_PAGE = 20;
 
 export interface Point { lat: number; lon: number }
 
