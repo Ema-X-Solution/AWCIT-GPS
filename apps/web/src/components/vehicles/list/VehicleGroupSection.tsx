@@ -34,8 +34,10 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
 
   return (
     // Flat like the platform: the group is a plain 42px header, not a bordered card.
-    <li className="border-b border-row-divider last:border-b-0">
-      <div className="flex h-[42px] items-center gap-2 px-2 py-3">
+    // Each group is its own card, as the platform draws it: a hairline border with a 10px radius,
+    // the header inside it and the rows below, with the header's divider only while it is open.
+    <li className="overflow-hidden rounded-[10px] border border-row-divider">
+      <div className={`flex h-[43px] items-center gap-2 px-2 transition-colors hover:bg-row-hover ${open ? 'border-b border-row-divider' : ''}`}>
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
           className="grid size-4 shrink-0 place-items-center">
           <ChevronIcon className={`size-[10px] text-muted transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
@@ -51,7 +53,7 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
         {items.length > 0 && <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={items} className="shrink-0" />}
       </div>
       {open && (
-        <ul>
+        <ul className="group-items py-1">
           {section.rows.map((v) => (
             <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)} menu={menuFor(v)} />
           ))}
