@@ -17,6 +17,8 @@ export class VehicleProcessor {
   private readonly log = new Logger(VehicleProcessor.name);
   private readonly overspeed = new Map<string, OverspeedState>();
   private readonly configs = new Map<string, VehicleConfig>();
+  /** The batch still running per vehicle, so the next one waits for it. */
+  private readonly queues = new Map<string, Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -27,7 +29,23 @@ export class VehicleProcessor {
   /** Forget cached limits and geofences (used by tests; the cache also expires by itself). */
   clearCache(): void { this.configs.clear(); }
 
+  /**
+   * Runs the rules for one batch, one batch at a time per vehicle. Two devices on the same vehicle
+   * (or two packets that arrive together) must not interleave: the trip state they read and write is
+   * a single in-memory object, and an interleaved pair can open the same trip twice.
+   */
   async process(vehicleId: string, records: NormalizedPosition[]): Promise<void> {
+    const previous = this.queues.get(vehicleId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(() => this.runRules(vehicleId, records));
+    this.queues.set(vehicleId, run);
+    try {
+      await run;
+    } finally {
+      if (this.queues.get(vehicleId) === run) this.queues.delete(vehicleId);
+    }
+  }
+
+  private async runRules(vehicleId: string, records: NormalizedPosition[]): Promise<void> {
     const valid = records.filter((r) => r.gpsValid).sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
     if (valid.length === 0) return;
     const config = await this.config(vehicleId);

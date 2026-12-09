@@ -10,7 +10,7 @@ import { IpLimiter } from './ip-limiter';
 export class TcpListener implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(TcpListener.name);
   private readonly servers: Server[] = [];
-  private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp);
+  private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp, ingestConfig.maxConnections);
 
   constructor(private readonly handler: FrameHandler) {}
 

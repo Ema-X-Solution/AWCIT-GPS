@@ -74,7 +74,19 @@ services:
     command:
       - |
         while true; do
-          pg_dump -h db -U awcit awcit | gzip > /backups/awcit-$$(date +%F).sql.gz
+          day=$$(date +%F)
+          part=/backups/.awcit-$$day.part
+          # Dump to a temporary file and promote it only when both steps succeeded. Piping straight
+          # into the final name left a short archive behind whenever pg_dump died half way, and the
+          # name made it look like a good backup.
+          if pg_dump -h db -U awcit awcit > "$$part" && gzip -c "$$part" > "$$part.gz"; then
+            mv "$$part.gz" "/backups/awcit-$$day.sql.gz"
+            echo "backup $$day ok"
+          else
+            echo "backup $$day FAILED" >&2
+            rm -f "/backups/awcit-$$day.sql.gz"
+          fi
+          rm -f "$$part" "$$part.gz"
           find /backups -name 'awcit-*.sql.gz' -mtime +$${BACKUP_KEEP_DAYS:-14} -delete
           sleep 86400
         done

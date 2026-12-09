@@ -33,7 +33,9 @@ export function ReportsPage() {
     if (vehicles.length === 0) return;
     let cancelled = false;
     setLoading(true);
-    const range = `from=${dayRange(from).from}&to=${dayRange(to).to}`;
+    // The api returns 200 trips by default; a report over a month of a busy vehicle needs more, so it
+    // asks for the largest page the endpoint allows (2000) and still shows whatever came back.
+    const range = `from=${dayRange(from).from}&to=${dayRange(to).to}&limit=2000`;
     const wanted = vehicleId === 'all' ? vehicles : vehicles.filter((v) => v.id === vehicleId);
     Promise.all(wanted.map((v) => api<Trip[]>(`/vehicles/${v.id}/trips?${range}`)))
       .then((lists) => { if (!cancelled) setTrips(lists.flat()); })
@@ -45,7 +47,11 @@ export function ReportsPage() {
   const stops: Stop[] = useMemo(() => {
     const byVehicle = new Map<string, ReportTrip[]>();
     for (const tr of trips) byVehicle.set(tr.vehicleId, [...(byVehicle.get(tr.vehicleId) ?? []), tr]);
-    return [...byVehicle.values()].flatMap((list) => stopsFor(list)).filter((s) => dayKey(s.startedAt) >= from && dayKey(s.startedAt) <= to)
+    // The last stop ends at the end of the chosen range, not at the moment the page was opened.
+    const until = new Date(dayRange(to).to).getTime();
+    const now = Date.now();
+    return [...byVehicle.values()].flatMap((list) => stopsFor(list, now, until))
+      .filter((s) => dayKey(s.startedAt) >= from && dayKey(s.startedAt) <= to)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   }, [trips, from, to]);
   const summary: DaySummary[] = useMemo(() => dailySummary(trips, stops), [trips, stops]);

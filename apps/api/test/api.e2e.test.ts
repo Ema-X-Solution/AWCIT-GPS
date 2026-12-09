@@ -71,8 +71,44 @@ run('api end to end', () => {
     const t = (await login('viewer@awcit.test')).body.token;
     const auth = { Authorization: `Bearer ${t}` };
     await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
-    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'x' }).expect(401);
-    await request(app.getHttpServer()).get('/devices').set(auth).expect(401);
+    // 403, not 401: the session is valid, this account may not write. A 401 makes the web client
+    // sign the viewer out, which is not what "you are not an admin" should do.
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'x' }).expect(403);
+    await request(app.getHttpServer()).get('/devices').set(auth).expect(403);
+  });
+
+  test('a demoted account loses its admin rights at once, without waiting for the token to expire', async () => {
+    const created = await prisma.user.create({
+      data: { email: 'demoted@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' },
+    });
+    const t = (await login('demoted@awcit.test')).body.token;
+    const auth = { Authorization: `Bearer ${t}` };
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'before' }).expect(201);
+    await prisma.user.update({ where: { id: created.id }, data: { role: 'viewer' } });
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'after' }).expect(403);
+    await prisma.user.delete({ where: { id: created.id } });
+    await request(app.getHttpServer()).get('/vehicles').set(auth).expect(401);
+  });
+
+  test('the live socket gets a short ticket instead of the session token', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(app.getHttpServer()).get('/auth/ws-ticket').expect(401);
+    const r = await request(app.getHttpServer()).get('/auth/ws-ticket').set(auth).expect(200);
+    expect(typeof r.body.ticket).toBe('string');
+    expect(r.body.expiresIn).toBe(60);
+    const payload = JSON.parse(Buffer.from(r.body.ticket.split('.')[1], 'base64').toString());
+    expect(payload.scope).toBe('ws');
+  });
+
+  test('repeated wrong passwords are throttled instead of guessed forever', async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await login('throttle@awcit.test', 'wrong');
+      expect(r.status).toBe(401);
+    }
+    const blocked = await login('throttle@awcit.test', 'wrong');
+    expect(blocked.status).toBe(429);
+    // Another account is untouched by that address's failures.
+    expect((await login('admin@awcit.test')).status).toBe(201);
   });
 
   test('the vehicle view says where the tracker gets its power', async () => {
