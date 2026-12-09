@@ -9,11 +9,12 @@ import { HealthController } from './health.controller';
 import { PositionsModule } from './positions/positions.module';
 import { PreferencesModule } from './preferences/preferences.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { SharesModule } from './shares/shares.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule],
   controllers: [HealthController],
 })
 export class AppModule {}

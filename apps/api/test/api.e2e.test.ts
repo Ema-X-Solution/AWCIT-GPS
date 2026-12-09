@@ -105,6 +105,30 @@ run('api end to end', () => {
     await prisma.vehicle.deleteMany({ where: { id: { in: [shared.body.id, hidden.body.id] } } });
   });
 
+  test('a share link opens one vehicle read-only, and stops when it is revoked', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية المشاركة' }).expect(201);
+    const made = await request(app.getHttpServer()).post(`/vehicles/${v.body.id}/shares`).set(auth)
+      .send({ name: 'عميل', expiresAt: null }).expect(201);
+    expect(made.body.path).toBe(`/share/${made.body.token}`);
+    expect(made.body.active).toBe(true);
+
+    const list = await request(app.getHttpServer()).get(`/shares?vehicleId=${v.body.id}`).set(auth).expect(200);
+    expect(list.body).toHaveLength(1);
+
+    // The public page needs no token, and answers with the vehicle only.
+    const open = await request(app.getHttpServer()).get(`/public/shares/${made.body.token}`).expect(200);
+    expect(open.body.available).toBe(true);
+    expect(open.body.vehicle.name).toBe('عربية المشاركة');
+
+    await request(app.getHttpServer()).delete(`/shares/${made.body.id}`).set(auth).expect(204);
+    const after = await request(app.getHttpServer()).get(`/public/shares/${made.body.token}`).expect(200);
+    expect(after.body.available).toBe(false);
+    expect(after.body.reason).toBe('revoked');
+
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
   test('admin creates a vehicle and device, list shows status offline', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'شاحنة 1', plate: 'ABC', speedLimitKmh: 90 }).expect(201);

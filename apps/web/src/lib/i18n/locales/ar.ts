@@ -31,6 +31,16 @@ export const ar = {
     summary: 'الملخص', logout: 'تسجيل الخروج', collapse: 'طيّ القائمة', expand: 'فتح القائمة',
     soon: 'قريبًا', soonHint: 'هذه الشاشة غير متاحة في النسخة الحالية',
  },
+  share: {
+    title: 'مشاركة', chooseDevice: 'يختار جهاز...', search: 'بحث', add: 'مشاركة جديدة',
+    active: 'فعال', name: 'الاسم', link: 'حلقة الوصل', ended: 'انتهت', expires: 'تاريخ انتهاء الصلاحية',
+    empty: 'لم يتم العثور على أي بيانات.', copy: 'نسخ الرابط', copied: 'تم النسخ',
+    revoke: 'إنهاء المشاركة', addTitle: 'مشاركة عربية', device: 'الجهاز', nameLabel: 'الاسم',
+    expiresLabel: 'تاريخ انتهاء الصلاحية (اختياري)', save: 'حفظ', cancel: 'إلغاء', yes: 'نعم', no: 'لا',
+    noExpiry: 'بدون انتهاء', unavailable: 'الرابط غير متاح', expiredReason: 'انتهت صلاحية هذا الرابط.',
+    revokedReason: 'تم إيقاف هذا الرابط.', lastSeen: 'آخر تحديث', watchTitle: 'متابعة العربية',
+    readOnly: 'عرض فقط', allDevices: 'كل الأجهزة',
+  },
   account: { title: 'الحساب', admin: 'مدير', viewer: 'مشاهد' },
   status: { moving: 'متحركة', idle: 'متوقفة والمحرك يعمل', stopped: 'متوقفة والمحرك متوقف', offline: 'غير متصلة', disabled: 'غير نشطة', expired: 'منتهية' },
   filter: {

@@ -27,6 +27,16 @@ export const zh: Strings = {
     summary: '汇总', logout: '退出', collapse: '收起菜单', expand: '展开菜单',
     soon: '即将推出', soonHint: '此界面在当前版本中尚不可用',
  },
+  share: {
+    title: '分享', chooseDevice: '选择设备...', search: '搜索', add: '新建分享',
+    active: '有效', name: '名称', link: '链接', ended: '已结束', expires: '到期日期',
+    empty: '未找到任何数据。', copy: '复制链接', copied: '已复制',
+    revoke: '结束分享', addTitle: '分享车辆', device: '车辆', nameLabel: '名称',
+    expiresLabel: '到期日期（可选）', save: '保存', cancel: '取消', yes: '是', no: '否',
+    noExpiry: '不过期', unavailable: '此链接不可用', expiredReason: '此链接已过期。',
+    revokedReason: '此链接已停用。', lastSeen: '最后更新', watchTitle: '车辆跟踪',
+    readOnly: '仅供查看', allDevices: '全部车辆',
+  },
   account: { title: '账户', admin: '管理员', viewer: '查看者' },
   status: { moving: '行驶中', idle: '怠速（发动机开启）', stopped: '停止（发动机熄火）', offline: '离线', disabled: '未启用', expired: '已过期' },
   filter: {

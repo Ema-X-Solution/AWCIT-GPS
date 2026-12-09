@@ -27,6 +27,16 @@ export const en: Strings = {
     summary: 'Summary', logout: 'Log out', collapse: 'Collapse menu', expand: 'Expand menu',
     soon: 'Soon', soonHint: 'This screen is not available in this version yet',
  },
+  share: {
+    title: 'Sharing', chooseDevice: 'Choose a device...', search: 'Search', add: 'New share',
+    active: 'Active', name: 'Name', link: 'Link', ended: 'Ended', expires: 'Expiry date',
+    empty: 'No data found.', copy: 'Copy link', copied: 'Copied',
+    revoke: 'End share', addTitle: 'Share a vehicle', device: 'Vehicle', nameLabel: 'Name',
+    expiresLabel: 'Expiry date (optional)', save: 'Save', cancel: 'Cancel', yes: 'Yes', no: 'No',
+    noExpiry: 'No expiry', unavailable: 'This link is not available', expiredReason: 'This link has expired.',
+    revokedReason: 'This link was stopped.', lastSeen: 'Last update', watchTitle: 'Vehicle tracking',
+    readOnly: 'View only', allDevices: 'All vehicles',
+  },
   account: { title: 'Account', admin: 'Admin', viewer: 'Viewer' },
   status: { moving: 'Moving', idle: 'Idle (engine on)', stopped: 'Stopped (engine off)', offline: 'Offline', disabled: 'Inactive', expired: 'Expired' },
   filter: {

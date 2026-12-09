@@ -90,6 +90,7 @@ model Vehicle {
   geofences GeofenceVehicle[]
   group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
+  shares    VehicleShare[]
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -219,6 +220,23 @@ model Alert {
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// A share link for one vehicle, the way the platform's مشاركة screen hands a customer a link to
+// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at.
+model VehicleShare {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicleId  String    @map("vehicle_id") @db.Uuid
+  name       String
+  token      String    @unique
+  expiresAt  DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, createdAt(sort: Desc)])
+  @@map("vehicle_shares")
 }
 
 // Which account may see which vehicle: the platform hands a customer their own objects, not the fleet.

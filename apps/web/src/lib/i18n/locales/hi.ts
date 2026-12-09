@@ -27,6 +27,16 @@ export const hi: Strings = {
     summary: 'सारांश', logout: 'लॉग आउट', collapse: 'मेनू छोटा करें', expand: 'मेनू खोलें',
     soon: 'जल्द आ रहा है', soonHint: 'यह स्क्रीन इस संस्करण में अभी उपलब्ध नहीं है',
  },
+  share: {
+    title: 'साझा करना', chooseDevice: 'डिवाइस चुनें...', search: 'खोज', add: 'नई साझेदारी',
+    active: 'सक्रिय', name: 'नाम', link: 'लिंक', ended: 'समाप्त', expires: 'समाप्ति तिथि',
+    empty: 'कोई डेटा नहीं मिला।', copy: 'लिंक कॉपी करें', copied: 'कॉपी हो गया',
+    revoke: 'साझेदारी समाप्त करें', addTitle: 'वाहन साझा करें', device: 'वाहन', nameLabel: 'नाम',
+    expiresLabel: 'समाप्ति तिथि (वैकल्पिक)', save: 'सहेजें', cancel: 'रद्द करें', yes: 'हाँ', no: 'नहीं',
+    noExpiry: 'कोई समाप्ति नहीं', unavailable: 'यह लिंक उपलब्ध नहीं है', expiredReason: 'इस लिंक की अवधि समाप्त हो गई है।',
+    revokedReason: 'यह लिंक बंद कर दिया गया है।', lastSeen: 'अंतिम अद्यतन', watchTitle: 'वाहन ट्रैकिंग',
+    readOnly: 'केवल देखें', allDevices: 'सभी वाहन',
+  },
   account: { title: 'खाता', admin: 'एडमिन', viewer: 'व्यूअर' },
   status: { moving: 'चल रहा है', idle: 'खड़ा (इंजन चालू)', stopped: 'खड़ा (इंजन बंद)', offline: 'ऑफ़लाइन', disabled: 'निष्क्रिय', expired: 'समाप्त' },
   filter: {
