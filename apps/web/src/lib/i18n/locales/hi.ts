@@ -150,6 +150,7 @@ export const hi: Strings = {
     export: 'CSV निर्यात', empty: 'इस अवधि में कोई डेटा नहीं', vehicle: 'वाहन', day: 'दिन', trips: 'यात्राएँ', distance: 'दूरी (किमी)',
     maxSpeed: 'अधिकतम गति', drive: 'चलने का समय (मिनट)', stop: 'ठहराव समय (मिनट)', startTime: 'शुरू', endTime: 'अंत', duration: 'अवधि (मिनट)',
     location: 'स्थान', open: 'जारी', limitNote: 'अवधि में प्रति वाहन नवीनतम 200 यात्राएँ दिखाता है', total: 'कुल',
+    summaryNote: 'योग सर्वर पर अवधि की सभी यात्राओं से बनता है, किसी सीमित पृष्ठ से नहीं',
   },
   geofences: {
     title: 'भू-फेंस', list: 'सूची', map: 'मैप', add: 'जोड़ें', search: 'खोजें',

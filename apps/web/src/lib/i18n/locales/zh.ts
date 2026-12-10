@@ -150,6 +150,7 @@ export const zh: Strings = {
     export: '导出 CSV', empty: '该时段没有数据', vehicle: '车辆', day: '日期', trips: '行程数', distance: '距离（公里）',
     maxSpeed: '最高速度', drive: '行驶时长（分）', stop: '停留时长（分）', startTime: '开始', endTime: '结束', duration: '时长（分）',
     location: '位置', open: '进行中', limitNote: '显示该时段每辆车最近 200 条行程', total: '合计',
+    summaryNote: '合计由服务器按该时段全部行程计算，不依赖分页上限',
   },
   geofences: {
     title: '地理围栏', list: '列表', map: '地图', add: '添加', search: '搜索',
