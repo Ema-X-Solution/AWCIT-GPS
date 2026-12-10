@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/use-me';
 import { useT } from '@/lib/i18n';
-import { DeviceIcon } from '@/components/ui/icons';
+import dynamic from 'next/dynamic';
+import { ChevronIcon, DeviceIcon } from '@/components/ui/icons';
+
+// The card floats over the map, exactly like the reference screen; Leaflet only loads in the browser.
+const MapView = dynamic(() => import('@/components/map/MapView'), { ssr: false });
 
 type Manufacturer = {
   id: string; slug: string; brand: string; model: string | null; fullName: string;
@@ -36,6 +40,7 @@ export function ActivationPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ConfigureResult | null>(null);
+  const [open, setOpen] = useState(true);
 
   useEffect(() => {
     let alive = true;
@@ -87,100 +92,100 @@ export function ActivationPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 justify-start bg-shell">
-      <aside className="flex h-full w-[360px] flex-col border-s border-line bg-white">
-        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
-          <DeviceIcon className="size-4 text-brand" />
-          <h1 className="text-[13px] font-bold text-ink">{m.title}</h1>
+    <div className="relative h-full w-full overflow-hidden bg-shell">
+      <div className="absolute inset-0">
+        <MapView vehicles={[]} selectedId={null} onSelect={() => undefined} onOpen={() => undefined} />
+      </div>
+
+      <div className="absolute start-3 top-3 z-[1000] w-[330px] overflow-hidden rounded-[12px] bg-white shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
+        <header className="flex h-[52px] items-center gap-2 border-b border-[#EDF1F4] px-3">
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-label={m.title}
+            className="grid size-6 place-items-center rounded-[6px] text-[#6B7485] hover:bg-[#F3F6F8]">
+            <ChevronIcon className={open ? 'size-4 rotate-90' : 'size-4 -rotate-90'} />
+          </button>
+          <DeviceIcon className="size-4 text-[#0AA5CA]" />
+          <h1 className="text-[14px] font-bold text-[#30313D]">{m.title}</h1>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.device}</span>
-            <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
-              <option value="">{m.devicePlaceholder}</option>
-              {devices.map((d) => (
-                <option key={d.id} value={d.id}>{d.vehicle?.name ? `${d.vehicle.name} — ${d.imei}` : d.imei}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.manufacturer}</span>
-            <select value={manufacturerId} onChange={(e) => setManufacturerId(e.target.value)}
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
-              <option value="">{m.manufacturerPlaceholder}</option>
-              {manufacturers.map((x) => (
-                <option key={x.id} value={x.id}>{x.supported ? x.fullName : `${x.fullName} (${m.unsupported})`}</option>
-              ))}
-            </select>
-            <span className="mt-1 block text-[11px] text-[#6B7485]">{m.manufacturerHint}</span>
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnConfig}</span>
-            <select value={presetId} onChange={(e) => pickPreset(e.target.value)}
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
-              <option value="">{m.apnConfigPlaceholder}</option>
-              {countries.map((cc) => (
-                <optgroup key={cc} label={cc}>
-                  {presets.filter((p) => p.countryCode === cc).map((p) => (
-                    <option key={p.id} value={p.id}>{p.operator} — {p.apnName}</option>
+        {open && (
+          <>
+            <div className="max-h-[calc(100vh-160px)] space-y-3 overflow-y-auto px-3 py-3">
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.device}</span>
+                <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                  <option value="">{m.devicePlaceholder}</option>
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.id}>{d.vehicle?.name ? `${d.vehicle.name} — ${d.imei}` : d.imei}</option>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+                </select>
+              </label>
 
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnName}</span>
-            <input value={apnName} onChange={(e) => setApnName(e.target.value)} dir="ltr"
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnUsername}</span>
-            <input value={apnUsername} onChange={(e) => setApnUsername(e.target.value)} dir="ltr"
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnPassword}</span>
-            <input value={apnPassword} onChange={(e) => setApnPassword(e.target.value)} type="password" dir="ltr"
-              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
-          </label>
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.manufacturer}</span>
+                <select value={manufacturerId} onChange={(e) => setManufacturerId(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                  <option value="">{m.manufacturerPlaceholder}</option>
+                  {manufacturers.map((x) => (
+                    <option key={x.id} value={x.id}>{x.supported ? x.fullName : `${x.fullName} (${m.unsupported})`}</option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-[12px] text-[#6B7485]">{m.manufacturerHint}</span>
+              </label>
 
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="mb-1 block text-[12px] font-medium text-ink">{m.serverIp}</span>
-              <input value={serverIp} onChange={(e) => setServerIp(e.target.value)} dir="ltr" placeholder="1.2.3.4"
-                className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-[12px] font-medium text-ink">{m.serverPort}</span>
-              <input value={serverPort} onChange={(e) => setServerPort(e.target.value)} dir="ltr" inputMode="numeric"
-                className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
-            </label>
-          </div>
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnConfig}</span>
+                <select value={presetId} onChange={(e) => pickPreset(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                  <option value="">{m.apnConfigPlaceholder}</option>
+                  {countries.map((cc) => (
+                    <optgroup key={cc} label={cc}>
+                      {presets.filter((p) => p.countryCode === cc).map((p) => (
+                        <option key={p.id} value={p.id}>{p.operator} — {p.apnName}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
 
-          {manufacturer && !manufacturer.supported && (
-            <p className="rounded-[8px] bg-[#FFF4E5] px-2 py-1.5 text-[11.5px] text-[#8A5A00]">
-              {m.unsupportedNote(manufacturer.protocolFamily)}
-            </p>
-          )}
-          {error && <p className="text-[12px] text-danger">{error}</p>}
-        </div>
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnName}</span>
+                <input value={apnName} onChange={(e) => setApnName(e.target.value)} dir="ltr" className="h-[30px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[12px] text-[#30313D] outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnUsername}</span>
+                <input value={apnUsername} onChange={(e) => setApnUsername(e.target.value)} dir="ltr" className="h-[30px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[12px] text-[#30313D] outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnPassword}</span>
+                <input value={apnPassword} onChange={(e) => setApnPassword(e.target.value)} type="password" dir="ltr" className="h-[30px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[12px] text-[#30313D] outline-none" />
+              </label>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-line p-3">
-          <button type="button" onClick={() => { setResult(null); setError(''); }}
-            className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink hover:bg-brand-soft">
-            {m.cancel}
-          </button>
-          <button type="button" onClick={() => void configure()} disabled={!canConfigure || busy || me?.role !== 'admin'}
-            className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white hover:bg-brand-strong disabled:opacity-50">
-            {m.configure}
-          </button>
-        </div>
-      </aside>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.serverIp}</span>
+                  <input value={serverIp} onChange={(e) => setServerIp(e.target.value)} dir="ltr" placeholder="1.2.3.4" className="h-[30px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[12px] text-[#30313D] outline-none" />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.serverPort}</span>
+                  <input value={serverPort} onChange={(e) => setServerPort(e.target.value)} dir="ltr" inputMode="numeric" className="h-[30px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[12px] text-[#30313D] outline-none" />
+                </label>
+              </div>
+
+              {manufacturer && !manufacturer.supported && (
+                <p className="rounded-[8px] bg-[#FFF4E5] px-2 py-1.5 text-[12px] text-[#8A5A00]">
+                  {m.unsupportedNote(manufacturer.protocolFamily)}
+                </p>
+              )}
+              {error && <p className="text-[12px] text-danger">{error}</p>}
+            </div>
+
+            <div className="flex items-center justify-end border-t border-[#EDF1F4] px-3 py-3">
+              <button type="button" onClick={() => void configure()} disabled={!canConfigure || busy || me?.role !== 'admin'}
+                className="h-[34px] rounded-[8px] bg-[#0AA5CA] px-[18px] text-[14px] font-normal text-white hover:bg-[#0894B6] disabled:opacity-50">
+                {m.configure}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
 
       {result && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
