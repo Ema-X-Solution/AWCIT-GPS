@@ -62,7 +62,10 @@ run('ingest end to end', () => {
 
   beforeAll(async () => {
     process.env.INGEST_PORT = '0';
+    // A zone with no vehicles on it watches every vehicle, so a zone left behind by an earlier run
+    // adds its own exit alert to the next one. The test database is cleared completely.
     await prisma.position.deleteMany(); await prisma.device.deleteMany(); await prisma.vehicle.deleteMany();
+    await prisma.geofenceVehicle.deleteMany(); await prisma.geofence.deleteMany();
     const v = await prisma.vehicle.create({ data: { name: 'Test truck', plate: 'ABC 123' } });
     await prisma.device.create({ data: { imei: IMEI, vehicleId: v.id } });
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -93,6 +96,42 @@ run('ingest end to end', () => {
     expect(await prisma.position.count()).toBe(3); // stored in history anyway (default partition)
   });
 
+  test('a device switched off in the dashboard stops feeding the fleet, even on an open session', async () => {
+    const before = await prisma.position.count();
+    // The session logs in while the device is on, then the dashboard switches it off.
+    const replies = await new Promise<Buffer[]>((resolve, reject) => {
+      const sock = new Socket();
+      const got: Buffer[] = [];
+      let sentRecords = false;
+      sock.on('data', async (d) => {
+        got.push(d);
+        if (got.length === 1 && !sentRecords) {
+          sentRecords = true;
+          await prisma.device.updateMany({ where: { imei: IMEI }, data: { enabled: false } });
+          sock.write(buildPacket(0x08, [rec(Date.now() - 5000, 31.4, 30)]));
+        }
+      });
+      sock.on('close', () => resolve(got));
+      sock.on('error', reject);
+      sock.connect(port, '127.0.0.1', () => sock.write(loginPacket(IMEI)));
+    });
+    expect(replies[0]).toEqual(Buffer.from([1]));
+    expect(await prisma.position.count()).toBe(before); // the record never landed
+    // A fresh login is refused as well.
+    const refused = await talk(port, [loginPacket(IMEI)]);
+    expect(refused[0]).toEqual(Buffer.from([0]));
+    await prisma.device.updateMany({ where: { imei: IMEI }, data: { enabled: true } });
+  });
+
+  test('a record dated in the future is stored nowhere and cannot move the marker', async () => {
+    const v = await prisma.vehicle.findFirstOrThrow();
+    const lat = v.lastLat;
+    const before = await prisma.position.count();
+    await talk(port, [loginPacket(IMEI), buildPacket(0x08, [rec(Date.now() + 6 * 60_000, 40.0, 20)])]);
+    expect(await prisma.position.count()).toBe(before);
+    expect((await prisma.vehicle.findFirstOrThrow()).lastLat).toBeCloseTo(lat ?? 0, 5);
+  });
+
   test('unregistered IMEI gets 0x00 and nothing is stored', async () => {
     const before = await prisma.position.count();
     const replies = await talk(port, [loginPacket('111111111111111'), buildPacket(0x08, [rec(1700000120000, 31.3, 20)])]);
@@ -114,7 +153,9 @@ run('ingest end to end', () => {
     await talk(port, [loginPacket(IMEI), buildPacket(0x08, records)]);
     const alerts = await prisma.alert.findMany({ where: { vehicleId: v.id }, orderBy: { occurredAt: 'asc' } });
     expect(alerts.filter((a) => a.type === 'overspeed')).toHaveLength(1);
-    expect(alerts.filter((a) => a.type === 'geofence_exit')).toHaveLength(1);
+    // Checked by the zone this test created, not by type alone: a leftover zone would otherwise
+    // show up as a second exit and hide the real regression.
+    expect(alerts.filter((a) => a.type === 'geofence_exit' && a.geofenceId === fence.id)).toHaveLength(1);
     const trips = await prisma.trip.findMany({ where: { vehicleId: v.id } });
     expect(trips).toHaveLength(1);
     expect(trips[0].endedAt).toBeNull();

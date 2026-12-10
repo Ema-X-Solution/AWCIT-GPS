@@ -250,7 +250,8 @@ run('vehicles screen', () => {
     // Same name with extra spaces or different case is still the same name.
     await post('/vehicles/groups', { name: '  الرياض  ' }).expect(409);
     await post('/vehicles/groups', { name: 'أخرى', vehicleIds: ['3f1a6f0e-0d3d-4f4f-9f0e-111111111111'] }).expect(400);
-    await post('/vehicles/groups', { name: 'ممنوعة' }, viewer).expect(401);
+    // 403 for a viewer, not 401: the session is valid, the account may not write.
+    await post('/vehicles/groups', { name: 'ممنوعة' }, viewer).expect(403);
 
     const renamed = await request(app.getHttpServer()).patch(`/vehicles/groups/${groupId}`).set(auth)
       .send({ name: 'الرياض الشمالية' }).expect(200);

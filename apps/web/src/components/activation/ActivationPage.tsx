@@ -1,0 +1,204 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/lib/api';
+import { useMe } from '@/lib/use-me';
+import { useT } from '@/lib/i18n';
+import { DeviceIcon } from '@/components/ui/icons';
+
+type Manufacturer = {
+  id: string; slug: string; brand: string; model: string | null; fullName: string;
+  protocolFamily: string; supported: boolean; _count: { commands: number };
+};
+type ApnPreset = { id: string; countryCode: string; operator: string; apnName: string; apnUsername: string };
+type DeviceRow = { id: string; imei: string; model: string | null; protocol: string; vehicle: { id: string; name: string } | null };
+type ConfigureResult = { id: string; status: string; commands: string[]; device: { id: string; imei: string } };
+
+/**
+ * The GPS activation screen: pick a device, its manufacturer and an APN preset, then تهيئة.
+ * Nothing is sent yet: the server renders the manufacturer's SMS commands and records them as
+ * prepared, and the screen shows them so they can be checked before an SMS gateway is wired.
+ */
+export function ActivationPage() {
+  const m = useT().activation;
+  const me = useMe();
+  const [manufacturers, setManufacturers] = useState<Manufacturer[]>([]);
+  const [presets, setPresets] = useState<ApnPreset[]>([]);
+  const [devices, setDevices] = useState<DeviceRow[]>([]);
+  const [deviceId, setDeviceId] = useState('');
+  const [manufacturerId, setManufacturerId] = useState('');
+  const [presetId, setPresetId] = useState('');
+  const [apnName, setApnName] = useState('');
+  const [apnUsername, setApnUsername] = useState('');
+  const [apnPassword, setApnPassword] = useState('');
+  const [serverIp, setServerIp] = useState('');
+  const [serverPort, setServerPort] = useState('5027');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ConfigureResult | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [mf, ap, dv] = await Promise.all([
+        api<Manufacturer[]>('/activation/manufacturers'),
+        api<ApnPreset[]>('/activation/apn-presets'),
+        api<DeviceRow[]>('/devices'),
+      ]);
+      if (!alive) return;
+      setManufacturers(mf);
+      setPresets(ap);
+      setDevices(dv);
+    })().catch((e: Error) => alive && setError(e.message));
+    return () => { alive = false; };
+  }, []);
+
+  const manufacturer = useMemo(() => manufacturers.find((x) => x.id === manufacturerId), [manufacturers, manufacturerId]);
+  const countries = useMemo(() => [...new Set(presets.map((p) => p.countryCode))], [presets]);
+  const canConfigure = Boolean(deviceId && manufacturer?.supported && apnName.trim() && serverIp.trim());
+
+  function pickPreset(id: string) {
+    setPresetId(id);
+    const preset = presets.find((p) => p.id === id);
+    if (!preset) return;
+    setApnName(preset.apnName);
+    setApnUsername(preset.apnUsername);
+  }
+
+  async function configure() {
+    setBusy(true);
+    setError('');
+    try {
+      const out = await api<ConfigureResult>('/activation/configure', {
+        method: 'POST',
+        body: JSON.stringify({
+          deviceId, manufacturerId,
+          apnPresetId: presetId || undefined,
+          apnName, apnUsername, apnPassword,
+          serverIp, serverPort: Number(serverPort),
+        }),
+      });
+      setResult(out);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 justify-start bg-shell">
+      <aside className="flex h-full w-[360px] flex-col border-s border-line bg-white">
+        <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
+          <DeviceIcon className="size-4 text-brand" />
+          <h1 className="text-[13px] font-bold text-ink">{m.title}</h1>
+        </header>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.device}</span>
+            <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
+              <option value="">{m.devicePlaceholder}</option>
+              {devices.map((d) => (
+                <option key={d.id} value={d.id}>{d.vehicle?.name ? `${d.vehicle.name} — ${d.imei}` : d.imei}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.manufacturer}</span>
+            <select value={manufacturerId} onChange={(e) => setManufacturerId(e.target.value)}
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
+              <option value="">{m.manufacturerPlaceholder}</option>
+              {manufacturers.map((x) => (
+                <option key={x.id} value={x.id}>{x.supported ? x.fullName : `${x.fullName} (${m.unsupported})`}</option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[11px] text-[#6B7485]">{m.manufacturerHint}</span>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnConfig}</span>
+            <select value={presetId} onChange={(e) => pickPreset(e.target.value)}
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
+              <option value="">{m.apnConfigPlaceholder}</option>
+              {countries.map((cc) => (
+                <optgroup key={cc} label={cc}>
+                  {presets.filter((p) => p.countryCode === cc).map((p) => (
+                    <option key={p.id} value={p.id}>{p.operator} — {p.apnName}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnName}</span>
+            <input value={apnName} onChange={(e) => setApnName(e.target.value)} dir="ltr"
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnUsername}</span>
+            <input value={apnUsername} onChange={(e) => setApnUsername(e.target.value)} dir="ltr"
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-medium text-ink">{m.apnPassword}</span>
+            <input value={apnPassword} onChange={(e) => setApnPassword(e.target.value)} type="password" dir="ltr"
+              className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="mb-1 block text-[12px] font-medium text-ink">{m.serverIp}</span>
+              <input value={serverIp} onChange={(e) => setServerIp(e.target.value)} dir="ltr" placeholder="1.2.3.4"
+                className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[12px] font-medium text-ink">{m.serverPort}</span>
+              <input value={serverPort} onChange={(e) => setServerPort(e.target.value)} dir="ltr" inputMode="numeric"
+                className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none" />
+            </label>
+          </div>
+
+          {manufacturer && !manufacturer.supported && (
+            <p className="rounded-[8px] bg-[#FFF4E5] px-2 py-1.5 text-[11.5px] text-[#8A5A00]">
+              {m.unsupportedNote(manufacturer.protocolFamily)}
+            </p>
+          )}
+          {error && <p className="text-[12px] text-danger">{error}</p>}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 border-t border-line p-3">
+          <button type="button" onClick={() => { setResult(null); setError(''); }}
+            className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink hover:bg-brand-soft">
+            {m.cancel}
+          </button>
+          <button type="button" onClick={() => void configure()} disabled={!canConfigure || busy || me?.role !== 'admin'}
+            className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white hover:bg-brand-strong disabled:opacity-50">
+            {m.configure}
+          </button>
+        </div>
+      </aside>
+
+      {result && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+          <div className="max-h-[80vh] w-full max-w-[520px] overflow-y-auto rounded-[12px] bg-white p-4">
+            <h2 className="mb-1 text-[14px] font-bold text-ink">{m.commandsTitle}</h2>
+            <p className="mb-3 text-[11.5px] text-[#6B7485]">{m.noGateway}</p>
+            <ol className="space-y-1 rounded-[8px] bg-shell p-3 text-[11.5px]" dir="ltr">
+              {result.commands.map((c, i) => (
+                <li key={i} className="font-mono text-ink">{i + 1}. {c}</li>
+              ))}
+            </ol>
+            <div className="mt-3 flex justify-end">
+              <button type="button" onClick={() => setResult(null)}
+                className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white">{m.close}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

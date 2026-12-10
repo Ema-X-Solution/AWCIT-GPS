@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
+import { PrismaService } from '../common/prisma.service';
 import { CreateVehicleGroupDto, RenameVehicleGroupDto, SetGroupMembersDto, VehicleGroupsQuery } from '../groups/groups.dto';
 import { VehicleGroupsService } from '../groups/groups.service';
 import { ListVehiclesQuery, VehicleExportQuery, VehicleTableQuery } from './vehicles.query';
@@ -67,26 +69,43 @@ class UpdateVehicleDto {
 /** A response object we only set headers on, so the api needs no express types. */
 type HeaderSetter = { setHeader(name: string, value: string): void };
 
+/** The request, as far as these routes read it: the account the guard signed in. */
+type Authed = { user: Actor };
+
+/** The accounts allowed to see one vehicle. Sending the full list replaces the old one. */
+class SetVehicleAccessDto {
+  @IsArray() @IsUUID('4', { each: true }) userIds!: string[];
+  /** An end date for the share, or nothing for one that does not expire. */
+  @IsOptional() @IsString() expiresAt?: string | null;
+}
+
 @Controller('vehicles')
 export class VehiclesController {
   constructor(
     private readonly vehicles: VehiclesService,
     private readonly groups: VehicleGroupsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** Live feed for the map and the floating list. Plain array unless page/pageSize is sent. */
-  @Get() list(@Query() query: ListVehiclesQuery) { return this.vehicles.list(query); }
+  @Get()
+  async list(@Req() req: Authed, @Query() query: ListVehiclesQuery) {
+    return this.vehicles.list(query, await vehicleScope(this.prisma, req.user));
+  }
 
   /** The ten filter options and their codes, for the popup. Also before @Get(':id'). */
   @Get('states') states() { return this.vehicles.states(); }
 
   /** The table: filter, sort and page on the server. Declared before @Get(':id') on purpose. */
-  @Get('table') table(@Query() query: VehicleTableQuery) { return this.vehicles.table(query); }
+  @Get('table')
+  async table(@Req() req: Authed, @Query() query: VehicleTableQuery) {
+    return this.vehicles.table(query, await vehicleScope(this.prisma, req.user));
+  }
 
   /** The same result as the table, as a file. Declared before @Get(':id') on purpose. */
   @Get('export.csv')
-  async exportCsv(@Query() query: VehicleExportQuery, @Res({ passthrough: true }) res: HeaderSetter) {
-    const { filename, body } = await this.vehicles.exportCsv(query);
+  async exportCsv(@Req() req: Authed, @Query() query: VehicleExportQuery, @Res({ passthrough: true }) res: HeaderSetter) {
+    const { filename, body } = await this.vehicles.exportCsv(query, await vehicleScope(this.prisma, req.user));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return body;
@@ -94,7 +113,10 @@ export class VehiclesController {
 
   // --- Groups live under /vehicles/groups, so they are declared before @Get(':id') too. ---
 
-  @Get('groups') listGroups(@Query() query: VehicleGroupsQuery) { return this.groups.list(query); }
+  @Get('groups')
+  async listGroups(@Req() req: Authed, @Query() query: VehicleGroupsQuery) {
+    return this.groups.list(query, await vehicleScope(this.prisma, req.user));
+  }
 
   @AdminOnly() @Post('groups')
   createGroup(@Body() dto: CreateVehicleGroupDto) { return this.groups.create(dto); }
@@ -114,7 +136,19 @@ export class VehiclesController {
 
   // --- Single vehicle ---
 
-  @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) { return this.vehicles.get(id); }
+  @Get(':id')
+  async get(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string) {
+    return this.vehicles.get(id, await vehicleScope(this.prisma, req.user));
+  }
+
+  /** Who this vehicle is shared with. Admin only: sharing is how a customer gets a vehicle at all. */
+  @AdminOnly() @Get(':id/access')
+  access(@Param('id', ParseUUIDPipe) id: string) { return this.vehicles.access(id); }
+
+  @AdminOnly() @Put(':id/access')
+  setAccess(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetVehicleAccessDto) {
+    return this.vehicles.setAccess(id, dto.userIds, dto.expiresAt);
+  }
   @AdminOnly() @Post() create(@Body() dto: CreateVehicleDto) { return this.vehicles.create(dto); }
   @AdminOnly() @Patch(':id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto) {
     return this.vehicles.update(id, dto);

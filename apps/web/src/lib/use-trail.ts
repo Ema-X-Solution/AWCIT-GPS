@@ -1,12 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { dayRange } from './trip-format';
 import { TrackPoint, Vehicle } from './types';
+import { tailPoints } from './trail';
 
 export type TrailPoint = [number, number];
 
-/** Today's route for one vehicle: loaded once, then extended as live updates arrive. */
+/**
+ * The tail drawn behind one vehicle: today's route, cut to the length the vehicle's trail tab asks
+ * for (0-10 points, the last ones), then extended as live updates arrive.
+ */
 export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
   const [trail, setTrail] = useState<TrailPoint[]>([]);
   const id = vehicle?.id ?? null;
@@ -32,5 +36,7 @@ export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
     });
   }, [lat, lon]);
 
-  return trail;
+  const length = vehicle?.trailLength;
+  // The dialog's number is the number of points drawn, so a shorter tail is a slice, not a shorter load.
+  return useMemo(() => tailPoints(trail, length), [trail, length]);
 }

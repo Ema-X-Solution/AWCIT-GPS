@@ -95,3 +95,15 @@ export interface VehicleTableResponse {
 
 /** The per-user table settings the profile keeps. */
 export interface VehiclesTablePrefs { columns: string[]; sort: TableSortKey; dir: 'asc' | 'desc'; pageSize: PageSize }
+
+/** A landmark: a point with a name, an optional note and a pin glyph. */
+export interface Landmark {
+  id: string; name: string; description: string | null; icon: string;
+  lat: number; lon: number; groupId: string | null;
+}
+
+/** A road: a coloured line drawn between points, in order. */
+export interface Road {
+  id: string; name: string; color: string; points: { lat: number; lon: number }[];
+  groupId: string | null;
+}

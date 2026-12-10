@@ -5,7 +5,6 @@ import { Logo } from '@/components/ui/Logo';
 import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { api } from '@/lib/api';
-import { setToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 
 const field =
@@ -24,8 +23,8 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true); setError(false);
     try {
-      const r = await api<{ token: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-      setToken(r.token);
+      // The api answers with the session in an HttpOnly cookie; nothing is stored on the page.
+      await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
       router.replace('/');
     } catch {
       setError(true);

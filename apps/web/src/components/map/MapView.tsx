@@ -2,7 +2,7 @@
 import L from 'leaflet';
 import { MarkerClusterGroup, type MarkerCluster } from 'leaflet.markercluster';
 import { useEffect, useRef } from 'react';
-import { Geofence, Vehicle } from '@/lib/types';
+import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
 import { useT } from '@/lib/i18n';
@@ -28,21 +28,39 @@ const clusterIcon = (c: MarkerCluster) => {
 const LABEL_ZOOM = 16;
 
 const NO_FENCES: Geofence[] = [];
+const NO_POI: Landmark[] = [];
+
+/** A pin drawn inline so a landmark never depends on Leaflet's default icon images. */
+function landmarkIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'awcit-landmark',
+    html: '<svg width="26" height="34" viewBox="0 0 26 34" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 33C13 33 25 20.6 25 13C25 6.4 19.6 1 13 1C6.4 1 1 6.4 1 13C1 20.6 13 33 13 33Z" fill="#0AA5CA" stroke="#ffffff" stroke-width="2"/><circle cx="13" cy="13" r="4.5" fill="#ffffff"/></svg>',
+    iconSize: [26, 34],
+    iconAnchor: [13, 33],
+    tooltipAnchor: [0, 0],
+  });
+}
+const NO_ROADS: Road[] = [];
 const NO_TRAIL: TrailPoint[] = [];
+const DEFAULT_TRAIL_COLOR = '#33cc33';
 
 interface Props {
   vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
   /** A double-click on a marker opens that vehicle's device window. */
   onOpen?: (id: string) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
+  /** The trail tab's colour for the selected vehicle. */
+  trailColor?: string;
   /** Keep this vehicle under the centre of the map as it moves. */
   followId?: string | null;
   /** The rail's switches: which layers the map draws. */
   tools?: MapTools;
+  /** Landmarks and roads a share link carries. */
+  poi?: Landmark[]; routes?: Road[];
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, followId = null, tools = DEFAULT_MAP_TOOLS }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -144,9 +162,10 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    if (!trailLine.current) trailLine.current = L.polyline([], { color: '#2f7cff', weight: 4, opacity: 0.85, interactive: false }).addTo(m);
+    if (!trailLine.current) trailLine.current = L.polyline([], { color: trailColor, weight: 4, opacity: 0.85, interactive: false }).addTo(m);
+    trailLine.current.setStyle({ color: trailColor });
     trailLine.current.setLatLngs(tools.trail ? trail : []);
-  }, [trail, tools.trail]);
+  }, [trail, trailColor, tools.trail]);
 
   // The vehicles themselves: the cluster group goes on and off the map with the switch.
   useEffect(() => {
@@ -167,6 +186,36 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       else if (m.hasLayer(g)) m.removeLayer(g);
     }
   }, [tools.routes, tools.poi, tools.traffic]);
+
+  // Landmarks: one pin per point the link carries.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const g = (extra.current.poi ??= L.layerGroup());
+    g.clearLayers();
+    for (const p of poi) {
+      L.marker([p.lat, p.lon], { title: p.name, icon: landmarkIcon() })
+        .bindTooltip(p.name, { direction: 'top', offset: [0, -30] })
+        .addTo(g);
+    }
+    if (poi.length && !m.hasLayer(g)) m.addLayer(g);
+  }, [poi]);
+
+  // Roads: the coloured line the link carries.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const g = (extra.current.routes ??= L.layerGroup());
+    g.clearLayers();
+    for (const r of routes) {
+      if ((r.points?.length ?? 0) > 1) {
+        L.polyline(r.points.map((p): [number, number] => [p.lat, p.lon]), { color: r.color, weight: 5, opacity: 0.9 })
+          .bindTooltip(r.name)
+          .addTo(g);
+      }
+    }
+    if (routes.length && !m.hasLayer(g)) m.addLayer(g);
+  }, [routes]);
 
   useEffect(() => {
     namesOn.current = tools.names;

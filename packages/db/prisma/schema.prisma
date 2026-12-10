@@ -26,6 +26,8 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   preference UserPreference?
+  alertReads AlertRead[]
+  vehicleAccess VehicleAccess[]
 
   @@map("users")
 }
@@ -87,6 +89,8 @@ model Vehicle {
   alerts    Alert[]
   geofences GeofenceVehicle[]
   group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  access    VehicleAccess[]
+  shares    VehicleShareDevice[]
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -105,6 +109,8 @@ model Device {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  activations DeviceActivation[]
 
   @@index([vehicleId])
   @@map("devices")
@@ -169,6 +175,8 @@ model Geofence {
   group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
 
+  shareLinks VehicleShareGeofence[]
+
   @@index([groupId])
   @@map("geofences")
 }
@@ -206,14 +214,166 @@ model Alert {
   lat        Float?
   lon        Float?
   data       Json?
+  /** Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`. */
   readAt     DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  reads   AlertRead[]
 
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
   @@map("alerts")
+}
+
+// A share link for one vehicle, the way the platform's مشاركة screen hands a customer a link to
+// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at.
+model VehicleShare {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String?
+  emails      String?
+  token       String    @unique
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicles  VehicleShareDevice[]
+  geofences VehicleShareGeofence[]
+  landmarks VehicleShareLandmark[]
+  roads     VehicleShareRoad[]
+
+  @@index([createdAt(sort: Desc)])
+  @@map("vehicle_shares")
+}
+
+// A landmark the fleet cares about: a name, an optional note, a pin glyph and a point.
+model Landmark {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String?
+  icon        String   @default("pin")
+  lat         Float
+  lon         Float
+  groupId     String?  @map("group_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  group  MapGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  shares VehicleShareLandmark[]
+
+  @@index([groupId])
+  @@map("landmarks")
+}
+
+// A road the fleet watches: a name, a colour and the line drawn on the map.
+model Road {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  color     String   @default("#1938ff")
+  // [{"lat": 24.7, "lon": 46.6}, ...] the line, in order.
+  points    Json
+  groupId   String?  @map("group_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  group  MapGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  shares VehicleShareRoad[]
+
+  @@index([groupId])
+  @@map("roads")
+}
+
+// The platform groups landmarks and roads; one table holds both kinds.
+model MapGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  kind      String   @default("landmark")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  landmarks Landmark[]
+  roads     Road[]
+
+  @@map("map_groups")
+}
+
+// A link covers a set of vehicles, the way the platform's share form does: the devices tab picks them.
+model VehicleShareDevice {
+  shareId   String @map("share_id") @db.Uuid
+  vehicleId String @map("vehicle_id") @db.Uuid
+
+  share   VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  vehicle Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, vehicleId])
+  @@index([vehicleId])
+  @@map("vehicle_share_devices")
+}
+
+// The landmarks tab: the points the link shows.
+model VehicleShareLandmark {
+  shareId    String @map("share_id") @db.Uuid
+  landmarkId String @map("landmark_id") @db.Uuid
+
+  share    VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  landmark Landmark     @relation(fields: [landmarkId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, landmarkId])
+  @@index([landmarkId])
+  @@map("vehicle_share_landmarks")
+}
+
+// The roads tab: the lines the link draws.
+model VehicleShareRoad {
+  shareId String @map("share_id") @db.Uuid
+  roadId  String @map("road_id") @db.Uuid
+
+  share VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  road  Road         @relation(fields: [roadId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, roadId])
+  @@index([roadId])
+  @@map("vehicle_share_roads")
+}
+
+// The geofences tab: the zones the link draws.
+model VehicleShareGeofence {
+  shareId    String @map("share_id") @db.Uuid
+  geofenceId String @map("geofence_id") @db.Uuid
+
+  share    VehicleShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  geofence Geofence     @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@id([shareId, geofenceId])
+  @@index([geofenceId])
+  @@map("vehicle_share_geofences")
+}
+
+// Which account may see which vehicle: the platform hands a customer their own objects, not the fleet.
+model VehicleAccess {
+  vehicleId String    @map("vehicle_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([vehicleId, userId])
+  @@index([userId])
+  @@map("vehicle_access")
+}
+
+// Which account has read which alert: "read" is a fact about a person, not about the alert.
+model AlertRead {
+  alertId String   @map("alert_id") @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  readAt  DateTime @default(now()) @map("read_at") @db.Timestamptz(3)
+
+  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([alertId, userId])
+  @@index([userId])
+  @@map("alert_reads")
 }
 
 // A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
@@ -258,4 +418,79 @@ model RawPacket {
 
   @@index([receivedAt])
   @@map("raw_packets")
+}
+
+/// A GPS device brand/model the activation screen can configure, with the ordered SMS
+/// command templates that push the APN and server settings to the device.
+model DeviceManufacturer {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug           String   @unique
+  brand          String
+  model          String?
+  fullName       String   @map("full_name")
+  /// Our ingest protocol family: "teltonika", "gt06", or "unknown" while we cannot parse it.
+  protocolFamily String   @map("protocol_family")
+  supported      Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  commands    DeviceCommandTemplate[]
+  activations DeviceActivation[]
+
+  @@map("device_manufacturers")
+}
+
+/// One SMS command of a manufacturer's activation script, in send order.
+model DeviceCommandTemplate {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  manufacturerId String @map("manufacturer_id") @db.Uuid
+  position       Int
+  template       String
+
+  manufacturer DeviceManufacturer @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+
+  @@unique([manufacturerId, position])
+  @@map("device_command_templates")
+}
+
+/// APN preset by country and operator: the list the activation form auto-fills from.
+model ApnPreset {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  countryCode String   @map("country_code")
+  operator    String
+  apnName     String   @map("apn_name")
+  apnUsername String   @default("") @map("apn_username")
+  apnPassword String   @default("") @map("apn_password")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  activations DeviceActivation[]
+
+  @@unique([countryCode, operator, apnName])
+  @@map("apn_presets")
+}
+
+/// One "تهيئة" run: the commands rendered for a device. Nothing leaves the server until an
+/// SMS gateway is connected, so a row here records what would be sent.
+model DeviceActivation {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId       String   @map("device_id") @db.Uuid
+  manufacturerId String?  @map("manufacturer_id") @db.Uuid
+  apnPresetId    String?  @map("apn_preset_id") @db.Uuid
+  apnName        String   @map("apn_name")
+  apnUsername    String   @default("") @map("apn_username")
+  apnPassword    String   @default("") @map("apn_password")
+  serverIp       String?  @map("server_ip")
+  serverPort     Int?     @map("server_port")
+  commands       Json
+  /// prepared until an SMS gateway confirms delivery, then sent or failed.
+  status         String   @default("prepared")
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device       Device              @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  manufacturer DeviceManufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
+  apnPreset    ApnPreset?          @relation(fields: [apnPresetId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId])
+  @@map("device_activations")
 }

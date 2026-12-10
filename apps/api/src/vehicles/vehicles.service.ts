@@ -43,8 +43,9 @@ const LIVE_FIELDS = ['id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading',
 export class VehiclesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private ctx(now: Date = new Date()): QueryContext {
+  private ctx(now: Date = new Date(), scope: string[] | null = null): QueryContext {
     return {
+      scope,
       now,
       offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
       today: startOfDay(now),
@@ -133,10 +134,10 @@ export class VehiclesService {
    * The live feed. Without page/pageSize it returns the plain array the map and the
    * floating list read today; with either one it returns { items, total, page, ... }.
    */
-  async list(query: ListVehiclesQuery = {}) {
+  async list(query: ListVehiclesQuery = {}, scope: string[] | null = null) {
     this.assertStates(query.state);
     this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
-    const ctx = this.ctx();
+    const ctx = this.ctx(new Date(), scope);
     const where = buildVehicleWhere(query, ctx);
     const orderBy = buildVehicleOrder(query.sort, query.dir);
     const project = (v: VehicleRow) => {
@@ -159,10 +160,10 @@ export class VehiclesService {
   }
 
   /** One page of the table: filtered, sorted and counted in the same statement. */
-  async table(query: VehicleTableQuery) {
+  async table(query: VehicleTableQuery, scope: string[] | null = null) {
     this.assertStates(query.state);
     this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
-    const ctx = this.ctx();
+    const ctx = this.ctx(new Date(), scope);
     const rows = await this.prisma.$queryRaw<TableRow[]>(tableRowsSql(query, ctx));
     const total = rows.length
       ? Number(rows[0].total ?? rows.length)
@@ -178,10 +179,10 @@ export class VehiclesService {
   }
 
   /** The same filter and sort as the table, every matching row, as CSV. */
-  async exportCsv(query: VehicleExportQuery) {
+  async exportCsv(query: VehicleExportQuery, scope: string[] | null = null) {
     this.assertStates(query.state);
     this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
-    const ctx = this.ctx();
+    const ctx = this.ctx(new Date(), scope);
     const rows = await this.prisma.$queryRaw<TableRow[]>(exportRowsSql(query, ctx));
     if (rows.length > MAX_EXPORT_ROWS) {
       throw new BadRequestException(
@@ -216,7 +217,8 @@ export class VehiclesService {
     };
   }
 
-  async get(id: string) {
+  async get(id: string, scope: string[] | null = null) {
+    if (scope !== null && !scope.includes(id)) throw new NotFoundException();
     const v = await this.prisma.vehicle.findUnique({ where: { id }, include: RELATIONS_INCLUDE });
     if (!v) throw new NotFoundException();
     return { ...this.view(v), attributes: v.lastAttributes };
@@ -251,6 +253,34 @@ export class VehiclesService {
     if (found) return found.id;
     const created = await this.prisma.vehicleGroup.create({ data: { name } });
     return created.id;
+  }
+
+  /** Who may see this vehicle. An expired share is listed with its date, so it can be renewed. */
+  async access(id: string) {
+    await this.get(id);
+    const rows = await this.prisma.vehicleAccess.findMany({
+      where: { vehicleId: id },
+      select: { userId: true, expiresAt: true, user: { select: { email: true, role: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ userId: r.userId, email: r.user.email, role: r.user.role, expiresAt: r.expiresAt }));
+  }
+
+  /** Replaces the list: the accounts sent are the accounts that may see this vehicle. */
+  async setAccess(id: string, userIds: string[], expiresAt?: string | null) {
+    await this.get(id);
+    const when = expiresAt ? new Date(expiresAt) : null;
+    await this.prisma.$transaction([
+      this.prisma.vehicleAccess.deleteMany({ where: { vehicleId: id, userId: { notIn: userIds } } }),
+      ...userIds.map((userId) =>
+        this.prisma.vehicleAccess.upsert({
+          where: { vehicleId_userId: { vehicleId: id, userId } },
+          create: { vehicleId: id, userId, expiresAt: when },
+          update: { expiresAt: when },
+        }),
+      ),
+    ]);
+    return this.access(id);
   }
 
   async remove(id: string): Promise<void> {
