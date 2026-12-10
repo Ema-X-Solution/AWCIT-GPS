@@ -1,4 +1,4 @@
-import { PrismaClient } from '@awcit/db';
+import { PrismaClient, createPrisma } from '@awcit/db';
 import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../src/persistence/prisma.service';
 import { AlertPublisher } from '../src/processing/alert-publisher.service';
@@ -26,7 +26,7 @@ function instance(): { processor: VehicleProcessor; prisma: PrismaService } {
 }
 
 run('overspeed episode state', () => {
-  const prisma = new PrismaClient();
+  const prisma = createPrisma();
   let vehicleId = '';
 
   beforeAll(async () => {

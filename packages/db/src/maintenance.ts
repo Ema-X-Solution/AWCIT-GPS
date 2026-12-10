@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from './generated/prisma/client';
 
 /** Creates monthly position partitions from last month to `monthsAhead` months ahead. */
 export async function ensurePartitions(prisma: PrismaClient, monthsAhead = 2): Promise<void> {

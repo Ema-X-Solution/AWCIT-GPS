@@ -5,3 +5,4 @@ dist
 *.log
 coverage
 .local
+packages/db/src/generated/

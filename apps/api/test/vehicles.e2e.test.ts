@@ -3,14 +3,14 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient } from '@awcit/db';
+import { PrismaClient, createPrisma } from '@awcit/db';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 /** The vehicles screen end to end: the ten filter conditions, the badge, the table, the export, groups and preferences. */
 run('vehicles screen', () => {
-  const prisma = new PrismaClient();
+  const prisma = createPrisma();
   let app: INestApplication;
   let auth: { Authorization: string };
   let viewer: { Authorization: string };

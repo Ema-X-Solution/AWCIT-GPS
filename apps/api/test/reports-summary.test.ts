@@ -3,14 +3,14 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient } from '@awcit/db';
+import { PrismaClient, createPrisma } from '@awcit/db';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 /** The daily summary totals in the database: days cut in the caller's timezone, stops split at midnight. */
 run('reports summary', () => {
-  const prisma = new PrismaClient();
+  const prisma = createPrisma();
   let app: INestApplication;
   let auth: { Authorization: string };
   let viewer: { Authorization: string };
