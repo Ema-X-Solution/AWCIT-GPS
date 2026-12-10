@@ -87,7 +87,7 @@ export function ActivationPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 justify-end bg-shell">
+    <div className="flex h-full min-h-0 justify-start bg-shell">
       <aside className="flex h-full w-[360px] flex-col border-s border-line bg-white">
         <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
           <DeviceIcon className="size-4 text-brand" />

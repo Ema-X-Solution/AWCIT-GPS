@@ -139,7 +139,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "APN*123456*%APN_NAME%",
       "USERNAME*123456*%APN_USER%,%APN_PASS%",
-      "IP*123456*%SERVER_IP%,6040",
+      "IP*123456*%SERVER_IP%,%PORT%",
       "MODE*123456*1",
       "START*123456",
       "TIMEZONE*123456*0",
@@ -172,7 +172,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "APN,%APNNAME,%APN_USER%,%APN_PASS%#",
-      "SERVER,0,%SERVER_IP%,6064#",
+      "SERVER,0,%SERVER_IP%,%PORT%#",
     ],
   },
   {
@@ -184,7 +184,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "000000,B14,0",
-      "000000,B00,1,%SERVER_IP%,6124",
+      "000000,B00,1,%SERVER_IP%,%PORT%",
       "000000,B01,%APNNAME,%APN_USER%,%APN_PASS%",
       "000000,B03,30",
     ],
@@ -199,7 +199,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "GMT,666666,E,0#",
       "APN,666666,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "SERVER,666666,0,%SERVER_IP%,6002,0#",
+      "SERVER,666666,0,%SERVER_IP%,%PORT%,0#",
       "TIMER,666666,,10#",
     ],
   },
@@ -228,7 +228,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
       "GMT,E,0#",
       "APN,%APN_NAME%#",
       "APN,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "SERVER,0,%SERVER_IP%,6023,0#",
+      "SERVER,0,%SERVER_IP%,%PORT%,0#",
       "GPRSON,1#",
       "TIMER,10,20#",
     ],
@@ -243,7 +243,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "GMT,666666,E,0#",
       "APN,666666,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "SERVER,666666,0,%SERVER_IP%,6002,0#",
+      "SERVER,666666,0,%SERVER_IP%,%PORT%,0#",
       "TIMER,666666,,10#",
     ],
   },
@@ -255,7 +255,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "0000,A21,1,%SERVER_IP%,6020,%APN_NAME%,%APN_USER%,%APN_PASS%",
+      "0000,A21,1,%SERVER_IP%,%PORT%,%APN_NAME%,%APN_USER%,%APN_PASS%",
       "0000,A12,3,0",
     ],
   },
@@ -268,7 +268,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "S1,%APN_NAME%,%APN_USER%,%APN_PASS%",
-      "IP1,%SERVER_IP%,6062",
+      "IP1,%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -383,7 +383,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "APN*123456*%APN_NAME%",
       "USERNAME*123456*%APN_USER%,%APN_PASS%",
-      "IP*123456*%SERVER_IP%,6040",
+      "IP*123456*%SERVER_IP%,%PORT%",
       "MODE*123456*1",
       "START*123456",
       "TIMEZONE*123456*0",
@@ -416,7 +416,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "APN,%APNNAME,%APN_USER%,%APN_PASS%#",
-      "SERVER,0,%SERVER_IP%,6064#",
+      "SERVER,0,%SERVER_IP%,%PORT%#",
     ],
   },
   {
@@ -428,7 +428,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "000000,B14,0",
-      "000000,B00,1,%SERVER_IP%,6124",
+      "000000,B00,1,%SERVER_IP%,%PORT%",
       "000000,B01,%APN_NAME%,%APN_USER%,%APN_PASS%",
       "000000,B03,30",
     ],
@@ -444,7 +444,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
       "GMT,E,0#",
       "APN,%APN_NAME%#",
       "APN,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "SERVER,0,%SERVER_IP%,6023,0#",
+      "SERVER,0,%SERVER_IP%,%PORT%,0#",
       "GPRSON,1#",
       "TIMER,10,20#",
     ],
@@ -457,7 +457,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "0000,A21,1,%SERVER_IP%,6020,%APN_NAME%,%APN_USER%,%APN_PASS%",
+      "0000,A21,1,%SERVER_IP%,%PORT%,%APN_NAME%,%APN_USER%,%APN_PASS%",
       "0000,A12,3,0",
     ],
   },
@@ -527,7 +527,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "123456*SETP*#2=%APN_NAME%,%APN_USER%,%APN_PASS%",
       "123456*SETP*#5=100,15,50,120",
-      "123456*SETP*#1=%SERVER_IP%,6100",
+      "123456*SETP*#1=%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -567,7 +567,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "W%APN_NAME%,%APN_USER%,%APN_PASS%,0.0.0.0,%SERVER_IP%,6080",
+      "W%APN_NAME%,%APN_USER%,%APN_PASS%,0.0.0.0,%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -602,7 +602,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "000000SVR%SERVER_IP%,6017",
+      "000000SVR%SERVER_IP%,%PORT%",
       "000000APN%APN_NAME%,%APN_USER%,%APN_PASS%",
       "000000GID7667344580",
     ],
@@ -635,7 +635,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "AT+APN=%APN_NAME%,%APN_USER%,%APN_PASS%",
-      "AT+HOSTS=%SERVER_IP%,6013",
+      "AT+HOSTS=%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -679,7 +679,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "AddPhone 1234",
       "APN %APN_NAME%,%APN_USER%,%APN_PASS%",
-      "Serverip %SERVER_IP%,6034",
+      "Serverip %SERVER_IP%,%PORT%",
       "HeadPackBit 3,1",
       "MainPack 10000000000000111101011011111000",
     ],
@@ -693,7 +693,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "SS,*%APN_NAME%*,*%APN_USER%*,*%APN_PASS%*,*%SERVER_IP%*,*6052*,*13330302903*,**,*123456*",
-      "SS,%APN_NAME%,%APN_USER%,%APN_PASS%,%SERVER_IP%,6052,13330302903,123456",
+      "SS,%APN_NAME%,%APN_USER%,%APN_PASS%,%SERVER_IP%,%PORT%,13330302903,123456",
     ],
   },
   {
@@ -704,7 +704,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "<SPGS*P:GSGPS*T:%SERVER_IP%,6015*A:%APN_NAME%N:234567673634>",
+      "<SPGS*P:GSGPS*T:%SERVER_IP%,%PORT%*A:%APN_NAME%N:234567673634>",
     ],
   },
   {
@@ -738,7 +738,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "#000000,STIN:60",
-      "#000000,STIP:%SERVER_IP%,6015,6015",
+      "#000000,STIP:%SERVER_IP%,%PORT%,6015",
       "#000000,STAPN:%APN_NAME%,%APN_USER%,%APN_PASS%",
     ],
   },
@@ -750,7 +750,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "W%APN_NAME%,%APN_USER%,%APN_PASS%,0.0.0.0,%SERVER_IP%,6080",
+      "W%APN_NAME%,%APN_USER%,%APN_PASS%,0.0.0.0,%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -847,7 +847,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "COM13 1234,1,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "COM3 1234,%SERVER_IP%,6194",
+      "COM3 1234,%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -879,7 +879,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "gprs,apn,%APN_NAME%,%APN_USER%,%APN_PASS%",
-      "gprs,connect,%SERVER_IP%,6073,tcp",
+      "gprs,connect,%SERVER_IP%,%PORT%,tcp",
     ],
   },
   {
@@ -892,7 +892,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "111111WWW:IPN:%SERVER_IP%;COM:6007;APN:%APN_NAME%,%APN_USER%,%APN_PASS%;RPT:60;SLP:300;RUN:1;",
       "*000000,002,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "*000000,003,%SERVER_IP%,6007,0,0#",
+      "*000000,003,%SERVER_IP%,%PORT%,0,0#",
     ],
   },
   {
@@ -904,7 +904,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "APN,0000,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "IP,0000,%SERVER_IP%,6047#",
+      "IP,0000,%SERVER_IP%,%PORT%#",
     ],
   },
   {
@@ -916,7 +916,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "APN,0000,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "IP,0000,%SERVER_IP%,6094#",
+      "IP,0000,%SERVER_IP%,%PORT%#",
     ],
   },
   {
@@ -964,7 +964,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "setconnection %APN_NAME%,%APN_USER%,%APN_PASS%,TCP,%SERVER_IP%,6046",
+      "setconnection %APN_NAME%,%APN_USER%,%APN_PASS%,TCP,%SERVER_IP%,%PORT%",
     ],
   },
   {
@@ -976,7 +976,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "pw,123456,APN,%APN_NAME%,%APN_USER%,%APN_PASS%,#",
-      "pw,123456,IP,%SERVER_IP%,6093#",
+      "pw,123456,IP,%SERVER_IP%,%PORT%#",
       "pw,123456,gprsgps,1#",
     ],
   },
@@ -988,7 +988,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "pw123456,server=%SERVER_IP%,6133",
+      "pw123456,server=%SERVER_IP%,%PORT%",
       "pw123456,apn=%APN_NAME%,%APN_USER%,%APN_PASS%",
     ],
   },
@@ -1001,7 +1001,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     supported: false,
     commands: [
       "pw,123456,APN,%APN_NAME%,%APN_USER%,%APN_PASS%,#",
-      "pw,123456,IP,%SERVER_IP%,6070#",
+      "pw,123456,IP,%SERVER_IP%,%PORT%#",
     ],
   },
   {
@@ -1028,7 +1028,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     commands: [
       "GMT,E,0#",
       "APN,%APNNAME,%APN_USER%,%APN_PASS%",
-      "SEVER,0,%SERVER_IP%,6023,0#",
+      "SEVER,0,%SERVER_IP%,%PORT%,0#",
       "TIMER,60#",
     ],
   },
@@ -1051,7 +1051,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
     protocolFamily: "unknown",
     supported: false,
     commands: [
-      "IP1,%SERVER_IP%,6187",
+      "IP1,%SERVER_IP%,%PORT%",
       "S1,%APNNAME,%APN_USER%,%APN_PASS%",
     ],
   },
@@ -1066,7 +1066,7 @@ export const MANUFACTURERS: ManufacturerSeed[] = [
       "GMT,E,0#",
       "APN,%APN_NAME%#",
       "APN,%APN_NAME%,%APN_USER%,%APN_PASS%#",
-      "SERVER,0,%SERVER_IP%,6023,0#",
+      "SERVER,0,%SERVER_IP%,%PORT%,0#",
       "GPRSON,1#",
       "TIMER,10,20#",
     ],
