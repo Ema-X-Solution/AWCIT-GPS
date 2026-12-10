@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
+@import "./fonts.css";
 
 @theme {
   /* Map chrome and the dark screens that still use it. */
@@ -49,6 +50,10 @@
   --color-field: #f3f5f7;
   --color-field-line: #dde3e8;
   --color-muted: #6b7485;
+  /* The three families are served from this site (see fonts.css), not from Google. */
+  --font-cairo: 'Cairo';
+  --font-noto-sc: 'Noto Sans SC';
+  --font-noto-hi: 'Noto Sans Devanagari';
   --font-sans: var(--font-cairo), system-ui, sans-serif;
 }
 
