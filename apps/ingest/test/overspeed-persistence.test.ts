@@ -55,17 +55,7 @@ run('overspeed episode state', () => {
 
     // A brand-new processor (a restart) sees the same episode and raises the alert once.
     const second = instance();
-    // TEMP DIAGNOSTIC
-    console.log('DBG before-second', JSON.stringify({
-      now: Date.now(), t0, ts: t0 + 40_000, ageMs: Date.now() - (t0 + 40_000),
-      state: await second.prisma.overspeedState.findUnique({ where: { vehicleId } }),
-      trips: await second.prisma.trip.findMany({ where: { vehicleId }, select: { startedAt: true, lastMovingAt: true, endedAt: true } }),
-    }));
     await second.processor.process(vehicleId, [reading(new Date(t0 + 40_000), 120)]);
-    console.log('DBG after-second', JSON.stringify({
-      alerts: await prisma.alert.count({ where: { vehicleId } }),
-      state: await prisma.overspeedState.findUnique({ where: { vehicleId } }),
-    }));
     await second.prisma.$disconnect();
     expect(await prisma.alert.count({ where: { vehicleId, type: 'overspeed' } })).toBe(1);
 
