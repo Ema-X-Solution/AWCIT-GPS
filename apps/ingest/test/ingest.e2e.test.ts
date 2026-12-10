@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { Socket } from 'node:net';
-import { PrismaClient } from '@awcit/db';
+import { PrismaClient, createPrisma } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { VehicleProcessor } from '../src/processing/vehicle-processor.service';
 import { TcpListener } from '../src/tcp/tcp-listener.service';
@@ -54,7 +54,7 @@ function talk(port: number, sends: Buffer[]): Promise<Buffer[]> {
 }
 
 run('ingest end to end', () => {
-  const prisma = new PrismaClient();
+  const prisma = createPrisma();
   let port = 0;
   let close: () => Promise<void>;
   let processor: VehicleProcessor;

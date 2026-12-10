@@ -3,13 +3,13 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient } from '@awcit/db';
+import { PrismaClient, createPrisma } from '@awcit/db';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('api end to end', () => {
-  const prisma = new PrismaClient();
+  const prisma = createPrisma();
   let app: INestApplication;
   let token = '';
 

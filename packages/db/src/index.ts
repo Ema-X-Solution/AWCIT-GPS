@@ -1,3 +1,3 @@
-export * from '@prisma/client';
-export { createPrisma } from './client';
+export * from './generated/prisma/client';
+export { createPrisma, createPrismaOptions } from './client';
 export { ensurePartitions, dropExpiredData } from './maintenance';
