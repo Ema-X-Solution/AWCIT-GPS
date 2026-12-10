@@ -371,7 +371,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
       {/* The height cap sits on the card itself: max-h-full on a child of a content-sized flex box
           resolves to nothing, so the open form grew past the viewport and pushed the page down,
           leaving a white strip under the map. */}
-      <div className="absolute start-3 top-3 z-[1000] flex items-start">
+      <div className="absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex items-start">
         <div className="pointer-events-auto flex max-h-[calc(100dvh-1.5rem)] w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_6px_24px_rgba(10,21,48,0.18)] ring-1 ring-black/5">
           {header}
           {!form && searchRow}

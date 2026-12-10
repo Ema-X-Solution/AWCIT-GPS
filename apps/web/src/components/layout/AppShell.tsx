@@ -16,7 +16,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState<Alert[]>([]);
-  // The rail floats over the screen, so the page frame carries its width as an inset instead.
+  // The rail floats over the screen. The page frame only ever reserves the shut rail's 65px, so a
+  // screen under it (the map) keeps its width and its centre when the panel opens or shuts; the
+  // opened panel draws over the content, and the controls that sit on that edge step aside by
+  // --nav-extra instead of the content reflowing.
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -42,10 +45,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!ready) return null;
   return (
-    <div className="h-dvh" style={{ ['--rail' as string]: collapsed ? '65px' : '273px' }}>
+    <div
+      className="h-dvh"
+      style={{ ['--rail' as string]: collapsed ? '65px' : '273px', ['--nav-extra' as string]: collapsed ? '0px' : '208px' }}
+    >
       <Sidebar unread={unread} collapsed={collapsed} onToggle={toggleRail} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
-      <main className="h-full min-h-0 min-w-0 pb-14 transition-[padding] duration-200 md:pb-0 md:ps-[var(--rail)]">{children}</main>
+      <main className="h-full min-h-0 min-w-0 pb-14 md:pb-0 md:ps-[65px]">{children}</main>
     </div>
   );
 }
