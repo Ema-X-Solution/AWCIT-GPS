@@ -66,7 +66,9 @@ services:
     depends_on: { db: { condition: service_healthy } }
 
   backup:
-    image: postgres:16-alpine
+    # Debian image, not -alpine: alpine ships no openssl, and with BACKUP_ENCRYPTION_KEY set the
+    # job refuses to write a plaintext archive, so the backup silently stopped happening.
+    image: postgres:16
     restart: unless-stopped
     environment:
       PGPASSWORD: "${DB_PASSWORD}"
