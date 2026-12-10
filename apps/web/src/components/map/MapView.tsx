@@ -126,7 +126,13 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       // only, so the ground under the map still never slides sideways. Re-measuring comes before the
       // first fit, so a frame with nothing to fit still fills its width.
       if (!dx && !dy && !grew) return;
-      m.invalidateSize({ pan: false, animate: false });
+      // Keep the ground that was in the middle of the frame in the middle of the frame. Leaflet's
+      // pan:false keeps the pixel origin instead, so every open or close of the sidebar moved the
+      // map's centre by half the width it gained or lost (208px of sidebar = 4.57 degrees at zoom 5
+      // on Saudi Arabia), and the point the user was watching drifted off centre. pan:true slides the
+      // ground by half the difference, which is what keeps that point where it was. The corner move
+      // is corrected after it, for the layouts where the frame insets itself instead of narrowing.
+      m.invalidateSize({ pan: true, animate: false });
       if (dx || dy) m.panBy([dx, dy], { animate: false });
       if (!fitted.current) fitted.current = fitToMarkers.current();
     });

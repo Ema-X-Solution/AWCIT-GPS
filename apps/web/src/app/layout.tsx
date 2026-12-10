@@ -1,13 +1,11 @@
 import type { Metadata } from 'next';
-import { Cairo, Noto_Sans_SC, Noto_Sans_Devanagari } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
 import { ar } from '@/lib/i18n/locales/ar';
 
-const cairo = Cairo({ subsets: ['arabic', 'latin'], variable: '--font-cairo' });
-// Cairo has no Chinese or Devanagari glyphs; these load only for their language (see globals.css).
-const notoSc = Noto_Sans_SC({ weight: ['400', '700'], preload: false, variable: '--font-noto-sc' });
-const notoHi = Noto_Sans_Devanagari({ subsets: ['devanagari'], preload: false, variable: '--font-noto-hi' });
+// The fonts are vendored under public/fonts and declared in fonts.css: the build no longer fetches
+// them from Google, so it works with no network at all. Cairo has no Chinese or Devanagari glyphs,
+// so those two families are only used for their own language (see globals.css).
 
 // Server-rendered tags are Arabic (the default); the browser title follows the chosen language.
 const { title, description } = ar.meta;
@@ -22,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning className={`${cairo.variable} ${notoSc.variable} ${notoHi.variable}`}>
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
         {/* The saved choice, or the system preference on a first visit, applied before first paint. */}
         <script dangerouslySetInnerHTML={{ __html:
