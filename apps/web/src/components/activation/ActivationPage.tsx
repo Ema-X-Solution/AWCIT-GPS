@@ -23,6 +23,18 @@ type ConfigureResult = { id: string; status: string; commands: string[]; device:
  * Nothing is sent yet: the server renders the manufacturer's SMS commands and records them as
  * prepared, and the screen shows them so they can be checked before an SMS gateway is wired.
  */
+/** A select with the platform's own chevron: the native arrow disappears once the border is ours. */
+function Select({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      <Select value={value} onChange={(v) => onChange(v)}>
+        {children}
+      </Select>
+      <ChevronIcon className="pointer-events-none absolute end-2 top-1/2 size-4 -translate-y-1/2 rotate-90 text-[#6B7485]" />
+    </div>
+  );
+}
+
 export function ActivationPage() {
   const m = useT().activation;
   const me = useMe();
@@ -109,31 +121,31 @@ export function ActivationPage() {
 
         {open && (
           <>
-            <div className="max-h-[calc(100vh-160px)] space-y-3 overflow-y-auto px-3 py-3">
+            <div className="max-h-[calc(100vh-160px)] space-y-[18px] overflow-y-auto px-3 py-4">
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.device}</span>
-                <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                <Select value={deviceId} onChange={(v) => setDeviceId(v)}>
                   <option value="">{m.devicePlaceholder}</option>
                   {devices.map((d) => (
                     <option key={d.id} value={d.id}>{d.vehicle?.name ? `${d.vehicle.name} — ${d.imei}` : d.imei}</option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.manufacturer}</span>
-                <select value={manufacturerId} onChange={(e) => setManufacturerId(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                <Select value={manufacturerId} onChange={(v) => setManufacturerId(v)}>
                   <option value="">{m.manufacturerPlaceholder}</option>
                   {manufacturers.map((x) => (
                     <option key={x.id} value={x.id}>{x.supported ? x.fullName : `${x.fullName} (${m.unsupported})`}</option>
                   ))}
-                </select>
+                </Select>
                 <span className="mt-1 block text-[12px] text-[#6B7485]">{m.manufacturerHint}</span>
               </label>
 
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnConfig}</span>
-                <select value={presetId} onChange={(e) => pickPreset(e.target.value)} className="h-[34px] w-full rounded-[10px] border border-[#DDE3E8] bg-white px-3 text-[14px] text-[#30313D] outline-none">
+                <Select value={presetId} onChange={(v) => pickPreset(v)}>
                   <option value="">{m.apnConfigPlaceholder}</option>
                   {countries.map((cc) => (
                     <optgroup key={cc} label={cc}>
@@ -142,7 +154,7 @@ export function ActivationPage() {
                       ))}
                     </optgroup>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="block">
