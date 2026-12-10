@@ -29,9 +29,16 @@ interface LayerSpec {
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
-/** Esri key for the Arabic layer, read at runtime from the server (/map-config), never from the repo. */
+/**
+ * Esri key for the Arabic layer, read at runtime from the api for the signed-in session only
+ * (GET /api/map/config), never from the repo and never to an anonymous visitor.
+ */
 let esriKey: Promise<string> | undefined;
-const loadEsriKey = () => (esriKey ??= fetch('/map-config').then((r) => r.json()).then((j) => String(j.esriKey ?? '')).catch(() => ''));
+const loadEsriKey = () =>
+  (esriKey ??= fetch('/api/map/config')
+    .then((r) => (r.ok ? r.json() : { esriKey: '' }))
+    .then((j) => String((j as { esriKey?: string }).esriKey ?? ''))
+    .catch(() => ''));
 
 /** Esri Basemap Styles v2: the only Esri service whose labels honour language=ar. */
 const ESRI_STYLES = 'https://basemapstyles-api.arcgis.com/arcgis/rest/services/styles/v2/styles';

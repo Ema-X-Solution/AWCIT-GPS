@@ -91,6 +91,7 @@ model Vehicle {
   group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
   shares    VehicleShareDevice[]
+  overspeed OverspeedState?
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -346,6 +347,19 @@ model VehicleShareGeofence {
 }
 
 // Which account may see which vehicle: the platform hands a customer their own objects, not the fleet.
+/// The overspeed episode in progress per vehicle. It lives in the database, not in the ingest
+/// process, so a restart or a second ingest instance cannot raise the same alert twice.
+model OverspeedState {
+  vehicleId String    @id @map("vehicle_id") @db.Uuid
+  overSince DateTime? @map("over_since") @db.Timestamptz(3)
+  alerted   Boolean   @default(false)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@map("overspeed_state")
+}
+
 model VehicleAccess {
   vehicleId String    @map("vehicle_id") @db.Uuid
   userId    String    @map("user_id") @db.Uuid

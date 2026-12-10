@@ -29,7 +29,6 @@ const AVG_WINDOW = 3;
 @Injectable()
 export class VehicleProcessor {
   private readonly log = new Logger(VehicleProcessor.name);
-  private readonly overspeed = new Map<string, OverspeedState>();
   /** The last few speeds per vehicle, for the average-speed rule of the accuracy tab. */
   private readonly recentSpeeds = new Map<string, number[]>();
   private readonly configs = new Map<string, VehicleConfig>();
@@ -67,7 +66,9 @@ export class VehicleProcessor {
     const config = await this.config(vehicleId);
     if (!config) return;
     let tripState = await this.trips.load(vehicleId);
-    let over = this.overspeed.get(vehicleId) ?? emptyOverspeedState();
+    // Read from the database, not from this process: a restart or a second ingest instance must
+    // still know that this vehicle's overspeed episode has already been alerted.
+    let over = await this.loadOverspeed(vehicleId);
     const lastPoint = tripState.prev;
     // The vehicle's own accuracy settings, not the global defaults: a truck that counts as moving
     // above 20 km/h must not open a trip at 6.
@@ -113,8 +114,27 @@ export class VehicleProcessor {
         }
       }
     }
-    this.overspeed.set(vehicleId, over);
+    await this.saveOverspeed(vehicleId, over);
     await this.trips.save(vehicleId, tripState);
+  }
+
+  /** The episode in progress for this vehicle, or a fresh one when it has none. */
+  private async loadOverspeed(vehicleId: string): Promise<OverspeedState> {
+    const row = await this.prisma.overspeedState.findUnique({
+      where: { vehicleId },
+      select: { overSince: true, alerted: true },
+    });
+    return row ? { overSince: row.overSince ? row.overSince.getTime() : null, alerted: row.alerted } : emptyOverspeedState();
+  }
+
+  /** Writes the episode back so the next batch (or the next instance) continues from it. */
+  private async saveOverspeed(vehicleId: string, state: OverspeedState): Promise<void> {
+    const overSince = state.overSince === null ? null : new Date(state.overSince);
+    await this.prisma.overspeedState.upsert({
+      where: { vehicleId },
+      create: { vehicleId, overSince, alerted: state.alerted },
+      update: { overSince, alerted: state.alerted },
+    });
   }
 
   /** Adds one reading and returns the average of the window, including it. */

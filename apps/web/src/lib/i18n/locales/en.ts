@@ -150,6 +150,7 @@ export const en: Strings = {
     export: 'Export CSV', empty: 'No data in this period', vehicle: 'Vehicle', day: 'Day', trips: 'Trips', distance: 'Distance (km)',
     maxSpeed: 'Max speed', drive: 'Driving time (min)', stop: 'Stopped time (min)', startTime: 'Start', endTime: 'End', duration: 'Duration (min)',
     location: 'Location', open: 'Ongoing', limitNote: 'Shows the latest 200 trips per vehicle in the period', total: 'Total',
+    summaryNote: 'Totalled on the server from every trip in the period, not from a capped page',
   },
   geofences: {
     title: 'Geofences', list: 'List', map: 'Map', add: 'Add', search: 'Search',

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { dailySummary, dayKey, DaySummary, ReportTrip, Stop, stopsFor, toCsv, tripMinutes } from '@/lib/reports';
+import { dayKey, DaySummary, ReportTrip, Stop, stopsFor, toCsv, tripMinutes } from '@/lib/reports';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
 
@@ -25,6 +25,7 @@ export function ReportsPage() {
   const [to, setTo] = useState(iso(new Date()));
   const [tab, setTab] = useState<Tab>('summary');
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [summaryRows, setSummaryRows] = useState<DaySummary[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles); }, []);
@@ -33,15 +34,23 @@ export function ReportsPage() {
     if (vehicles.length === 0) return;
     let cancelled = false;
     setLoading(true);
-    // The api returns 200 trips by default; a report over a month of a busy vehicle needs more, so it
-    // asks for the largest page the endpoint allows (2000) and still shows whatever came back.
-    const range = `from=${dayRange(from).from}&to=${dayRange(to).to}&limit=2000`;
+    const range = `from=${dayRange(from).from}&to=${dayRange(to).to}`;
+    // The daily summary is totalled in the database, so a busy fleet is not cut off at a page limit
+    // the way it was when the browser added the trips up itself. Trips and stops still come from the
+    // trips endpoint, which caps at 2000 rows per vehicle.
+    if (tab === 'summary') {
+      const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      api<DaySummary[]>(`/reports/summary?${range}&vehicleId=${vehicleId}&tz=${tz}`)
+        .then((rows) => { if (!cancelled) setSummaryRows(rows); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+      return () => { cancelled = true; };
+    }
     const wanted = vehicleId === 'all' ? vehicles : vehicles.filter((v) => v.id === vehicleId);
-    Promise.all(wanted.map((v) => api<Trip[]>(`/vehicles/${v.id}/trips?${range}`)))
+    Promise.all(wanted.map((v) => api<Trip[]>(`/vehicles/${v.id}/trips?${range}&limit=2000`)))
       .then((lists) => { if (!cancelled) setTrips(lists.flat()); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [vehicles, vehicleId, from, to]);
+  }, [vehicles, vehicleId, from, to, tab]);
 
   const name = (id: string) => vehicles.find((v) => v.id === id)?.name ?? '';
   const stops: Stop[] = useMemo(() => {
@@ -54,7 +63,6 @@ export function ReportsPage() {
       .filter((s) => dayKey(s.startedAt) >= from && dayKey(s.startedAt) <= to)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   }, [trips, from, to]);
-  const summary: DaySummary[] = useMemo(() => dailySummary(trips, stops), [trips, stops]);
   const sortedTrips = useMemo(() => [...trips].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [trips]);
 
   const r = t.reports;
@@ -69,7 +77,7 @@ export function ReportsPage() {
     },
     summary: {
       head: [r.day, r.vehicle, r.trips, r.distance, r.maxSpeed, r.drive, r.stop],
-      rows: summary.map((d) => [d.day, name(d.vehicleId), d.trips, km(d.distanceM), Math.round(d.maxSpeedKmh), d.driveMinutes, d.stopMinutes]),
+      rows: summaryRows.map((d) => [d.day, name(d.vehicleId), d.trips, km(d.distanceM), Math.round(d.maxSpeedKmh), d.driveMinutes, d.stopMinutes]),
     },
   }[tab];
 
@@ -118,7 +126,7 @@ export function ReportsPage() {
               </tbody>
             </table>
           )}
-        <p className="p-3 text-xs text-ink-dim">{r.limitNote}</p>
+        <p className="p-3 text-xs text-ink-dim">{tab === 'summary' ? r.summaryNote : r.limitNote}</p>
       </div>
     </div>
   );
