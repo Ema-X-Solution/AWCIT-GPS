@@ -59,7 +59,9 @@ export function LayerToggle({ layer, onChange, className = '', rail = false }: P
     });
   }, []);
 
-  // Place it before the browser paints, then keep it out of the way if the page moves under it.
+  // The menu is rendered hidden on the first pass so it can be measured, then placed before the
+  // browser paints. Measuring a menu that did not exist yet read zero height and picked the wrong
+  // side, which is what left it under the bottom edge on the live site.
   useLayoutEffect(() => {
     if (open) place();
   }, [open, place]);
@@ -96,12 +98,17 @@ export function LayerToggle({ layer, onChange, className = '', rail = false }: P
         <LayersIcon className={rail ? 'size-4' : 'size-5'} />
       </button>
       {open &&
-        pos &&
         createPortal(
           <div
             ref={menu}
             role="menu"
-            style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
+            style={{
+              top: pos?.top ?? 0,
+              left: pos?.left ?? 0,
+              width: MENU_WIDTH,
+              // Hidden only for the measuring pass; placed before the next paint.
+              visibility: pos ? 'visible' : 'hidden',
+            }}
             className="fixed z-[2000] flex flex-col gap-0.5 rounded-xl bg-shell p-1.5 shadow-2xl ring-1 ring-line"
           >
             {MAP_LAYER_ORDER.map((id) => (
