@@ -198,4 +198,18 @@ export const en: Strings = {
     tabs: { main: 'Main', icons: 'Icons', advanced: 'Advanced', sensors: 'Sensors', maintenance: 'Maintenance', accuracy: 'Accuracy', tail: 'Tail', expenses: 'Expenses', cameras: 'Cameras' },
   },
 
+  activation: {
+    title: 'GPS activation',
+    device: 'Device', devicePlaceholder: 'Choose a device...',
+    manufacturer: 'Device manufacturer', manufacturerPlaceholder: 'Choose the manufacturer...',
+    manufacturerHint: 'If the GPS device is not listed, please configure it manually.',
+    apnConfig: 'APN configuration', apnConfigPlaceholder: 'Choose an APN configuration...',
+    apnName: 'APN name', apnUsername: 'APN username', apnPassword: 'APN password',
+    serverIp: 'Server address', serverPort: 'Port',
+    configure: 'Configure', cancel: 'Cancel', close: 'Close',
+    unsupported: 'not supported',
+    unsupportedNote: (family: string) => `Our ingest cannot parse this device yet (protocol family: ${family}). The commands are shown for review only and are not sent.`,
+    commandsTitle: 'The prepared SMS commands',
+    noGateway: 'No SMS gateway is connected yet: these commands were recorded as prepared and nothing was sent to the device.',
+  },
 };

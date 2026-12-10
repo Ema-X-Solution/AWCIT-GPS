@@ -201,5 +201,19 @@ export const ar = {
     tabs: { main: 'رئيسي', icons: 'الايقونات', advanced: 'متقدم', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', accuracy: 'دقة', tail: 'ذيل', expenses: 'نفقات', cameras: 'كاميرات' },
   },
 
+  activation: {
+    title: 'تفعيل جهاز GPS',
+    device: 'جهاز', devicePlaceholder: 'يختار جهاز...',
+    manufacturer: 'الشركة المصنعة للجهاز', manufacturerPlaceholder: 'يختار الشركة المصنعة للجهاز...',
+    manufacturerHint: 'إذا لم يكن جهاز GPS مدرجًا في القائمة ، فيرجى تهيئته يدويًا.',
+    apnConfig: 'تكوين APN', apnConfigPlaceholder: 'يختار تكوين apn...',
+    apnName: 'اسم APN', apnUsername: 'اسم مستخدم APN', apnPassword: 'كلمة مرور APN',
+    serverIp: 'عنوان السيرفر', serverPort: 'المنفذ',
+    configure: 'تهيئة', cancel: 'الغاء', close: 'إغلاق',
+    unsupported: 'غير مدعوم',
+    unsupportedNote: (family: string) => `الجهاز ده لسه مش مدعوم في الاستقبال بتاعنا (عائلة البروتوكول: ${family}). الأوامر بتظهر للمعاينة بس ومش هتتبعت.`,
+    commandsTitle: 'أوامر SMS الجاهزة', 
+    noGateway: 'مفيش بوابة SMS متصلة لحد الآن: الأوامر دي اتسجلت كـ «جاهزة» ومفيش أي رسالة اتبعتت للجهاز.',
+  },
 };
 export type Strings = typeof ar;

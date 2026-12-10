@@ -198,4 +198,18 @@ export const hi: Strings = {
     tabs: { main: 'मुख्य', icons: 'आइकन', advanced: 'उन्नत', sensors: 'सेंसर', maintenance: 'रखरखाव', accuracy: 'सटीकता', tail: 'पथ', expenses: 'खर्च', cameras: 'कैमरे' },
   },
 
+  activation: {
+    title: 'GPS सक्रियण',
+    device: 'उपकरण', devicePlaceholder: 'उपकरण चुनें...',
+    manufacturer: 'उपकरण निर्माता', manufacturerPlaceholder: 'निर्माता चुनें...',
+    manufacturerHint: 'यदि GPS उपकरण सूची में नहीं है, तो कृपया इसे मैन्युअल रूप से कॉन्फ़िगर करें।',
+    apnConfig: 'APN कॉन्फ़िगरेशन', apnConfigPlaceholder: 'APN कॉन्फ़िगरेशन चुनें...',
+    apnName: 'APN नाम', apnUsername: 'APN उपयोगकर्ता नाम', apnPassword: 'APN पासवर्ड',
+    serverIp: 'सर्वर पता', serverPort: 'पोर्ट',
+    configure: 'कॉन्फ़िगर करें', cancel: 'रद्द करें', close: 'बंद करें',
+    unsupported: 'असमर्थित',
+    unsupportedNote: (family: string) => `हमारा इनजेस्ट अभी इस उपकरण को नहीं पढ़ सकता (प्रोटोकॉल परिवार: ${family})। आदेश केवल समीक्षा के लिए हैं।`,
+    commandsTitle: 'तैयार SMS आदेश',
+    noGateway: 'अभी कोई SMS गेटवे जुड़ा नहीं है: आदेश तैयार के रूप में दर्ज हुए और कुछ नहीं भेजा गया।',
+  },
 };
