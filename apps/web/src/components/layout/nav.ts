@@ -28,7 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'commands', Icon: SendIcon },
   { key: 'camera', Icon: CameraIcon },
   { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
-  { key: 'activation', Icon: DeviceIcon, href: '/devices' },
+  { key: 'activation', Icon: DeviceIcon, href: '/activation', adminOnly: true },
   { key: 'maintenance', Icon: WrenchIcon },
   { key: 'tasks', Icon: TasksIcon },
   { key: 'drivers', Icon: DriversIcon },
