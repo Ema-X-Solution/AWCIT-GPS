@@ -1,14 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/use-me';
 import { useT } from '@/lib/i18n';
-import dynamic from 'next/dynamic';
+import type { Vehicle } from '@/lib/types';
 import { ChevronIcon, DeviceIcon } from '@/components/ui/icons';
-
-// The card floats over the map, exactly like the reference screen; Leaflet only loads in the browser.
-const MapView = dynamic(() => import('@/components/map/MapView'), { ssr: false });
 
 type Manufacturer = {
   id: string; slug: string; brand: string; model: string | null; fullName: string;
@@ -23,17 +21,18 @@ type ConfigureResult = { id: string; status: string; commands: string[]; device:
  * Nothing is sent yet: the server renders the manufacturer's SMS commands and records them as
  * prepared, and the screen shows them so they can be checked before an SMS gateway is wired.
  */
-/** A select with the platform's own chevron: the native arrow disappears once the border is ours. */
-function Select({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: React.ReactNode }) {
-  return (
-    <div className="relative">
-      <Select value={value} onChange={(v) => onChange(v)}>
-        {children}
-      </Select>
-      <ChevronIcon className="pointer-events-none absolute end-2 top-1/2 size-4 -translate-y-1/2 rotate-90 text-[#6B7485]" />
-    </div>
-  );
-}
+// The card floats over the map, exactly like the reference screen; Leaflet only loads in the browser.
+const MapView = dynamic(() => import('@/components/map/MapView'), { ssr: false });
+
+/** Stable props: a fresh list or handler on every render re-runs the map's effects. */
+const NO_VEHICLES: Vehicle[] = [];
+const NOOP = () => undefined;
+
+/** The platform's chevron, drawn as a background image so the native arrow is replaced. */
+const CHEVRON = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7485" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+)}")`;
+const CHEVRON_STYLE = { backgroundImage: CHEVRON, backgroundRepeat: 'no-repeat', backgroundPosition: 'left 10px center', backgroundSize: '16px 16px' } as const;
 
 export function ActivationPage() {
   const m = useT().activation;
@@ -104,10 +103,8 @@ export function ActivationPage() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-shell">
-      <div className="absolute inset-0">
-        <MapView vehicles={[]} selectedId={null} onSelect={() => undefined} onOpen={() => undefined} />
-      </div>
+    <div className="relative h-full overflow-hidden bg-shell">
+      <MapView vehicles={NO_VEHICLES} selectedId={null} onSelect={NOOP} onOpen={NOOP} />
 
       <div className="absolute start-3 top-3 z-[1000] w-[330px] overflow-hidden rounded-[12px] bg-white shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
         <header className="flex h-[52px] items-center gap-2 border-b border-[#EDF1F4] px-3">
@@ -124,28 +121,28 @@ export function ActivationPage() {
             <div className="max-h-[calc(100vh-160px)] space-y-[18px] overflow-y-auto px-3 py-4">
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.device}</span>
-                <Select value={deviceId} onChange={(v) => setDeviceId(v)}>
+                <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="h-[34px] w-full appearance-none rounded-[10px] border border-[#DDE3E8] bg-white ps-3 pe-8 text-[14px] text-[#30313D] outline-none" style={CHEVRON_STYLE}>
                   <option value="">{m.devicePlaceholder}</option>
                   {devices.map((d) => (
                     <option key={d.id} value={d.id}>{d.vehicle?.name ? `${d.vehicle.name} — ${d.imei}` : d.imei}</option>
                   ))}
-                </Select>
+                </select>
               </label>
 
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.manufacturer}</span>
-                <Select value={manufacturerId} onChange={(v) => setManufacturerId(v)}>
+                <select value={manufacturerId} onChange={(e) => setManufacturerId(e.target.value)} className="h-[34px] w-full appearance-none rounded-[10px] border border-[#DDE3E8] bg-white ps-3 pe-8 text-[14px] text-[#30313D] outline-none" style={CHEVRON_STYLE}>
                   <option value="">{m.manufacturerPlaceholder}</option>
                   {manufacturers.map((x) => (
                     <option key={x.id} value={x.id}>{x.supported ? x.fullName : `${x.fullName} (${m.unsupported})`}</option>
                   ))}
-                </Select>
+                </select>
                 <span className="mt-1 block text-[12px] text-[#6B7485]">{m.manufacturerHint}</span>
               </label>
 
               <label className="block">
                 <span className="mb-1 block text-[14px] font-normal text-[#30313D]">{m.apnConfig}</span>
-                <Select value={presetId} onChange={(v) => pickPreset(v)}>
+                <select value={presetId} onChange={(e) => pickPreset(e.target.value)} className="h-[34px] w-full appearance-none rounded-[10px] border border-[#DDE3E8] bg-white ps-3 pe-8 text-[14px] text-[#30313D] outline-none" style={CHEVRON_STYLE}>
                   <option value="">{m.apnConfigPlaceholder}</option>
                   {countries.map((cc) => (
                     <optgroup key={cc} label={cc}>
@@ -154,7 +151,7 @@ export function ActivationPage() {
                       ))}
                     </optgroup>
                   ))}
-                </Select>
+                </select>
               </label>
 
               <label className="block">
