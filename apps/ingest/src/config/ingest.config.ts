@@ -6,6 +6,11 @@ const int = (name: string, fallback: number): number => {
 export const ingestConfig = {
   port: int('INGEST_PORT', 5027),
   /**
+   * Concox GT06 family devices listen on their own port. Left unset by default so the ingest opens
+   * exactly the port it opened before; set INGEST_GT06_PORT to open it.
+   */
+  gt06Port: process.env.INGEST_GT06_PORT ? int('INGEST_GT06_PORT', 0) : undefined,
+  /**
    * Which interface the device port listens on. The default accepts every network, which is how a
    * tracker port ends up reachable from the internet; set INGEST_HOST to the private address the
    * devices arrive on (a VPN or APN interface) and the port is closed everywhere else.

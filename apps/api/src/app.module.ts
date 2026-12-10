@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ActivationModule } from './activation/activation.module';
 import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './common/prisma.module';
@@ -17,7 +18,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, ActivationModule],
   controllers: [HealthController],
 })
 export class AppModule {}

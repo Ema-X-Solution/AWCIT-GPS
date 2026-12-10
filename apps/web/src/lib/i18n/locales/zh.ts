@@ -198,4 +198,18 @@ export const zh: Strings = {
     tabs: { main: '主要', icons: '图标', advanced: '高级', sensors: '传感器', maintenance: '维护', accuracy: '精度', tail: '轨迹', expenses: '费用', cameras: '摄像头' },
   },
 
+  activation: {
+    title: 'GPS 激活',
+    device: '设备', devicePlaceholder: '选择设备...',
+    manufacturer: '设备制造商', manufacturerPlaceholder: '选择制造商...',
+    manufacturerHint: '如果列表中未列出该 GPS 设备，请手动配置。',
+    apnConfig: 'APN 配置', apnConfigPlaceholder: '选择 APN 配置...',
+    apnName: 'APN 名称', apnUsername: 'APN 用户名', apnPassword: 'APN 密码',
+    serverIp: '服务器地址', serverPort: '端口',
+    configure: '配置', cancel: '取消', close: '关闭',
+    unsupported: '不支持',
+    unsupportedNote: (family: string) => `我们的接入服务尚无法解析此设备（协议族：${family}）。命令仅供查看。`,
+    commandsTitle: '准备好的短信命令',
+    noGateway: '尚未连接短信网关：这些命令已记录为准备状态，未发送任何内容。',
+  },
 };

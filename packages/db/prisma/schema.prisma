@@ -112,6 +112,8 @@ model Device {
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
 
+  activations DeviceActivation[]
+
   @@index([vehicleId])
   @@map("devices")
 }
@@ -431,4 +433,79 @@ model RawPacket {
 
   @@index([receivedAt])
   @@map("raw_packets")
+}
+
+/// A GPS device brand/model the activation screen can configure, with the ordered SMS
+/// command templates that push the APN and server settings to the device.
+model DeviceManufacturer {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug           String   @unique
+  brand          String
+  model          String?
+  fullName       String   @map("full_name")
+  /// Our ingest protocol family: "teltonika", "gt06", or "unknown" while we cannot parse it.
+  protocolFamily String   @map("protocol_family")
+  supported      Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  commands    DeviceCommandTemplate[]
+  activations DeviceActivation[]
+
+  @@map("device_manufacturers")
+}
+
+/// One SMS command of a manufacturer's activation script, in send order.
+model DeviceCommandTemplate {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  manufacturerId String @map("manufacturer_id") @db.Uuid
+  position       Int
+  template       String
+
+  manufacturer DeviceManufacturer @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+
+  @@unique([manufacturerId, position])
+  @@map("device_command_templates")
+}
+
+/// APN preset by country and operator: the list the activation form auto-fills from.
+model ApnPreset {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  countryCode String   @map("country_code")
+  operator    String
+  apnName     String   @map("apn_name")
+  apnUsername String   @default("") @map("apn_username")
+  apnPassword String   @default("") @map("apn_password")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  activations DeviceActivation[]
+
+  @@unique([countryCode, operator, apnName])
+  @@map("apn_presets")
+}
+
+/// One "تهيئة" run: the commands rendered for a device. Nothing leaves the server until an
+/// SMS gateway is connected, so a row here records what would be sent.
+model DeviceActivation {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId       String   @map("device_id") @db.Uuid
+  manufacturerId String?  @map("manufacturer_id") @db.Uuid
+  apnPresetId    String?  @map("apn_preset_id") @db.Uuid
+  apnName        String   @map("apn_name")
+  apnUsername    String   @default("") @map("apn_username")
+  apnPassword    String   @default("") @map("apn_password")
+  serverIp       String?  @map("server_ip")
+  serverPort     Int?     @map("server_port")
+  commands       Json
+  /// prepared until an SMS gateway confirms delivery, then sent or failed.
+  status         String   @default("prepared")
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device       Device              @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  manufacturer DeviceManufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: SetNull)
+  apnPreset    ApnPreset?          @relation(fields: [apnPresetId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId])
+  @@map("device_activations")
 }

@@ -15,7 +15,7 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
   constructor(private readonly handler: FrameHandler) {}
 
   async onModuleInit(): Promise<void> {
-    for (const [port, adapter] of buildAdapterPorts(ingestConfig.port)) {
+    for (const [port, adapter] of buildAdapterPorts(ingestConfig.port, ingestConfig.gt06Port)) {
       // Half-open: a device may hang up right after sending, and the frames it already sent are
       // still stored and answered before the server closes its side.
       const server = createServer({ allowHalfOpen: true }, (socket) => {
