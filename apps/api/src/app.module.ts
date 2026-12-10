@@ -7,6 +7,7 @@ import { GeofencesModule } from './geofences/geofences.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
 import { MapLayersModule } from './maplayers/maplayers.module';
+import { MapModule } from './map/map.module';
 import { PositionsModule } from './positions/positions.module';
 import { PreferencesModule } from './preferences/preferences.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -16,7 +17,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, ReportsModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule],
   controllers: [HealthController],
 })
 export class AppModule {}
