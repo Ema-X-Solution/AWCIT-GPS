@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { isSignedIn } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
@@ -10,9 +10,18 @@ import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
 
 const TOAST_MS = 8000;
 
+/**
+ * Screens that draw a map under the rail. They keep the shut rail's 65px inset so the map holds its
+ * width and its centre when the panel opens; the panel draws over the map. Every other screen
+ * reserves the rail's full width instead, so its own header and controls are never hidden behind
+ * the panel - the rail is only meant to float over the map.
+ */
+const FULL_BLEED = new Set(['/', '/landmarks', '/roads']);
+
 /** Page frame for logged-in screens: side navigation, unread counter and on-screen alert toasts. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [ready, setReady] = useState(false);
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState<Alert[]>([]);
@@ -51,7 +60,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     >
       <Sidebar unread={unread} collapsed={collapsed} onToggle={toggleRail} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
-      <main className="h-full min-h-0 min-w-0 pb-14 md:pb-0 md:ps-[65px]">{children}</main>
+      <main
+        className={
+          FULL_BLEED.has(pathname ?? '')
+            ? 'h-full min-h-0 min-w-0 pb-14 md:pb-0 md:ps-[65px]'
+            : 'h-full min-h-0 min-w-0 pb-14 transition-[padding] duration-200 md:pb-0 md:ps-[var(--rail)]'
+        }
+      >
+        {children}
+      </main>
     </div>
   );
 }
