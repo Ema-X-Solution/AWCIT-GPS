@@ -5,6 +5,8 @@ import { MAX_EXPORT_ROWS, VehicleExportQuery, VehicleFilterQuery, VehicleTableQu
 
 export interface QueryContext extends StatusContext {
   now: Date;
+  /** The vehicles this account may see: null for an admin (all of them), [] for an account with none. */
+  scope?: string[] | null;
 }
 
 /**
@@ -89,6 +91,11 @@ const SORT_COLUMNS: Record<string, Prisma.Sql> = {
 
 function whereClause(query: VehicleFilterQuery, ctx: QueryContext): Prisma.Sql {
   const parts: Prisma.Sql[] = [Prisma.sql`TRUE`];
+
+  // The account's own vehicles, before any filter: a customer's table never counts another's rows.
+  if (ctx.scope !== undefined && ctx.scope !== null) {
+    parts.push(ctx.scope.length ? Prisma.sql`"id" = ANY(${ctx.scope}::uuid[])` : Prisma.sql`FALSE`);
+  }
 
   if (query.state?.length) {
     // The selected options are OR-ed: a vehicle matches the filter if it meets any of them.

@@ -101,7 +101,7 @@ export function LiveMap() {
   return (
     <div className="relative h-full overflow-hidden">
       <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} onOpen={setWindowId} layer={layer}
-        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} followId={followId} tools={tools} />
+        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
 
       {/* Inline-end corner: the theme and the language, as the platform has it. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">

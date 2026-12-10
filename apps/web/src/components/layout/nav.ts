@@ -1,6 +1,6 @@
 import {
   BellIcon, CasesIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
-  ReportIcon, RoadIcon, SendIcon, ShareIcon, SummaryIcon, TasksIcon, WrenchIcon,
+  PoiIcon, ReportIcon, RoadIcon, SendIcon, ShareIcon, SummaryIcon, TasksIcon, WrenchIcon,
 } from '../ui/icons';
 import type { Strings } from '@/lib/i18n';
 
@@ -11,6 +11,8 @@ export interface NavItem {
   Icon: (p: { className?: string }) => React.JSX.Element;
   /** Screens that exist today. Items without a route are shown as not available yet. */
   href?: string;
+  /** Admin-only screens: the api refuses them for a viewer, so the rail hides them too. */
+  adminOnly?: boolean;
 }
 
 /**
@@ -25,13 +27,14 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'reports', Icon: ReportIcon, href: '/reports' },
   { key: 'commands', Icon: SendIcon },
   { key: 'camera', Icon: CameraIcon },
-  { key: 'sharing', Icon: ShareIcon },
+  { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
   { key: 'activation', Icon: DeviceIcon, href: '/devices' },
   { key: 'maintenance', Icon: WrenchIcon },
   { key: 'tasks', Icon: TasksIcon },
   { key: 'drivers', Icon: DriversIcon },
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
-  { key: 'roads', Icon: RoadIcon },
+  { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
+  { key: 'roads', Icon: RoadIcon, href: '/roads', adminOnly: true },
   { key: 'cases', Icon: CasesIcon },
 ];
 

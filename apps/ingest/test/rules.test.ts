@@ -1,6 +1,7 @@
 import { advanceTrip, emptyTripState, Point, TripState } from '../src/processing/trip-tracker';
 import { checkOverspeed, emptyOverspeedState } from '../src/processing/overspeed-detector';
 import { detectGeofence } from '../src/processing/geofence-detector';
+import { rules as defaultRules } from '../src/processing/rules.config';
 
 const T0 = 1_700_000_000_000;
 const pt = (sec: number, speed: number, lat = 31.2): Point => ({ ts: T0 + sec * 1000, lat, lon: 29.9, speedKmh: speed, ignition: speed > 0 });
@@ -69,5 +70,38 @@ describe('geofence', () => {
   });
   test('respects enter/exit switches', () => {
     expect(detectGeofence({ ...fence, alertOnExit: false }, true, 31.25, 29.9).alert).toBeNull();
+  });
+});
+
+/** Runs points through a vehicle's own rules, the way the processor does. */
+function runWith(points: Point[], overrides: Partial<typeof defaultRules>) {
+  let state: TripState = emptyTripState();
+  const events: string[] = [];
+  for (const p of points) {
+    const r = advanceTrip(state, p, { ...defaultRules, ...overrides });
+    state = r.state;
+    events.push(...r.events.map((e) => e.kind));
+  }
+  return { state, events };
+}
+
+describe('accuracy tab settings reach the rules', () => {
+  const slow = Array.from({ length: 13 }, (_, i) => pt(i * 10, 10, 31.2 + i * 0.0005));
+
+  test('min move speed: 10 km/h starts a trip by default, not for a vehicle that needs 20', () => {
+    expect(run(slow).events).toEqual(['started']);
+    expect(runWith(slow, { movingSpeedKmh: 20 }).events).toEqual([]);
+  });
+
+  test('detect movement by ignition: ignition on at 0 km/h still starts a trip', () => {
+    const parked = Array.from({ length: 13 }, (_, i) => ({ ...pt(i * 10, 0, 31.2 + i * 0.0005), ignition: true }));
+    expect(run(parked).events).toEqual([]);
+    expect(runWith(parked, { movingByIgnition: true }).events).toEqual(['started']);
+  });
+
+  test('validate by average speed: one 60 km/h reading does not start a trip', () => {
+    const noisy = Array.from({ length: 13 }, (_, i) => ({ ...pt(i * 10, 60, 31.2 + i * 0.0005), avgSpeedKmh: 2 }));
+    expect(run(noisy).events).toEqual(['started']);
+    expect(runWith(noisy, { validByAvgSpeed: true }).events).toEqual([]);
   });
 });

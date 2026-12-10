@@ -11,9 +11,12 @@ const MINUTE_MS = 60_000;
  */
 export function buildVehicleWhere(
   query: VehicleFilterQuery,
-  ctx: StatusContext & { now: Date },
+  ctx: StatusContext & { now: Date; scope?: string[] | null },
 ): Prisma.VehicleWhereInput {
   const and: Prisma.VehicleWhereInput[] = [];
+
+  // The account's own vehicles first: an empty scope has to match nothing, not everything.
+  if (ctx.scope !== undefined && ctx.scope !== null) and.push({ id: { in: ctx.scope } });
 
   if (query.state?.length) {
     const clauses = query.state.map((key) => stateOption(key)?.prisma?.(ctx)).filter(Boolean) as Prisma.VehicleWhereInput[];

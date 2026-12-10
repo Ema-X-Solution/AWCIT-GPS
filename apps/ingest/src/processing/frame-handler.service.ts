@@ -6,6 +6,7 @@ import { PositionWriter } from '../persistence/position-writer.service';
 import { VehicleProcessor } from './vehicle-processor.service';
 import { RawPackets } from '../persistence/raw-packet.service';
 import { VehicleState } from '../persistence/vehicle-state.service';
+import { sanitizeRecords } from './record-guard';
 
 export interface HandlerResult {
   /** Bytes to send back to the device, if any. */
@@ -35,19 +36,39 @@ export class FrameHandler {
           this.log.warn(`Rejected unregistered IMEI ${frame.imei}`);
           return { reply: frame.ack(false), close: true };
         }
+        if (!known.enabled) {
+          this.log.warn(`Rejected disabled IMEI ${frame.imei}`);
+          return { reply: frame.ack(false), close: true };
+        }
         return { reply: frame.ack(true), device: known };
       }
       case 'records': {
-        if (!device) return { close: true };
+        if (!device || !imei) return { close: true };
+        // Re-read the device on every packet: switching it off in the dashboard has to stop its data
+        // immediately, even while the TCP session the device opened is still up.
+        const fresh = await this.devices.findByImei(imei);
+        if (!fresh) {
+          this.log.warn(`Closed a session for an IMEI that is no longer registered: ${imei}`);
+          return { close: true };
+        }
+        if (!fresh.enabled) {
+          this.log.warn(`Closed a session for a disabled device: ${imei}`);
+          return { close: true };
+        }
         try {
+          // The raw packet is kept for diagnostics whatever the records turn out to be.
           await this.raw.store(imei, frame.rawHex);
-          await this.writer.save(device, frame.records);
-          await this.devices.touch(device.id);
-          const latest = await this.state.update(device.vehicleId, frame.records);
-          if (latest && device.vehicleId) await this.notifier.vehicleUpdated(device.vehicleId);
+          const { kept, dropped } = sanitizeRecords(frame.records);
+          if (dropped > 0) this.log.warn(`Dropped ${dropped} record(s) outside the allowed time or position range from ${imei}`);
+          // Nothing usable left: ack so the device drops its buffer instead of resending the same junk.
+          if (kept.length === 0) return { reply: frame.ack() };
+          await this.writer.save(fresh, kept);
+          await this.devices.touch(fresh.id);
+          const latest = await this.state.update(fresh.vehicleId, kept);
+          if (latest && fresh.vehicleId) await this.notifier.vehicleUpdated(fresh.vehicleId);
           // Trip and alert rules must never block the ack: data is already safe in the database.
-          if (device.vehicleId) {
-            await this.processor.process(device.vehicleId, frame.records).catch((e: Error) => this.log.error(`Rules failed: ${e.message}`));
+          if (fresh.vehicleId) {
+            await this.processor.process(fresh.vehicleId, kept).catch((e: Error) => this.log.error(`Rules failed: ${e.message}`));
           }
           // Ack only after everything is stored. No ack means the device resends.
           return { reply: frame.ack() };

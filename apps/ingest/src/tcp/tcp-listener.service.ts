@@ -10,7 +10,7 @@ import { IpLimiter } from './ip-limiter';
 export class TcpListener implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(TcpListener.name);
   private readonly servers: Server[] = [];
-  private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp);
+  private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp, ingestConfig.maxConnections);
 
   constructor(private readonly handler: FrameHandler) {}
 
@@ -24,9 +24,9 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
         socket.on('close', () => this.limiter.release(ip));
         new Connection(socket, adapter, this.handler, ingestConfig.idleTimeoutMs);
       });
-      await new Promise<void>((resolve) => server.listen(port, resolve));
+      await new Promise<void>((resolve) => server.listen(port, ingestConfig.host, resolve));
       this.servers.push(server);
-      this.log.log(`${adapter.protocol} listening on TCP ${port}`);
+      this.log.log(`${adapter.protocol} listening on TCP ${ingestConfig.host}:${port}`);
     }
   }
 

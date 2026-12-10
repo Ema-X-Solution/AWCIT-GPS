@@ -41,6 +41,120 @@ run('api end to end', () => {
     token = r.body.token;
   });
 
+  test('sign-in sets an HttpOnly session cookie and the api accepts it without a bearer', async () => {
+    const r = await login('admin@awcit.test');
+    const cookies = ([] as string[]).concat(r.headers['set-cookie'] ?? []);
+    const session = cookies.find((c) => c.startsWith('awcit_session='));
+    expect(session).toContain('HttpOnly');
+    expect(session).toContain('SameSite=Lax');
+    const cookieHeader = cookies.map((c) => c.split(';')[0]).join('; ');
+    const me = await request(app.getHttpServer()).get('/auth/me').set({ Cookie: cookieHeader }).expect(200);
+    expect(me.body.email).toBe('admin@awcit.test');
+    // A cookie-authenticated write from another site is refused.
+    await request(app.getHttpServer()).post('/vehicles').set({ Cookie: cookieHeader, Origin: 'https://evil.example' })
+      .send({ name: 'من موقع تاني' }).expect(403);
+  });
+
+  test('an alert read by one account stays unread for the other', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية التنبيه' }).expect(201);
+    const alert = await prisma.alert.create({ data: { type: 'overspeed', vehicleId: v.body.id, occurredAt: new Date(), data: { speedKmh: 120, limitKmh: 90 } } });
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
+    // The viewer sees this vehicle only because it is shared with them.
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+    await prisma.vehicleAccess.create({ data: { vehicleId: v.body.id, userId: viewer.id } });
+
+    await request(app.getHttpServer()).post(`/alerts/${alert.id}/read`).set(viewerAuth).expect(201);
+    const forViewer = await request(app.getHttpServer()).get('/alerts?unread=true').set(viewerAuth).expect(200);
+    expect(forViewer.body.map((a: { id: string }) => a.id)).not.toContain(alert.id);
+    const forAdmin = await request(app.getHttpServer()).get('/alerts?unread=true').set(auth).expect(200);
+    expect(forAdmin.body.map((a: { id: string }) => a.id)).toContain(alert.id);
+    const readForViewer = await request(app.getHttpServer()).get('/alerts').set(viewerAuth).expect(200);
+    expect(readForViewer.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeTruthy();
+    const readForAdmin = await request(app.getHttpServer()).get('/alerts').set(auth).expect(200);
+    expect(readForAdmin.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
+    // Leave the fleet as the later tests expect to find it.
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
+  test('an admin hands a viewer their vehicles from the accounts list', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية الحساب' }).expect(201);
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+
+    const list = await request(app.getHttpServer()).get('/users').set(auth).expect(200);
+    expect(list.body.find((u: { email: string }) => u.email === 'viewer@awcit.test')).toBeTruthy();
+
+    const set = await request(app.getHttpServer()).put(`/users/${viewer.id}/vehicles`).set(auth)
+      .send({ vehicleIds: [v.body.id] }).expect(200);
+    expect(set.body.vehicleIds).toEqual([v.body.id]);
+
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const seen = await request(app.getHttpServer()).get('/vehicles').set({ Authorization: `Bearer ${viewerToken}` }).expect(200);
+    expect(seen.body.map((x: { id: string }) => x.id)).toEqual([v.body.id]);
+
+    await request(app.getHttpServer()).put(`/users/${viewer.id}/vehicles`).set(auth).send({ vehicleIds: [] }).expect(200);
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
+  test('a viewer sees only the vehicles shared with them', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const shared = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية العميل' }).expect(201);
+    const hidden = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية تانية' }).expect(201);
+    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
+
+    // Nothing shared yet: a viewer account gets an empty fleet, not everybody's.
+    const before = await request(app.getHttpServer()).get('/vehicles').set(viewerAuth).expect(200);
+    expect(before.body).toHaveLength(0);
+    await request(app.getHttpServer()).get(`/vehicles/${hidden.body.id}`).set(viewerAuth).expect(404);
+    await request(app.getHttpServer()).get(`/vehicles/${hidden.body.id}/positions?from=2026-01-01&to=2026-01-02`).set(viewerAuth).expect(404);
+
+    const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
+    await request(app.getHttpServer()).put(`/vehicles/${shared.body.id}/access`).set(auth)
+      .send({ userIds: [viewer.id] }).expect(200);
+
+    const after = await request(app.getHttpServer()).get('/vehicles').set(viewerAuth).expect(200);
+    expect(after.body.map((v: { id: string }) => v.id)).toEqual([shared.body.id]);
+    await request(app.getHttpServer()).get(`/vehicles/${shared.body.id}`).set(viewerAuth).expect(200);
+    // The admin still sees both.
+    const all = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
+    expect(all.body).toHaveLength(2);
+
+    await prisma.vehicle.deleteMany({ where: { id: { in: [shared.body.id, hidden.body.id] } } });
+  });
+
+  test('a share link opens one vehicle read-only, and stops when it is revoked', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية المشاركة' }).expect(201);
+    const made = await request(app.getHttpServer()).post(`/vehicles/${v.body.id}/shares`).set(auth)
+      .send({ name: 'عميل', expiresAt: null }).expect(201);
+    expect(made.body.path).toBe(`/share/${made.body.token}`);
+    expect(made.body.active).toBe(true);
+
+    const list = await request(app.getHttpServer()).get(`/shares?vehicleId=${v.body.id}`).set(auth).expect(200);
+    expect(list.body).toHaveLength(1);
+
+    // The row menu's تمديد moves the end date.
+    const later = new Date(Date.now() + 10 * 864e5).toISOString();
+    const extended = await request(app.getHttpServer()).patch(`/shares/${made.body.id}`).set(auth)
+      .send({ expiresAt: later }).expect(200);
+    expect(extended.body.expiresAt.slice(0, 10)).toBe(later.slice(0, 10));
+
+    // The public page needs no token, and answers with the vehicle only.
+    const open = await request(app.getHttpServer()).get(`/public/shares/${made.body.token}`).expect(200);
+    expect(open.body.available).toBe(true);
+    expect(open.body.vehicle.name).toBe('عربية المشاركة');
+
+    await request(app.getHttpServer()).delete(`/shares/${made.body.id}`).set(auth).expect(204);
+    const after = await request(app.getHttpServer()).get(`/public/shares/${made.body.token}`).expect(200);
+    expect(after.body.available).toBe(false);
+    expect(after.body.reason).toBe('revoked');
+
+    await prisma.vehicle.delete({ where: { id: v.body.id } });
+  });
+
   test('admin creates a vehicle and device, list shows status offline', async () => {
     const auth = { Authorization: `Bearer ${token}` };
     const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'شاحنة 1', plate: 'ABC', speedLimitKmh: 90 }).expect(201);
@@ -71,8 +185,44 @@ run('api end to end', () => {
     const t = (await login('viewer@awcit.test')).body.token;
     const auth = { Authorization: `Bearer ${t}` };
     await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
-    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'x' }).expect(401);
-    await request(app.getHttpServer()).get('/devices').set(auth).expect(401);
+    // 403, not 401: the session is valid, this account may not write. A 401 makes the web client
+    // sign the viewer out, which is not what "you are not an admin" should do.
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'x' }).expect(403);
+    await request(app.getHttpServer()).get('/devices').set(auth).expect(403);
+  });
+
+  test('a demoted account loses its admin rights at once, without waiting for the token to expire', async () => {
+    const created = await prisma.user.create({
+      data: { email: 'demoted@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' },
+    });
+    const t = (await login('demoted@awcit.test')).body.token;
+    const auth = { Authorization: `Bearer ${t}` };
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'before' }).expect(201);
+    await prisma.user.update({ where: { id: created.id }, data: { role: 'viewer' } });
+    await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'after' }).expect(403);
+    await prisma.user.delete({ where: { id: created.id } });
+    await request(app.getHttpServer()).get('/vehicles').set(auth).expect(401);
+  });
+
+  test('the live socket gets a short ticket instead of the session token', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(app.getHttpServer()).get('/auth/ws-ticket').expect(401);
+    const r = await request(app.getHttpServer()).get('/auth/ws-ticket').set(auth).expect(200);
+    expect(typeof r.body.ticket).toBe('string');
+    expect(r.body.expiresIn).toBe(60);
+    const payload = JSON.parse(Buffer.from(r.body.ticket.split('.')[1], 'base64').toString());
+    expect(payload.scope).toBe('ws');
+  });
+
+  test('repeated wrong passwords are throttled instead of guessed forever', async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await login('throttle@awcit.test', 'wrong');
+      expect(r.status).toBe(401);
+    }
+    const blocked = await login('throttle@awcit.test', 'wrong');
+    expect(blocked.status).toBe(429);
+    // Another account is untouched by that address's failures.
+    expect((await login('admin@awcit.test')).status).toBe(201);
   });
 
   test('the vehicle view says where the tracker gets its power', async () => {

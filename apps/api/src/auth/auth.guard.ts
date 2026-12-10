@@ -1,27 +1,70 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../common/prisma.service';
 
 export const Public = () => SetMetadata('isPublic', true);
 export const AdminOnly = () => SetMetadata('adminOnly', true);
 
+interface TokenPayload { sub: string; role?: string }
+
+/** The session cookie the api sets at sign-in. HttpOnly: page scripts cannot read the token. */
+export const SESSION_COOKIE = 'awcit_session';
+
+/** Reads one cookie out of the Cookie header without pulling in a cookie-parser dependency. */
+export function readCookie(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(rest.join('='));
+  }
+  return undefined;
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService, private readonly reflector: Reflector) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>('isPublic', targets)) return true;
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers.authorization;
-    if (!header?.startsWith('Bearer ')) throw new UnauthorizedException();
+    const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    const fromCookie = bearer ? undefined : readCookie(req.headers.cookie, SESSION_COOKIE);
+    const token = bearer ?? fromCookie;
+    if (!token) throw new UnauthorizedException();
+    // A cookie rides along on any request the browser makes, so a write that carries no bearer has to
+    // come from this site. SameSite=Lax already blocks cross-site form posts; this closes the rest.
+    if (fromCookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin: string | undefined = req.headers.origin;
+      if (origin) {
+        let host: string | null = null;
+        try { host = new URL(origin).host; } catch { host = null; }
+        if (!host || host !== req.headers.host) throw new ForbiddenException('Cross-origin write refused');
+      }
+    }
+    let payload: TokenPayload;
     try {
-      req.user = await this.jwt.verifyAsync(header.slice(7));
+      payload = await this.jwt.verifyAsync<TokenPayload>(token);
     } catch {
       throw new UnauthorizedException();
     }
-    if (this.reflector.getAllAndOverride<boolean>('adminOnly', targets) && req.user.role !== 'admin') {
-      throw new UnauthorizedException('Admin only');
+    // The token proves who signed in; it is not the last word on the account. The user and the role
+    // are read on every request, so deleting an account or changing a role takes effect at once
+    // instead of waiting for the 12-hour token to expire.
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true } });
+    if (!user) throw new UnauthorizedException();
+    req.user = { sub: user.id, role: user.role };
+    // 403, not 401: the session is fine, this account just may not do it. The web client signs the
+    // user out on 401, so answering 401 here threw a viewer out of the dashboard for pressing a
+    // button they were never allowed to press.
+    if (this.reflector.getAllAndOverride<boolean>('adminOnly', targets) && user.role !== 'admin') {
+      throw new ForbiddenException('Admin only');
     }
     return true;
   }

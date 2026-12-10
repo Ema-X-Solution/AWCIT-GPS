@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { getToken } from '@/lib/auth';
+import { isSignedIn } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    if (!getToken()) { router.replace('/login'); return; }
+    if (!isSignedIn()) { router.replace('/login'); return; }
     setReady(true);
     api<Alert[]>('/alerts?unread=true').then((a) => setUnread(a.length)).catch(() => undefined);
   }, [router]);

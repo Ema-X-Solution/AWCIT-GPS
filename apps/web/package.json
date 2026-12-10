@@ -6,7 +6,7 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "test": "jest --passWithNoTests"
+    "test": "TZ=Africa/Cairo jest --passWithNoTests"
   },
   "dependencies": {
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",

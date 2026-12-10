@@ -6,17 +6,35 @@ import { TripStore } from './trip-store.service';
 import { detectGeofence, Fence, FenceRow, fenceFromRow } from './geofence-detector';
 import { checkOverspeed, emptyOverspeedState, OverspeedState } from './overspeed-detector';
 import { advanceTrip, Point } from './trip-tracker';
+import { Rules, rules as defaultRules } from './rules.config';
 
 const CACHE_MS = 30_000;
 
-interface VehicleConfig { speedLimitKmh: number; fences: Array<Fence & { inside: boolean | null; linked: boolean }>; loadedAt: number }
+interface VehicleConfig {
+  speedLimitKmh: number;
+  /** Accuracy tab: the speed above which the vehicle counts as moving, for this vehicle. */
+  minMoveSpeedKmh: number;
+  /** Accuracy tab: 'gps' decides movement by speed, 'ignition' by the ignition bit. */
+  detectMoveBy: string;
+  /** Accuracy tab: validate the position from the average speed instead of one reading. */
+  validByAvgSpeed: boolean;
+  fences: Array<Fence & { inside: boolean | null; linked: boolean }>;
+  loadedAt: number;
+}
+
+/** How many readings the average-speed rule looks back over. */
+const AVG_WINDOW = 3;
 
 /** Runs trips, overspeed and geofence rules on new records for one vehicle. */
 @Injectable()
 export class VehicleProcessor {
   private readonly log = new Logger(VehicleProcessor.name);
   private readonly overspeed = new Map<string, OverspeedState>();
+  /** The last few speeds per vehicle, for the average-speed rule of the accuracy tab. */
+  private readonly recentSpeeds = new Map<string, number[]>();
   private readonly configs = new Map<string, VehicleConfig>();
+  /** The batch still running per vehicle, so the next one waits for it. */
+  private readonly queues = new Map<string, Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -25,9 +43,25 @@ export class VehicleProcessor {
   ) {}
 
   /** Forget cached limits and geofences (used by tests; the cache also expires by itself). */
-  clearCache(): void { this.configs.clear(); }
+  clearCache(): void { this.configs.clear(); this.recentSpeeds.clear(); }
 
+  /**
+   * Runs the rules for one batch, one batch at a time per vehicle. Two devices on the same vehicle
+   * (or two packets that arrive together) must not interleave: the trip state they read and write is
+   * a single in-memory object, and an interleaved pair can open the same trip twice.
+   */
   async process(vehicleId: string, records: NormalizedPosition[]): Promise<void> {
+    const previous = this.queues.get(vehicleId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(() => this.runRules(vehicleId, records));
+    this.queues.set(vehicleId, run);
+    try {
+      await run;
+    } finally {
+      if (this.queues.get(vehicleId) === run) this.queues.delete(vehicleId);
+    }
+  }
+
+  private async runRules(vehicleId: string, records: NormalizedPosition[]): Promise<void> {
     const valid = records.filter((r) => r.gpsValid).sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
     if (valid.length === 0) return;
     const config = await this.config(vehicleId);
@@ -35,13 +69,22 @@ export class VehicleProcessor {
     let tripState = await this.trips.load(vehicleId);
     let over = this.overspeed.get(vehicleId) ?? emptyOverspeedState();
     const lastPoint = tripState.prev;
+    // The vehicle's own accuracy settings, not the global defaults: a truck that counts as moving
+    // above 20 km/h must not open a trip at 6.
+    const vehicleRules: Rules = {
+      ...defaultRules,
+      movingSpeedKmh: config.minMoveSpeedKmh,
+      movingByIgnition: config.detectMoveBy === 'ignition',
+      validByAvgSpeed: config.validByAvgSpeed,
+    };
 
     for (const r of valid) {
       const ts = r.timestamp.getTime();
       const point: Point = { ts, lat: r.latitude, lon: r.longitude, speedKmh: r.speedKmh,
-        ignition: typeof r.attributes.ignition === 'boolean' ? r.attributes.ignition : null };
+        ignition: typeof r.attributes.ignition === 'boolean' ? r.attributes.ignition : null,
+        avgSpeedKmh: this.averageSpeed(vehicleId, r.speedKmh) };
 
-      const step = advanceTrip(tripState, point);
+      const step = advanceTrip(tripState, point, vehicleRules);
       tripState = step.state;
       for (const e of step.events) await this.trips.record(vehicleId, e);
 
@@ -74,13 +117,25 @@ export class VehicleProcessor {
     await this.trips.save(vehicleId, tripState);
   }
 
+  /** Adds one reading and returns the average of the window, including it. */
+  private averageSpeed(vehicleId: string, speedKmh: number): number {
+    const window = this.recentSpeeds.get(vehicleId) ?? [];
+    window.push(speedKmh);
+    while (window.length > AVG_WINDOW) window.shift();
+    this.recentSpeeds.set(vehicleId, window);
+    return window.reduce((sum, s) => sum + s, 0) / window.length;
+  }
+
   private async config(vehicleId: string): Promise<VehicleConfig | null> {
     const cached = this.configs.get(vehicleId);
     if (cached && Date.now() - cached.loadedAt < CACHE_MS) return cached;
     const [v, globalZones] = await Promise.all([
       this.prisma.vehicle.findUnique({
         where: { id: vehicleId },
-        select: { speedLimitKmh: true, geofences: { include: { geofence: true } } },
+        select: {
+          speedLimitKmh: true, minMoveSpeedKmh: true, detectMoveBy: true, gpsCheck: true,
+          geofences: { include: { geofence: true } },
+        },
       }),
       // Zones with no vehicles on them watch every vehicle, the way the platform treats them.
       this.prisma.geofence.findMany({ where: { vehicles: { none: {} } } }),
@@ -91,6 +146,9 @@ export class VehicleProcessor {
     const global = globalZones.map((f) => ({ fence: f, inside: null as boolean | null, linked: false }));
     const config: VehicleConfig = {
       speedLimitKmh: v.speedLimitKmh,
+      minMoveSpeedKmh: v.minMoveSpeedKmh,
+      detectMoveBy: v.detectMoveBy,
+      validByAvgSpeed: v.gpsCheck,
       loadedAt: Date.now(),
       fences: [...linked, ...global]
         .map(({ fence, inside, linked: isLinked }) => toFence(fence, previous.get(fence.id) ?? inside, isLinked))

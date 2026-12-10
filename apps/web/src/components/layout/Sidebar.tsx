@@ -8,6 +8,7 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
 import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
+import { tokenRole } from '@/lib/auth';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
 
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
@@ -73,7 +74,13 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
   const path = usePathname();
   const router = useRouter();
   const me = useMe();
-  const logout = () => { clearToken(); router.replace('/login'); };
+  // The role comes from the readable cookie at once and from /auth/me after; either is enough.
+  const isAdmin = (me?.role ?? tokenRole()) === 'admin';
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearToken();
+    router.replace('/login');
+  };
   const badge = unread > 0 && (
     <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
@@ -99,7 +106,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
 
         <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 py-2">
           <ul className="space-y-px">
-            {NAV_ITEMS.map((item, i) => (
+            {NAV_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((item, i) => (
               <li key={item.key} className="relative">
                 <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} />
                 {item.key === 'alerts' && !collapsed && badge}
