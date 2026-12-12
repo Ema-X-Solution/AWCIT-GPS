@@ -10,14 +10,18 @@
     "build": "npm run build:libs && npm run build -w @awcit/ingest && npm run build -w @awcit/api",
     "test": "npm run build:libs && npm test -ws --if-present",
     "db:generate": "npm run generate -w @awcit/db",
-    "db:migrate": "npm run migrate:deploy -w @awcit/db"
+    "db:migrate": "npm run migrate:deploy -w @awcit/db",
+    "check:architecture": "node scripts/check-architecture.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "^19.0.0-beta.20"
   },
   "overrides": {
     "ws": "8.23.1",
-    "postcss": "8.5.34"
+    "postcss": "8.5.34",
+    "effect": "3.22.6",
+    "glob@<=14.0.5": "15.0.3",
+    "minimatch@>=7 <=11.0.7": "11.0.12"
   },
   "engines": {
     "node": ">=24.9.0"

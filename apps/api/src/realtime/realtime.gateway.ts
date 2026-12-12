@@ -16,6 +16,8 @@ import { PgListener } from './pg-listener.service';
 export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   @WebSocketServer() server!: Server;
 
+  private readonly sessions = new WeakMap<WebSocket, { id: string; expires: number }>();
+
   constructor(
     private readonly jwt: JwtService,
     private readonly listener: PgListener,
@@ -25,13 +27,13 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   onModuleInit(): void {
     this.listener.on('vehicle_updated', async (id: string) => {
-      try { this.broadcast({ type: 'vehicle', vehicle: await this.vehicles.get(id) }); } catch { /* vehicle deleted */ }
+      try { await this.broadcast(id, { type: 'vehicle', vehicle: await this.vehicles.get(id) }); } catch { /* vehicle deleted */ }
     });
     this.listener.on('alert_created', async (id: string) => {
       const alert = await this.prisma.alert.findUnique({
         where: { id }, include: { vehicle: { select: { id: true, name: true, plate: true } } },
       });
-      if (alert) this.broadcast({ type: 'alert', alert });
+      if (alert) await this.broadcast(alert.vehicleId, { type: 'alert', alert });
     });
   }
 
@@ -57,12 +59,38 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     // The socket dies with its ticket. The browser asks for a new one and reconnects, so a socket
     // never outlives the session it was opened for.
     const ttlMs = (payload.exp ?? 0) * 1000 - Date.now();
+    if (ttlMs <= 0) return client.close(4401, 'expired');
+    this.sessions.set(client, { id: user.id, expires: Date.now() + ttlMs });
     const timer = setTimeout(() => client.close(4401, 'expired'), Math.max(0, ttlMs));
     client.on('close', () => clearTimeout(timer));
   }
 
-  private broadcast(message: unknown): void {
+  // One permission lookup per event, including revocations on already open sockets.
+  private async broadcast(vehicleId: string, message: unknown): Promise<void> {
+    const recipients = new Map<WebSocket, string>();
+    for (const client of this.server.clients) {
+      const session = this.sessions.get(client);
+      if (session && session.expires > Date.now() && client.readyState === WebSocket.OPEN) {
+        recipients.set(client, session.id);
+      }
+    }
+    if (!recipients.size) return;
+    const allowed = await this.prisma.user.findMany({
+      where: {
+        id: { in: [...new Set(recipients.values())] },
+        OR: [
+          { role: 'admin' },
+          { vehicleAccess: { some: { vehicleId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } } },
+        ],
+      },
+      select: { id: true },
+    }).catch(() => []);
+    const ids = new Set(allowed.map(user => user.id));
     const data = JSON.stringify(message);
-    for (const c of this.server.clients) if (c.readyState === WebSocket.OPEN) c.send(data);
+    for (const [client, id] of recipients) {
+      if (ids.has(id) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
+        client.send(data);
+      }
+    }
   }
 }

@@ -1,15 +1,11 @@
 'use client';
+import { LoadError } from '@/components/ui/LoadError';
+import { useMapLayers, type Kind } from './useMapLayers';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
+
 import type { Landmark, Road } from '@/lib/types';
-import {
-  EMPTY_LANDMARK, EMPTY_ROAD, ICONS_PER_PAGE, LANDMARK_ICONS, canSaveLandmark, canSaveRoad,
-  landmarkBody, landmarkDraft, roadBody, roadDraft,
-  type LandmarkDraft, type Point, type RoadDraft,
-} from '@/lib/maplayers';
-import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
+import { ICONS_PER_PAGE, LANDMARK_ICONS } from '@/lib/maplayers';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/geofences/ConfirmDialog';
 import { EyeIcon, EyeOffIcon, PlusIcon, SearchIcon, RoadIcon, PoiIcon, CloseIcon } from '@/components/ui/icons';
@@ -17,146 +13,22 @@ import { LandmarkGlyph } from './LandmarkGlyph';
 
 const MapLayersMap = dynamic(() => import('./MapLayersMap'), { ssr: false });
 
-export interface MapGroup { id: string; name: string; kind: string }
-
-type Kind = 'landmark' | 'road';
-type FormState = { mode: 'create' | 'edit'; id?: string } | null;
+export type { MapGroup } from './useMapLayers';
 
 /**
  * The landmarks screen and the roads screen: the map fills the screen, the layer's panel floats over
  * it with the search and the +, the form opens inside that panel, and the drawn item lands on the map.
  */
 export function MapLayersPage({ kind }: { kind: Kind }) {
-  const t = useT();
-  const m = t.maplayers;
-  const isLandmark = kind === 'landmark';
-  const [landmarks, setLandmarks] = useState<Landmark[]>([]);
-  const [roads, setRoads] = useState<Road[]>([]);
-  const [groups, setGroups] = useState<MapGroup[]>([]);
-  const [query, setQuery] = useState('');
-  const [form, setForm] = useState<FormState>(null);
-  const [landmark, setLandmark] = useState<LandmarkDraft>(EMPTY_LANDMARK);
-  const [road, setRoad] = useState<RoadDraft>(EMPTY_ROAD);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showOnMap, setShowOnMap] = useState(true);
-  const [groupOpen, setGroupOpen] = useState(false);
-  const [groupName, setGroupName] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
-  const [iconPage, setIconPage] = useState(0);
-  const iconPageCount = Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE);
-  const swatch = /^#[0-9a-fA-F]{6}$/.test(road.color) ? road.color : '#1938ff';
-
-  const load = useCallback(async () => {
-    const [pins, lines] = await Promise.all([
-      api<Landmark[]>('/landmarks').catch(() => [] as Landmark[]),
-      api<Road[]>('/roads').catch(() => [] as Road[]),
-    ]);
-    setLandmarks(pins);
-    setRoads(lines);
-  }, []);
-  const loadGroups = useCallback(async () => setGroups(await api<MapGroup[]>('/map-groups').catch(() => [] as MapGroup[])), []);
-
-  useEffect(() => { void load(); void loadGroups(); }, [load, loadGroups]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(id);
-  }, [toast]);
-
-  const rows = useMemo(() => {
-    const needle = query.trim();
-    if (isLandmark) return landmarks.filter((x) => !needle || x.name.includes(needle));
-    return roads.filter((x) => !needle || x.name.includes(needle));
-  }, [isLandmark, landmarks, roads, query]);
-
-  const myGroups = useMemo(() => groups.filter((g) => g.kind === kind), [groups, kind]);
-
-  const openCreate = () => {
-    setError('');
-    setIconPage(0);
-    if (isLandmark) setLandmark({ ...EMPTY_LANDMARK }); else setRoad({ ...EMPTY_ROAD });
-    setForm({ mode: 'create' });
-  };
-  const openEdit = (id: string) => {
-    setError('');
-    if (isLandmark) {
-      const row = landmarks.find((x) => x.id === id);
-      if (!row) return;
-      setLandmark(landmarkDraft(row));
-    } else {
-      const row = roads.find((x) => x.id === id);
-      if (!row) return;
-      setRoad(roadDraft(row));
-    }
-    setSelectedId(id);
-    setForm({ mode: 'edit', id });
-  };
-  const closeForm = () => { setForm(null); setError(''); };
-
-  /** A map click: the landmark's point, or the next corner of the road being drawn. */
-  const pick = (p: Point) => {
-    if (!form) return;
-    if (isLandmark) setLandmark((d) => ({ ...d, lat: p.lat, lon: p.lon }));
-    else setRoad((d) => ({ ...d, points: [...d.points, p] }));
-  };
-
-  async function save() {
-    if (!form) return;
-    setSaving(true); setError('');
-    try {
-      if (isLandmark) {
-        const body = JSON.stringify(landmarkBody(landmark));
-        if (form.mode === 'edit' && form.id) await api(`/landmarks/${form.id}`, { method: 'PATCH', body });
-        else await api('/landmarks', { method: 'POST', body });
-      } else {
-        const body = JSON.stringify(roadBody(road));
-        if (form.mode === 'edit' && form.id) await api(`/roads/${form.id}`, { method: 'PATCH', body });
-        else await api('/roads', { method: 'POST', body });
-      }
-      await load();
-      setToast(m.saved);
-      closeForm();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function remove(id: string) {
-    await api(isLandmark ? `/landmarks/${id}` : `/roads/${id}`, { method: 'DELETE' }).catch(() => undefined);
-    setConfirm(null);
-    if (form?.id === id) closeForm();
-    if (selectedId === id) setSelectedId(null);
-    await load();
-    setToast(m.deleted);
-  }
-
-  async function addGroup() {
-    const name = groupName.trim();
-    if (!name) return;
-    const created = await api<MapGroup>('/map-groups', { method: 'POST', body: JSON.stringify({ name, kind }) }).catch(() => null);
-    setGroupName('');
-    setGroupOpen(false);
-    if (!created) return;
-    await loadGroups();
-    if (isLandmark) setLandmark((d) => ({ ...d, groupId: created.id }));
-    else setRoad((d) => ({ ...d, groupId: created.id }));
-  }
-
-  const menuFor = (id: string): MenuAction[] => [
-    { key: 'edit', label: m.edit, icon: 'edit', onSelect: () => openEdit(id) },
-    { key: 'delete', label: m.remove, onSelect: () => setConfirm(id) },
-  ];
-
-  const canSave = form?.mode === 'edit' || form?.mode === 'create'
-    ? (isLandmark ? canSaveLandmark(landmark) : canSaveRoad(road))
-    : false;
-
+  const {
+    t, m, isLandmark, landmarks, roads, query,
+    setQuery, form, landmark, setLandmark, road, setRoad,
+    saving, error, confirm, setConfirm, selectedId, setSelectedId,
+    showOnMap, setShowOnMap, groupOpen, setGroupOpen, groupName, setGroupName,
+    toast, iconPage, setIconPage, iconPageCount, swatch, rows,
+    myGroups, openCreate, closeForm, pick, save, remove,
+    addGroup, menuFor, canSave, failed,
+  } = useMapLayers({ kind });
   const header = (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
       {isLandmark ? <PoiIcon className="size-4 shrink-0 text-brand" /> : <RoadIcon className="size-4 shrink-0 text-brand" />}
@@ -357,6 +229,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
 
   return (
     <div className="relative h-full w-full">
+      {failed && <LoadError />}
       <MapLayersMap
         landmarks={showOnMap ? landmarks : []}
         roads={showOnMap ? roads : []}

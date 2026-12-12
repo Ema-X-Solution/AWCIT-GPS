@@ -10,17 +10,19 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_USER: awcit, POSTGRES_PASSWORD: awcit, POSTGRES_DB: awcit }
+        env: { POSTGRES_USER: awcit, POSTGRES_PASSWORD: awcit, POSTGRES_DB: awcit_test }
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U awcit" --health-interval 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit
+      DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
+      AWCIT_TEST_DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - run: npm run check:architecture
       - run: npm run build:libs
       - run: npm run db:migrate
       - run: npm run build

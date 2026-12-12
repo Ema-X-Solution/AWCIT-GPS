@@ -1,29 +1,18 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
-import { Share, shareDate, shareUrl } from '@/lib/shares';
-import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
+import { LoadError } from '@/components/ui/LoadError';
+import { useSharing } from './useSharing';
+import { useMemo, useState } from 'react';
+
+import { shareDate, shareUrl } from '@/lib/shares';
+
 import { CheckIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
-
-interface Account { id: string; email: string; role: 'admin' | 'viewer'; vehicles: number; vehicleIds: string[] }
 
 const field =
   'w-full rounded-xl bg-shell-2 px-3 py-2.5 text-sm text-ink outline-none ring-1 ring-line transition placeholder:text-ink-dim focus:ring-2 focus:ring-brand';
 const label = 'block text-[12.5px] font-semibold text-ink-dim';
 const PAGE = 20;
-
-interface ShareForm {
-  name: string; description: string; emails: string; expiresAt: string; active: boolean;
-  vehicleIds: string[]; geofenceIds: string[]; landmarkIds: string[]; roadIds: string[];
-}
-
-const EMPTY_FORM: ShareForm = {
-  name: '', description: '', emails: '', expiresAt: '', active: true,
-  vehicleIds: [], geofenceIds: [], landmarkIds: [], roadIds: [],
-};
 
 /**
  * A list of things a share covers, drawn the way the platform draws it: a search box, "select all"
@@ -87,134 +76,18 @@ function Picker({ items, chosen, onToggle, searchPlaceholder, selectAll, clearAl
  * a search box above the table, and the add button on its own.
  */
 export function SharingPage() {
-  const t = useT();
-  const [rows, setRows] = useState<Share[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [geofences, setGeofences] = useState<Geofence[]>([]);
-  const [landmarks, setLandmarks] = useState<Landmark[]>([]);
-  const [roads, setRoads] = useState<Road[]>([]);
-  const [vehicleId, setVehicleId] = useState('');
-  const [q, setQ] = useState('');
-  const [copied, setCopied] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<'links' | 'accounts'>('links');
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [editing, setEditing] = useState<Account | null>(null);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [deleting, setDeleting] = useState<Share | null>(null);
-  /** The share dialog: closed, creating, or editing one row. */
-  const [dialog, setDialog] = useState<{ mode: 'create' | 'edit'; share?: Share } | null>(null);
-  const [dialogTab, setDialogTab] = useState<'main' | 'devices' | 'zones' | 'landmarks' | 'roads'>('main');
-  const [form, setForm] = useState<ShareForm>(EMPTY_FORM);
-
-  const load = useCallback(async () => {
-    const query = new URLSearchParams();
-    if (vehicleId) query.set('vehicleId', vehicleId);
-    if (q.trim()) query.set('q', q.trim());
-    setRows(await api<Share[]>(`/shares?${query}`));
-  }, [vehicleId, q]);
-
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => undefined); }, []);
-  useEffect(() => { api<Geofence[]>('/geofences').then(setGeofences).catch(() => undefined); }, []);
-  useEffect(() => { api<Landmark[]>('/landmarks').then(setLandmarks).catch(() => undefined); }, []);
-  useEffect(() => { api<Road[]>('/roads').then(setRoads).catch(() => undefined); }, []);
-  const loadAccounts = useCallback(async () => { setAccounts(await api<Account[]>('/users')); }, []);
-  useEffect(() => { if (tab === 'accounts') void loadAccounts(); }, [tab, loadAccounts]);
-
-  function editAccount(a: Account) { setEditing(a); setChosen(a.vehicleIds ?? []); }
-
-  async function saveAccount() {
-    if (!editing) return;
-    setBusy(true);
-    try {
-      await api(`/users/${editing.id}/vehicles`, { method: 'PUT', body: JSON.stringify({ vehicleIds: chosen }) });
-      setEditing(null);
-      await loadAccounts();
-    } finally { setBusy(false); }
-  }
-
-  async function copy(row: Share) {
-    try {
-      await navigator.clipboard.writeText(shareUrl(row.path));
-      setCopied(row.id);
-      setTimeout(() => setCopied((c) => (c === row.id ? null : c)), 1800);
-    } catch { setCopied(null); }
-  }
-
-  function openCreate() {
-    setForm(EMPTY_FORM);
-    setDialogTab('main');
-    setDialog({ mode: 'create' });
-  }
-
-  function openEdit(row: Share) {
-    setForm({
-      name: row.name,
-      description: row.description ?? '',
-      emails: row.emails ?? '',
-      expiresAt: row.expiresAt ? row.expiresAt.slice(0, 10) : '',
-      active: row.active,
-      vehicleIds: row.vehicleIds ?? [],
-      geofenceIds: row.geofenceIds ?? [],
-      landmarkIds: row.landmarkIds ?? [],
-      roadIds: row.roadIds ?? [],
-    });
-    setDialogTab('main');
-    setDialog({ mode: 'edit', share: row });
-  }
-
-  function toggleIn(key: 'vehicleIds' | 'geofenceIds' | 'landmarkIds' | 'roadIds', id: string) {
-    setForm((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
-  }
-
-  /** Saves the share form: the same fields the platform's share dialog has, in both modes. */
-  async function saveShare() {
-    if (!form.name.trim()) return;
-    setBusy(true);
-    try {
-      const body = JSON.stringify({
-        name: form.name.trim(),
-        description: form.description.trim() || null,
-        emails: form.emails.trim() || null,
-        expiresAt: form.expiresAt || null,
-        active: form.active,
-        vehicleIds: form.vehicleIds,
-        geofenceIds: form.geofenceIds,
-        landmarkIds: form.landmarkIds,
-        roadIds: form.roadIds,
-      });
-      if (dialog?.mode === 'edit' && dialog.share) {
-        await api(`/shares/${dialog.share.id}`, { method: 'PATCH', body });
-      } else {
-        await api('/shares', { method: 'POST', body });
-      }
-      setDialog(null);
-      await load();
-    } finally { setBusy(false); }
-  }
-
-  /** The delete action: the row is removed for good, after the confirmation. */
-  async function removeShare() {
-    if (!deleting) return;
-    setBusy(true);
-    try {
-      await api(`/shares/${deleting.id}`, { method: 'DELETE' });
-      setDeleting(null);
-      await load();
-    } finally { setBusy(false); }
-  }
-
-  const dialogTabs: { key: 'main' | 'devices' | 'zones' | 'landmarks' | 'roads'; label: string }[] = [
-    { key: 'main', label: t.share.tabMain },
-    { key: 'devices', label: t.share.tabDevices },
-    { key: 'zones', label: t.share.tabZones },
-    { key: 'landmarks', label: t.share.tabLandmarks },
-    { key: 'roads', label: t.share.tabRoads },
-  ];
-
+  const {
+    t, rows, vehicles, geofences, landmarks, roads,
+    vehicleId, setVehicleId, q, setQ, copied, busy,
+    tab, setTab, accounts, editing, setEditing, chosen,
+    setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
+    setDialogTab, form, setForm, editAccount, saveAccount, copy,
+    openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
+    failed,
+  } = useSharing();
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
+      {failed && <LoadError />}
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h1 className="text-[17px] font-bold text-ink">{t.share.title}</h1>
         {tab === 'links' && (

@@ -1,5 +1,7 @@
 # AWCIT GPS
 
+[Architecture guide](docs/ARCHITECTURE.md) · [Instructions for coding agents](AGENTS.md)
+
 Vehicle tracking for AWCIT. Receives data from GPS devices (Teltonika FMB920 first), shows live positions on a map, keeps trip history, and raises on-screen alerts (overspeed, geofence enter/exit).
 
 ## Layout
@@ -35,7 +37,7 @@ npm run dev -w @awcit/web                                          # dashboard o
 node scripts/simulate.mjs 356307042441001                          # fake device driving around
 ```
 
-`npm test` runs all tests (needs `DATABASE_URL` for the end-to-end ones).
+`npm test` runs unit tests. For integration tests migrate a disposable local PostgreSQL database named with a `_test` suffix and set `AWCIT_TEST_DATABASE_URL` to its URL without query parameters. Integration suites erase test data. A lone `DATABASE_URL` is refused.
 
 ## Deploy
 

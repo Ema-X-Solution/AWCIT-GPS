@@ -1,3 +1,5 @@
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { PrismaErrorInterceptor } from './common/prisma-error.interceptor';
 import { Module } from '@nestjs/common';
 import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
@@ -19,5 +21,6 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 @Module({
   imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule],
   controllers: [HealthController],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
 })
 export class AppModule {}

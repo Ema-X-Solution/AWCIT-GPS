@@ -3,17 +3,8 @@ import L from 'leaflet';
 import '@maplibre/maplibre-gl-leaflet';
 import { setWorkerUrl } from 'maplibre-gl';
 
-export type MapLayer = 'satellite' | 'street' | 'satelliteAr' | 'satelliteEn';
-
-/** Picker order: hybrid satellite, street, then satellite with Arabic names. */
-export const MAP_LAYER_ORDER: MapLayer[] = ['satellite', 'street', 'satelliteAr', 'satelliteEn'];
-
-/** Before any position arrives the map shows Saudi Arabia, never another place. */
-/** Whole country, fitted to the screen: south-west and north-east corners. */
-export const SAUDI_BOUNDS: L.LatLngBoundsLiteral = [[16.3, 34.6], [32.2, 55.7]];
-
-/** Satellite first: the dashboard opens on imagery, like the platform AWCIT compares us with. */
-export const DEFAULT_MAP_LAYER: MapLayer = 'satelliteAr';
+import type { MapLayer } from './layer-options';
+export * from './layer-options';
 
 interface LayerSpec {
   /** Raster base tiles. Omitted when the layer is a vector style. */

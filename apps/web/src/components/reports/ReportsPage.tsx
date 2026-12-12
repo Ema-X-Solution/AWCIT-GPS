@@ -46,7 +46,16 @@ export function ReportsPage() {
       return () => { cancelled = true; };
     }
     const wanted = vehicleId === 'all' ? vehicles : vehicles.filter((v) => v.id === vehicleId);
-    Promise.all(wanted.map((v) => api<Trip[]>(`/vehicles/${v.id}/trips?${range}&limit=2000`)))
+    Promise.all(wanted.map(async (v) => {
+      const trips: Trip[] = [];
+      while (!cancelled) {
+        const page = await api<Trip[]>(`/vehicles/${v.id}/trips?${range}&limit=2000&offset=${trips.length}`);
+        if (page.length && page[0].id === trips[0]?.id) break; // Older API ignores offset.
+        trips.push(...page);
+        if (page.length < 2000) break;
+      }
+      return trips;
+    }))
       .then((lists) => { if (!cancelled) setTrips(lists.flat()); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
