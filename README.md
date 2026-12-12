@@ -1,5 +1,7 @@
 # AWCIT GPS
 
+[Architecture guide](docs/ARCHITECTURE.md) · [Instructions for coding agents](AGENTS.md)
+
 Vehicle tracking for AWCIT. Receives data from GPS devices (Teltonika FMB920 first), shows live positions on a map, keeps trip history, and raises on-screen alerts (overspeed, geofence enter/exit).
 
 ## Layout
