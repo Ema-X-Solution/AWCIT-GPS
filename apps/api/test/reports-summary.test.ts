@@ -98,6 +98,8 @@ run('reports summary', () => {
     const rows = await summary(`from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z&vehicleId=${b}`, viewer);
     expect(rows).toEqual([]);
     const visible = await summary('from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z', viewer);
+    expect(visible.length).toBeGreaterThan(0);
+    expect(await summary("from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z&vehicleId=all", viewer)).toEqual(visible);
     expect(visible.every((r: { vehicleId: string }) => r.vehicleId === a)).toBe(true);
   });
 
@@ -121,6 +123,9 @@ run('reports summary', () => {
     const rows = await summary('from=2026-12-05T00:00:00Z&to=2026-12-06T00:00:00Z&vehicleId=' + big);
     expect(rows.length).toBe(1);
     expect(rows[0].trips).toBe(2500);
+    const first = await get("/vehicles/" + big + "/trips?limit=2000").expect(200);
+    const next = await get("/vehicles/" + big + "/trips?limit=2000&offset=2000").expect(200);
+    expect(new Set([...first.body, ...next.body].map(t => t.id)).size).toBe(2500);
     expect(rows[0].distanceM).toBe(2_500_000);
     await prisma.vehicle.delete({ where: { id: big } });
   });

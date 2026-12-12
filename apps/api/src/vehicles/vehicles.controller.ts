@@ -9,7 +9,7 @@ import { ListVehiclesQuery, VehicleExportQuery, VehicleTableQuery } from './vehi
 import { VehiclesService } from './vehicles.service';
 
 class CreateVehicleDto {
-  @IsString() @MinLength(1) name!: string;
+  @IsString() @MinLength(1) @Matches(/\S/) name!: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
   @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;
@@ -20,7 +20,7 @@ class CreateVehicleDto {
  * Everything is optional so a tab can save on its own.
  */
 class UpdateVehicleDto {
-  @IsOptional() @IsString() @MinLength(1) name?: string;
+  @IsOptional() @IsString() @MinLength(1) @Matches(/\S/) name?: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
   @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;

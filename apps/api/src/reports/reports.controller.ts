@@ -53,7 +53,7 @@ export class ReportsController {
 
     const scope = await vehicleScope(this.prisma, req.user);
     // A vehicle outside this account's scope is answered as missing, like every other route.
-    if (vehicleId && scope !== null && !scope.includes(vehicleId)) return [];
+    if (vehicleId && vehicleId !== 'all' && scope !== null && !scope.includes(vehicleId)) return [];
     const only = vehicleId && vehicleId !== 'all' ? vehicleId : null;
     if (!only && scope !== null && scope.length === 0) return [];
 
@@ -71,7 +71,7 @@ export class ReportsController {
                t.distance_m, t.max_speed_kmh,
                lead(t.started_at) OVER (PARTITION BY t.vehicle_id ORDER BY t.started_at) AS next_start
         FROM trips t
-        WHERE t.started_at >= ${f} AND t.started_at <= ${t} ${filter}
+        WHERE t.started_at >= ${f.toISOString()}::timestamptz AND t.started_at <= ${t.toISOString()}::timestamptz ${filter}
       ),
       drive AS (
         SELECT vehicle_id,
@@ -79,16 +79,16 @@ export class ReportsController {
                count(*)::int AS trips,
                COALESCE(sum(distance_m), 0)::float8 AS distance_m,
                COALESCE(max(max_speed_kmh), 0)::float8 AS max_speed_kmh,
-               sum(GREATEST(1, round(EXTRACT(EPOCH FROM (COALESCE(ended_at, ${t}) - started_at)) / 60)))::int AS drive_minutes
+               sum(GREATEST(1, round(EXTRACT(EPOCH FROM (COALESCE(ended_at, ${t.toISOString()}::timestamptz) - started_at)) / 60)))::int AS drive_minutes
         FROM scoped
         GROUP BY 1, 2
       ),
       -- A stop is the gap between the end of a closed trip and the start of the next one, cut at the
       -- end of the range, exactly as the page used to build it in the browser.
       gaps AS (
-        SELECT vehicle_id, ended_at AS stop_start, LEAST(COALESCE(next_start, ${t}), ${t}) AS stop_end
+        SELECT vehicle_id, ended_at AS stop_start, LEAST(COALESCE(next_start, ${t.toISOString()}::timestamptz), ${t.toISOString()}::timestamptz) AS stop_end
         FROM scoped
-        WHERE closed_at IS NOT NULL AND ended_at IS NOT NULL AND COALESCE(next_start, ${t}) > ended_at
+        WHERE closed_at IS NOT NULL AND ended_at IS NOT NULL AND COALESCE(next_start, ${t.toISOString()}::timestamptz) > ended_at
       ),
       stop_days AS (
         SELECT vehicle_id, day, round(seconds / 60)::int AS minutes

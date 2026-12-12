@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n';
 import { LayersIcon } from '../ui/icons';
-import { MAP_LAYER_ORDER, MapLayer } from './layers';
+import { MAP_LAYER_ORDER, MapLayer } from './layer-options';
 
 /** Light square button used by the controls that float over the map. */
 export const MAP_TOOL_BUTTON =

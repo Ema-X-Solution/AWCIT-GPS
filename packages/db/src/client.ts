@@ -6,7 +6,8 @@ import { PrismaClient } from './generated/prisma/client';
  * connection string comes from the environment, exactly as it did before.
  */
 export function createPrismaOptions(): ConstructorParameters<typeof PrismaClient>[0] {
-  return { adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) };
+  // Keep timestamps consistent across hosts. Reports apply the requested local zone explicitly.
+  return { adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }) };
 }
 
 export function createPrisma(): PrismaClient {

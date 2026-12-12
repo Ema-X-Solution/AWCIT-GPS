@@ -4,4 +4,4 @@
 // cascade of trips, alerts and overspeed state - the test then sees zero alerts and no row. That
 // is a race, not a real failure: it passed locally and failed on CI, and only under parallel
 // workers. One worker at a time makes the suite deterministic.
-module.exports = { preset: 'ts-jest', testEnvironment: 'node', roots: ['<rootDir>/test'], testTimeout: 30000, maxWorkers: 1, setupFiles: ['<rootDir>/test/setup.ts'] };
+module.exports = { preset: 'ts-jest', testEnvironment: 'node', roots: ['<rootDir>/test'], testTimeout: 30000, maxWorkers: 1, setupFiles: ['<rootDir>/../../scripts/check-test-db.cjs', '<rootDir>/test/setup.ts'] };

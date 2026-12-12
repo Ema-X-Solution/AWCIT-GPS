@@ -2,7 +2,7 @@
 import { useT } from '@/lib/i18n';
 import { CarIcon, ClusterIcon, FenceIcon, FitIcon, FullscreenIcon, ListIcon, MinusIcon, PoiIcon, PlusIcon, RoadIcon, RouteIcon, TrailIcon } from '../ui/icons';
 import { LayerToggle } from './LayerToggle';
-import type { MapLayer } from './layers';
+import type { MapLayer } from './layer-options';
 import type { MapTools } from './map-tools';
 
 /**

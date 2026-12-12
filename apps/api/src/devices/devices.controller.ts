@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import { mapPrismaError } from '../common/prisma-errors';
 import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
 
@@ -22,7 +23,13 @@ export class DevicesController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get() list() { return this.prisma.device.findMany({ orderBy: { createdAt: 'desc' }, include: { vehicle: { select: { id: true, name: true } } } }); }
-  @Post() create(@Body() dto: CreateDeviceDto) { return this.prisma.device.create({ data: dto }); }
+  @Post() async create(@Body() dto: CreateDeviceDto) {
+    try {
+      return await this.prisma.device.create({ data: dto });
+    } catch (error) {
+      mapPrismaError(error, { unique: 'IMEI already registered' });
+    }
+  }
 
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateDeviceDto) {

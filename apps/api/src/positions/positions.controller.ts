@@ -37,6 +37,7 @@ export class PositionsController {
   ) {
     await assertVehicleAccess(this.prisma, req.user, id);
     const f = isoDate(from, 'from'), t = isoDate(to, 'to');
+    if (f && t && t < f) throw new BadRequestException('to must not be before from');
     if (!f || !t) throw new BadRequestException('from and to must be ISO dates');
     const rows = await this.prisma.position.findMany({
       where: { vehicleId: id, ts: { gte: f, lte: t }, gpsValid: true },
@@ -57,16 +58,21 @@ export class PositionsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('offset') offset?: string,
     @Query('limit') limit?: string,
   ) {
     await assertVehicleAccess(this.prisma, req.user, id);
     const f = isoDate(from, 'from'), t = isoDate(to, 'to');
+    if (f && t && t < f) throw new BadRequestException('to must not be before from');
+    const skip = Number(offset ?? 0);
+    if (!Number.isInteger(skip) || skip < 0 || skip > 2147483647) throw new BadRequestException('Invalid offset');
     return this.prisma.trip.findMany({
       where: {
         vehicleId: id,
         ...(f || t ? { startedAt: { ...(f ? { gte: f } : {}), ...(t ? { lte: t } : {}) } } : {}),
       },
-      orderBy: { startedAt: 'desc' },
+      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+      skip,
       take: positiveInt(limit, 200, 2000),
     });
   }

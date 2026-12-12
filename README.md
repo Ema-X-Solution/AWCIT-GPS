@@ -35,7 +35,7 @@ npm run dev -w @awcit/web                                          # dashboard o
 node scripts/simulate.mjs 356307042441001                          # fake device driving around
 ```
 
-`npm test` runs all tests (needs `DATABASE_URL` for the end-to-end ones).
+`npm test` runs unit tests. For integration tests migrate a disposable local PostgreSQL database named with a `_test` suffix and set `AWCIT_TEST_DATABASE_URL` to its URL without query parameters. Integration suites erase test data. A lone `DATABASE_URL` is refused.
 
 ## Deploy
 

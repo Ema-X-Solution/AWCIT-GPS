@@ -24,7 +24,7 @@ import { CarIcon, ChevronIcon, KebabIcon, WidgetsIcon } from '../ui/icons';
 import { MAP_TOOL_BUTTON } from './LayerToggle';
 import { MapRail } from './MapRail';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
-import { DEFAULT_MAP_LAYER, MapLayer } from './layers';
+import { DEFAULT_MAP_LAYER, MapLayer } from './layer-options';
 
 // Leaflet touches `window`, so it only loads in the browser.
 const MapView = dynamic(() => import('./MapView'), { ssr: false });

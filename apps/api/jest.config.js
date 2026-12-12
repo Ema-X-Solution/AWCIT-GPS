@@ -4,7 +4,7 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/test'],
-  setupFiles: ['reflect-metadata'],
+  setupFiles: ['<rootDir>/../../scripts/check-test-db.cjs', 'reflect-metadata'],
   testTimeout: 30000,
   maxWorkers: 1,
 };
