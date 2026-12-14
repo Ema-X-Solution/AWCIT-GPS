@@ -130,6 +130,10 @@ model Position {
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Content identity of the record, see packages/core/src/position-identity.ts. Nullable for now:
+  /// phase 1 of the identity change adds it and writes it on every path, while the primary key stays
+  /// (device, time). Phase 2 makes it NOT NULL and moves it into the key.
+  fingerprint String?
 
   @@id([deviceId, ts])
   @@index([vehicleId, ts(sort: Desc)])
