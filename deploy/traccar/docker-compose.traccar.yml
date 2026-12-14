@@ -24,6 +24,13 @@ services:
       # Loopback only: the web UI and API authenticate with a service-account token and have no
       # business being reachable from the internet.
       - "127.0.0.1:8082:8082/tcp"
+    environment:
+      # Traccar stores timestamps without a zone and its API reads the from/to bounds as UTC. If the
+      # JVM runs in a local zone the two disagree by that offset, and a replay window lands hours away
+      # from the records it was asked for. Pinned to UTC so the database, the API and our own
+      # timestamps all mean the same instant.
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
     networks: [awcit]
 
   traccar-db:

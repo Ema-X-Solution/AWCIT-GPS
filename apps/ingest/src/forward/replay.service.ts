@@ -67,6 +67,8 @@ interface DeviceState {
   pendingSince: Date | null;
   /** How far a one-off backfill over a named window has got for this device. */
   backfillTo: Date | null;
+  /** The window that progress belongs to. Progress from another window is not reusable. */
+  backfillFrom: Date | null;
 }
 
 interface DeviceWork {
@@ -224,7 +226,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         const slice = work.slice(i, i + CONCURRENCY);
         await Promise.all(
           slice.map(async (device) => {
-            const state = states.get(device.id) ?? { lastTo: null, pendingSince: null, backfillTo: null };
+            const state = states.get(device.id) ?? {
+              lastTo: null,
+              pendingSince: null,
+              backfillTo: null,
+              backfillFrom: null,
+            };
             const start = backfill
               ? this.backfillStart(state, options.from as Date)
               : explicit
@@ -353,7 +360,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    */
   /** Where a backfill resumes this device: after what it already finished, never before the window. */
   private backfillStart(state: DeviceState, windowFrom: Date): Date {
-    if (state.backfillTo && state.backfillTo > windowFrom) return state.backfillTo;
+    // Progress only counts for the window it was recorded for. Asked for a different window - an
+    // older one after a newer one, say - the device starts at that window's start and is read again,
+    // rather than reporting success for a window nobody read.
+    const sameWindow = state.backfillFrom?.getTime() === windowFrom.getTime();
+    if (sameWindow && state.backfillTo && state.backfillTo > windowFrom) return state.backfillTo;
     return windowFrom;
   }
 
@@ -418,10 +429,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
   private async readStates(): Promise<Map<string, DeviceState>> {
     const rows = await this.prisma.deviceReplayState.findMany({
-      select: { deviceId: true, lastTo: true, pendingSince: true, backfillTo: true },
+      select: { deviceId: true, lastTo: true, pendingSince: true, backfillTo: true, backfillFrom: true },
     });
     return new Map(
-      rows.map((r) => [r.deviceId, { lastTo: r.lastTo, pendingSince: r.pendingSince, backfillTo: r.backfillTo }]),
+      rows.map((r) => [
+        r.deviceId,
+        {
+          lastTo: r.lastTo,
+          pendingSince: r.pendingSince,
+          backfillTo: r.backfillTo,
+          backfillFrom: r.backfillFrom,
+        },
+      ]),
     );
   }
 
@@ -473,13 +492,29 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           SELECT x.device_id, ${backfillFrom}::timestamptz, x.backfill_to, now()
           FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, backfill_to)
           ON CONFLICT (device_id) DO UPDATE
-            SET backfill_from = COALESCE(device_replay_state.backfill_from, EXCLUDED.backfill_from),
-                backfill_to = GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to),
+            SET backfill_to = CASE
+                  WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                    THEN GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to)
+                  ELSE EXCLUDED.backfill_to
+                END,
+                backfill_from = EXCLUDED.backfill_from,
                 updated_at = now()`;
       }
     }
     for (const row of stuck) {
       // Row by row: failures are the exception, and each one has its own starting point.
+      if (backfillFrom !== null) {
+        // A failed backfill device keeps its backfill position and leaves the steady-state cursor
+        // completely alone: an operator's window must not open a gap in the periodic replay.
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+          VALUES (${row.deviceId}::uuid, ${backfillFrom}::timestamptz, ${row.completedTo}::timestamptz, now())
+          ON CONFLICT (device_id) DO UPDATE
+            SET backfill_from = EXCLUDED.backfill_from,
+                backfill_to = COALESCE(EXCLUDED.backfill_to, device_replay_state.backfill_to),
+                updated_at = now()`;
+        continue;
+      }
       const pendingFrom = row.completedTo ?? row.from;
       await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, pending_since, last_error, updated_at)

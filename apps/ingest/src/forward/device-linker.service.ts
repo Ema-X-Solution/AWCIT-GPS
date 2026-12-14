@@ -5,10 +5,14 @@ import { TraccarClient } from './traccar-client';
 import { TraccarDirectory } from './traccar-directory';
 
 export interface LinkSummary {
-  /** Devices that had no Traccar id when the run started. */
+  /** Devices that had no Traccar id when the run started (one batch at most). */
   unlinked: number;
+  /** The whole queue: every enabled device still without a Traccar id. */
+  remaining: number;
   /** Devices this run actually tried. */
   attempted: number;
+  /** Which devices this run tried, so a caller can count distinct devices across passes. */
+  attemptedIds: string[];
   /** Devices that now have one. */
   linked: number;
   /** Ids read straight from Traccar's device table, without creating anything. */
@@ -82,7 +86,9 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   async run(): Promise<LinkSummary> {
     const summary: LinkSummary = {
       unlinked: 0,
+      remaining: 0,
       attempted: 0,
+      attemptedIds: [],
       linked: 0,
       foundInDirectory: 0,
       created: 0,
@@ -95,6 +101,9 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       const pending = await this.devices.listUnlinked(BATCH);
       summary.unlinked = pending.length;
       summary.attempted = pending.length;
+      summary.attemptedIds = pending.map((d) => d.id);
+      // The batch size says nothing about how much is left behind it.
+      summary.remaining = await this.devices.countUnlinked();
       const attempted: string[] = [];
       if (pending.length === 0) return summary;
 

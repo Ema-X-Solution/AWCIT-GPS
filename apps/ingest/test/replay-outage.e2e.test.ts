@@ -12,6 +12,8 @@ const LONG = '860000000000931';
 const MIXED = '860000000000934';
 const TX = '860000000000935';
 const MIXED_ID = 604;
+const BROKEN = '860000000000936';
+const BROKEN_ID = 606;
 const TX_ID = 605;
 const FUTURE = '860000000000932';
 const TWIN = '860000000000933';
@@ -76,13 +78,14 @@ run('recovering an outage longer than one lookback', () => {
     process.env.REPLAY_RETENTION_HOURS = '168';
     process.env.REPLAY_OVERLAP_MINUTES = '5';
 
-    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX, BROKEN] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Outage truck' } });
     await prisma.device.create({ data: { imei: LONG, vehicleId: vehicle.id, traccarDeviceId: LONG_ID } });
     await prisma.device.create({ data: { imei: FUTURE, vehicleId: vehicle.id, traccarDeviceId: FUTURE_ID } });
     await prisma.device.create({ data: { imei: TWIN, vehicleId: vehicle.id, traccarDeviceId: TWIN_ID } });
     await prisma.device.create({ data: { imei: MIXED, vehicleId: vehicle.id, traccarDeviceId: MIXED_ID } });
     await prisma.device.create({ data: { imei: TX, vehicleId: vehicle.id, traccarDeviceId: TX_ID } });
+    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, traccarDeviceId: BROKEN_ID } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
@@ -94,7 +97,7 @@ run('recovering an outage longer than one lookback', () => {
 
   afterAll(async () => {
     await app?.close();
-    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX, BROKEN] } } });
     await prisma.vehicle.deleteMany({ where: { name: 'Outage truck' } });
     await prisma.$disconnect();
   });
@@ -325,5 +328,55 @@ run('recovering an outage longer than one lookback', () => {
     expect(backfillExitCode({ pending: 0, unmappedDevices: 0 })).toBe(0);
     expect(backfillExitCode({ pending: 0, unmappedDevices: 1 })).toBe(3);
     expect(backfillExitCode({ pending: 1, unmappedDevices: 1 })).toBe(2);
+  });
+
+  it('reads a different window when one is asked for, instead of reporting success with no reads', async () => {
+    const device = await prisma.device.findUniqueOrThrow({ where: { imei: TWIN } });
+    await prisma.deviceReplayState.updateMany({
+      where: { deviceId: device.id },
+      data: { backfillFrom: null, backfillTo: null },
+    });
+    const newer = new Date();
+    const newerFrom = new Date(newer.getTime() - 3_600_000);
+    const olderTo = new Date(newer.getTime() - 3 * 3_600_000);
+    const olderFrom = new Date(olderTo.getTime() - 3 * 3_600_000);
+
+    const first = await replay.run({ from: newerFrom, to: newer, progress: 'backfill', advanceCursor: true });
+    expect(first.read).toBeGreaterThan(0);
+
+    const second = await replay.run({ from: olderFrom, to: olderTo, progress: 'backfill', advanceCursor: true });
+    expect(second.read).toBeGreaterThan(0);
+    expect(second.stored).toBeGreaterThan(0);
+    expect(second.pending).toBe(0);
+    const after = await prisma.deviceReplayState.findUnique({ where: { deviceId: device.id } });
+    expect(after?.backfillFrom?.toISOString()).toBe(olderFrom.toISOString());
+    expect(after?.backfillTo?.toISOString()).toBe(olderTo.toISOString());
+  });
+
+  it('keeps a failed backfill device out of the steady-state cursor', async () => {
+    const device = await prisma.device.findUniqueOrThrow({ where: { imei: BROKEN } });
+    const to = new Date();
+    const from = new Date(to.getTime() - 2 * 3_600_000);
+    await prisma.deviceReplayState.upsert({
+      where: { deviceId: device.id },
+      create: { deviceId: device.id, lastTo: null },
+      update: { lastTo: null, pendingSince: null, lastError: null, backfillFrom: null, backfillTo: null },
+    });
+    const client = app.get(TraccarClient) as unknown as { positions: (...args: any[]) => Promise<any[]> };
+    const original = client.positions;
+    client.positions = async (deviceId: number, windowFrom: Date, windowTo: Date) => {
+      if (deviceId === BROKEN_ID) throw new Error('Traccar timed out');
+      return original(deviceId, windowFrom, windowTo);
+    };
+    try {
+      const summary = await replay.run({ from, to, progress: 'backfill', advanceCursor: true });
+      expect(summary.failed).toBeGreaterThanOrEqual(1);
+    } finally {
+      client.positions = original;
+    }
+    const after = await prisma.deviceReplayState.findUnique({ where: { deviceId: device.id } });
+    expect(after?.pendingSince).toBeNull();
+    expect(after?.lastTo).toBeNull();
+    expect(after?.backfillFrom?.toISOString()).toBe(from.toISOString());
   });
 });

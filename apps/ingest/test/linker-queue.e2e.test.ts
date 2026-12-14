@@ -3,6 +3,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { DeviceLinker } from '../src/forward/device-linker.service';
+import { linkAll } from '../src/forward/backfill';
 import { TraccarClient } from '../src/forward/traccar-client';
 import { TraccarDirectory } from '../src/forward/traccar-directory';
 

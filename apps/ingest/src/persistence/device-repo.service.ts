@@ -49,6 +49,11 @@ export class DeviceRepo {
     return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
   }
 
+  /** How many enabled devices still have no Traccar id: the size of the queue, not of one batch. */
+  async countUnlinked(): Promise<number> {
+    return this.prisma.device.count({ where: { enabled: true, traccarDeviceId: null } });
+  }
+
   /** Records that the linker tried these devices just now, whatever the outcome. */
   async markLinkAttempts(deviceIds: string[]): Promise<void> {
     if (deviceIds.length === 0) return;
