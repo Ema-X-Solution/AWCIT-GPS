@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NormalizedPosition } from '@awcit/core';
+import { NormalizedPosition, positionFingerprint } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';

@@ -116,7 +116,9 @@ model Device {
   @@map("devices")
 }
 
-// Partitioned monthly by "ts" (see the init migration). Unique per (device, time).
+// Partitioned monthly by "ts" (see the init migration). One row per record: the identity is
+// (device, time, fingerprint), so two records a device sends in the same millisecond are two rows
+// and a record delivered twice is one.
 model Position {
   deviceId   String   @map("device_id") @db.Uuid
   vehicleId  String?  @map("vehicle_id") @db.Uuid
@@ -130,8 +132,11 @@ model Position {
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key, so
+  /// the database - not application logic - is what makes a repeat a no-op and a second record real.
+  fingerprint String
 
-  @@id([deviceId, ts])
+  @@id([deviceId, ts, fingerprint])
   @@index([vehicleId, ts(sort: Desc)])
   @@map("positions")
 }
