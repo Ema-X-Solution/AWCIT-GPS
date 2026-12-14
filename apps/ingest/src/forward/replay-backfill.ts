@@ -93,7 +93,10 @@ async function main(): Promise<void> {
     // device's progress, and the next pass continues from there instead of starting the fleet again.
     const replay = await app.get(ReplayService).run({ from, to, progress: 'backfill', advanceCursor: true });
     const totals = { ...replay, passes: 1 };
-    while (replay.pending > 0 && totals.passes < MAX_REPLAY_PASSES) {
+    // The loop follows the latest pass, not the first one: pending has to be re-read after each pass
+    // or the command keeps going long after the fleet is finished.
+    let pending = replay.pending;
+    while (pending > 0 && totals.passes < MAX_REPLAY_PASSES) {
       const next = await app.get(ReplayService).run({ from, to, progress: 'backfill', advanceCursor: true });
       totals.passes++;
       totals.chunks += next.chunks;
@@ -109,7 +112,8 @@ async function main(): Promise<void> {
       totals.completed = next.completed;
       totals.pending = next.pending;
       totals.budgetExhausted = next.budgetExhausted;
-      if (next.stored === 0 && next.completed === replay.completed) break;
+      pending = next.pending;
+      if (next.stored === 0 && next.duplicate === 0) break;
     }
     process.stdout.write(`${JSON.stringify({ link, replay: totals }, null, 2)}\n`);
     // A command that leaves work behind says so with its exit code, so a script cannot read a partial
