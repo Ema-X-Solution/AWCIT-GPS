@@ -36,10 +36,23 @@
 
 BEGIN;
 
-ALTER TABLE "positions" ADD COLUMN "fingerprint" TEXT NOT NULL DEFAULT 'legacy';
+-- Guarded so the file can be run twice: a second run is a no-op, not an error. Prisma applies each
+-- migration once, but an operator checking the migration by hand must be able to run it again.
+ALTER TABLE "positions" ADD COLUMN IF NOT EXISTS "fingerprint" TEXT NOT NULL DEFAULT 'legacy';
 
-ALTER TABLE "positions" DROP CONSTRAINT "positions_pkey";
-ALTER TABLE "positions" ADD CONSTRAINT "positions_pkey" PRIMARY KEY ("device_id", "ts", "fingerprint");
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    WHERE t.relname = 'positions' AND c.conname = 'positions_pkey'
+      AND pg_get_constraintdef(c.oid) = 'PRIMARY KEY (device_id, ts, fingerprint)'
+  ) THEN
+    RETURN;
+  END IF;
+  ALTER TABLE "positions" DROP CONSTRAINT IF EXISTS "positions_pkey";
+  ALTER TABLE "positions" ADD CONSTRAINT "positions_pkey" PRIMARY KEY ("device_id", "ts", "fingerprint");
+END $$;
 
 ALTER TABLE "positions" ALTER COLUMN "fingerprint" DROP DEFAULT;
 
