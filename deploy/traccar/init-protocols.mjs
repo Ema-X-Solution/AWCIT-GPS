@@ -1,0 +1,82 @@
+// One-shot setup for a fresh Traccar 6 container.
+//
+// Traccar 6 keeps each protocol's port and transport in its own database and opens every protocol's
+// port on first start (5001-5269). For us that means: the Teltonika port has to be set to the one the
+// devices use, and the other 268 protocols have to be switched off.
+//
+// Runs against the API only: no Traccar file is patched, no source is forked.
+const base = process.env.TRACCAR_URL ?? 'http://127.0.0.1:8082';
+const email = process.env.TRACCAR_ADMIN_EMAIL ?? '';
+const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
+const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5027);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForTraccar() {
+  for (let i = 0; i < 120; i++) {
+    try {
+      const res = await fetch(`${base}/api/server`);
+      if (res.ok) return await res.json();
+    } catch {
+      // not up yet
+    }
+    await sleep(2000);
+  }
+  throw new Error('Traccar did not answer on ' + base);
+}
+
+async function ensureAdmin(server) {
+  if (!server.newServer) return;
+  if (!email || !password) throw new Error('Traccar is a new server: set TRACCAR_ADMIN_EMAIL and TRACCAR_ADMIN_PASSWORD');
+  const res = await fetch(`${base}/api/users`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'AWCIT', email, password }),
+  });
+  if (!res.ok) throw new Error(`could not create the admin user: HTTP ${res.status}`);
+}
+
+async function login() {
+  const res = await fetch(`${base}/api/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ email, password }).toString(),
+  });
+  if (!res.ok) throw new Error(`login failed: HTTP ${res.status}`);
+  const cookie = res.headers.get('set-cookie');
+  if (!cookie) throw new Error('login returned no session cookie');
+  return cookie.split(';')[0];
+}
+
+async function main() {
+  const server = await waitForTraccar();
+  await ensureAdmin(server);
+  const session = await login();
+
+  const list = await fetch(`${base}/api/protocols`, { headers: { cookie: session } });
+  const protocols = await list.json();
+  let disabled = 0;
+  for (const protocol of protocols) {
+    const isTeltonika = protocol.protocol === 'teltonika';
+    const body = {
+      ...protocol,
+      port: isTeltonika ? teltonikaPort : protocol.port,
+      transport: isTeltonika ? 'ALL' : 'DISABLED',
+    };
+    if (!isTeltonika && protocol.transport === 'DISABLED') continue;
+    const res = await fetch(`${base}/api/protocols/${protocol.id}`, {
+      method: 'PUT',
+      headers: { cookie: session, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`could not update ${protocol.protocol}: HTTP ${res.status}`);
+    if (!isTeltonika) disabled++;
+  }
+  console.log(`teltonika on port ${teltonikaPort}, ${disabled} other protocol(s) disabled`);
+  console.log('restart the Traccar container so the listeners are re-created');
+}
+
+main().catch((err) => {
+  console.error(err.message);
+  process.exit(1);
+});

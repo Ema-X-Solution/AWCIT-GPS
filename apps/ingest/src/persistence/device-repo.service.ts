@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 
-export interface KnownDevice { id: string; imei: string; vehicleId: string | null; enabled: boolean }
+export interface KnownDevice {
+  id: string;
+  imei: string;
+  vehicleId: string | null;
+  enabled: boolean;
+  /** Traccar's id for this device, learned from the forwarded records. */
+  traccarDeviceId?: number | null;
+}
 
 @Injectable()
 export class DeviceRepo {
@@ -9,8 +16,41 @@ export class DeviceRepo {
 
   /** Returns the registered device for this IMEI, or null (unregistered devices are rejected). */
   async findByImei(imei: string): Promise<KnownDevice | null> {
-    const d = await this.prisma.device.findUnique({ where: { imei }, select: { id: true, imei: true, vehicleId: true, enabled: true } });
+    const d = await this.prisma.device.findUnique({
+      where: { imei },
+      select: { id: true, imei: true, vehicleId: true, enabled: true, traccarDeviceId: true },
+    });
     return d;
+  }
+
+  /**
+   * Remembers Traccar's id for a device, learned from a forwarded record. Written only when it
+   * changes, so the hot path does not pay for an update per record.
+   */
+  async rememberTraccarId(device: KnownDevice, traccarDeviceId: number | null): Promise<void> {
+    if (traccarDeviceId === null || traccarDeviceId === device.traccarDeviceId) return;
+    await this.prisma.device.update({ where: { id: device.id }, data: { traccarDeviceId } });
+    device.traccarDeviceId = traccarDeviceId;
+  }
+
+  /** Enabled devices Traccar has no id for yet: the linker's work list. */
+  async listUnlinked(limit: number): Promise<Array<{ id: string; imei: string; name: string }>> {
+    const rows = await this.prisma.device.findMany({
+      where: { enabled: true, traccarDeviceId: null },
+      select: { id: true, imei: true, vehicle: { select: { name: true } } },
+      take: limit,
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
+  }
+
+  /** Every enabled device Traccar has an id for: the replay job's work list. */
+  async listForReplay(): Promise<Array<{ imei: string; traccarDeviceId: number }>> {
+    const rows = await this.prisma.device.findMany({
+      where: { enabled: true, traccarDeviceId: { not: null } },
+      select: { imei: true, traccarDeviceId: true },
+    });
+    return rows.map((r) => ({ imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
   }
 
   async touch(deviceId: string): Promise<void> {

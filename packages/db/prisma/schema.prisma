@@ -108,6 +108,10 @@ model Device {
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
   // Main tab switch: an inactive device keeps its history but the ingest ignores its packets.
   enabled    Boolean   @default(true)
+  // Traccar's id for this device, learned from the forwarder (it is in every forwarded record). Used
+  // only to read positions back on the replay path: our own keys never use it, because it changes
+  // when Traccar is reinstalled.
+  traccarDeviceId Int? @map("traccar_device_id")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
@@ -116,7 +120,9 @@ model Device {
   @@map("devices")
 }
 
-// Partitioned monthly by "ts" (see the init migration). Unique per (device, time).
+// Partitioned monthly by "ts" (see the init migration). One row per record: the identity is
+// (device, time, fingerprint), so two records a device sends in the same millisecond are two rows
+// and a record delivered twice is one.
 model Position {
   deviceId   String   @map("device_id") @db.Uuid
   vehicleId  String?  @map("vehicle_id") @db.Uuid
@@ -130,12 +136,15 @@ model Position {
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
-  /// Content identity of the record, see packages/core/src/position-identity.ts. Nullable for now:
-  /// phase 1 of the identity change adds it and writes it on every path, while the primary key stays
-  /// (device, time). Phase 2 makes it NOT NULL and moves it into the key.
+  /// Content identity of the record, see packages/core/src/position-identity.ts. Nullable until
+  /// phase 2 makes it NOT NULL and moves it into the primary key.
   fingerprint String?
+  // The position id Traccar stored, used by the replay service as a second key so a replayed record
+  // is recognised even when its content changed slightly (Traccar recomputes attributes on read).
+  traccarPositionId BigInt? @map("traccar_position_id")
 
   @@id([deviceId, ts])
+  @@unique([traccarPositionId, ts])
   @@index([vehicleId, ts(sort: Desc)])
   @@map("positions")
 }
@@ -435,4 +444,14 @@ model RawPacket {
 
   @@index([receivedAt])
   @@map("raw_packets")
+}
+
+/// Where the replay job got to. Durable so a restart continues instead of re-reading the whole
+/// retention window, and so two processes cannot drift apart.
+model ReplayState {
+  id        String   @id @default("default")
+  lastTo    DateTime @map("last_to") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("replay_state")
 }

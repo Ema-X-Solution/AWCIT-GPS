@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<!--
+  Traccar 6.18.1 configuration for AWCIT GPS. Copy to traccar.xml next to the compose file and fill
+  the three placeholders. No secret belongs in the repository.
+
+  Traccar decodes and forwards. It keeps positions for a bounded window so the replay job can recover
+  anything our API missed; it is never the source of truth.
+-->
+<properties>
+    <!-- Its own database on the same PostgreSQL server. -->
+    <entry key='database.driver'>org.postgresql.Driver</entry>
+    <entry key='database.url'>jdbc:postgresql://db:5432/traccar</entry>
+    <entry key='database.user'>awcit</entry>
+    <entry key='database.password'>REPLACE_DB_PASSWORD</entry>
+    <!-- A device that connects before it is registered in our own database is tracked here first;
+         our endpoint still rejects it until it exists in AWCIT GPS. -->
+    <entry key='database.registerUnknown'>true</entry>
+
+    <!-- Web and API on loopback only, authenticated by a service account token. -->
+    <entry key='web.address'>127.0.0.1</entry>
+    <entry key='web.port'>8082</entry>
+    <entry key='web.serviceAccountToken'>REPLACE_SERVICE_TOKEN</entry>
+
+    <!-- Decoding only: no address lookup, no filtering, no events of its own. -->
+    <entry key='geocoder.enable'>false</entry>
+    <entry key='filter.enable'>false</entry>
+    <entry key='event.enable'>false</entry>
+
+    <!-- One POST per position, in the shape our endpoint reads. -->
+    <entry key='forward.type'>json</entry>
+    <entry key='forward.url'>http://ingest:5030/ingest/forward</entry>
+    <entry key='forward.header'>x-awcit-forward-secret: REPLACE_FORWARD_SECRET</entry>
+    <entry key='forward.retry.enable'>true</entry>
+    <entry key='forward.retry.delay'>5000</entry>
+    <entry key='forward.retry.count'>3</entry>
+    <entry key='forward.retry.limit'>100</entry>
+</properties>

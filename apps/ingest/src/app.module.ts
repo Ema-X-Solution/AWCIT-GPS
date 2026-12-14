@@ -12,8 +12,35 @@ import { TripStore } from './processing/trip-store.service';
 import { VehicleProcessor } from './processing/vehicle-processor.service';
 import { Maintenance } from './processing/maintenance.service';
 import { TcpListener } from './tcp/tcp-listener.service';
+import { forwardConfig } from './forward/forward.config';
+import { ForwardIngest } from './forward/forward-ingest.service';
+import { ForwardListener } from './forward/forward-listener.service';
+import { ReplayService } from './forward/replay.service';
+import { DeviceLinker } from './forward/device-linker.service';
+import { TraccarClient } from './forward/traccar-client';
 
 @Module({
-  providers: [PrismaService, DeviceRepo, PositionWriter, VehicleState, Geocoder, Notifier, RawPackets, FrameHandler, VehicleProcessor, TripStore, AlertPublisher, Maintenance, TcpListener],
+  providers: [
+    PrismaService,
+    DeviceRepo,
+    PositionWriter,
+    VehicleState,
+    Geocoder,
+    Notifier,
+    RawPackets,
+    FrameHandler,
+    VehicleProcessor,
+    TripStore,
+    AlertPublisher,
+    Maintenance,
+    TcpListener,
+    // The Traccar forward path: the endpoint the forwarder posts to, and the replay job that reads
+    // what the endpoint never received. Both feed the same pipeline as the device socket above.
+    { provide: TraccarClient, useFactory: () => new TraccarClient(forwardConfig()) },
+    ForwardIngest,
+    ReplayService,
+    DeviceLinker,
+    ForwardListener,
+  ],
 })
 export class AppModule {}
