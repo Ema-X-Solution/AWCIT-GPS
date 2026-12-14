@@ -60,6 +60,9 @@ run('per-device replay progress', () => {
     process.env.REPLAY_ENABLED = '1';
     process.env.TRACCAR_TOKEN = 'replay-test-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';
+    process.env.REPLAY_CHUNK_MINUTES = '60';
+    process.env.REPLAY_RETENTION_HOURS = '168';
+    process.env.REPLAY_OVERLAP_MINUTES = '5';
     process.env.LINK_INTERVAL_SECONDS = '3600';
 
     await prisma.device.deleteMany({ where: { imei: { in: [READY_A, READY_B, BROKEN, UNMAPPED] } } });
@@ -100,6 +103,7 @@ run('per-device replay progress', () => {
     expect(summary.unmappedDevices).toBeGreaterThanOrEqual(1);
     expect(summary.stored).toBeGreaterThanOrEqual(2);
     expect(summary.failedDevices).toBeGreaterThanOrEqual(1);
+    expect(summary.unaccounted).toBe(0);
 
     expect((await state(READY_A))?.lastTo?.toISOString()).toBe(windowEnd.toISOString());
     expect((await state(READY_B))?.lastTo?.toISOString()).toBe(windowEnd.toISOString());
@@ -122,7 +126,9 @@ run('per-device replay progress', () => {
     const to = new Date(windowEnd.getTime() + 60_000);
     await replay.run({ to });
 
-    const byDevice = new Map(calls.map((c) => [c.deviceId, c]));
+    // The first window asked of each device: the device that failed resumes there, not at the end.
+    const byDevice = new Map<number, { deviceId: number; from: Date; to: Date }>();
+    for (const call of calls) if (!byDevice.has(call.deviceId)) byDevice.set(call.deviceId, call);
     // A and B move on from where they stopped, not from the beginning of the outage.
     expect(byDevice.get(A_ID)?.from.getTime()).toBeGreaterThan(windowStart.getTime());
     expect(byDevice.get(B_ID)?.from.getTime()).toBeGreaterThan(windowStart.getTime());

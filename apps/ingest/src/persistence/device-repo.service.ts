@@ -33,15 +33,27 @@ export class DeviceRepo {
     device.traccarDeviceId = traccarDeviceId;
   }
 
-  /** Enabled devices Traccar has no id for yet: the linker's work list. */
+  /**
+   * Enabled devices Traccar has no id for yet: the linker's work list.
+   *
+   * Ordered by when the linker last tried them, oldest first, so a device that fails every attempt
+   * goes to the back of the queue instead of holding up every device behind it.
+   */
   async listUnlinked(limit: number): Promise<Array<{ id: string; imei: string; name: string }>> {
     const rows = await this.prisma.device.findMany({
       where: { enabled: true, traccarDeviceId: null },
       select: { id: true, imei: true, vehicle: { select: { name: true } } },
       take: limit,
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ linkAttemptedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
     });
     return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
+  }
+
+  /** Records that the linker tried these devices just now, whatever the outcome. */
+  async markLinkAttempts(deviceIds: string[]): Promise<void> {
+    if (deviceIds.length === 0) return;
+    await this.prisma.$executeRaw`
+      UPDATE devices SET link_attempted_at = now() WHERE id = ANY(${deviceIds}::uuid[])`;
   }
 
   /** Every enabled device Traccar has an id for: the replay job's work list, keyed by our own id. */

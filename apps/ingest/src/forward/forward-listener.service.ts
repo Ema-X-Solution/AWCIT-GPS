@@ -27,6 +27,11 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    if (this.config.maintenance) {
+      // A maintenance process must never take a port the running service owns.
+      this.log.log('Traccar forward endpoint off: this is a maintenance process');
+      return;
+    }
     if (!this.config.secret) {
       // No secret means no endpoint: an unauthenticated position writer is not something to open by
       // accident on a server that already accepts devices on port 5027.

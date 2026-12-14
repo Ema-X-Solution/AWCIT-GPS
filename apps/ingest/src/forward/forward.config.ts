@@ -25,6 +25,11 @@ export interface ForwardConfig {
    * device list is broken on 6.18.1 with a service-account token, so this is the reliable path.
    */
   traccarDbUrl: string;
+  /**
+   * A maintenance run (the backfill command) must not take the ports the live service owns, and must
+   * not fire the scheduled workers while it works. Set from MAINTENANCE=1.
+   */
+  maintenance: boolean;
   replay: {
     enabled: boolean;
     /** Traccar's own API, bound to loopback. */
@@ -32,8 +37,16 @@ export interface ForwardConfig {
     /** Service-account token (`web.serviceAccountToken` in Traccar's configuration). */
     token: string;
     intervalMs: number;
-    /** How far back each run starts. Must cover the longest outage the fleet can survive. */
-    lookbackMs: number;
+    /**
+     * How far back a device with no recorded progress starts. This is the recoverable history bound
+     * and must match Traccar's retention: anything older is already gone from its buffer.
+     */
+    retentionMs: number;
+    /**
+     * Recovery is read in chunks of this size rather than one window, so an outage longer than the
+     * retention is walked through in bounded steps instead of being silently cut to one lookback.
+     */
+    chunkMs: number;
     /** Re-reads a little of what the previous run already saw, so clock skew cannot open a gap. */
     overlapMs: number;
     /** Upper bound on positions handled in one run, so a first run on a long window cannot stall. */
@@ -60,6 +73,7 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     port: readInt(env, 'FORWARD_PORT', 5030),
     maxBodyBytes: readInt(env, 'FORWARD_MAX_BODY_BYTES', 1_000_000),
     linkIntervalMs: readInt(env, 'LINK_INTERVAL_SECONDS', 30) * 1000,
+    maintenance: read(env, 'MAINTENANCE') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     replay: {
       // A replay run without a token could only read a Traccar with authentication switched off,
@@ -68,7 +82,8 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,
-      lookbackMs: readInt(env, 'REPLAY_LOOKBACK_MINUTES', 60) * 60_000,
+      retentionMs: readInt(env, 'REPLAY_RETENTION_HOURS', 168) * 3_600_000,
+      chunkMs: readInt(env, 'REPLAY_CHUNK_MINUTES', 60) * 60_000,
       overlapMs: readInt(env, 'REPLAY_OVERLAP_MINUTES', 5) * 60_000,
       maxPositions: readInt(env, 'REPLAY_MAX_POSITIONS', 200_000),
     },

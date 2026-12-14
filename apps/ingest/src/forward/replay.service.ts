@@ -13,7 +13,9 @@ export interface ReplaySummary {
   devices: number;
   /** Devices skipped because Traccar has no id for them yet; their recovery window stays open. */
   unmappedDevices: number;
-  /** Positions Traccar returned for the windows read. */
+  /** Windows read, one per device per chunk. */
+  chunks: number;
+  /** Positions Traccar returned. */
   read: number;
   /** Records we handed to the ingest pipeline. */
   submitted: number;
@@ -21,11 +23,13 @@ export interface ReplaySummary {
   stored: number;
   /** Records our database already had. */
   duplicate: number;
-  /** Positions whose device is not registered on our side, so the pipeline refused them. */
-  unregistered: number;
-  /** Positions that could not be read into a record. */
+  /** Records the pipeline refused for good, written to replay_rejections with their reason. */
+  rejected: number;
+  /** Positions that could not be read into a record at all. */
   unreadable: number;
-  /** Devices whose read failed. Only those devices' own progress is held back. */
+  /** Records neither stored, duplicated, rejected nor unreadable: a bug, and the device is held back. */
+  unaccounted: number;
+  /** Devices whose read failed or whose records were not fully accounted for. */
   failedDevices: number;
   /** Whether per-device progress was written after this run. */
   progressSaved: boolean;
@@ -41,20 +45,39 @@ interface DeviceState {
   pendingSince: Date | null;
 }
 
+interface DeviceWork {
+  id: string;
+  imei: string;
+  traccarDeviceId: number;
+}
+
+interface Rejection {
+  deviceId: string;
+  reason: string;
+  records: number;
+  from: Date;
+  to: Date;
+}
+
 /**
  * Sends the positions our API never received.
  *
- * Traccar is a buffer, not a source of truth: this reads what it stored inside the retention window
+ * Traccar is a buffer, not a source of truth: this reads what it stored inside its retention window
  * and pushes the ones missing from our database through the same pipeline the live forwarder uses.
- * It is safe to run as often as you like and from more than one process at once, because every write
- * is idempotent at the database: the record's fingerprint and Traccar's position id both make a
- * repeat an `ON CONFLICT DO NOTHING`.
+ * Every write is idempotent at the database - the record's fingerprint and Traccar's position id both
+ * make a repeat an `ON CONFLICT DO NOTHING` - so it is safe to run as often as you like, from more
+ * than one process at once, and again after a kill.
  *
- * Progress is per device, in `device_replay_state`. A fleet-wide cursor would let one device hold
- * everybody back: a device with no Traccar id cannot be read at all, and a single cursor would make
- * the other 499 re-read the same window on every run. Here each device advances on its own, an
- * unlinked device keeps its own recovery window open (`pending_since`), and a device whose read fails
- * only holds its own cursor. A restart resumes from the rows in the database, not from memory.
+ * Three things it does deliberately:
+ *
+ * - Progress is per device (`device_replay_state`), so one device that cannot be read never holds the
+ *   rest of the fleet back, and each device resumes from where it stopped.
+ * - Recovery is read in bounded chunks (`REPLAY_CHUNK_MINUTES`) from the device's own progress, not
+ *   from a fixed lookback. A twelve-hour outage is twelve chunks, not the last hour with eleven hours
+ *   silently dropped.
+ * - A device's progress only moves past a window when every record in it is accounted for: stored,
+ *   already present, refused for good with the reason written down, or unreadable. Anything else is a
+ *   bug, and that device is held where it is rather than walking past records nobody counted.
  */
 @Injectable()
 export class ReplayService implements OnModuleInit, OnApplicationShutdown {
@@ -75,12 +98,17 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       this.log.log('Replay off: TRACCAR_TOKEN is not set');
       return;
     }
+    if (this.config.maintenance) {
+      this.log.log('Replay scheduled runs off: this is a maintenance process');
+      return;
+    }
     // The first run waits a moment: on a restart the forwarder may be reconnecting at the same time.
     setTimeout(() => this.schedule(), 10_000).unref();
     this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
     this.timer.unref();
     this.log.log(
-      `Replay every ${this.config.replay.intervalMs / 1000}s, per device, lookback ${this.config.replay.lookbackMs / 60_000} minutes`,
+      `Replay every ${this.config.replay.intervalMs / 1000}s, per device, chunks of ${this.config.replay.chunkMs / 60_000} minutes, ` +
+        `${this.config.replay.retentionMs / 3_600_000}h of recoverable history`,
     );
   }
 
@@ -99,11 +127,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   /**
    * One pass over the fleet.
    *
-   * Without arguments every device continues from its own stored progress. With `from` and `to` it is
-   * a historical recovery over exactly that window, for every device, regardless of where the normal
-   * replay has got to - which is what an outage needs, because the normal progress may already have
-   * walked past the window. `advanceCursor` decides whether such a run also moves each device's
-   * stored progress; a historical recovery leaves it alone by default.
+   * Without arguments every device continues from its own stored progress, in chunks. With `from` and
+   * `to` it is a historical recovery over exactly that window for every device, regardless of where
+   * the normal replay has got to - which is what an outage needs, because progress may already have
+   * walked past the window. `advanceCursor` decides whether such a run also moves each device's stored
+   * progress; a historical recovery leaves it alone by default.
    */
   async run(options: { from?: Date; to?: Date; advanceCursor?: boolean } = {}): Promise<ReplaySummary> {
     const to = options.to ?? new Date();
@@ -114,12 +142,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       to: to.toISOString(),
       devices: 0,
       unmappedDevices: 0,
+      chunks: 0,
       read: 0,
       submitted: 0,
       stored: 0,
       duplicate: 0,
-      unregistered: 0,
+      rejected: 0,
       unreadable: 0,
+      unaccounted: 0,
       failedDevices: 0,
       progressSaved: false,
     };
@@ -140,45 +170,77 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
       const states = await this.readStates();
       const done: Array<{ deviceId: string; to: Date }> = [];
-      // A device that could not be read keeps the start of the window it missed, not the moment the
-      // failure was noticed: the next attempt has to begin where this one would have.
-      const stuck: Array<{ deviceId: string; error: string; from: Date }> = [];
-      const earliest = new Date(to.getTime() - this.config.replay.lookbackMs);
+      const stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }> = [];
+      const rejections = new Map<string, Rejection>();
+      const earliest = new Date(to.getTime() - this.config.replay.retentionMs);
 
       // An unmapped device is not skipped silently: it is recorded as waiting for recovery from the
       // start of the window it could not be read over, so its positions are still there to recover
       // when the id arrives - even if that is several runs later.
       for (const device of unmapped) {
-        stuck.push({ deviceId: device.id, error: 'no Traccar device id', from: options.from ?? earliest });
+        stuck.push({
+          deviceId: device.id,
+          error: 'no Traccar device id',
+          from: options.from ?? earliest,
+          completedTo: null,
+        });
       }
+
+      let budget = this.config.replay.maxPositions;
       for (let i = 0; i < work.length; i += CONCURRENCY) {
         const slice = work.slice(i, i + CONCURRENCY);
         await Promise.all(
           slice.map(async (device) => {
             const state = states.get(device.id) ?? { lastTo: null, pendingSince: null };
-            const from = explicit ? (options.from as Date) : this.windowStart(state, earliest);
+            const start = explicit ? (options.from as Date) : this.windowStart(state, earliest);
+            if (start >= to) {
+              // Already caught up: nothing to read, and its progress stays where it is.
+              return;
+            }
             try {
-              const positions = await this.client.positions(device.traccarDeviceId, from, to);
-              summary.read += positions.length;
-              if (positions.length > 0) await this.ingestPositions(positions, device.imei, summary);
-              done.push({ deviceId: device.id, to });
+              const result = await this.replayDevice(device, start, to, budget, summary, rejections);
+              budget -= result.read;
+              if (result.completedTo !== null) done.push({ deviceId: device.id, to: result.completedTo });
+              if (result.error) {
+                summary.failedDevices++;
+                stuck.push({
+                  deviceId: device.id,
+                  error: result.error,
+                  from: start,
+                  completedTo: result.completedTo,
+                });
+                this.log.warn(`Replay stopped for device ${device.imei}: ${result.error}`);
+              }
             } catch (err) {
               // One device's failure is its own: the others keep their progress and the run continues.
               summary.failedDevices++;
-              stuck.push({ deviceId: device.id, error: (err as Error).message.slice(0, 200), from });
+              stuck.push({
+                deviceId: device.id,
+                error: (err as Error).message.slice(0, 200),
+                from: start,
+                completedTo: null,
+              });
               this.log.warn(`Replay could not read device ${device.imei}: ${(err as Error).message}`);
             }
           }),
         );
+        if (budget <= 0) {
+          this.log.warn(
+            `Replay stopped at REPLAY_MAX_POSITIONS=${this.config.replay.maxPositions}; ` +
+              'every device keeps the progress it reached and the next run continues from there',
+          );
+          break;
+        }
       }
 
       if (saveProgress) {
-        await this.saveProgress(done, stuck);
+        await this.saveProgress(done, stuck, rejections);
         summary.progressSaved = true;
       }
       this.log.log(
         `Replay ${summary.to}: ${summary.devices} device(s) read, ${summary.unmappedDevices} waiting for a Traccar id, ` +
-          `read ${summary.read}, stored ${summary.stored}, already had ${summary.duplicate}, ` +
+          `${summary.chunks} chunk(s), read ${summary.read}, stored ${summary.stored}, already had ${summary.duplicate}, ` +
+          `rejected ${summary.rejected}, unreadable ${summary.unreadable}, unaccounted ${summary.unaccounted}, ` +
           `${summary.failedDevices} failed (${Date.now() - started} ms)`,
       );
       return summary;
@@ -188,12 +250,55 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
+   * Reads one device's window in chunks, writing everything through the same pipeline as the live
+   * forwarder.
+   *
+   * Progress moves chunk by chunk, so a kill in the middle of a long recovery loses at most the chunk
+   * in flight, and a record that cannot be accounted for stops the device exactly where it is.
+   */
+  private async replayDevice(
+    device: DeviceWork,
+    start: Date,
+    to: Date,
+    budget: number,
+    summary: ReplaySummary,
+    rejections: Map<string, Rejection>,
+  ): Promise<{ completedTo: Date | null; read: number; error?: string }> {
+    let cursor = start;
+    let completedTo: Date | null = null;
+    let read = 0;
+    while (cursor < to) {
+      if (budget - read <= 0) break;
+      const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
+      const positions = await this.client.positions(device.traccarDeviceId, cursor, chunkTo);
+      summary.chunks++;
+      read += positions.length;
+      summary.read += positions.length;
+
+      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, rejections);
+      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable;
+      if (accounted !== outcome.submitted) {
+        // Not a single one of these may be walked past: hold the device at the start of this chunk.
+        summary.unaccounted += outcome.submitted - accounted;
+        return {
+          completedTo,
+          read,
+          error: `${outcome.submitted - accounted} record(s) were neither stored, duplicated, rejected nor unreadable`,
+        };
+      }
+      completedTo = chunkTo;
+      cursor = chunkTo;
+    }
+    return { completedTo, read };
+  }
+
+  /**
    * Where this device's window starts.
    *
-   * Waiting for recovery (`pending_since`): from the moment it started waiting, without the lookback
-   * cap, because that is the whole point - an outage longer than the lookback must still be recovered
-   * whole. Otherwise from just before its last successful read, capped at the lookback so a long-idle
-   * device cannot turn one tick into a full retention scan.
+   * Waiting for recovery (`pending_since`): from the moment it started waiting, because that is the
+   * whole point - an outage longer than the retention must still be recovered whole. Otherwise from
+   * just before its last successful read, and never further back than the retention, which is all
+   * Traccar still holds.
    */
   private windowStart(state: DeviceState, earliest: Date): Date {
     if (state.pendingSince) return state.pendingSince;
@@ -207,28 +312,50 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private async ingestPositions(
     positions: Awaited<ReturnType<TraccarClient['positions']>>,
     imei: string,
+    deviceId: string,
+    from: Date,
+    to: Date,
     summary: ReplaySummary,
-  ): Promise<void> {
+    rejections: Map<string, Rejection>,
+  ): Promise<{ submitted: number; stored: number; duplicate: number; rejected: number; unreadable: number }> {
+    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0 };
     let batch: ForwardRecord[] = [];
     const flush = async (): Promise<void> => {
       if (batch.length === 0) return;
       const outcome = await this.ingest.ingest(batch);
-      summary.submitted += outcome.received;
-      summary.stored += outcome.stored;
-      summary.duplicate += outcome.duplicate;
-      summary.unregistered += outcome.rejected.filter((r) => r.reason === 'unregistered').length;
+      counts.submitted += outcome.received;
+      counts.stored += outcome.stored;
+      counts.duplicate += outcome.duplicate;
+      for (const rejected of outcome.rejected) {
+        counts.rejected++;
+        // Written down with its reason before the device's progress may move past this window.
+        const key = `${deviceId}|${rejected.reason}`;
+        const existing = rejections.get(key);
+        if (existing) existing.records++;
+        else rejections.set(key, { deviceId, reason: rejected.reason, records: 1, from, to });
+      }
       batch = [];
     };
     for (const position of positions) {
       const record = toForwardRecord(position, undefined, imei);
       if (typeof record === 'string') {
-        summary.unreadable++;
+        counts.unreadable++;
+        const key = `${deviceId}|unreadable:${record}`;
+        const existing = rejections.get(key);
+        if (existing) existing.records++;
+        else rejections.set(key, { deviceId, reason: `unreadable:${record}`, records: 1, from, to });
         continue;
       }
       batch.push(record);
       if (batch.length >= BATCH) await flush();
     }
     await flush();
+    summary.submitted += counts.submitted;
+    summary.stored += counts.stored;
+    summary.duplicate += counts.duplicate;
+    summary.rejected += counts.rejected;
+    summary.unreadable += counts.unreadable;
+    return counts;
   }
 
   private async readStates(): Promise<Map<string, DeviceState>> {
@@ -239,16 +366,17 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * Writes each device's progress in two statements rather than one per device: at a few thousand
-   * devices a per-row round trip is the difference between a fast tick and a slow one.
+   * Writes every device's progress in a handful of statements rather than one per device: at a few
+   * thousand devices a per-row round trip is the difference between a fast tick and a slow one.
    *
    * `GREATEST` on the success path keeps a slower, older run from moving a device backwards when two
-   * processes replay the same fleet at once. On the failure path `pending_since` is only set if it is
-   * not already set, so the window keeps its original start however many runs fail in a row.
+   * processes replay the same fleet at once. On the failure path the device keeps the progress it did
+   * make and its window reopens exactly there, so nothing is read twice and nothing is skipped.
    */
   private async saveProgress(
     done: Array<{ deviceId: string; to: Date }>,
-    stuck: Array<{ deviceId: string; error: string; from: Date }>,
+    stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
+    rejections: Map<string, Rejection>,
   ): Promise<void> {
     if (done.length > 0) {
       const ids = done.map((d) => d.deviceId);
@@ -263,18 +391,35 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               last_error = NULL,
               updated_at = now()`;
     }
-    if (stuck.length > 0) {
-      const ids = stuck.map((d) => d.deviceId);
-      const errors = stuck.map((d) => d.error);
-      const froms = stuck.map((d) => d.from);
+    for (const row of stuck) {
+      // Row by row: failures are the exception, and each one has its own starting point.
+      const pendingFrom = row.completedTo ?? row.from;
       await this.prisma.$executeRaw`
-        INSERT INTO device_replay_state (device_id, pending_since, last_error, updated_at)
-        SELECT x.device_id, x.pending_since, x.last_error, now()
-        FROM unnest(${ids}::uuid[], ${froms}::timestamptz[], ${errors}::text[]) AS x(device_id, pending_since, last_error)
+        INSERT INTO device_replay_state (device_id, last_to, pending_since, last_error, updated_at)
+        VALUES (${row.deviceId}::uuid, ${row.completedTo}::timestamptz, ${pendingFrom}::timestamptz, ${row.error}, now())
         ON CONFLICT (device_id) DO UPDATE
-          SET pending_since = LEAST(COALESCE(device_replay_state.pending_since, EXCLUDED.pending_since), EXCLUDED.pending_since),
+          SET last_to = COALESCE(EXCLUDED.last_to, device_replay_state.last_to),
+              pending_since = EXCLUDED.pending_since,
               last_error = EXCLUDED.last_error,
               updated_at = now()`;
+    }
+    if (rejections.size > 0) {
+      const rows = [...rejections.values()];
+      const ids = rows.map((r) => r.deviceId);
+      const reasons = rows.map((r) => r.reason);
+      const counts = rows.map((r) => r.records);
+      const froms = rows.map((r) => r.from);
+      const tos = rows.map((r) => r.to);
+      await this.prisma.$executeRaw`
+        INSERT INTO replay_rejections (device_id, reason, records, window_from, window_to, first_seen, last_seen)
+        SELECT x.device_id, x.reason, x.records, x.window_from, x.window_to, now(), now()
+        FROM unnest(${ids}::uuid[], ${reasons}::text[], ${counts}::int[], ${froms}::timestamptz[], ${tos}::timestamptz[])
+          AS x(device_id, reason, records, window_from, window_to)
+        ON CONFLICT (device_id, reason) DO UPDATE
+          SET records = replay_rejections.records + EXCLUDED.records,
+              window_from = LEAST(replay_rejections.window_from, EXCLUDED.window_from),
+              window_to = GREATEST(replay_rejections.window_to, EXCLUDED.window_to),
+              last_seen = now()`;
     }
   }
 }

@@ -57,6 +57,10 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       this.log.log('Device linking off: TRACCAR_TOKEN is not set');
       return;
     }
+    if (this.config.maintenance) {
+      this.log.log('Device linking scheduled runs off: this is a maintenance process');
+      return;
+    }
     // Right away, then on a cadence: a device registered a moment ago must be linkable before its
     // first position arrives, not a minute later.
     setTimeout(() => this.schedule(), 3_000).unref();
@@ -87,6 +91,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
     try {
       const pending = await this.devices.listUnlinked(BATCH);
       summary.unlinked = pending.length;
+      const attempted: string[] = [];
       if (pending.length === 0) return summary;
 
       // One table read for the whole batch. A device Traccar already knows needs no create at all.
@@ -97,6 +102,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
 
       for (const device of pending) {
         const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true };
+        attempted.push(device.id);
         const fromDirectory = known.get(device.imei);
         if (fromDirectory !== undefined) {
           await this.devices.rememberTraccarId(target, fromDirectory);
@@ -129,6 +135,9 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
           this.log.warn(`Could not link ${device.imei}: ${(err as Error).message}`);
         }
       }
+      // Every attempt is stamped, success or not: that is what rotates a failing device to the back
+      // of the queue instead of letting it starve the devices behind it.
+      await this.devices.markLinkAttempts(attempted);
       if (summary.linked || summary.failed || summary.mappingUnresolved) {
         this.log.log(
           `Linked ${summary.linked} of ${summary.unlinked} unlinked device(s): ` +

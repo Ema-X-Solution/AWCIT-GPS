@@ -112,10 +112,14 @@ model Device {
   // only to read positions back on the replay path: our own keys never use it, because it changes
   // when Traccar is reinstalled.
   traccarDeviceId Int? @map("traccar_device_id")
+  // Last time the linker tried to give this device a Traccar id, successful or not. The work list is
+  // ordered by it, so a device that keeps failing goes to the back instead of starving the rest.
+  linkAttemptedAt DateTime? @map("link_attempted_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   replayState DeviceReplayState?
+  replayRejections ReplayRejection[]
 
   @@index([vehicleId])
   @@map("devices")
@@ -449,6 +453,25 @@ model RawPacket {
 
 /// Where the replay job got to. Durable so a restart continues instead of re-reading the whole
 /// retention window, and so two processes cannot drift apart.
+// Records a replay read from Traccar and the pipeline refused for good, kept with their reason.
+//
+// A rejected record is accounted for, not dropped: the device's progress may move past it only
+// because it is written down here, and an operator can see why a device's history has a hole.
+model ReplayRejection {
+  deviceId   String   @map("device_id") @db.Uuid
+  reason     String
+  records    Int      @default(0)
+  windowFrom DateTime @map("window_from") @db.Timestamptz(3)
+  windowTo   DateTime @map("window_to") @db.Timestamptz(3)
+  firstSeen  DateTime @default(now()) @map("first_seen") @db.Timestamptz(3)
+  lastSeen   DateTime @default(now()) @map("last_seen") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, reason])
+  @@map("replay_rejections")
+}
+
 // Recovery progress, one row per device.
 //
 // A single fleet-wide cursor makes one device everybody's problem: an unlinked or broken device holds

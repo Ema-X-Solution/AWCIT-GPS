@@ -11,8 +11,10 @@
 // --buffered N keeps each device offline for the first N seconds, then connects and sends the
 // records it "stored while offline" in one burst: the thundering-herd case after a network outage.
 //
-// Writes a summary JSON to --report and, with --samples, one line per sent record (imei, fixTime,
-// sentAt) so the harness can pair what was sent with what the database stored.
+// Writes a summary JSON to --report and, with --samples, one JSON line per sent record: the device,
+// the fix time, the position and the speed it actually put on the wire. That is enough for the
+// comparison to match the three legs - what the device sent, what Traccar holds, what we stored - by
+// identity, instead of subtracting one count from another.
 import net from 'node:net';
 import { writeFileSync, createWriteStream } from 'node:fs';
 
@@ -132,7 +134,7 @@ function startDevice(index) {
         const now = Date.now();
         for (let t = now - bufferedS * 1000; t < now; t += intervalS * 1000) {
           pending.push({ ts: t, lat, lon, speed: speedKmh, heading });
-          samples.write(`${imei},${t},${Date.now()}\n`);
+          samples.write(`${JSON.stringify({ imei, ts: t, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading })}\n`);
           stats.sent++;
         }
         sendPending();
@@ -142,8 +144,9 @@ function startDevice(index) {
         heading = (heading + 5) % 360;
         lat += (step * Math.cos((heading * Math.PI) / 180)) / 111320;
         lon += (step * Math.sin((heading * Math.PI) / 180)) / (111320 * Math.cos((lat * Math.PI) / 180));
-        pending.push({ ts: Date.now(), lat, lon, speed: speedKmh, heading });
-        samples.write(`${imei},${Date.now()},${Date.now()}\n`);
+        const now = Date.now();
+        pending.push({ ts: now, lat, lon, speed: speedKmh, heading });
+        samples.write(`${JSON.stringify({ imei, ts: now, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading })}\n`);
         stats.sent++;
         sendPending();
       }, intervalS * 1000);
