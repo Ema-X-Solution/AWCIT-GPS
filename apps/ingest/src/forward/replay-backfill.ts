@@ -54,7 +54,7 @@ async function main(): Promise<void> {
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../app.module');
   const { DeviceLinker } = await import('./device-linker.service');
-  const { ReplayService } = await import('./replay.service');
+  const { ReplayService, backfillExitCode } = await import('./replay.service');
 
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['log', 'warn', 'error'] });
   try {
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
         mappingUnresolved: 0,
         failed: 0,
       };
-      let barren = 0;
+      let attemptedSinceLink = 0;
       for (let i = 0; i < MAX_LINK_PASSES; i++) {
         const summary = await linker.run();
         totals.passes++;
@@ -81,20 +81,20 @@ async function main(): Promise<void> {
         totals.mappingUnresolved += summary.mappingUnresolved;
         totals.failed += summary.failed;
         if (summary.unlinked === 0) break;
-        // The queue rotates, so a pass that linked nothing is only the end of the queue when it also
-        // tried everything: two barren passes in a row means nothing left is linkable right now.
-        barren = summary.linked === 0 ? barren + 1 : 0;
-        if (barren >= 2) break;
+        // The queue rotates, so stop only when every device still unlinked has been tried since the
+        // last success. A batch that links nothing is not the end of the queue on its own.
+        attemptedSinceLink = summary.linked > 0 ? 0 : attemptedSinceLink + summary.attempted;
+        if (summary.linked === 0 && attemptedSinceLink >= summary.unlinked) break;
       }
       link = totals;
     }
 
     // Recovery in passes until nothing is pending: a pass that hits REPLAY_MAX_POSITIONS saves every
     // device's progress, and the next pass continues from there instead of starting the fleet again.
-    const replay = await app.get(ReplayService).run({ from, to, advanceCursor: true });
+    const replay = await app.get(ReplayService).run({ from, to, progress: 'backfill', advanceCursor: true });
     const totals = { ...replay, passes: 1 };
     while (replay.pending > 0 && totals.passes < MAX_REPLAY_PASSES) {
-      const next = await app.get(ReplayService).run({ from, to, advanceCursor: true });
+      const next = await app.get(ReplayService).run({ from, to, progress: 'backfill', advanceCursor: true });
       totals.passes++;
       totals.chunks += next.chunks;
       totals.read += next.read;
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ link, replay: totals }, null, 2)}\n`);
     // A command that leaves work behind says so with its exit code, so a script cannot read a partial
     // recovery as a finished one.
-    if (totals.pending > 0) process.exitCode = 2;
+    process.exitCode = backfillExitCode(totals);
   } finally {
     await app.close();
   }

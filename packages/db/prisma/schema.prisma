@@ -486,6 +486,10 @@ model DeviceReplayState {
   // successful run starts from here, so an outage longer than the lookback is still recovered whole.
   pendingSince DateTime? @map("pending_since") @db.Timestamptz(3)
   lastError    String?   @map("last_error")
+  // Progress of a one-off backfill over a named window, kept apart from the periodic cursor above:
+  // the backfill resumes where it stopped without touching where the steady state has got to.
+  backfillFrom DateTime? @map("backfill_from") @db.Timestamptz(3)
+  backfillTo   DateTime? @map("backfill_to") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)

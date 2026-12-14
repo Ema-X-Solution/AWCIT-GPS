@@ -7,6 +7,8 @@ import { TraccarDirectory } from './traccar-directory';
 export interface LinkSummary {
   /** Devices that had no Traccar id when the run started. */
   unlinked: number;
+  /** Devices this run actually tried. */
+  attempted: number;
   /** Devices that now have one. */
   linked: number;
   /** Ids read straight from Traccar's device table, without creating anything. */
@@ -80,6 +82,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   async run(): Promise<LinkSummary> {
     const summary: LinkSummary = {
       unlinked: 0,
+      attempted: 0,
       linked: 0,
       foundInDirectory: 0,
       created: 0,
@@ -91,6 +94,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
     try {
       const pending = await this.devices.listUnlinked(BATCH);
       summary.unlinked = pending.length;
+      summary.attempted = pending.length;
       const attempted: string[] = [];
       if (pending.length === 0) return summary;
 

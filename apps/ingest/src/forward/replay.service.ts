@@ -44,6 +44,19 @@ export interface ReplaySummary {
   progressSaved: boolean;
 }
 
+/**
+ * What a backfill run should exit with.
+ *
+ * 0 only when every eligible device finished and nothing was left unresolved. An unmapped device is
+ * not "fine": its positions could not be read at all, so the fleet was not fully recovered even if
+ * every device that could be read was.
+ */
+export function backfillExitCode(summary: Pick<ReplaySummary, 'pending' | 'unmappedDevices'>): number {
+  if (summary.pending > 0) return 2;
+  if (summary.unmappedDevices > 0) return 3;
+  return 0;
+}
+
 /** How many records go to one database write. */
 const BATCH = 500;
 /** Devices read in parallel. Traccar is one process on the same host; this keeps it busy, not flooded. */
@@ -52,6 +65,8 @@ const CONCURRENCY = 4;
 interface DeviceState {
   lastTo: Date | null;
   pendingSince: Date | null;
+  /** How far a one-off backfill over a named window has got for this device. */
+  backfillTo: Date | null;
 }
 
 interface DeviceWork {
@@ -142,10 +157,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * walked past the window. `advanceCursor` decides whether such a run also moves each device's stored
    * progress; a historical recovery leaves it alone by default.
    */
-  async run(options: { from?: Date; to?: Date; advanceCursor?: boolean } = {}): Promise<ReplaySummary> {
+  async run(
+    options: { from?: Date; to?: Date; advanceCursor?: boolean; progress?: 'replay' | 'backfill' } = {},
+  ): Promise<ReplaySummary> {
     const to = options.to ?? new Date();
     const explicit = options.from !== undefined;
-    const saveProgress = explicit ? options.advanceCursor === true : options.advanceCursor !== false;
+    // A backfill carries its own per-device progress: it resumes a named window where it stopped,
+    // without moving the steady-state cursor, and a device it has already finished is skipped.
+    const backfill = options.progress === 'backfill' && explicit;
+    const saveProgress = explicit ? options.advanceCursor !== false || backfill : options.advanceCursor !== false;
     const summary: ReplaySummary = {
       from: options.from?.toISOString() ?? '',
       to: to.toISOString(),
@@ -204,8 +224,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         const slice = work.slice(i, i + CONCURRENCY);
         await Promise.all(
           slice.map(async (device) => {
-            const state = states.get(device.id) ?? { lastTo: null, pendingSince: null };
-            const start = explicit ? (options.from as Date) : this.windowStart(state, earliest);
+            const state = states.get(device.id) ?? { lastTo: null, pendingSince: null, backfillTo: null };
+            const start = backfill
+              ? this.backfillStart(state, options.from as Date)
+              : explicit
+                ? (options.from as Date)
+                : this.windowStart(state, earliest);
             if (start >= to) {
               // Already caught up: nothing to read, and its progress stays where it is.
               summary.completed++;
@@ -257,7 +281,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       // started. Derived from the totals so no path can report a fleet as complete when it is not.
       summary.pending = summary.eligible - summary.completed;
       if (saveProgress) {
-        await this.saveProgress(done, stuck, rejections);
+        await this.saveProgress(done, stuck, rejections, backfill ? (options.from as Date) : null);
         summary.progressSaved = true;
       }
       this.log.log(
@@ -327,6 +351,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * just before its last successful read, and never further back than the retention, which is all
    * Traccar still holds.
    */
+  /** Where a backfill resumes this device: after what it already finished, never before the window. */
+  private backfillStart(state: DeviceState, windowFrom: Date): Date {
+    if (state.backfillTo && state.backfillTo > windowFrom) return state.backfillTo;
+    return windowFrom;
+  }
+
   private windowStart(state: DeviceState, earliest: Date): Date {
     if (state.pendingSince) return state.pendingSince;
     if (state.lastTo) {
@@ -388,9 +418,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
   private async readStates(): Promise<Map<string, DeviceState>> {
     const rows = await this.prisma.deviceReplayState.findMany({
-      select: { deviceId: true, lastTo: true, pendingSince: true },
+      select: { deviceId: true, lastTo: true, pendingSince: true, backfillTo: true },
     });
-    return new Map(rows.map((r) => [r.deviceId, { lastTo: r.lastTo, pendingSince: r.pendingSince }]));
+    return new Map(
+      rows.map((r) => [r.deviceId, { lastTo: r.lastTo, pendingSince: r.pendingSince, backfillTo: r.backfillTo }]),
+    );
   }
 
   /**
@@ -405,11 +437,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     done: Array<{ deviceId: string; to: Date }>,
     stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
     rejections: Map<string, Rejection>,
+    backfillFrom: Date | null,
   ): Promise<void> {
     // One transaction: a device's progress and the records it refused to store land together or not
     // at all. A half-written pair would let the cursor move past records nobody wrote down.
     await this.prisma.$transaction(async (tx) => {
-      await this.writeProgress(tx, done, stuck, rejections);
+      await this.writeProgress(tx, done, stuck, rejections, backfillFrom);
     });
   }
 
@@ -418,19 +451,32 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     done: Array<{ deviceId: string; to: Date }>,
     stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
     rejections: Map<string, Rejection>,
+    backfillFrom: Date | null,
   ): Promise<void> {
     if (done.length > 0) {
       const ids = done.map((d) => d.deviceId);
       const times = done.map((d) => d.to);
-      await tx.$executeRaw`
-        INSERT INTO device_replay_state (device_id, last_to, updated_at)
-        SELECT x.device_id, x.last_to, now()
-        FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, last_to)
-        ON CONFLICT (device_id) DO UPDATE
-          SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
-              pending_since = NULL,
-              last_error = NULL,
-              updated_at = now()`;
+      if (backfillFrom === null) {
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, last_to, updated_at)
+          SELECT x.device_id, x.last_to, now()
+          FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, last_to)
+          ON CONFLICT (device_id) DO UPDATE
+            SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+                pending_since = NULL,
+                last_error = NULL,
+                updated_at = now()`;
+      } else {
+        // A backfill records its own progress and leaves the steady-state cursor alone.
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+          SELECT x.device_id, ${backfillFrom}::timestamptz, x.backfill_to, now()
+          FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, backfill_to)
+          ON CONFLICT (device_id) DO UPDATE
+            SET backfill_from = COALESCE(device_replay_state.backfill_from, EXCLUDED.backfill_from),
+                backfill_to = GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to),
+                updated_at = now()`;
+      }
     }
     for (const row of stuck) {
       // Row by row: failures are the exception, and each one has its own starting point.

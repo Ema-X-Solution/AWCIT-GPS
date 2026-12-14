@@ -36,6 +36,7 @@ const token = arg('token', 'local-service-token');
 const traccar = arg('traccar', 'http://127.0.0.1:8082');
 const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load');
 const outPath = arg('out', '/tmp/loadtest/compare.md');
+const strict = process.argv.includes('--strict');
 
 if (!from || !to) {
   console.error('--from and --to are required');
@@ -70,6 +71,8 @@ const sent = new Map();
 /** The sent leg, per device, for the per-device rows. */
 const sentByDevice = new Map();
 let sentKeyedByContent = true;
+let contentLines = 0;
+let timestampLines = 0;
 if (samplesPath) {
   for (const line of readFileSync(samplesPath, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -89,7 +92,11 @@ if (samplesPath) {
             attributes: row.attrs,
           })
         : key(row.imei, row.ts);
-      if (!row.attrs) sentKeyedByContent = false;
+      if (row.attrs) contentLines++;
+      else {
+        timestampLines++;
+        sentKeyedByContent = false;
+      }
       sent.set(k, (sent.get(k) ?? 0) + 1);
       if (!sentByDevice.has(row.imei)) sentByDevice.set(row.imei, new Map());
       const forDevice = sentByDevice.get(row.imei);
@@ -99,6 +106,7 @@ if (samplesPath) {
       if (!imei || !ts) continue;
       const k = key(imei, Number(ts));
       sentKeyedByContent = false;
+      timestampLines++;
       sent.set(k, (sent.get(k) ?? 0) + 1);
       if (!sentByDevice.has(imei)) sentByDevice.set(imei, new Map());
       const forDevice = sentByDevice.get(imei);
@@ -115,7 +123,16 @@ const count = (list) => {
 
 // Both legs are read the same way: by fingerprint when the device log carries content, and by
 // device and time when it does not. Mixing the two would report every record as missing.
+if (strict && contentLines > 0 && timestampLines > 0) {
+  console.error(
+    `Mixed-format sample rejected: ${contentLines} line(s) carry content and ${timestampLines} do not. ` +
+      'A run is certified as CONTENT_FINGERPRINT or TIMESTAMP_FALLBACK, never both.',
+  );
+  process.exit(4);
+}
+
 const useContent = sentKeyedByContent && sent.size > 0;
+const reconciliationMode = useContent ? 'CONTENT_FINGERPRINT' : 'TIMESTAMP_FALLBACK';
 
 const rows = [];
 const totals = {
@@ -281,4 +298,4 @@ const md = [
 
 writeFileSync(outPath, md);
 process.stdout.write(`${md}\n`);
-process.stdout.write(`${JSON.stringify(totals, null, 2)}\n`);
+process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);

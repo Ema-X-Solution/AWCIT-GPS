@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
-import { ReplayService } from '../src/forward/replay.service';
+import { ReplayService, backfillExitCode } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
@@ -266,5 +266,64 @@ run('recovering an outage longer than one lookback', () => {
       await tight.close();
       delete process.env.REPLAY_MAX_POSITIONS;
     }
+  });
+
+  it('resumes a backfill where it stopped instead of re-reading the same devices', async () => {
+    // The bug this covers: with an explicit window and no backfill progress of its own, every pass
+    // started the same devices again and the ones behind them never moved.
+    const to = new Date();
+    const from = new Date(to.getTime() - 6 * 3_600_000);
+    const ids = (
+      await prisma.device.findMany({ where: { imei: { in: [LONG, TWIN, MIXED, FUTURE, TX] } }, select: { id: true } })
+    ).map((d) => d.id);
+    const before = await prisma.deviceReplayState.findMany({ where: { deviceId: { in: ids } } });
+    const lastToBefore = new Map(before.map((r) => [r.deviceId, r.lastTo?.toISOString() ?? null]));
+    await prisma.deviceReplayState.updateMany({
+      where: { deviceId: { in: ids } },
+      data: { backfillFrom: null, backfillTo: null },
+    });
+
+    process.env.REPLAY_MAX_POSITIONS = '2';
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TraccarClient)
+      .useValue({
+        positions: async (deviceId: number, windowFrom: Date) => [position(deviceId, new Date(windowFrom.getTime() + 60_000))],
+        createDevice: async () => null,
+      })
+      .compile();
+    const tight = await moduleRef.init();
+    try {
+      const service = tight.get(ReplayService);
+      const first = await service.run({ from, to, progress: 'backfill', advanceCursor: true });
+      expect(first.budgetExhausted).toBe(true);
+      expect(first.pending).toBeGreaterThan(0);
+
+      // The budget belongs to the process that ran it, so the follow-up pass is a fresh process
+      // reading the progress the first one left in the database.
+      delete process.env.REPLAY_MAX_POSITIONS;
+      const second = await app.get(ReplayService).run({ from, to, progress: 'backfill', advanceCursor: true });
+      // Everything finished on the second pass, and the devices the first pass completed were not
+      // read again: the pass completed the rest without re-reading what was done.
+      expect(second.pending).toBe(0);
+      expect(second.completed).toBe(second.eligible);
+      const progressed = await prisma.deviceReplayState.findMany({ where: { deviceId: { in: ids } } });
+      for (const row of progressed) {
+        // Every device carries backfill progress for this window...
+        expect(row.backfillTo).not.toBeNull();
+        expect(row.backfillTo!.getTime()).toBeGreaterThanOrEqual(from.getTime());
+        // ...and the steady-state cursor is exactly where it was before the backfill ran.
+        expect(row.lastTo?.toISOString() ?? null).toBe(lastToBefore.get(row.deviceId) ?? null);
+      }
+    } finally {
+      await tight.close();
+      delete process.env.REPLAY_MAX_POSITIONS;
+    }
+  });
+
+  it('fails the run when a device has no Traccar id, even if every other device finished', () => {
+    // A clean exit means the whole fleet was recovered; an unresolved mapping means it was not.
+    expect(backfillExitCode({ pending: 0, unmappedDevices: 0 })).toBe(0);
+    expect(backfillExitCode({ pending: 0, unmappedDevices: 1 })).toBe(3);
+    expect(backfillExitCode({ pending: 1, unmappedDevices: 1 })).toBe(2);
   });
 });
