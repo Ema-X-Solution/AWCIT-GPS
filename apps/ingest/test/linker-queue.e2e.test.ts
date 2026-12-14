@@ -9,9 +9,13 @@ import { TraccarDirectory } from '../src/forward/traccar-directory';
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
-/** 240 devices registered at once, 6 of which Traccar cannot give an id for. */
-const COUNT = 240;
-const BROKEN = 6;
+/**
+ * 500 devices registered at once, the FIRST 100 of which Traccar cannot give an id for. That is the
+ * case that used to stall: the queue was ordered by creation time, so the unlinkable hundred sat at
+ * the front and the four hundred behind them were never reached.
+ */
+const COUNT = 500;
+const BROKEN = 100;
 const imeiFor = (i: number) => `8600000010${String(i).padStart(5, '0')}`;
 const deviceIds: string[] = [];
 
@@ -76,7 +80,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
 
   it('links every eligible device across batches and never lets a failing one block the queue', async () => {
     const passes = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const summary = await linker.run();
       passes.push(summary);
       if (summary.unlinked === 0) break;
@@ -84,6 +88,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
     const linked = await prisma.device.count({
       where: { imei: { startsWith: '8600000010' }, traccarDeviceId: { not: null } },
     });
+    // All four hundred behind the unlinkable hundred, not just the first batch.
     expect(linked).toBe(COUNT - BROKEN);
     expect(passes.length).toBeGreaterThan(1);
 

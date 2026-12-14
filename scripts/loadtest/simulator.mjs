@@ -100,6 +100,16 @@ function buildPacket(records) {
 
 const stats = { devices, sent: 0, acked: 0, reconnects: 0, connectFailures: 0, errors: [], acks: [] };
 const samples = createWriteStream(samplesPath ?? '/dev/null', { flags: 'a' });
+// The sensor values this simulator puts on the wire, in the names our own decoder uses. Logged with
+// every record so the comparison can match the device leg by content, not only by timestamp: these
+// are the values Traccar decodes from the packet and our forward path maps into these fields.
+const SENT_ATTRS = {
+  ignition: true,
+  movement: true,
+  batteryLevelPct: 85,
+  externalVoltageMv: 12400,
+  batteryVoltageMv: 4100,
+};
 const startedAt = Date.now();
 const endsAt = startedAt + durationS * 1000;
 const sockets = new Set();
@@ -134,7 +144,7 @@ function startDevice(index) {
         const now = Date.now();
         for (let t = now - bufferedS * 1000; t < now; t += intervalS * 1000) {
           pending.push({ ts: t, lat, lon, speed: speedKmh, heading });
-          samples.write(`${JSON.stringify({ imei, ts: t, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading })}\n`);
+          samples.write(`${JSON.stringify({ imei, ts: t, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, attrs: SENT_ATTRS })}\n`);
           stats.sent++;
         }
         sendPending();
@@ -146,7 +156,7 @@ function startDevice(index) {
         lon += (step * Math.sin((heading * Math.PI) / 180)) / (111320 * Math.cos((lat * Math.PI) / 180));
         const now = Date.now();
         pending.push({ ts: now, lat, lon, speed: speedKmh, heading });
-        samples.write(`${JSON.stringify({ imei, ts: now, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading })}\n`);
+        samples.write(`${JSON.stringify({ imei, ts: now, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, attrs: SENT_ATTRS })}\n`);
         stats.sent++;
         sendPending();
       }, intervalS * 1000);

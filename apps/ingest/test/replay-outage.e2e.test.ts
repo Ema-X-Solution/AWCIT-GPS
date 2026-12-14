@@ -9,6 +9,10 @@ import { TraccarClient } from '../src/forward/traccar-client';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 const LONG = '860000000000931';
+const MIXED = '860000000000934';
+const TX = '860000000000935';
+const MIXED_ID = 604;
+const TX_ID = 605;
 const FUTURE = '860000000000932';
 const TWIN = '860000000000933';
 
@@ -72,11 +76,13 @@ run('recovering an outage longer than one lookback', () => {
     process.env.REPLAY_RETENTION_HOURS = '168';
     process.env.REPLAY_OVERLAP_MINUTES = '5';
 
-    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Outage truck' } });
     await prisma.device.create({ data: { imei: LONG, vehicleId: vehicle.id, traccarDeviceId: LONG_ID } });
     await prisma.device.create({ data: { imei: FUTURE, vehicleId: vehicle.id, traccarDeviceId: FUTURE_ID } });
     await prisma.device.create({ data: { imei: TWIN, vehicleId: vehicle.id, traccarDeviceId: TWIN_ID } });
+    await prisma.device.create({ data: { imei: MIXED, vehicleId: vehicle.id, traccarDeviceId: MIXED_ID } });
+    await prisma.device.create({ data: { imei: TX, vehicleId: vehicle.id, traccarDeviceId: TX_ID } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
@@ -88,7 +94,7 @@ run('recovering an outage longer than one lookback', () => {
 
   afterAll(async () => {
     await app?.close();
-    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX] } } });
     await prisma.vehicle.deleteMany({ where: { name: 'Outage truck' } });
     await prisma.$disconnect();
   });
@@ -172,5 +178,93 @@ run('recovering an outage longer than one lookback', () => {
     expect(after).toBe(before);
     expect(second.stored).toBe(0);
     expect(second.duplicate).toBeGreaterThanOrEqual(first.stored);
+  });
+
+  it('balances a mixed batch record by record: stored, invalid and unreadable all accounted for', async () => {
+    // One storable record, two refused for being dated in the future, one that cannot be read into a
+    // record at all. Each has to be counted on its own side of the equation.
+    const device = await prisma.device.findUniqueOrThrow({ where: { imei: MIXED } });
+    // Untyped on purpose: one of these positions is deliberately malformed.
+    const client = app.get(TraccarClient) as unknown as { positions: (...args: any[]) => Promise<any[]> };
+    const original = client.positions;
+    const good = new Date(Date.now() - 60_000);
+    client.positions = async (deviceId: number, windowFrom: Date, windowTo: Date) => {
+      if (deviceId !== MIXED_ID) return original(deviceId, windowFrom, windowTo);
+      const future = new Date(Date.now() + 3 * 86_400_000);
+      return [
+        position(MIXED_ID, good),
+        position(MIXED_ID, future),
+        position(MIXED_ID, new Date(future.getTime() + 1000)),
+        // No coordinates: nothing can be built from it.
+        { ...position(MIXED_ID, new Date(good.getTime() + 1000)), latitude: undefined, longitude: undefined },
+      ];
+    };
+    try {
+      const to = new Date();
+      const from = new Date(to.getTime() - 2 * 3_600_000);
+      // advanceCursor: this run is the one that records the outcome of the window it read.
+      const summary = await replay.run({ from, to, advanceCursor: true });
+      expect(summary.unaccounted).toBe(0);
+      expect(summary.rejected).toBeGreaterThanOrEqual(2);
+      expect(summary.unreadable).toBeGreaterThanOrEqual(1);
+      const rejections = await prisma.replayRejection.findMany({ where: { deviceId: device.id } });
+      const invalid = rejections.find((r) => r.reason === 'invalid');
+      expect(invalid?.records).toBeGreaterThanOrEqual(2);
+      expect((await state(MIXED))?.lastTo?.toISOString()).toBe(to.toISOString());
+    } finally {
+      client.positions = original;
+    }
+  });
+
+  it('does not move progress when writing the rejection record fails', async () => {
+    // The progress row and the rejection rows are one transaction. With the rejection table taken
+    // away, the write must fail whole: the device's progress may not move on its own.
+    const device = await prisma.device.findUniqueOrThrow({ where: { imei: TX } });
+    const to = new Date();
+    const from = new Date(to.getTime() - 2 * 3_600_000);
+    await prisma.deviceReplayState.upsert({
+      where: { deviceId: device.id },
+      create: { deviceId: device.id, lastTo: from },
+      update: { lastTo: from, pendingSince: null, lastError: null },
+    });
+    const client = app.get(TraccarClient) as unknown as { positions: (...args: any[]) => Promise<any[]> };
+    const original = client.positions;
+    client.positions = async (deviceId: number, windowFrom: Date, windowTo: Date) => {
+      if (deviceId !== TX_ID) return original(deviceId, windowFrom, windowTo);
+      return [position(TX_ID, new Date(Date.now() + 3 * 86_400_000))];
+    };
+    await prisma.$executeRawUnsafe('ALTER TABLE replay_rejections RENAME TO replay_rejections_hidden');
+    try {
+      await expect(replay.run({ from, to, advanceCursor: true })).rejects.toBeTruthy();
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE replay_rejections_hidden RENAME TO replay_rejections');
+      client.positions = original;
+    }
+    const after = await prisma.deviceReplayState.findUnique({ where: { deviceId: device.id } });
+    expect(after?.lastTo?.toISOString()).toBe(from.toISOString());
+  });
+
+  it('reports a budget stop as pending work, never as a complete fleet', async () => {
+    process.env.REPLAY_MAX_POSITIONS = '2';
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TraccarClient)
+      .useValue({
+        // Every device returns a record, so the budget is spent device by device.
+        positions: async (deviceId: number, windowFrom: Date) => [position(deviceId, new Date(windowFrom.getTime() + 60_000))],
+        createDevice: async () => null,
+      })
+      .compile();
+    const tight = await moduleRef.init();
+    try {
+      const summary = await tight.get(ReplayService).run({ to: new Date() });
+      expect(summary.budgetExhausted).toBe(true);
+      expect(summary.completed).toBeLessThan(summary.eligible);
+      expect(summary.pending).toBeGreaterThan(0);
+      // The numbers have to add up, or a caller cannot tell a partial run from a finished one.
+      expect(summary.completed + summary.pending).toBe(summary.eligible);
+    } finally {
+      await tight.close();
+      delete process.env.REPLAY_MAX_POSITIONS;
+    }
   });
 });

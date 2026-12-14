@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { DeviceRepo } from '../persistence/device-repo.service';
+import { Prisma } from '@awcit/db';
 import { PrismaService } from '../persistence/prisma.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { ForwardIngest } from './forward-ingest.service';
@@ -9,8 +10,14 @@ import { ForwardRecord, toForwardRecord } from './traccar-payload';
 export interface ReplaySummary {
   from: string;
   to: string;
-  /** Devices read this run. */
-  devices: number;
+  /** Devices that could be read this run: enabled, with a Traccar id. */
+  eligible: number;
+  /** Devices whose window was actually started. */
+  attempted: number;
+  /** Devices read all the way to `to`. */
+  completed: number;
+  /** Devices not finished: the budget ran out, or their read failed. */
+  pending: number;
   /** Devices skipped because Traccar has no id for them yet; their recovery window stays open. */
   unmappedDevices: number;
   /** Windows read, one per device per chunk. */
@@ -30,7 +37,9 @@ export interface ReplaySummary {
   /** Records neither stored, duplicated, rejected nor unreadable: a bug, and the device is held back. */
   unaccounted: number;
   /** Devices whose read failed or whose records were not fully accounted for. */
-  failedDevices: number;
+  failed: number;
+  /** True when REPLAY_MAX_POSITIONS stopped the run before every device was finished. */
+  budgetExhausted: boolean;
   /** Whether per-device progress was written after this run. */
   progressSaved: boolean;
 }
@@ -140,7 +149,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     const summary: ReplaySummary = {
       from: options.from?.toISOString() ?? '',
       to: to.toISOString(),
-      devices: 0,
+      eligible: 0,
+      attempted: 0,
+      completed: 0,
+      pending: 0,
       unmappedDevices: 0,
       chunks: 0,
       read: 0,
@@ -150,7 +162,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       rejected: 0,
       unreadable: 0,
       unaccounted: 0,
-      failedDevices: 0,
+      failed: 0,
+      budgetExhausted: false,
       progressSaved: false,
     };
     if (!this.config.replay.enabled) return summary;
@@ -165,7 +178,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     try {
       const work = await this.devices.listForReplay();
       const unmapped = await this.devices.listUnmapped();
-      summary.devices = work.length;
+      summary.eligible = work.length;
       summary.unmappedDevices = unmapped.length;
 
       const states = await this.readStates();
@@ -195,14 +208,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             const start = explicit ? (options.from as Date) : this.windowStart(state, earliest);
             if (start >= to) {
               // Already caught up: nothing to read, and its progress stays where it is.
+              summary.completed++;
               return;
             }
+            summary.attempted++;
             try {
               const result = await this.replayDevice(device, start, to, budget, summary, rejections);
               budget -= result.read;
               if (result.completedTo !== null) done.push({ deviceId: device.id, to: result.completedTo });
+              if (!result.error && result.completedTo?.getTime() === to.getTime()) summary.completed++;
+              else summary.pending++;
               if (result.error) {
-                summary.failedDevices++;
+                summary.failed++;
                 stuck.push({
                   deviceId: device.id,
                   error: result.error,
@@ -213,7 +230,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               }
             } catch (err) {
               // One device's failure is its own: the others keep their progress and the run continues.
-              summary.failedDevices++;
+              summary.failed++;
+              summary.pending++;
               stuck.push({
                 deviceId: device.id,
                 error: (err as Error).message.slice(0, 200),
@@ -225,23 +243,29 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           }),
         );
         if (budget <= 0) {
+          summary.budgetExhausted = true;
           this.log.warn(
-            `Replay stopped at REPLAY_MAX_POSITIONS=${this.config.replay.maxPositions}; ` +
-              'every device keeps the progress it reached and the next run continues from there',
+            `Replay stopped at REPLAY_MAX_POSITIONS=${this.config.replay.maxPositions}: ` +
+              `${summary.completed} of ${summary.eligible} device(s) finished so far; each device keeps the ` +
+              'progress it reached and the next run continues from there',
           );
           break;
         }
       }
 
+      // Pending is what did not finish, whatever the reason: budget, failure, or a window that never
+      // started. Derived from the totals so no path can report a fleet as complete when it is not.
+      summary.pending = summary.eligible - summary.completed;
       if (saveProgress) {
         await this.saveProgress(done, stuck, rejections);
         summary.progressSaved = true;
       }
       this.log.log(
-        `Replay ${summary.to}: ${summary.devices} device(s) read, ${summary.unmappedDevices} waiting for a Traccar id, ` +
+        `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
+          `${summary.pending ? `, ${summary.pending} pending` : ''}, ${summary.unmappedDevices} waiting for a Traccar id, ` +
           `${summary.chunks} chunk(s), read ${summary.read}, stored ${summary.stored}, already had ${summary.duplicate}, ` +
           `rejected ${summary.rejected}, unreadable ${summary.unreadable}, unaccounted ${summary.unaccounted}, ` +
-          `${summary.failedDevices} failed (${Date.now() - started} ms)`,
+          `${summary.failed} failed${summary.budgetExhausted ? ', budget exhausted' : ''} (${Date.now() - started} ms)`,
       );
       return summary;
     } finally {
@@ -276,14 +300,17 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       summary.read += positions.length;
 
       const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, rejections);
+      // The chunk balances against what Traccar returned, record by record: every position read is
+      // either stored, already present, refused for good with a reason, or unreadable.
       const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable;
-      if (accounted !== outcome.submitted) {
-        // Not a single one of these may be walked past: hold the device at the start of this chunk.
-        summary.unaccounted += outcome.submitted - accounted;
+      if (accounted !== positions.length || outcome.submitted + outcome.unreadable !== positions.length) {
+        summary.unaccounted += Math.abs(positions.length - accounted);
         return {
           completedTo,
           read,
-          error: `${outcome.submitted - accounted} record(s) were neither stored, duplicated, rejected nor unreadable`,
+          error:
+            `${positions.length} position(s) read, ${accounted} accounted for ` +
+            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, unreadable ${outcome.unreadable})`,
         };
       }
       completedTo = chunkTo;
@@ -327,12 +354,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       counts.stored += outcome.stored;
       counts.duplicate += outcome.duplicate;
       for (const rejected of outcome.rejected) {
-        counts.rejected++;
+        // Counted per record, not per reason: the pipeline reports how many records it refused.
+        counts.rejected += rejected.records;
         // Written down with its reason before the device's progress may move past this window.
         const key = `${deviceId}|${rejected.reason}`;
         const existing = rejections.get(key);
-        if (existing) existing.records++;
-        else rejections.set(key, { deviceId, reason: rejected.reason, records: 1, from, to });
+        if (existing) existing.records += rejected.records;
+        else rejections.set(key, { deviceId, reason: rejected.reason, records: rejected.records, from, to });
       }
       batch = [];
     };
@@ -378,10 +406,23 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
     rejections: Map<string, Rejection>,
   ): Promise<void> {
+    // One transaction: a device's progress and the records it refused to store land together or not
+    // at all. A half-written pair would let the cursor move past records nobody wrote down.
+    await this.prisma.$transaction(async (tx) => {
+      await this.writeProgress(tx, done, stuck, rejections);
+    });
+  }
+
+  private async writeProgress(
+    tx: Prisma.TransactionClient,
+    done: Array<{ deviceId: string; to: Date }>,
+    stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
+    rejections: Map<string, Rejection>,
+  ): Promise<void> {
     if (done.length > 0) {
       const ids = done.map((d) => d.deviceId);
       const times = done.map((d) => d.to);
-      await this.prisma.$executeRaw`
+      await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, updated_at)
         SELECT x.device_id, x.last_to, now()
         FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, last_to)
@@ -394,7 +435,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     for (const row of stuck) {
       // Row by row: failures are the exception, and each one has its own starting point.
       const pendingFrom = row.completedTo ?? row.from;
-      await this.prisma.$executeRaw`
+      await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, pending_since, last_error, updated_at)
         VALUES (${row.deviceId}::uuid, ${row.completedTo}::timestamptz, ${pendingFrom}::timestamptz, ${row.error}, now())
         ON CONFLICT (device_id) DO UPDATE
@@ -410,7 +451,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       const counts = rows.map((r) => r.records);
       const froms = rows.map((r) => r.from);
       const tos = rows.map((r) => r.to);
-      await this.prisma.$executeRaw`
+      await tx.$executeRaw`
         INSERT INTO replay_rejections (device_id, reason, records, window_from, window_to, first_seen, last_seen)
         SELECT x.device_id, x.reason, x.records, x.window_from, x.window_to, now(), now()
         FROM unnest(${ids}::uuid[], ${reasons}::text[], ${counts}::int[], ${froms}::timestamptz[], ${tos}::timestamptz[])

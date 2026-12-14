@@ -57,20 +57,52 @@ const devices = psql(
     return { traccarDeviceId: id ? Number(id) : null, imei };
   });
 
-// Leg one: what the devices sent. JSON lines from the simulator, or the older "imei,ts,sentAt" CSV.
+/**
+ * Leg one: what the devices sent.
+ *
+ * Keyed by the record's own fingerprint, exactly like the other two legs, so a record is matched on
+ * what it is - device, instant, position, speed and sensor payload - and not only on when it says it
+ * was. Two distinct records in the same millisecond therefore stay two records, which is what the
+ * phase-2 key allows. An older log without content can only be keyed by device and time, and the
+ * report says so rather than pretending the content was compared.
+ */
 const sent = new Map();
+/** The sent leg, per device, for the per-device rows. */
+const sentByDevice = new Map();
+let sentKeyedByContent = true;
 if (samplesPath) {
   for (const line of readFileSync(samplesPath, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     if (line.startsWith('{')) {
       const row = JSON.parse(line);
-      const k = key(row.imei, row.ts);
+      // Traccar reports speed in knots and the forward path multiplies back, so the device leg has to
+      // make the same round trip for the doubles to agree exactly.
+      const speedKmh = (row.kmh / 1.852) * 1.852;
+      const k = row.attrs
+        ? positionFingerprint({
+            imei: row.imei,
+            deviceTime: new Date(row.ts),
+            fixTime: new Date(row.ts),
+            latitude: row.lat,
+            longitude: row.lon,
+            speedKmh,
+            attributes: row.attrs,
+          })
+        : key(row.imei, row.ts);
+      if (!row.attrs) sentKeyedByContent = false;
       sent.set(k, (sent.get(k) ?? 0) + 1);
+      if (!sentByDevice.has(row.imei)) sentByDevice.set(row.imei, new Map());
+      const forDevice = sentByDevice.get(row.imei);
+      forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
     } else {
       const [imei, ts] = line.split(',');
       if (!imei || !ts) continue;
       const k = key(imei, Number(ts));
+      sentKeyedByContent = false;
       sent.set(k, (sent.get(k) ?? 0) + 1);
+      if (!sentByDevice.has(imei)) sentByDevice.set(imei, new Map());
+      const forDevice = sentByDevice.get(imei);
+      forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
     }
   }
 }
@@ -80,6 +112,10 @@ const count = (list) => {
   for (const k of list) map.set(k, (map.get(k) ?? 0) + 1);
   return map;
 };
+
+// Both legs are read the same way: by fingerprint when the device log carries content, and by
+// device and time when it does not. Mixing the two would report every record as missing.
+const useContent = sentKeyedByContent && sent.size > 0;
 
 const rows = [];
 const totals = {
@@ -93,7 +129,6 @@ const totals = {
   extraInUs: 0,
   duplicatedInUs: 0,
   duplicatedInTraccar: 0,
-  contentMismatch: 0,
   missingMapping: 0,
   queryFailed: 0,
 };
@@ -111,7 +146,6 @@ for (const device of devices) {
     extraInUs: 0,
     duplicatedInUs: 0,
     duplicatedInTraccar: 0,
-    contentMismatch: 0,
     missingMapping: 0,
     queryFailed: 0,
     note: '',
@@ -134,8 +168,6 @@ for (const device of devices) {
     } else {
       asked = true;
       for (const p of await res.json()) {
-        const k = key(device.imei, new Date(p.fixTime).getTime());
-        theirs.set(k, (theirs.get(k) ?? 0) + 1);
         const attributes = {};
         if (typeof p.attributes?.ignition === 'boolean') attributes.ignition = p.attributes.ignition;
         if (typeof p.attributes?.motion === 'boolean') attributes.movement = p.attributes.motion;
@@ -143,18 +175,18 @@ for (const device of devices) {
         if (typeof p.attributes?.battery === 'number') attributes.batteryVoltageMv = Math.round(p.attributes.battery * 1000);
         if (typeof p.attributes?.io113 === 'number') attributes.batteryLevelPct = p.attributes.io113;
         if (typeof p.attributes?.rssi === 'number') attributes.gsmSignal = p.attributes.rssi;
-        theirFingerprints.set(
-          k,
-          positionFingerprint({
-            imei: device.imei,
-            deviceTime: new Date(p.deviceTime ?? p.fixTime),
-            fixTime: new Date(p.fixTime),
-            latitude: p.latitude,
-            longitude: p.longitude,
-            speedKmh: (p.speed ?? 0) * 1.852,
-            attributes,
-          }),
-        );
+        const k = useContent
+          ? positionFingerprint({
+              imei: device.imei,
+              deviceTime: new Date(p.deviceTime ?? p.fixTime),
+              fixTime: new Date(p.fixTime),
+              latitude: p.latitude,
+              longitude: p.longitude,
+              speedKmh: (p.speed ?? 0) * 1.852,
+              attributes,
+            })
+          : key(device.imei, new Date(p.fixTime).getTime());
+        theirs.set(k, (theirs.get(k) ?? 0) + 1);
       }
       for (const [k, n] of theirs) if (n > 1) row.duplicatedInTraccar += n - 1;
     }
@@ -162,7 +194,6 @@ for (const device of devices) {
 
   // Leg three: what we stored, by the same identity, with the fingerprint to compare content.
   const ours = new Map();
-  const ourFingerprints = new Map();
   for (const line of psql(
     `SELECT p.ts, p.fingerprint FROM positions p JOIN devices d ON d.id = p.device_id ` +
       `WHERE d.imei = '${device.imei}' AND p.ts >= '${from}' AND p.ts <= '${to}'`,
@@ -170,14 +201,15 @@ for (const device of devices) {
     .split('\n')
     .filter(Boolean)) {
     const [ts, fingerprint] = line.split(',');
-    const k = key(device.imei, new Date(ts).getTime());
+    if (!fingerprint) continue;
+    const k = useContent ? fingerprint : key(device.imei, new Date(ts).getTime());
     ours.set(k, (ours.get(k) ?? 0) + 1);
-    ourFingerprints.set(k, fingerprint);
   }
   for (const [k, n] of ours) if (n > 1) row.duplicatedInUs += n - 1;
 
-  const sentForDevice = new Map();
-  for (const [k, n] of sent) if (k.startsWith(`${device.imei}|`)) sentForDevice.set(k, n);
+  // The sent leg is a fingerprint map; the device is part of the fingerprint's input, so the per
+  // device view comes from the log itself rather than from a key prefix.
+  const sentForDevice = sentByDevice.get(device.imei) ?? new Map();
   row.sent = [...sentForDevice.values()].reduce((a, b) => a + b, 0);
   row.inTraccar = [...theirs.values()].reduce((a, b) => a + b, 0);
   row.inUs = [...ours.values()].reduce((a, b) => a + b, 0);
@@ -192,7 +224,7 @@ for (const device of devices) {
     for (const [k, n] of theirs) {
       const have = ours.get(k) ?? 0;
       if (have < n) row.missingInUs += n - have;
-      if (have > 0 && ourFingerprints.get(k) !== theirFingerprints.get(k)) row.contentMismatch++;
+      
     }
   }
   // Stored by us but not held by Traccar, or never sent at all.
@@ -216,19 +248,18 @@ for (const device of devices) {
   totals.extraInUs += row.extraInUs;
   totals.duplicatedInUs += row.duplicatedInUs;
   totals.duplicatedInTraccar += row.duplicatedInTraccar;
-  totals.contentMismatch += row.contentMismatch;
   rows.push(row);
 }
 
 const header =
-  '| Device | Traccar id | Sent | In Traccar | In our DB | On all three | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Content mismatch | Missing mapping | Query failed | Note |';
+  '| Device | Traccar id | Sent | In Traccar | In our DB | On all three | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Missing mapping | Query failed | Note |';
 const rule =
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
 const body = rows.map(
   (r) =>
-    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matchedAllThree} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.contentMismatch} | ${r.missingMapping} | ${r.queryFailed} | ${r.note || ''} |`,
+    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matchedAllThree} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.missingMapping} | ${r.queryFailed} | ${r.note || ''} |`,
 );
-const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matchedAllThree}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | **${totals.contentMismatch}** | **${totals.missingMapping}** | **${totals.queryFailed}** | |`;
+const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matchedAllThree}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | **${totals.missingMapping}** | **${totals.queryFailed}** | |`;
 
 const md = [
   '# Record-level comparison, three legs by identity',

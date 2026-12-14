@@ -18,8 +18,12 @@ export interface ForwardOutcome {
   stored: number;
   /** Records the database already had: same content, same device and time, or same Traccar id. */
   duplicate: number;
-  /** Records that were not stored and never will be: unregistered device, disabled device, bad values. */
-  rejected: Array<{ imei: string; reason: 'unregistered' | 'disabled' | 'invalid' }>;
+  /**
+   * Records that were not stored and never will be: unregistered device, disabled device, bad values.
+   * One entry per reason per device, with how many records it covers, so a caller can account for
+   * every record it handed over rather than counting reasons.
+   */
+  rejected: Array<{ imei: string; reason: 'unregistered' | 'disabled' | 'invalid'; records: number }>;
 }
 
 /**
@@ -61,11 +65,11 @@ export class ForwardIngest {
       const device = await this.devices.findByImei(imei);
       if (!device) {
         // Never retried: a device has to be registered in our own database before its data counts.
-        outcome.rejected.push({ imei, reason: 'unregistered' });
+        outcome.rejected.push({ imei, reason: 'unregistered', records: group.length });
         continue;
       }
       if (!device.enabled) {
-        outcome.rejected.push({ imei, reason: 'disabled' });
+        outcome.rejected.push({ imei, reason: 'disabled', records: group.length });
         continue;
       }
 
@@ -73,7 +77,7 @@ export class ForwardIngest {
       // the ones that survive have to keep their own fingerprint.
       const sane = group.filter((r) => isSaneRecord(r.position));
       if (sane.length < group.length) {
-        outcome.rejected.push({ imei, reason: 'invalid' });
+        outcome.rejected.push({ imei, reason: 'invalid', records: group.length - sane.length });
         this.log.warn(`Dropped ${group.length - sane.length} forwarded record(s) outside the allowed time or position range from ${imei}`);
       }
       if (sane.length === 0) continue;
@@ -93,7 +97,7 @@ export class ForwardIngest {
       if (stored.inserted > 0) await this.publish(device, kept);
     }
 
-    this.totals.rejected += outcome.rejected.length;
+    this.totals.rejected += outcome.rejected.reduce((sum, r) => sum + r.records, 0);
     return outcome;
   }
 

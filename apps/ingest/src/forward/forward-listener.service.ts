@@ -115,7 +115,7 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
       received: outcome.received,
       stored: outcome.stored,
       duplicate: outcome.duplicate,
-      rejected: outcome.rejected.length + rejected.length,
+      rejected: outcome.rejected.reduce((sum, r) => sum + r.records, 0) + rejected.length,
     });
   }
 

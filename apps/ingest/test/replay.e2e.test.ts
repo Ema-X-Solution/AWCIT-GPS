@@ -99,10 +99,10 @@ run('per-device replay progress', () => {
     const summary = await replay.run({ from: windowStart, to: windowEnd, advanceCursor: true });
     // Other suites share this database, so the fleet totals are a lower bound; the per-device state
     // below is what this test is actually about.
-    expect(summary.devices).toBeGreaterThanOrEqual(3);
+    expect(summary.eligible).toBeGreaterThanOrEqual(3);
     expect(summary.unmappedDevices).toBeGreaterThanOrEqual(1);
     expect(summary.stored).toBeGreaterThanOrEqual(2);
-    expect(summary.failedDevices).toBeGreaterThanOrEqual(1);
+    expect(summary.failed).toBeGreaterThanOrEqual(1);
     expect(summary.unaccounted).toBe(0);
 
     expect((await state(READY_A))?.lastTo?.toISOString()).toBe(windowEnd.toISOString());

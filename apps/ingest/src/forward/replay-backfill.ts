@@ -21,6 +21,8 @@ function arg(name: string): string | undefined {
 
 /** Devices linked per pass; the linker batches its own work, so this repeats until it is done. */
 const MAX_LINK_PASSES = 200;
+/** Recovery passes before the command gives up and reports what is left as pending. */
+const MAX_REPLAY_PASSES = 50;
 
 /** The linker's per-run summary, added up over the passes this command makes. */
 interface LinkTotals {
@@ -56,31 +58,63 @@ async function main(): Promise<void> {
 
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['log', 'warn', 'error'] });
   try {
-    let link = null;
+    let link: LinkTotals | null = null;
     if (arg('no-link') === undefined) {
       const linker = app.get(DeviceLinker);
-      const passes: Array<{ unlinked: number; linked: number; foundInDirectory: number; created: number; mappingUnresolved: number; failed: number }> = [];
+      const totals: LinkTotals = {
+        passes: 0,
+        unlinked: 0,
+        linked: 0,
+        foundInDirectory: 0,
+        created: 0,
+        mappingUnresolved: 0,
+        failed: 0,
+      };
+      let barren = 0;
       for (let i = 0; i < MAX_LINK_PASSES; i++) {
         const summary = await linker.run();
-        passes.push(summary);
-        // Nothing left unlinked, or nothing learned this pass: either way another pass is pointless.
-        if (summary.unlinked === 0 || summary.linked === 0) break;
+        totals.passes++;
+        totals.unlinked = Math.max(totals.unlinked, summary.unlinked);
+        totals.linked += summary.linked;
+        totals.foundInDirectory += summary.foundInDirectory;
+        totals.created += summary.created;
+        totals.mappingUnresolved += summary.mappingUnresolved;
+        totals.failed += summary.failed;
+        if (summary.unlinked === 0) break;
+        // The queue rotates, so a pass that linked nothing is only the end of the queue when it also
+        // tried everything: two barren passes in a row means nothing left is linkable right now.
+        barren = summary.linked === 0 ? barren + 1 : 0;
+        if (barren >= 2) break;
       }
-      link = passes.reduce<LinkTotals>(
-        (acc, s) => ({
-          passes: acc.passes + 1,
-          unlinked: Math.max(acc.unlinked, s.unlinked),
-          linked: acc.linked + s.linked,
-          foundInDirectory: acc.foundInDirectory + s.foundInDirectory,
-          created: acc.created + s.created,
-          mappingUnresolved: acc.mappingUnresolved + s.mappingUnresolved,
-          failed: acc.failed + s.failed,
-        }),
-        { passes: 0, unlinked: 0, linked: 0, foundInDirectory: 0, created: 0, mappingUnresolved: 0, failed: 0 },
-      );
+      link = totals;
     }
-    const replay = await app.get(ReplayService).run({ from, to, advanceCursor: false });
-    process.stdout.write(`${JSON.stringify({ link, replay }, null, 2)}\n`);
+
+    // Recovery in passes until nothing is pending: a pass that hits REPLAY_MAX_POSITIONS saves every
+    // device's progress, and the next pass continues from there instead of starting the fleet again.
+    const replay = await app.get(ReplayService).run({ from, to, advanceCursor: true });
+    const totals = { ...replay, passes: 1 };
+    while (replay.pending > 0 && totals.passes < MAX_REPLAY_PASSES) {
+      const next = await app.get(ReplayService).run({ from, to, advanceCursor: true });
+      totals.passes++;
+      totals.chunks += next.chunks;
+      totals.read += next.read;
+      totals.submitted += next.submitted;
+      totals.stored += next.stored;
+      totals.duplicate += next.duplicate;
+      totals.rejected += next.rejected;
+      totals.unreadable += next.unreadable;
+      totals.unaccounted += next.unaccounted;
+      totals.failed += next.failed;
+      totals.eligible = next.eligible;
+      totals.completed = next.completed;
+      totals.pending = next.pending;
+      totals.budgetExhausted = next.budgetExhausted;
+      if (next.stored === 0 && next.completed === replay.completed) break;
+    }
+    process.stdout.write(`${JSON.stringify({ link, replay: totals }, null, 2)}\n`);
+    // A command that leaves work behind says so with its exit code, so a script cannot read a partial
+    // recovery as a finished one.
+    if (totals.pending > 0) process.exitCode = 2;
   } finally {
     await app.close();
   }
