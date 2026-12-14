@@ -14,6 +14,9 @@
  *
  * Environment: DATABASE_URL, TRACCAR_URL, TRACCAR_TOKEN, TRACCAR_DB_URL (for the device mapping).
  */
+// Static: this module has no side effects, and the window bounds are parsed before anything else runs.
+import { parseWindowBound } from './window-bound';
+
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? undefined : process.argv[i + 1];
@@ -22,10 +25,9 @@ function arg(name: string): string | undefined {
 async function main(): Promise<void> {
   const fromRaw = arg('from');
   const toRaw = arg('to') ?? new Date().toISOString();
-  if (!fromRaw) throw new Error('--from is required (ISO instant)');
-  const from = new Date(fromRaw);
-  const to = new Date(toRaw);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw new Error('--from/--to must be ISO instants');
+  if (!fromRaw) throw new Error('--from is required (ISO instant with Z or an offset)');
+  const from = parseWindowBound(fromRaw, '--from');
+  const to = parseWindowBound(toRaw, '--to');
   if (from >= to) throw new Error('--from must be before --to');
 
   // Set before anything from the application is imported: the config modules read the environment

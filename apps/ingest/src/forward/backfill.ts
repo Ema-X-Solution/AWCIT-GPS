@@ -83,7 +83,8 @@ export async function replayAll(
   maxPasses = MAX_REPLAY_PASSES,
 ): Promise<ReplayTotals> {
   const first = await service.run({ from, to, progress: 'backfill', advanceCursor: true });
-  const totals: ReplayTotals = { ...first, passes: 1 };
+  const attempted = new Set<string>(first.attemptedIds);
+  const totals: ReplayTotals = { ...first, passes: 1, attempted: attempted.size };
   let pending = first.pending;
   while (pending > 0 && totals.passes < maxPasses) {
     const next = await service.run({ from, to, progress: 'backfill', advanceCursor: true });
@@ -97,6 +98,8 @@ export async function replayAll(
     totals.unreadable += next.unreadable;
     totals.unaccounted += next.unaccounted;
     totals.failed += next.failed;
+    for (const id of next.attemptedIds) attempted.add(id);
+    totals.attempted = attempted.size;
     totals.eligible = next.eligible;
     totals.completed = next.completed;
     totals.pending = next.pending;

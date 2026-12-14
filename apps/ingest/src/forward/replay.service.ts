@@ -14,6 +14,8 @@ export interface ReplaySummary {
   eligible: number;
   /** Devices whose window was actually started. */
   attempted: number;
+  /** Which devices were started, so a caller can count distinct devices across passes. */
+  attemptedIds: string[];
   /** Devices read all the way to `to`. */
   completed: number;
   /** Devices not finished: the budget ran out, or their read failed. */
@@ -173,6 +175,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       to: to.toISOString(),
       eligible: 0,
       attempted: 0,
+      attemptedIds: [],
       completed: 0,
       pending: 0,
       unmappedDevices: 0,
@@ -243,6 +246,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               return;
             }
             summary.attempted++;
+            summary.attemptedIds.push(device.id);
             try {
               const result = await this.replayDevice(device, start, to, budget, summary, rejections);
               budget -= result.read;
@@ -510,8 +514,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
           VALUES (${row.deviceId}::uuid, ${backfillFrom}::timestamptz, ${row.completedTo}::timestamptz, now())
           ON CONFLICT (device_id) DO UPDATE
-            SET backfill_from = EXCLUDED.backfill_from,
-                backfill_to = COALESCE(EXCLUDED.backfill_to, device_replay_state.backfill_to),
+            SET backfill_to = CASE
+                  WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                    THEN COALESCE(EXCLUDED.backfill_to, device_replay_state.backfill_to)
+                  ELSE EXCLUDED.backfill_to
+                END,
+                backfill_from = EXCLUDED.backfill_from,
                 updated_at = now()`;
         continue;
       }

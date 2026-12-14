@@ -3,6 +3,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ReplayService, backfillExitCode } from '../src/forward/replay.service';
+import { parseWindowBound } from '../src/forward/window-bound';
 import { TraccarClient } from '../src/forward/traccar-client';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
@@ -378,5 +379,76 @@ run('recovering an outage longer than one lookback', () => {
     expect(after?.pendingSince).toBeNull();
     expect(after?.lastTo).toBeNull();
     expect(after?.backfillFrom?.toISOString()).toBe(from.toISOString());
+  });
+
+  it('does not report success when a window switch fails before anything is read', async () => {
+    const device = await prisma.device.findUniqueOrThrow({ where: { imei: TWIN } });
+    await prisma.deviceReplayState.updateMany({
+      where: { deviceId: device.id },
+      data: { backfillFrom: null, backfillTo: null },
+    });
+    const to = new Date();
+    const newerFrom = new Date(to.getTime() - 3_600_000);
+    const olderTo = new Date(to.getTime() - 4 * 3_600_000);
+    const olderFrom = new Date(olderTo.getTime() - 3 * 3_600_000);
+
+    await replay.run({ from: newerFrom, to, progress: 'backfill', advanceCursor: true });
+
+    const client = app.get(TraccarClient) as unknown as { positions: (...args: any[]) => Promise<any[]> };
+    const original = client.positions;
+    let fail = true;
+    client.positions = async (deviceId: number, windowFrom: Date, windowTo: Date) => {
+      if (deviceId === TWIN_ID && fail) {
+        fail = false;
+        throw new Error('Traccar refused the first request of the new window');
+      }
+      return original(deviceId, windowFrom, windowTo);
+    };
+    try {
+      const failed = await replay.run({ from: olderFrom, to: olderTo, progress: 'backfill', advanceCursor: true });
+      expect(failed.failed).toBeGreaterThanOrEqual(1);
+
+      const recovered = await replay.run({ from: olderFrom, to: olderTo, progress: 'backfill', advanceCursor: true });
+      expect(recovered.read).toBeGreaterThan(0);
+      const after = await prisma.deviceReplayState.findUnique({ where: { deviceId: device.id } });
+      expect(after?.backfillFrom?.toISOString()).toBe(olderFrom.toISOString());
+      expect(after?.backfillTo?.toISOString()).toBe(olderTo.toISOString());
+    } finally {
+      client.positions = original;
+    }
+  });
+
+  it('counts attempted devices across passes, not the first pass only', async () => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 3 * 3_600_000);
+    await prisma.deviceReplayState.updateMany({
+      where: { device: { imei: { in: [LONG, TWIN, MIXED, FUTURE, TX, BROKEN] } } },
+      data: { backfillFrom: null, backfillTo: null },
+    });
+    process.env.REPLAY_MAX_POSITIONS = '1';
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TraccarClient)
+      .useValue({
+        positions: async (deviceId: number, windowFrom: Date) => [position(deviceId, new Date(windowFrom.getTime() + 60_000))],
+        createDevice: async () => null,
+      })
+      .compile();
+    const tight = await moduleRef.init();
+    try {
+      const { replayAll } = await import('../src/forward/backfill');
+      const totals = await replayAll(tight.get(ReplayService), from, to);
+      expect(totals.passes).toBeGreaterThan(1);
+      expect(totals.attempted).toBe(totals.eligible);
+      expect(totals.attempted).toBeGreaterThan(1);
+    } finally {
+      await tight.close();
+      delete process.env.REPLAY_MAX_POSITIONS;
+    }
+  });
+
+  it('refuses a window bound with no zone', () => {
+    expect(() => parseWindowBound('2026-12-15T10:00:00', '--from')).toThrow(/explicit zone/);
+    expect(parseWindowBound('2026-12-15T10:00:00Z', '--from').toISOString()).toBe('2026-12-15T10:00:00.000Z');
+    expect(parseWindowBound('2026-12-15T13:00:00+03:00', '--from').toISOString()).toBe('2026-12-15T10:00:00.000Z');
   });
 });
