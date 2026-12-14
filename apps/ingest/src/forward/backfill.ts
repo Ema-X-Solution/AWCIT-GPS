@@ -84,7 +84,7 @@ export async function replayAll(
 ): Promise<ReplayTotals> {
   const first = await service.run({ from, to, progress: 'backfill', advanceCursor: true });
   const attempted = new Set<string>(first.attemptedIds);
-  const totals: ReplayTotals = { ...first, passes: 1, attempted: attempted.size };
+  const totals: ReplayTotals = { ...first, passes: 1, attempted: attempted.size, attemptedIds: [...attempted] };
   let pending = first.pending;
   while (pending > 0 && totals.passes < maxPasses) {
     const next = await service.run({ from, to, progress: 'backfill', advanceCursor: true });
@@ -100,6 +100,7 @@ export async function replayAll(
     totals.failed += next.failed;
     for (const id of next.attemptedIds) attempted.add(id);
     totals.attempted = attempted.size;
+    totals.attemptedIds = [...attempted];
     totals.eligible = next.eligible;
     totals.completed = next.completed;
     totals.pending = next.pending;

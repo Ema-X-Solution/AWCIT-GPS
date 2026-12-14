@@ -224,6 +224,21 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         });
       }
 
+      // Progress is written as the run goes, not only at the end: a kill in the middle of a long
+      // recovery then costs at most the batch in flight, instead of everything the run had finished.
+      const flushProgress = async (): Promise<void> => {
+        if (!saveProgress) return;
+        if (done.length === 0 && stuck.length === 0 && rejections.size === 0) return;
+        await this.saveProgress(
+          done.splice(0),
+          stuck.splice(0),
+          new Map(rejections),
+          backfill ? (options.from as Date) : null,
+        );
+        rejections.clear();
+        summary.progressSaved = true;
+      };
+
       let budget = this.config.replay.maxPositions;
       for (let i = 0; i < work.length; i += CONCURRENCY) {
         const slice = work.slice(i, i + CONCURRENCY);
@@ -277,6 +292,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             }
           }),
         );
+        if (done.length + stuck.length >= 25) await flushProgress();
         if (budget <= 0) {
           summary.budgetExhausted = true;
           this.log.warn(
@@ -291,10 +307,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       // Pending is what did not finish, whatever the reason: budget, failure, or a window that never
       // started. Derived from the totals so no path can report a fleet as complete when it is not.
       summary.pending = summary.eligible - summary.completed;
-      if (saveProgress) {
-        await this.saveProgress(done, stuck, rejections, backfill ? (options.from as Date) : null);
-        summary.progressSaved = true;
-      }
+      await flushProgress();
       this.log.log(
         `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
           `${summary.pending ? `, ${summary.pending} pending` : ''}, ${summary.unmappedDevices} waiting for a Traccar id, ` +

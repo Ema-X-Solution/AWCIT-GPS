@@ -46,11 +46,39 @@ const fetchWindow = async (a, b) => {
 /** Identity of a record as Traccar reports it: its own id plus the instant it was fixed at. */
 const identity = (p) => `${p.id}@${new Date(p.fixTime).toISOString()}`;
 
+/**
+ * A record returned for a window has to fall inside that window. Checking only that the inner records
+ * appear in the wide window proves nothing about the bounds: a record hours outside its own window
+ * would still be a member of the wide set.
+ */
+const outside = (records, a, b) => {
+  const lower = new Date(a).getTime();
+  const upper = new Date(b).getTime();
+  return records.filter((p) => {
+    const t = new Date(p.fixTime).getTime();
+    return !(t >= lower && t <= upper);
+  });
+};
+
 const outer = await fetchWindow(from, to);
 const inner = await fetchWindow(innerFrom, innerTo);
-const outerSet = new Set(outer.map(identity));
+const outerOutside = outside(outer, from, to);
+const innerOutside = outside(inner, innerFrom, innerTo);
+
+// The inner window must return exactly the outer records whose fixTime falls inside it: no extra
+// record, none missing.
+const expectedInner = new Set(
+  outer
+    .filter((p) => {
+      const t = new Date(p.fixTime).getTime();
+      return t >= new Date(innerFrom).getTime() && t <= new Date(innerTo).getTime();
+    })
+    .map(identity),
+);
 const innerIds = inner.map(identity);
-const missing = innerIds.filter((id) => !outerSet.has(id));
+const innerSet = new Set(innerIds);
+const missingFromInner = [...expectedInner].filter((id) => !innerSet.has(id));
+const extraInInner = innerIds.filter((id) => !expectedInner.has(id));
 
 const report = {
   deviceId: Number(deviceId),
@@ -58,17 +86,30 @@ const report = {
   innerWindow: { from: innerFrom, to: innerTo },
   outerRecords: outer.length,
   innerRecords: inner.length,
-  innerNotInOuter: missing.length,
+  outerOutsideItsWindow: outerOutside.length,
+  innerOutsideItsWindow: innerOutside.length,
+  expectedInnerRecords: expectedInner.size,
+  missingFromInner: missingFromInner.length,
+  extraInInner: extraInInner.length,
   sampleInner: innerIds.slice(0, 3),
-  verdict: inner.length > 0 && missing.length === 0 ? 'PASS' : 'FAIL',
+  verdict:
+    inner.length > 0 &&
+    outerOutside.length === 0 &&
+    innerOutside.length === 0 &&
+    missingFromInner.length === 0 &&
+    extraInInner.length === 0
+      ? 'PASS'
+      : 'FAIL',
 };
 
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 if (report.verdict !== 'PASS') {
-  console.error(
-    inner.length === 0
-      ? 'The inner window returned nothing: the window bounds and the stored times do not agree.'
-      : 'The inner window returned records the wide window does not hold: the windows are inconsistent.',
-  );
+  const reasons = [];
+  if (inner.length === 0) reasons.push('the inner window returned nothing');
+  if (outerOutside.length > 0) reasons.push(`${outerOutside.length} record(s) outside the wide window`);
+  if (innerOutside.length > 0) reasons.push(`${innerOutside.length} record(s) outside the inner window`);
+  if (missingFromInner.length > 0) reasons.push(`${missingFromInner.length} record(s) missing from the inner window`);
+  if (extraInInner.length > 0) reasons.push(`${extraInInner.length} record(s) in the inner window that do not belong`);
+  console.error(`FAIL: ${reasons.join('; ')}`);
   process.exit(2);
 }
