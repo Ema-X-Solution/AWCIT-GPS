@@ -17,6 +17,7 @@ import { ForwardIngest } from './forward/forward-ingest.service';
 import { ForwardListener } from './forward/forward-listener.service';
 import { ReplayService } from './forward/replay.service';
 import { DeviceLinker } from './forward/device-linker.service';
+import { TraccarDirectory } from './forward/traccar-directory';
 import { TraccarClient } from './forward/traccar-client';
 
 @Module({
@@ -37,6 +38,7 @@ import { TraccarClient } from './forward/traccar-client';
     // The Traccar forward path: the endpoint the forwarder posts to, and the replay job that reads
     // what the endpoint never received. Both feed the same pipeline as the device socket above.
     { provide: TraccarClient, useFactory: () => new TraccarClient(forwardConfig()) },
+    TraccarDirectory,
     ForwardIngest,
     ReplayService,
     DeviceLinker,

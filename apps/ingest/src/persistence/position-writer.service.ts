@@ -25,10 +25,12 @@ export class PositionWriter {
    * Stores records and returns how many rows were inserted.
    *
    * Duplicates are ignored, so a device resend, a forwarder retry and a replay of the same record
-   * are all safe: the primary key is (device, time, fingerprint), so the same record delivered twice
-   * is one row while two different records at one instant are two. A forwarded record also carries
-   * Traccar's position id, unique together with its time. The caller can tell how many of its
-   * records were already known from `records.length - returned`.
+   * are all safe. The identity is the fingerprint; the database enforces it with `ON CONFLICT DO
+   * NOTHING`, which is what makes two replays of the same record race safely. Until the phase-2 key
+   * change the primary key is still (device, time), so two *different* records inside one
+   * millisecond still collapse into one row - a known limitation that phase 2 closes. A forwarded
+   * record also carries Traccar's position id, unique together with its time. The caller can tell how
+   * many of its records were already known from `records.length - returned`.
    */
   async save(device: KnownDevice, records: IngestRecord[]): Promise<number> {
     if (records.length === 0) return 0;

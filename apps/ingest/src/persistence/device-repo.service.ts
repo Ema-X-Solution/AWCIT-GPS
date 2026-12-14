@@ -44,13 +44,25 @@ export class DeviceRepo {
     return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
   }
 
-  /** Every enabled device Traccar has an id for: the replay job's work list. */
-  async listForReplay(): Promise<Array<{ imei: string; traccarDeviceId: number }>> {
+  /** Every enabled device Traccar has an id for: the replay job's work list, keyed by our own id. */
+  async listForReplay(): Promise<Array<{ id: string; imei: string; traccarDeviceId: number }>> {
     const rows = await this.prisma.device.findMany({
       where: { enabled: true, traccarDeviceId: { not: null } },
-      select: { imei: true, traccarDeviceId: true },
+      select: { id: true, imei: true, traccarDeviceId: true },
     });
-    return rows.map((r) => ({ imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
+    return rows.map((r) => ({ id: r.id, imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
+  }
+
+  /**
+   * Enabled devices with no Traccar id. The replay job cannot ask Traccar about these, so their
+   * positions are invisible to it; they are recorded as waiting for recovery rather than skipped.
+   */
+  async listUnmapped(): Promise<Array<{ id: string; imei: string }>> {
+    return this.prisma.device.findMany({
+      where: { enabled: true, traccarDeviceId: null },
+      select: { id: true, imei: true },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   async touch(deviceId: string): Promise<void> {

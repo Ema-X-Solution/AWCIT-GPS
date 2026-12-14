@@ -115,6 +115,7 @@ model Device {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  replayState DeviceReplayState?
 
   @@index([vehicleId])
   @@map("devices")
@@ -448,10 +449,23 @@ model RawPacket {
 
 /// Where the replay job got to. Durable so a restart continues instead of re-reading the whole
 /// retention window, and so two processes cannot drift apart.
-model ReplayState {
-  id        String   @id @default("default")
-  lastTo    DateTime @map("last_to") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+// Recovery progress, one row per device.
+//
+// A single fleet-wide cursor makes one device everybody's problem: an unlinked or broken device holds
+// the window open for the other 499, which then re-read the same positions every run. Per device,
+// each one carries its own position, an unlinked device keeps its own window open, and a failure
+// only stops that device.
+model DeviceReplayState {
+  deviceId     String    @id @map("device_id") @db.Uuid
+  // Last instant this device was read up to. NULL until it has been replayed once.
+  lastTo       DateTime? @map("last_to") @db.Timestamptz(3)
+  // When recovery for this device could not run (no Traccar id yet, or a failed read). The next
+  // successful run starts from here, so an outage longer than the lookback is still recovered whole.
+  pendingSince DateTime? @map("pending_since") @db.Timestamptz(3)
+  lastError    String?   @map("last_error")
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@map("replay_state")
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("device_replay_state")
 }

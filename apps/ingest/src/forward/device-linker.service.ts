@@ -2,14 +2,19 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { DeviceRepo } from '../persistence/device-repo.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { TraccarClient } from './traccar-client';
+import { TraccarDirectory } from './traccar-directory';
 
 export interface LinkSummary {
   /** Devices that had no Traccar id when the run started. */
   unlinked: number;
-  /** Ids learned this run. */
+  /** Devices that now have one. */
   linked: number;
-  /** Devices Traccar already had, so no id could be learned from the create. */
-  alreadyKnown: number;
+  /** Ids read straight from Traccar's device table, without creating anything. */
+  foundInDirectory: number;
+  /** Ids learned from a create Traccar accepted. */
+  created: number;
+  /** Traccar held the IMEI but its table could not be read, so no id could be learned this run. */
+  mappingUnresolved: number;
   /** Devices whose create failed and will be retried. */
   failed: number;
 }
@@ -18,14 +23,21 @@ export interface LinkSummary {
 const BATCH = 100;
 
 /**
- * Gives every device a Traccar id at registration time, before it ever reports.
+ * Gives every device a Traccar id, and keeps it there, before the device ever reports.
  *
  * Without this, a device commissioned while our API was down has no id, and the replay job - which
- * asks Traccar for positions per device id - cannot see it at all: its first positions would sit in
- * Traccar's buffer unrecoverable until the device happened to report again after the API came back.
+ * asks Traccar for positions per device id - cannot see it at all: its positions sit in Traccar's
+ * buffer unrecoverable until the device happens to report again after the API comes back. A fleet
+ * that never reports again would therefore never be recovered, which is the case this exists for.
  *
- * The run is idempotent: Traccar answers 400 for an IMEI it already holds, which creates no second
- * device, and the id for that case comes from the forward path when the device first reports.
+ * So the id is resolved from Traccar's own table, not from a new position:
+ *   1. read `tc_devices` by IMEI (read-only, no API call);
+ *   2. if it is absent, create the device through the API;
+ *   3. if the create says Traccar already holds that IMEI, read the table again for the id.
+ * Step 3 is the branch that used to give up and wait for a report. It no longer does.
+ *
+ * The run is idempotent: an IMEI Traccar already holds creates no second device, and storing the
+ * same id twice is a no-op.
  */
 @Injectable()
 export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
@@ -37,6 +49,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly devices: DeviceRepo,
     private readonly client: TraccarClient,
+    private readonly directory: TraccarDirectory,
   ) {}
 
   onModuleInit(): void {
@@ -61,32 +74,67 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   }
 
   async run(): Promise<LinkSummary> {
-    const summary: LinkSummary = { unlinked: 0, linked: 0, alreadyKnown: 0, failed: 0 };
+    const summary: LinkSummary = {
+      unlinked: 0,
+      linked: 0,
+      foundInDirectory: 0,
+      created: 0,
+      mappingUnresolved: 0,
+      failed: 0,
+    };
     if (!this.config.replay.enabled || this.running) return summary;
     this.running = true;
     try {
       const pending = await this.devices.listUnlinked(BATCH);
       summary.unlinked = pending.length;
+      if (pending.length === 0) return summary;
+
+      // One table read for the whole batch. A device Traccar already knows needs no create at all.
+      const known = await this.directory.findIds(pending.map((d) => d.imei)).catch((err: Error) => {
+        this.log.warn(`Could not read Traccar's device table: ${err.message}`);
+        return new Map<string, number>();
+      });
+
       for (const device of pending) {
+        const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true };
+        const fromDirectory = known.get(device.imei);
+        if (fromDirectory !== undefined) {
+          await this.devices.rememberTraccarId(target, fromDirectory);
+          summary.linked++;
+          summary.foundInDirectory++;
+          continue;
+        }
         try {
-          const id = await this.client.createDevice(device.imei, device.name);
-          if (id === null) {
-            // Traccar already has this IMEI. The forward path fills the id in when it reports.
-            summary.alreadyKnown++;
+          const created = await this.client.createDevice(device.imei, device.name);
+          if (created !== null) {
+            await this.devices.rememberTraccarId(target, created);
+            summary.linked++;
+            summary.created++;
             continue;
           }
-          await this.devices.rememberTraccarId(
-            { id: device.id, imei: device.imei, vehicleId: null, enabled: true },
-            id,
-          );
+          // Traccar refused the create because it already holds this IMEI. That is exactly the
+          // device whose id we need, so read its table for the row the API would not hand over.
+          const found = await this.directory.findIds([device.imei]);
+          const id = found.get(device.imei);
+          if (id === undefined) {
+            summary.mappingUnresolved++;
+            this.log.warn(`Traccar holds ${device.imei} but its device table did not return an id; will retry`);
+            continue;
+          }
+          await this.devices.rememberTraccarId(target, id);
           summary.linked++;
+          summary.foundInDirectory++;
         } catch (err) {
           summary.failed++;
           this.log.warn(`Could not link ${device.imei}: ${(err as Error).message}`);
         }
       }
-      if (summary.linked || summary.failed) {
-        this.log.log(`Linked ${summary.linked} device(s) to Traccar, ${summary.alreadyKnown} already known, ${summary.failed} failed`);
+      if (summary.linked || summary.failed || summary.mappingUnresolved) {
+        this.log.log(
+          `Linked ${summary.linked} of ${summary.unlinked} unlinked device(s): ` +
+            `${summary.foundInDirectory} from Traccar's table, ${summary.created} created; ` +
+            `${summary.mappingUnresolved} unresolved, ${summary.failed} failed`,
+        );
       }
       return summary;
     } finally {

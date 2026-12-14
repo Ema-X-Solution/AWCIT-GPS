@@ -20,6 +20,11 @@ export interface ForwardConfig {
   maxBodyBytes: number;
   /** How often devices registered without a Traccar id are linked to one. */
   linkIntervalMs: number;
+  /**
+   * Traccar's own PostgreSQL, read-only, used only to map an IMEI to Traccar's device id. Its REST
+   * device list is broken on 6.18.1 with a service-account token, so this is the reliable path.
+   */
+  traccarDbUrl: string;
   replay: {
     enabled: boolean;
     /** Traccar's own API, bound to loopback. */
@@ -55,6 +60,7 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     port: readInt(env, 'FORWARD_PORT', 5030),
     maxBodyBytes: readInt(env, 'FORWARD_MAX_BODY_BYTES', 1_000_000),
     linkIntervalMs: readInt(env, 'LINK_INTERVAL_SECONDS', 30) * 1000,
+    traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     replay: {
       // A replay run without a token could only read a Traccar with authentication switched off,
       // which is the opposite of how this is deployed. Off unless both are configured.

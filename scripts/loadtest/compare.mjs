@@ -66,6 +66,11 @@ const count = (list) => {
 };
 
 const rows = [];
+// Four separate outcomes, because they have four different causes and four different fixes:
+//   missingMapping  - our device has no Traccar id, so nothing could be asked of Traccar at all
+//   missingInTraccar- the record was sent and Traccar does not hold it (a Traccar-side loss)
+//   missingInUs     - Traccar holds it and our database does not (our loss, or a replay that has not run)
+//   queryFailed     - Traccar could not be asked, so the row is unknown rather than lost
 const totals = {
   devices: devices.length,
   sent: 0,
@@ -77,7 +82,7 @@ const totals = {
   extraInUs: 0,
   duplicatedInUs: 0,
   duplicatedInTraccar: 0,
-  noTraccarLink: 0,
+  missingMapping: 0,
   queryFailed: 0,
 };
 
@@ -94,21 +99,29 @@ for (const device of devices) {
     extraInUs: 0,
     duplicatedInUs: 0,
     duplicatedInTraccar: 0,
+    missingMapping: 0,
+    queryFailed: 0,
     note: '',
   };
 
   // What Traccar holds, by fingerprint, with frequencies.
   const theirs = new Map();
+  let asked = false;
   if (device.traccarDeviceId === null) {
-    row.note = 'no Traccar link yet: never forwarded, nothing to replay';
-    totals.noTraccarLink++;
+    // Not a loss and not a match: we cannot ask Traccar about a device it has no id for. Counted on
+    // its own so it is never read as either.
+    row.note = 'no Traccar id: missing mapping, nothing could be asked of Traccar';
+    row.missingMapping = 1;
+    totals.missingMapping++;
   } else {
     const url = `${traccar}/api/positions?deviceId=${device.traccarDeviceId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
     const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
     if (!res.ok) {
-      row.note = `Traccar answered ${res.status}`;
+      row.note = `Traccar answered ${res.status}: query failed, row unknown`;
+      row.queryFailed = 1;
       totals.queryFailed++;
     } else {
+      asked = true;
       const positions = await res.json();
       const fingerprints = [];
       for (const p of positions) {
@@ -167,8 +180,10 @@ for (const device of devices) {
   row.matched = matched;
   row.missingInUs = missingInUs;
   row.extraInUs = extraInUs;
-  // What the simulator sent that Traccar never stored, matched by time.
-  if (row.sent > 0) {
+  // What the simulator sent that Traccar never stored. Only meaningful when Traccar was actually
+  // asked and answered: an unmapped device or a failed query would otherwise show up as a Traccar
+  // loss, which is a different problem with a different fix.
+  if (row.sent > 0 && asked) {
     const traccarTimes = new Set();
     for (const ts of theirs.keys()) traccarTimes.add(ts);
     // Timestamp-level comparison is only possible when the fingerprints line up, so a shortfall in
@@ -189,13 +204,13 @@ for (const device of devices) {
 }
 
 const header =
-  '| Device | Traccar id | Sent | In Traccar | In our DB | Matched | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Note |';
-const rule = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+  '| Device | Traccar id | Sent | In Traccar | In our DB | Matched | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Missing mapping | Query failed | Note |';
+const rule = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
 const body = rows.map(
   (r) =>
-    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matched} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.note || ''} |`,
+    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matched} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.missingMapping} | ${r.queryFailed} | ${r.note || ''} |`,
 );
-const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matched}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | ${totals.noTraccarLink} without a link, ${totals.queryFailed} failed |`;
+const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matched}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | **${totals.missingMapping}** | **${totals.queryFailed}** | |`;
 
 const md = [
   '# Record-level comparison',
@@ -209,6 +224,9 @@ const md = [
   '',
   'Missing in Traccar is a count only: a record that Traccar never stored cannot be attributed to a',
   'specific row without its fingerprint, so it is reported as a shortfall against what the simulator sent.',
+  '',
+  'The four failure outcomes are kept apart: missing mapping (we had no Traccar id to ask about),',
+  'missing in Traccar (sent, not held), missing in us (held, not stored by us), query failed (unknown).',
   '',
 ].join('\n');
 
