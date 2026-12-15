@@ -1,4 +1,5 @@
 import { Body, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, BadRequestException } from '@nestjs/common';
+import { Transform } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsString, IsUUID, MinLength } from 'class-validator';
 import { hashPassword } from '@awcit/core';
 import { AdminOnly } from '../auth/auth.guard';
@@ -14,6 +15,8 @@ class SetUserVehiclesDto {
  * returned in the clear, and the response carries the account, not the password.
  */
 class CreateUserDto {
+  /** An address pasted with a trailing space is the same address; trim it before it is validated. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsEmail() email!: string;
   @IsString() @MinLength(8) password!: string;
   @IsIn(['admin', 'viewer']) role: 'admin' | 'viewer' = 'viewer';
