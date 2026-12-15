@@ -245,6 +245,7 @@ const contentProof = (row, theirs) => {
     latitude: Number(row.lat),
     longitude: Number(row.lon),
     speedKmh: Number(row.speed_kmh),
+    gpsValid: p.gpsValid,
     attributes: rowAttributes,
   };
 };
@@ -258,6 +259,7 @@ const classify = (row, theirs) => {
     latitude: row.lat,
     longitude: row.lon,
     speedKmh: row.speed_kmh,
+    gpsValid: row.gps_valid,
     attributes: row.attributes ?? {},
   };
   // The target: the current rule, from the row's own content with one time.
@@ -416,7 +418,7 @@ const addSample = (kind, row) => {
 if (phase === 'classify') {
   for (;;) {
     const work = await prisma.$queryRawUnsafe(
-      `SELECT w.id, w.device_id, w.ts, w.fingerprint, p.lat, p.lon, p.speed_kmh, p.attributes,
+      `SELECT w.id, w.device_id, w.ts, w.fingerprint, p.lat, p.lon, p.speed_kmh, p.gps_valid, p.attributes,
               p.traccar_position_id, d.imei
          FROM ${WORK} w
          JOIN positions p ON p.device_id = w.device_id AND p.ts = w.ts

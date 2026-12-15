@@ -56,7 +56,7 @@ export class PositionWriter {
         );
       }
     }
-    const fresh = await this.withoutLegacyDuplicates(device, records);
+    const { fresh, enrich } = await this.withoutLegacyDuplicates(device, records);
     const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
     // The rows and their receipts go in one transaction, and the receipt is never written on its own.
     // A receipt says "we hold this Traccar position" and it is what authorises Traccar's retention to
@@ -97,16 +97,38 @@ export class PositionWriter {
       }));
     }
     const [inserted] = await this.prisma.$transaction(statements);
+    // A record the socket delivered carries sensors the forward path never sees (odometer, battery
+    // current, a digital input). When that record is a duplicate of a row already stored, its own
+    // values would be lost, so the keys the row lacks are filled in. The row's existing values win:
+    // the merge never overwrites what is already evidence.
+    if (enrich.length > 0) await this.enrichAttributes(device, enrich);
     return inserted.count;
   }
 
+  /** Fill attribute keys a stored row lacks, in one transaction, without touching the ones it has. */
+  private async enrichAttributes(
+    device: KnownDevice,
+    enrich: Array<{ ts: Date; fingerprint: string; attributes: Record<string, AttributeValue> }>,
+  ): Promise<void> {
+    await this.prisma.$transaction(enrich.map((e) => this.prisma.$executeRaw`
+      UPDATE positions SET attributes = ${JSON.stringify(e.attributes)}::jsonb || attributes
+       WHERE device_id = ${device.id}::uuid AND ts = ${e.ts} AND fingerprint = ${e.fingerprint}`));
+  }
+
   /** One indexed batch lookup for both historical encodings. */
-  private async withoutLegacyDuplicates(device: KnownDevice, records: IngestRecord[]): Promise<IngestRecord[]> {
+  private async withoutLegacyDuplicates(
+    device: KnownDevice,
+    records: IngestRecord[],
+  ): Promise<{
+    fresh: IngestRecord[];
+    enrich: Array<{ ts: Date; fingerprint: string; attributes: Record<string, AttributeValue> }>;
+  }> {
     const legacy = await this.prisma.position.findMany({
       where: { deviceId: device.id, ts: { in: records.map((r) => r.timestamp) } },
       select: { fingerprint: true, ts: true, deviceTime: true, lat: true, lon: true, speedKmh: true, attributes: true },
     });
-    if (legacy.length === 0) return records;
+    const enrich: Array<{ ts: Date; fingerprint: string; attributes: Record<string, AttributeValue> }> = [];
+    if (legacy.length === 0) return { fresh: records, enrich };
     const byTime = new Map<number, typeof legacy>();
     for (const row of legacy) {
       const time = row.ts.getTime();
@@ -114,7 +136,7 @@ export class PositionWriter {
       if (group) group.push(row);
       else byTime.set(time, [row]);
     }
-    return records.filter((record) => {
+    const fresh = records.filter((record) => {
       const group = byTime.get(record.timestamp.getTime());
       if (!group) return true;
       let arrivingV2: string | undefined;
@@ -123,7 +145,7 @@ export class PositionWriter {
       const v2 = () => (arrivingV2 ??= positionFingerprintV2(identity(device, record)));
       const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
       const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
-      return !group.some((row) => {
+      const matched = group.find((row) => {
         // A six-place digest alone cannot distinguish adjacent fixes.
         if (!sameContent(row, record)) return false;
         if (row.fingerprint === 'legacy') return true;
@@ -141,10 +163,23 @@ export class PositionWriter {
         // A row written before v2, by either path. Two ways to prove it is this record: its own
         // content reconstructs its own hash (a v1 row of exactly this content, whichever attributes
         // that path used), or the arriving record reconstructs it (same path, same attribute set).
-        if (v1HashesOfRow(device, row).includes(row.fingerprint)) return true;
+        //
+        // The self-rebuild proves what the row is, not what arrived: the row's hash was built from the
+        // row's own device time, so a record that carries a different one is a different record even
+        // when everything else matches. Without this guard a v1 row swallowed a record whose device
+        // time had moved, and the receipt written for the excluded record told retention it could
+        // delete Traccar's copy of a record we do not hold.
+        if (v1HashesOfRow(device, row).includes(row.fingerprint)) {
+          return (row.deviceTime ?? row.ts).getTime() === (record.deviceTime ?? record.timestamp).getTime();
+        }
         return row.fingerprint === v1Seven() || row.fingerprint === v1Six();
       });
+      if (!matched) return true;
+      const extra = missingAttributes(matched.attributes, record.attributes);
+      if (extra) enrich.push({ ts: matched.ts, fingerprint: matched.fingerprint, attributes: extra });
+      return false;
     });
+    return { fresh, enrich };
   }
 }
 
@@ -175,6 +210,7 @@ function identity(device: KnownDevice, record: IngestRecord) {
     latitude: record.latitude,
     longitude: record.longitude,
     speedKmh: record.speedKmh,
+    gpsValid: record.gpsValid,
     attributes: record.attributes,
   };
 }
@@ -200,4 +236,23 @@ function v1HashesOfRow(
     attributes: (row.attributes ?? {}) as Record<string, AttributeValue>,
   };
   return [positionFingerprint(asStored), previousPositionFingerprint(asStored)];
+}
+
+/**
+ * The attribute keys the arriving record has and the stored row does not.
+ *
+ * Only the missing ones: a key both carry keeps the value the row already holds, so a merge can add
+ * evidence but never rewrite it. Returns null when there is nothing to add.
+ */
+function missingAttributes(
+  stored: unknown,
+  incoming: Record<string, AttributeValue> | undefined,
+): Record<string, AttributeValue> | null {
+  if (!incoming) return null;
+  const have = (stored ?? {}) as Record<string, AttributeValue>;
+  const extra: Record<string, AttributeValue> = {};
+  for (const [key, value] of Object.entries(incoming)) {
+    if (!(key in have) && value !== null && value !== undefined) extra[key] = value;
+  }
+  return Object.keys(extra).length > 0 ? extra : null;
 }

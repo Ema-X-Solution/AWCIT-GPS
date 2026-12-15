@@ -26,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
-const { positionFingerprint, isUnverifiedFingerprint, unverifiedIdentityHash } = require('../../packages/core/dist/index.js');
+const { positionFingerprintV2, isUnverifiedFingerprint, unverifiedIdentityHash } = require('../../packages/core/dist/index.js');
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -48,6 +48,8 @@ if (!from || !to) {
 }
 
 const psql = (sql) => execFileSync('psql', [db, '-t', '-A', '-F', ',', '-c', sql], { encoding: 'utf8' }).trim();
+// The row read below carries a JSON column, which contains commas: tab separated, one column per tab.
+const psqlTab = (sql) => execFileSync('psql', [db, '-t', '-A', '-F', '\t', '-c', sql], { encoding: 'utf8' }).trim();
 
 /** Identity of a record: the device and the instant it reported. */
 const key = (imei, tsMs) => `${imei}|${tsMs}`;
@@ -86,7 +88,7 @@ if (samplesPath) {
       // make the same round trip for the doubles to agree exactly.
       const speedKmh = (row.kmh / 1.852) * 1.852;
       const k = row.attrs
-        ? positionFingerprint({
+        ? positionFingerprintV2({
             imei: row.imei,
             deviceTime: new Date(row.ts),
             fixTime: new Date(row.ts),
@@ -239,7 +241,7 @@ for (const device of devices) {
         if (typeof p.attributes?.io113 === 'number') attributes.batteryLevelPct = p.attributes.io113;
         if (typeof p.attributes?.rssi === 'number') attributes.gsmSignal = p.attributes.rssi;
         const k = useContent
-          ? positionFingerprint({
+          ? positionFingerprintV2({
               imei: device.imei,
               deviceTime: new Date(p.deviceTime ?? p.fixTime),
               fixTime: new Date(p.fixTime),
@@ -261,20 +263,36 @@ for (const device of devices) {
   // identities above.
   const ours = new Map();
   const oursUnverified = new Map();
-  for (const line of psql(
-    `SELECT p.ts, p.fingerprint FROM positions p JOIN devices d ON d.id = p.device_id ` +
+  for (const line of psqlTab(
+    `SELECT p.ts, p.fingerprint, coalesce(p.device_time, p.ts), p.lat, p.lon, p.speed_kmh,
+            p.gps_valid, p.attributes
+       FROM positions p JOIN devices d ON d.id = p.device_id ` +
       `WHERE d.imei = '${device.imei}' AND p.ts >= '${from}' AND p.ts <= '${to}'`,
   )
     .split('\n')
     .filter(Boolean)) {
-    const [ts, fingerprint] = line.split(',');
+    const [ts, fingerprint, deviceTime, lat, lon, speedKmh, gpsValid, attributes] = line.split('\t');
     if (!fingerprint) continue;
     if (isUnverifiedFingerprint(fingerprint)) {
       const body = unverifiedIdentityHash(fingerprint);
       if (body) oursUnverified.set(body, (oursUnverified.get(body) ?? 0) + 1);
       continue;
     }
-    const k = useContent ? fingerprint : key(device.imei, new Date(ts).getTime());
+    // The row is keyed by rebuilding its identity with the current rule, so a v1 row and a v2 row of
+    // the same record land on the same key. Keying by the stored value would report every v1 row as
+    // missing and every v2 row as extra, which is a version difference, not a delivery problem.
+    const k = useContent
+      ? positionFingerprintV2({
+          imei: device.imei,
+          deviceTime: new Date(deviceTime),
+          fixTime: new Date(ts),
+          latitude: Number(lat),
+          longitude: Number(lon),
+          speedKmh: Number(speedKmh),
+          gpsValid: gpsValid === 't',
+          attributes: JSON.parse(attributes || '{}'),
+        })
+      : key(device.imei, new Date(ts).getTime());
     ours.set(k, (ours.get(k) ?? 0) + 1);
   }
   for (const [k, n] of ours) if (n > 1) row.duplicatedInUs += n - 1;

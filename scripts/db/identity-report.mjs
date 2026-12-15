@@ -42,12 +42,12 @@ const [row] = await prisma.$queryRawUnsafe(`
   SELECT count(*)::int AS total,
          count(*) FILTER (WHERE fingerprint ~ '^v2:[0-9a-f]{64}$')::int AS "v2",
          count(*) FILTER (WHERE fingerprint ~ '^[0-9a-f]{64}$')::int AS "verified",
-         count(*) FILTER (WHERE fingerprint ~ '^unverified:v1:[0-9a-f]{64}$')::int AS "unverified",
+         count(*) FILTER (WHERE fingerprint ~ '^unverified:v1:(v2:)?[0-9a-f]{64}$')::int AS "unverified",
          count(*) FILTER (WHERE fingerprint IS NULL OR fingerprint = 'legacy')::int AS "unverifiable",
          count(*) FILTER (WHERE fingerprint IS NOT NULL AND fingerprint <> 'legacy'
                             AND fingerprint !~ '^v2:[0-9a-f]{64}$'
                             AND fingerprint !~ '^[0-9a-f]{64}$'
-                            AND fingerprint !~ '^unverified:v1:[0-9a-f]{64}$')::int AS "malformed",
+                            AND fingerprint !~ '^unverified:v1:(v2:)?[0-9a-f]{64}$')::int AS "malformed",
          count(*) FILTER (WHERE device_time IS NULL)::int AS "noDeviceTime",
          count(*) FILTER (WHERE fingerprint LIKE 'unverified:v1:%' AND device_time IS NOT NULL)::int AS "unverifiedWithDeviceTime"
     FROM positions`);
@@ -60,7 +60,6 @@ const prefixed = await prisma.$queryRawUnsafe(
 const malformedPrefixes = prefixed.filter((r) => !isUnverifiedFingerprint(r.fingerprint)).length;
 
 const kinds = {
-  v2: Number(row.v2),
   v2: Number(row.v2),
   verified: Number(row.verified),
   unverified: Number(row.unverified),

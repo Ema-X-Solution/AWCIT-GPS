@@ -7,6 +7,7 @@ import { TeltonikaSession } from '../src/adapters/teltonika/teltonika.session';
 import { toForwardRecord } from '../src/forward/traccar-payload';
 import { FrameHandler } from '../src/processing/frame-handler.service';
 import { DeviceRepo } from '../src/persistence/device-repo.service';
+import { RawPackets } from '../src/persistence/raw-packet.service';
 import { buildPacket, loginPacket } from './helpers';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
@@ -488,14 +489,15 @@ run('one record delivered by both paths', () => {
 
     // The second record is not lost: the socket writes the bytes of every packet it accepts to
     // raw_packets before any record reaches the writer.
-    const stored: string[] = [];
     const devices = new DeviceRepo(service);
+    const rawPackets = new RawPackets(service);
+    await prisma.$executeRawUnsafe('DELETE FROM raw_packets WHERE imei = $1', IMEI_FORWARD);
     const handler = new FrameHandler(
       devices,
       writer,
       { update: async () => null } as never,
       { vehicleUpdated: async () => {} } as never,
-      { store: async (_imei: string, hex: string) => { stored.push(hex); } } as never,
+      rawPackets,
       { process: async () => {} } as never,
     );
     const known = await devices.findByImei(IMEI_FORWARD);
@@ -512,8 +514,11 @@ run('one record delivered by both paths', () => {
         if (frame.kind === 'records') await handler.handle(frame, known, IMEI_FORWARD);
       }
     }
-    expect(stored).toHaveLength(2);
-    expect(stored[0]).not.toBe(stored[1]);
+    const rawRows = await prisma.$queryRawUnsafe(
+      'SELECT hex FROM raw_packets WHERE imei = $1 ORDER BY id', IMEI_FORWARD,
+    ) as Array<{ hex: string }>;
+    expect(rawRows).toHaveLength(2);
+    expect(rawRows[0].hex).not.toBe(rawRows[1].hex);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
@@ -574,9 +579,10 @@ run('one record delivered by both paths', () => {
     expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
-  it('drops the socket-only sensor data when Traccar arrives first, and keeps it in the raw frame', async () => {
-    // What the row holds is the row that was written first. The forwarded record carries the five
-    // identity values and nothing else, so the odometer and the battery current are not on the row.
+  it('keeps the socket-only sensor data when Traccar arrives first', async () => {
+    // The forwarded record carries the five identity values and nothing else, so the row it writes has
+    // no odometer and no battery current. The socket copy of the same record is a duplicate, and its
+    // extra values are filled into the row instead of being thrown away.
     const forwarded = forwardRecord({ id: 900004 });
     expect(await writer.save(device, [forwarded])).toBe(1);
     const socket = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
@@ -584,8 +590,8 @@ run('one record delivered by both paths', () => {
     expect(await writer.save(device, [socket])).toBe(0);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     const attributes = row.attributes as Record<string, unknown>;
-    expect(attributes.io_68).toBeUndefined();
-    expect(attributes.totalOdometerM).toBeUndefined();
+    expect(attributes.io_68).toBe(120);
+    expect(attributes.totalOdometerM).toBe(12345);
     expect(attributes.externalVoltageMv).toBe(12400);
   });
 
@@ -604,6 +610,74 @@ run('one record delivered by both paths', () => {
     const d = socketRecord({ io1: [[239, 0], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100]] });
     expect(await writer.save(device, [c, d])).toBe(2);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
+  it('does not let a v1 row swallow a record with a different device time', async () => {
+    // The row's hash was built from the row's own device time. A record carrying another one is a
+    // different record and must be stored, with its own receipt, or retention would later delete
+    // Traccar's copy of a record we do not hold.
+    await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+    const at = (offsetMs: number) => new Date(TS + offsetMs);
+    const base = socketRecord();
+    const identityOf = (deviceTime: Date) => ({
+      imei: IMEI_FORWARD, deviceTime, fixTime: at(0), latitude: base.latitude,
+      longitude: base.longitude, speedKmh: base.speedKmh, gpsValid: base.gpsValid, attributes: base.attributes,
+    });
+    await prisma.position.create({
+      data: {
+        deviceId: device.id, vehicleId: device.vehicleId, ts: base.timestamp, lat: base.latitude,
+        lon: base.longitude, speedKmh: base.speedKmh, heading: base.heading, altitude: base.altitude,
+        satellites: base.satellites, gpsValid: base.gpsValid, attributes: base.attributes,
+        fingerprint: positionFingerprint(identityOf(at(0))), deviceTime: null,
+      },
+    });
+    // Same device time: a duplicate, and no receipt of its own.
+    expect(await writer.save(device, [{ ...base, deviceTime: at(0) }])).toBe(0);
+    // Five seconds later: a different record, stored, with its receipt.
+    expect(await writer.save(device, [{ ...base, deviceTime: at(5000), traccarPositionId: 900010n }])).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+    const receipts = await prisma.traccarReceipt.findMany({ where: { deviceId: device.id } });
+    expect(receipts.map((r) => Number(r.traccarPositionId))).toEqual([900010]);
+    // A v2 row behaves the same way.
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+    await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+    expect(await writer.save(device, [base])).toBe(1);
+    expect(await writer.save(device, [{ ...base, deviceTime: at(5000) }])).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
+  it('keeps a valid fix that arrives after an invalid one at the same instant', async () => {
+    // Same instant, same zero speed, same coordinates: only the fix separates them, and the fix is part
+    // of the identity, so neither order loses the valid record and neither invents a duplicate.
+    const invalid = socketRecord({ sats: 0 });
+    const valid = socketRecord({ sats: 9 });
+    expect(invalid.speedKmh).toBe(0);
+    expect(await writer.save(device, [invalid])).toBe(1);
+    expect(await writer.save(device, [valid])).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+    expect(await writer.save(device, [valid])).toBe(1);
+    expect(await writer.save(device, [invalid])).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
+  it('fills the sensors a duplicate record carries and the stored row lacks', async () => {
+    // Forward first: the row has the five values and nothing else. Then the socket record with odometer
+    // and battery current arrives as a duplicate: its values are added, the row's own are untouched.
+    expect(await writer.save(device, [forwardRecord({ id: 900011 })])).toBe(1);
+    const socket = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
+    expect(await writer.save(device, [socket])).toBe(0);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    const attributes = row.attributes as Record<string, unknown>;
+    expect(attributes.io_68).toBe(120);
+    expect(attributes.totalOdometerM).toBe(12345);
+    expect(attributes.externalVoltageMv).toBe(12400);
+    // The socket-first order reaches the same place.
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+    expect(await writer.save(device, [socket])).toBe(1);
+    expect(await writer.save(device, [forwardRecord({ id: 900012 })])).toBe(0);
+    const [again] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect((again.attributes as Record<string, unknown>).io_68).toBe(120);
   });
 
   it('writes the v2 identity, and one row for one record', async () => {

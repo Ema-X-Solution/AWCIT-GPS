@@ -21,6 +21,12 @@ export interface PositionIdentity {
   longitude: number;
   /** Device speed in km/h. */
   speedKmh: number;
+  /**
+   * Whether the record has a usable fix. Part of the identity because the rule that decides it is the
+   * same on both paths, and because two records at one instant with the same zero speed but different
+   * fixes (no satellites against nine) are different records: one has a position and one does not.
+   */
+  gpsValid?: boolean;
   attributes?: Record<string, AttributeValue>;
 }
 
@@ -124,6 +130,7 @@ export function positionFingerprintV2(identity: PositionIdentity): string {
     identity.latitude.toFixed(7),
     identity.longitude.toFixed(7),
     identity.speedKmh.toFixed(3),
+    identity.gpsValid === false ? 'invalid' : 'valid',
     identityAttributes(identity.attributes),
   ].join('|');
   return `${FINGERPRINT_V2_PREFIX}${createHash('sha256').update(canonical).digest('hex')}`;

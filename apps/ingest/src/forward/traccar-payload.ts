@@ -149,6 +149,7 @@ export function toForwardRecord(
       latitude,
       longitude,
       speedKmh: fix.speedKmh,
+      gpsValid: fix.gpsValid,
       attributes,
     }),
     // 0 means Traccar had not stored the row yet when it forwarded it.
