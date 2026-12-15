@@ -129,7 +129,7 @@ model Device {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  modelEntry DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  modelEntry DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   identifiers DeviceIdentifier[]
   replayState DeviceReplayState?
   replayRejections ReplayRejection[]
@@ -175,7 +175,7 @@ model DeviceModelCatalog {
   notes        String?
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  protocol Protocol @relation(fields: [protocolId], references: [id], onDelete: Cascade)
+  protocol Protocol @relation(fields: [protocolId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   devices  Device[]
 
   @@unique([protocolId, manufacturer, model])
@@ -186,7 +186,7 @@ model DeviceModelCatalog {
 /// is the comparison key and keeps leading zeros. One (type, normalized) belongs to exactly one
 /// live device, which is what stops two devices claiming one identifier.
 model DeviceIdentifier {
-  id         String    @id @default(dbgenerated("gen_random_uuid()"))
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   deviceId   String    @map("device_id") @db.Uuid
   type       String
   value      String
@@ -196,9 +196,13 @@ model DeviceIdentifier {
   retiredAt  DateTime? @map("retired_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  // The migration creates this foreign key without ON UPDATE, which is NO ACTION. Prisma's default is
+  // CASCADE, so the model states it: a datamodel that disagrees with the database is drift even when
+  // neither behaviour has ever been exercised.
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([deviceId])
+  // The index carries the migration's name, so the database is not rebuilt to satisfy a Prisma default.
+  @@index([deviceId], map: "device_identifiers_device_idx")
   @@map("device_identifiers")
 }
 
