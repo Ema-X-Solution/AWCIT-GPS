@@ -1,0 +1,104 @@
+// What the previous release does when it meets an unverified:v1 identity.
+//
+// The release before this branch computes a verified fingerprint and recognises a duplicate only by
+// 'legacy' or by the six-decimal value. It knows nothing about the prefix, so it cannot tell that an
+// unverified row is the same record. This runs that release's own built application against a database
+// that holds one, sends the record it describes, and reports what the database ends up with. It does
+// not assert that the outcome is safe: it measures it, because the answer depends on the key.
+//
+//   node scripts/db/namespace-rollback-proof.mjs --db postgresql://.../awcit --prebuilt /tmp/iso-c5089f1 --imei ...
+import { spawn, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { positionFingerprint, unverifiedFingerprint } = require('@awcit/core');
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : process.argv[i + 1];
+};
+const db = arg('db');
+const worktree = arg('prebuilt');
+if (!db || !worktree) throw new Error('--db and --prebuilt are required');
+const port = Number(arg('port', '15055'));
+const secret = 'rollback-proof-secret';
+const imei = arg('imei');
+if (!imei) throw new Error('--imei is required');
+
+const psql = (sql) => execFileSync('psql', [db, '-t', '-A', '-c', sql], { encoding: 'utf8' }).trim();
+
+const keyKind = psql(`SELECT CASE WHEN (SELECT count(*) FROM unnest(c.conkey) k WHERE k IS NOT NULL) = 3
+  THEN 'contract' ELSE 'expand' END FROM pg_constraint c
+   WHERE c.conrelid = 'positions'::regclass AND c.contype = 'p'`);
+const hasDeviceTime = psql(`SELECT count(*) FROM information_schema.columns
+  WHERE table_name='positions' AND column_name='device_time'`) === '1';
+
+const ts = arg('ts', '2026-12-13T09:00:00.000Z');
+const lat = 24.7139022;
+const lon = 46.6756658;
+const attributes = { ignition: true, movement: true, externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 85 };
+const content = { imei, deviceTime: new Date(ts), fixTime: new Date(ts), latitude: lat, longitude: lon, speedKmh: 60, attributes };
+const verified = positionFingerprint(content);
+const [device, vehicle] = psql(`SELECT d.id || ' ' || coalesce(d.vehicle_id::text, '') FROM devices d WHERE d.imei = '${imei}'`).split(' ');
+
+psql(`DELETE FROM positions WHERE device_id = '${device}' AND ts = '${ts}'`);
+psql(`INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+        gps_valid, attributes, received_at, fingerprint, traccar_position_id${hasDeviceTime ? ', device_time' : ''})
+      VALUES ('${device}', ${vehicle ? `'${vehicle}'` : 'null'}, '${ts}', ${lat}, ${lon}, 60, 0, 0, 9, true,
+        '${JSON.stringify(attributes)}'::jsonb, now(), '${unverifiedFingerprint(verified)}', null${hasDeviceTime ? ', null' : ''})`);
+
+const body = {
+  position: {
+    id: 0, deviceId: 9, protocol: 'teltonika', valid: true,
+    deviceTime: ts, fixTime: ts, serverTime: ts,
+    latitude: lat, longitude: lon, altitude: 10, speed: 60 / 1.852, course: 48,
+    attributes: { sat: 9, ignition: true, motion: true, power: 12.4, battery: 4.1, io113: 85 },
+  },
+  device: { id: 9, uniqueId: imei, name: imei },
+};
+
+const app = spawn('node', ['apps/ingest/dist/main.js'], {
+  cwd: worktree,
+  env: { ...process.env, DATABASE_URL: db, INGEST_PORT: '0', FORWARD_PORT: String(port),
+    FORWARD_SECRET: secret, REPLAY_ENABLED: '0', LOG_LEVEL: 'error' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+app.stdout.on('data', () => {});
+app.stderr.on('data', () => {});
+const up = async () => {
+  for (let i = 0; i < 120; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/ingest/forward`, { method: 'POST', body: '{}' });
+      if (res.status) return true;
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+};
+const ready = await up();
+let answer = null;
+if (ready) {
+  const res = await fetch(`http://127.0.0.1:${port}/ingest/forward`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-awcit-forward-secret': secret },
+    body: JSON.stringify(body),
+  });
+  answer = await res.text();
+}
+app.kill('SIGTERM');
+await new Promise((r) => setTimeout(r, 400));
+
+const rows = psql(`SELECT left(fingerprint, 14) || '/' || coalesce(traccar_position_id::text, 'none')
+  FROM positions WHERE device_id = '${device}' AND ts = '${ts}' ORDER BY fingerprint`).split('\n').filter(Boolean);
+const verifiedRows = rows.filter((r) => r.startsWith(verified.slice(0, 14))).length;
+
+const outcome = !ready ? 'the previous release did not start'
+  : rows.length === 1 && verifiedRows === 0 ? 'the record was dropped: the unverified row is the only row and nothing recorded the arriving record'
+  : rows.length === 2 ? 'a duplicate was created: the same record now exists twice at one instant, once unverified and once verified'
+  : `unexpected: ${rows.length} row(s) at that instant`;
+
+process.stdout.write(`${JSON.stringify({
+  database: db.replace(/^.*@/, ''),
+  release: execFileSync('git', ['-C', worktree, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
+  key: keyKind, deviceTimeColumn: hasDeviceTime, forwarded: answer, rowsAtThatInstant: rows, outcome,
+}, null, 2)}\n`);

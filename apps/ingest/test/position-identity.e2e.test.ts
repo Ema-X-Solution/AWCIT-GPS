@@ -1,5 +1,5 @@
 import { createPrisma, PrismaClient } from '@awcit/db';
-import { positionFingerprint } from '@awcit/core';
+import { positionFingerprint, unverifiedFingerprint } from '@awcit/core';
 import { PositionWriter } from '../src/persistence/position-writer.service';
 import { PrismaService } from '../src/persistence/prisma.service';
 import { KnownDevice } from '../src/persistence/device-repo.service';
@@ -162,6 +162,73 @@ run('positions written through PositionWriter', () => {
     });
     expect(await writer.save(device, [record({ ts: new Date(TS.getTime() + 1000) })])).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
+  /**
+   * The unverified namespace, at the level of the writer that has to live with it.
+   *
+   * An unverified:v1 identity says a historical row's time source is unknown. Three rules follow, and
+   * all three are the writer's: it may never produce one, it may only treat one as a duplicate when
+   * the arriving record proves the assumption it made, and otherwise it keeps the record.
+   */
+  const unverifiedRow = async (assumedDeviceTime: Date, recordToHash: ReturnType<typeof record>) => {
+    const body = positionFingerprint({
+      imei: IMEI,
+      deviceTime: assumedDeviceTime,
+      fixTime: recordToHash.timestamp,
+      latitude: recordToHash.latitude,
+      longitude: recordToHash.longitude,
+      speedKmh: recordToHash.speedKmh,
+      attributes: recordToHash.attributes,
+    });
+    await prisma.position.create({
+      data: {
+        deviceId: device.id,
+        vehicleId: device.vehicleId,
+        ts: recordToHash.timestamp,
+        lat: recordToHash.latitude,
+        lon: recordToHash.longitude,
+        speedKmh: recordToHash.speedKmh,
+        heading: recordToHash.heading,
+        altitude: recordToHash.altitude,
+        satellites: recordToHash.satellites,
+        gpsValid: recordToHash.gpsValid,
+        attributes: recordToHash.attributes,
+        fingerprint: unverifiedFingerprint(body),
+        deviceTime: null,
+      },
+    });
+    return body;
+  };
+
+  it('refuses an unverified identity handed to it by a write path', async () => {
+    const forged = unverifiedFingerprint(positionFingerprint({
+      imei: IMEI, deviceTime: TS, fixTime: TS, latitude: 24.7139022, longitude: 46.6756658,
+      speedKmh: 60, attributes: { ignition: true, externalVoltageMv: 12400 },
+    }));
+    await expect(writer.save(device, [{ ...record(), fingerprint: forged }])).rejects.toThrow(/unverified/);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(0);
+  });
+
+  it('treats an unverified row as a duplicate only when the record proves its assumption', async () => {
+    await unverifiedRow(TS, record());
+    expect(await writer.save(device, [record()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('keeps the record when its device time differs from the assumption', async () => {
+    await unverifiedRow(new Date(TS.getTime() - 5000), record());
+    expect(await writer.save(device, [record()])).toBe(1);
+    // Two rows at one fix time, and nothing was dropped: the ambiguity is preserved, not resolved.
+    expect(await prisma.position.count({ where: { deviceId: device.id, ts: TS } })).toBe(2);
+  });
+
+  it('records the device time it hashed, even when it differs from the fix time', async () => {
+    const deviceTime = new Date(TS.getTime() - 4000);
+    await writer.save(device, [{ ...record(), deviceTime }]);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(row.deviceTime?.getTime()).toBe(deviceTime.getTime());
+    expect(row.ts.getTime()).toBe(TS.getTime());
   });
 
   it('uses the same fingerprint the forward path computes', async () => {

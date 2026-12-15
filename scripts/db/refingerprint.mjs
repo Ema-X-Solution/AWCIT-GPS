@@ -553,6 +553,8 @@ const recovered = {
   fromNull: await recoveredBy('null'),
   fromLegacy: await recoveredBy('legacy'),
   fromUnverifiable: await recoveredBy('unverifiable'),
+  // An unverified row that a proof has now upgraded: the assumption became evidence.
+  fromUnverified: await recoveredBy('unverified'),
 };
 const [{ createdUnverified }] = await prisma.$queryRawUnsafe(
   `SELECT count(*)::int AS "createdUnverified" FROM ${WORK}
@@ -634,10 +636,12 @@ const report = {
     classesBalance: classSum === Number(scanned),
     // A convertible row is one the pass can rewrite; the conflict count must be a subset of it.
     convertibleFromClasses:
-      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable,
+      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable
+      + recovered.fromUnverified,
     convertibleMatches:
       Number(convertible) ===
-      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable,
+      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable
+      + recovered.fromUnverified,
     // toWrite already excludes conflicts and rows refused at write time because their content moved.
     toWriteMatches: Number(toWrite) === Number(convertible) - Number(conflict) - Number(refusals.refused),
     conflictWithinConvertible: Number(conflict) <= Number(convertible),
