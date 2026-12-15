@@ -1,7 +1,13 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  identifierProblem,
+  inferIdentifierType,
+  normalizeDeviceIdentifier,
+} from '@awcit/core';
+import { defaultRouteFor, protocolById } from '@awcit/protocols';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
-import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class DevicesService {
@@ -9,11 +15,43 @@ export class DevicesService {
 
   list() { return this.prisma.device.findMany({ orderBy: { createdAt: 'desc' }, include: { vehicle: { select: { id: true, name: true } } } }); }
 
+  /**
+   * Registers a device and the identifier it answers to, in one transaction.
+   *
+   * The route is not the caller's to choose: it follows from the protocol, through the registry, so a
+   * GT06 is created as a gateway device and a Teltonika as a direct one. The identifier row is what
+   * the ingest looks a device up by, so a device without one could never report; writing both here
+   * means there is no window where a device exists and cannot be found.
+   */
   async create(dto: CreateDeviceDto) {
+    const value = dto.imei.trim();
+    const problem = identifierProblem(value);
+    if (problem) throw new BadRequestException(`identifier ${problem}`);
+
+    const protocol = dto.protocol ?? 'teltonika';
+    let route: string;
     try {
-      return await this.prisma.device.create({ data: dto });
+      route = defaultRouteFor(protocol);
+    } catch {
+      // An unknown protocol would have no route and no listener: refusing it is the only honest answer.
+      throw new BadRequestException(`unknown protocol "${protocol}"`);
+    }
+    const entry = protocolById(protocol);
+    const type = entry?.identifierType ?? inferIdentifierType(value);
+    const normalized = normalizeDeviceIdentifier(type, value);
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const device = await tx.device.create({
+          data: { imei: value, model: dto.model, protocol, route, vehicleId: dto.vehicleId },
+        });
+        await tx.deviceIdentifier.create({
+          data: { deviceId: device.id, type, value, normalized, isPrimary: true },
+        });
+        return device;
+      });
     } catch (error) {
-      mapPrismaError(error, { unique: 'IMEI already registered' });
+      mapPrismaError(error, { unique: 'Identifier already registered' });
     }
   }
 

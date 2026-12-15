@@ -26,12 +26,16 @@ function arg(name, fallback) {
   return v === undefined || v.startsWith('--') ? true : v;
 }
 
-const devices = Number(arg('devices', 10));
 const intervalS = Number(arg('interval', 30));
 const durationS = Number(arg('duration', 60));
 const host = String(arg('host', '127.0.0.1'));
 const port = Number(arg('port', 15027));
 const imeiPrefix = String(arg('imei-prefix', '86000000000'));
+// An explicit list, for an acceptance run that must use the identifiers already registered rather
+// than a synthetic fleet: --imeis 869000000000123,869000000000124
+const imeisArg = arg('imeis', null);
+const imeis = imeisArg ? String(imeisArg).split(',').map((v) => v.trim()).filter(Boolean) : null;
+const devices = Number(arg('devices', imeis ? imeis.length : 10));
 const bufferedS = Number(arg('buffered', 0));
 const reportPath = arg('report', null);
 const samplesPath = arg('samples', null);
@@ -119,6 +123,7 @@ const endsAt = startedAt + durationS * 1000;
 const sockets = new Set();
 
 function imeiFor(index) {
+  if (imeis) return imeis[index];
   const tail = String(index + 1).padStart(4, '0');
   return `${imeiPrefix}${tail}`;
 }

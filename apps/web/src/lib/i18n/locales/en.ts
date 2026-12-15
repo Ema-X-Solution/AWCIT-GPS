@@ -138,7 +138,7 @@ export const en: Strings = {
     title: 'Settings', vehicles: 'Vehicles', devices: 'Devices', add: 'Add', name: 'Name', plate: 'Plate number', limit: 'Speed limit (km/h)',
     imeiOptional: 'Optional: bind a GPS device to this vehicle',
     imei: 'IMEI (15 digits)', vehicle: 'Vehicle', unassigned: 'No vehicle', save: 'Save', adminOnly: 'Admin only',
-  addDevice: 'Add device', model: 'Model', lastSeen: 'Last seen', noDevices: 'No devices yet',
+  addDevice: 'Add device', model: 'Model', protocol: 'Protocol', protocolPick: 'Choose the protocol the device speaks', lastSeen: 'Last seen', noDevices: 'No devices yet',
     edit: 'Edit device', remove: 'Delete device', delete: 'Delete', deleteTitle: 'Delete device', deviceMenu: 'Device options',
     deleteBody: (imei: string) => `Device ${imei} will be removed permanently. Continue?`,
   },

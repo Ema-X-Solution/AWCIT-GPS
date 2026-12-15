@@ -67,11 +67,11 @@ run('per-device replay progress', () => {
 
     await prisma.device.deleteMany({ where: { imei: { in: [READY_A, READY_B, BROKEN, UNMAPPED] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Replay truck' } });
-    await prisma.device.create({ data: { imei: READY_A, vehicleId: vehicle.id, traccarDeviceId: A_ID } });
-    await prisma.device.create({ data: { imei: READY_B, vehicleId: vehicle.id, traccarDeviceId: B_ID } });
-    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, traccarDeviceId: BROKEN_ID } });
+    await prisma.device.create({ data: { imei: READY_A, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: A_ID } });
+    await prisma.device.create({ data: { imei: READY_B, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: B_ID } });
+    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: BROKEN_ID } });
     // Registered, but Traccar has no id for it yet: the outage-registration case.
-    await prisma.device.create({ data: { imei: UNMAPPED, vehicleId: vehicle.id } });
+    await prisma.device.create({ data: { imei: UNMAPPED, vehicleId: vehicle.id, route: 'gateway' } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)

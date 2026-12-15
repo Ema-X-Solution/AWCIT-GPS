@@ -21,6 +21,12 @@ export interface ForwardConfig {
   /** How often devices registered without a Traccar id are linked to one. */
   linkIntervalMs: number;
   /**
+   * Whether the linker runs at all. Its own switch, separate from replay: registering a device in
+   * Traccar and reading Traccar's stored positions back are two different acts, and either one must
+   * be startable and stoppable on its own. Off unless `LINKING_ENABLED=1`.
+   */
+  linking: { enabled: boolean };
+  /**
    * Traccar's own PostgreSQL, read-only, used only to map an IMEI to Traccar's device id. Its REST
    * device list is broken on 6.18.1 with a service-account token, so this is the reliable path.
    */
@@ -51,6 +57,20 @@ export interface ForwardConfig {
     overlapMs: number;
     /** Upper bound on positions handled in one run, so a first run on a long window cannot stall. */
     maxPositions: number;
+    /**
+     * The receipt sweep, which runs behind the cursor after every periodic pass. Traccar commits
+     * positions in its own order, so a row with an earlier serverTime can appear after the cursor has
+     * walked past that instant. The sweep re-reads this much history and submits only the rows with no
+     * receipt: a receipt is the proof that we stored it, so a row without one is not assumed lost, it
+     * is proven missing.
+     */
+    sweep: {
+      enabled: boolean;
+      lookbackMs: number;
+      /** How long a row may legitimately have no receipt yet: it is in flight, not late. */
+      graceMs: number;
+      maxPerDevice: number;
+    };
   };
 }
 
@@ -73,12 +93,19 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     port: readInt(env, 'FORWARD_PORT', 5030),
     maxBodyBytes: readInt(env, 'FORWARD_MAX_BODY_BYTES', 1_000_000),
     linkIntervalMs: readInt(env, 'LINK_INTERVAL_SECONDS', 30) * 1000,
+    linking: {
+      // Off by default. Registering devices in Traccar changes another system's state, so it is a
+      // step someone turns on deliberately, not a default a deployment inherits.
+      enabled: read(env, 'LINKING_ENABLED') === '1',
+    },
     maintenance: read(env, 'MAINTENANCE') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     replay: {
-      // A replay run without a token could only read a Traccar with authentication switched off,
-      // which is the opposite of how this is deployed. Off unless both are configured.
-      enabled: read(env, 'REPLAY_ENABLED') !== '0' && token !== '',
+      // Off unless `REPLAY_ENABLED=1` and a token is configured. Reading Traccar's stored positions
+      // writes rows into the fleet's history, so it starts when someone says so - not because a
+      // deployment happened to carry a token. A run without a token could only read a Traccar with
+      // authentication switched off, which is the opposite of how this is deployed.
+      enabled: read(env, 'REPLAY_ENABLED') === '1' && token !== '',
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,
@@ -86,6 +113,12 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       chunkMs: readInt(env, 'REPLAY_CHUNK_MINUTES', 60) * 60_000,
       overlapMs: readInt(env, 'REPLAY_OVERLAP_MINUTES', 5) * 60_000,
       maxPositions: readInt(env, 'REPLAY_MAX_POSITIONS', 200_000),
+      sweep: {
+        enabled: read(env, 'REPLAY_SWEEP_ENABLED') !== '0',
+        lookbackMs: readInt(env, 'REPLAY_SWEEP_LOOKBACK_MINUTES', 360) * 60_000,
+        graceMs: readInt(env, 'REPLAY_SWEEP_GRACE_SECONDS', 120) * 1000,
+        maxPerDevice: readInt(env, 'REPLAY_SWEEP_MAX_PER_DEVICE', 5_000),
+      },
     },
   };
 }

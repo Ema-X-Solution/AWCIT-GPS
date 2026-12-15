@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Device, Vehicle } from '@/lib/types';
+import { Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { MenuAction, RowMenu } from '../ui/RowMenu';
@@ -18,6 +18,7 @@ export function DevicesPage() {
   const isAdmin = tokenRole() === 'admin';
   const [devices, setDevices] = useState<Device[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [protocols, setProtocols] = useState<ProtocolOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
   const [pending, setPending] = useState<Device | null>(null);
@@ -27,6 +28,7 @@ export function DevicesPage() {
     setLoading(true);
     try {
       setVehicles(await api<Vehicle[]>('/vehicles'));
+      setProtocols(await api<ProtocolOption[]>('/protocols'));
       if (isAdmin) setDevices(await api<Device[]>('/devices'));
     } finally { setLoading(false); }
   }, [isAdmin]);
@@ -59,7 +61,7 @@ export function DevicesPage() {
         <h1 className="text-xl font-bold text-ink">{t.settings.devices}</h1>
         <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
         {isAdmin && (
-          <button type="button" onClick={() => setDialog({ open: true, device: null })}
+          <button type="button" data-testid="device-add" onClick={() => setDialog({ open: true, device: null })}
             className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
             <PlusIcon className="size-4" />{t.settings.addDevice}
           </button>
@@ -86,7 +88,7 @@ export function DevicesPage() {
                 <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
               )}
               {devices.map((d) => (
-                <tr key={d.id} className="transition hover:bg-shell-2">
+                <tr key={d.id} data-testid={`device-row-${d.imei}`} className="transition hover:bg-shell-2">
                   <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-ink sm:text-[12.5px]" dir="ltr">{d.imei}</td>
                   <td className="hidden px-2 py-2 text-ink-dim sm:table-cell"><span dir="ltr">{d.model ?? '—'}</span></td>
                   <td className="px-2 py-2">
@@ -106,7 +108,7 @@ export function DevicesPage() {
         </div>
       )}
 
-      <DeviceDialog open={dialog.open} device={dialog.device} vehicles={vehicles}
+      <DeviceDialog open={dialog.open} device={dialog.device} vehicles={vehicles} protocols={protocols}
         onClose={() => setDialog({ open: false, device: null })} onSaved={() => void load()} />
 
       <Modal open={Boolean(pending)} title={t.settings.deleteTitle} closeLabel={t.common.close} onClose={() => setPending(null)}>

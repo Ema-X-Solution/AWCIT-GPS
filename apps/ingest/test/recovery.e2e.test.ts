@@ -80,8 +80,8 @@ run('recovery: checkpoints, repair and interruption', () => {
 
     await prisma.device.deleteMany({ where: { imei: { in: [A, B] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Recovery truck' } });
-    await prisma.device.create({ data: { imei: A, vehicleId: vehicle.id, traccarDeviceId: A_ID } });
-    await prisma.device.create({ data: { imei: B, vehicleId: vehicle.id, traccarDeviceId: B_ID } });
+    await prisma.device.create({ data: { imei: A, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: A_ID } });
+    await prisma.device.create({ data: { imei: B, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: B_ID } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
@@ -344,7 +344,7 @@ run('recovery: checkpoints, repair and interruption', () => {
     await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Repair fleet' } });
     for (const [i, imei] of imeis.entries()) {
-      await prisma.device.create({ data: { imei, vehicleId: vehicle.id, traccarDeviceId: 800 + i } });
+      await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: 800 + i } });
     }
     const to = new Date();
     const from = new Date(to.getTime() - 3 * 3_600_000);

@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetad
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma.service';
+import { apiConfig } from '../config/api.config';
 
 export const Public = () => SetMetadata('isPublic', true);
 export const AdminOnly = () => SetMetadata('adminOnly', true);
@@ -45,7 +46,12 @@ export class AuthGuard implements CanActivate {
       if (origin) {
         let host: string | null = null;
         try { host = new URL(origin).host; } catch { host = null; }
-        if (!host || host !== req.headers.host) throw new ForbiddenException('Cross-origin write refused');
+        // A named origin covers a deployment whose proxy rewrites Host; the same-host rule is what
+        // applies when nothing is named.
+        const named = apiConfig.allowedOrigins.some((allowed) => {
+          try { return new URL(allowed).host === host; } catch { return allowed === host; }
+        });
+        if (!named && (!host || host !== req.headers.host)) throw new ForbiddenException('Cross-origin write refused');
       }
     }
     let payload: TokenPayload;

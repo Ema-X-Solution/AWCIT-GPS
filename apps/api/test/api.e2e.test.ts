@@ -159,7 +159,11 @@ run('api end to end', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'شاحنة 1', plate: 'ABC', speedLimitKmh: 90 }).expect(201);
     await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: '356307042441013', vehicleId: v.body.id }).expect(201);
-    await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: '123' }).expect(400);
+    // A device identifier is not required to be a 15-digit IMEI: a serial is registered the same way.
+    await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: 'SN-000900', protocol: 'gt06' }).expect(201);
+    // What is refused is a value that is not an identifier at all.
+    await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: 'not a valid id' }).expect(400);
+    await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: '869000000000123', protocol: 'nope' }).expect(400);
     const list = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
     expect(list.body).toHaveLength(1);
     expect(list.body[0].status).toBe('offline');

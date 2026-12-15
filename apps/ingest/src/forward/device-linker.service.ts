@@ -23,6 +23,12 @@ export interface LinkSummary {
   mappingUnresolved: number;
   /** Devices whose create failed and will be retried. */
   failed: number;
+  /**
+   * Devices whose binding was refused: another writer got there first, or the row no longer matched
+   * the state the decision was made from. Counted apart from `linked`, so the counters and the rows
+   * agree.
+   */
+  refused: number;
 }
 
 /** How many devices one run links. A big import should not become one huge burst. */
@@ -60,7 +66,11 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   onModuleInit(): void {
-    if (!this.config.replay.enabled) {
+    if (!this.config.linking.enabled) {
+      this.log.log('Device linking off: LINKING_ENABLED is not 1');
+      return;
+    }
+    if (!this.config.replay.token) {
       this.log.log('Device linking off: TRACCAR_TOKEN is not set');
       return;
     }
@@ -92,12 +102,13 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       attempted: 0,
       attemptedIds: [],
       linked: 0,
+      refused: 0,
       foundInDirectory: 0,
       created: 0,
       mappingUnresolved: 0,
       failed: 0,
     };
-    if (!this.config.replay.enabled || this.running) return summary;
+    if (!this.config.linking.enabled || this.running) return summary;
     this.running = true;
     try {
       const pending = await this.devices.listUnlinked(BATCH);
@@ -116,21 +127,40 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       });
 
       for (const device of pending) {
-        const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true };
+        // The row as it was read: the binding write is conditional on exactly this state.
+        const target = {
+          id: device.id,
+          imei: device.imei,
+          vehicleId: null,
+          enabled: true,
+          route: 'gateway',
+          traccarDeviceId: device.traccarDeviceId ?? null,
+          traccarUniqueId: device.traccarUniqueId ?? null,
+        };
         attempted.push(device.id);
         const fromDirectory = known.get(device.imei);
         if (fromDirectory !== undefined) {
-          await this.devices.rememberTraccarId(target, fromDirectory);
-          summary.linked++;
-          summary.foundInDirectory++;
+          // The directory answered for this identifier, so the id and the identifier are a checked
+          // pair: both are written together rather than the id alone.
+          // The write can be refused: another writer may have bound this device first, or bound it
+          // to a different id. A refusal is not a link, so it is counted as one.
+          if ((await this.devices.rememberTraccarId(target, fromDirectory, device.imei)) === 'ok') {
+            summary.linked++;
+            summary.foundInDirectory++;
+          } else {
+            summary.refused++;
+          }
           continue;
         }
         try {
           const created = await this.client.createDevice(device.imei, device.name);
           if (created !== null) {
-            await this.devices.rememberTraccarId(target, created);
-            summary.linked++;
-            summary.created++;
+            if ((await this.devices.rememberTraccarId(target, created, device.imei)) === 'ok') {
+              summary.linked++;
+              summary.created++;
+            } else {
+              summary.refused++;
+            }
             continue;
           }
           // Traccar refused the create because it already holds this IMEI. That is exactly the
@@ -142,9 +172,12 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
             this.log.warn(`Traccar holds ${device.imei} but its device table did not return an id; will retry`);
             continue;
           }
-          await this.devices.rememberTraccarId(target, id);
-          summary.linked++;
-          summary.foundInDirectory++;
+          if ((await this.devices.rememberTraccarId(target, id, device.imei)) === 'ok') {
+            summary.linked++;
+            summary.foundInDirectory++;
+          } else {
+            summary.refused++;
+          }
         } catch (err) {
           summary.failed++;
           this.log.warn(`Could not link ${device.imei}: ${(err as Error).message}`);

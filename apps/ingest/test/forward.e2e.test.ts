@@ -54,7 +54,7 @@ run('the Traccar forward endpoint', () => {
     await prisma.position.deleteMany({ where: { deviceId } });
     await prisma.device.deleteMany({ where: { imei: IMEI } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Forward truck', plate: 'FWD 001' } });
-    const device = await prisma.device.create({ data: { imei: IMEI, vehicleId: vehicle.id } });
+    const device = await prisma.device.create({ data: { imei: IMEI, vehicleId: vehicle.id, route: 'gateway' } });
     deviceId = device.id;
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

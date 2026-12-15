@@ -138,7 +138,7 @@ export const zh: Strings = {
     title: '设置', vehicles: '车辆', devices: '设备', add: '添加', name: '名称', plate: '车牌号', limit: '限速（公里/时）',
     imeiOptional: '可选：将 GPS 设备绑定到此车辆',
     imei: 'IMEI（15 位）', vehicle: '车辆', unassigned: '未分配车辆', save: '保存', adminOnly: '仅管理员',
-  addDevice: '添加设备', model: '型号', lastSeen: '最后连接', noDevices: '暂无设备',
+  addDevice: '添加设备', model: '型号', protocol: '协议', protocolPick: '选择设备使用的协议', lastSeen: '最后连接', noDevices: '暂无设备',
     edit: '编辑设备', remove: '删除设备', delete: '删除', deleteTitle: '删除设备', deviceMenu: '设备选项',
     deleteBody: (imei: string) => `设备 ${imei} 将被永久删除。是否继续？`,
   },
