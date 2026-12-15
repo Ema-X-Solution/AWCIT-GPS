@@ -3,6 +3,8 @@ import { crc16Ibm } from '../src/adapters/teltonika/crc16';
 export interface TestRecord {
   ts: number; lat: number; lon: number; speed: number; sats?: number;
   io1?: Array<[number, number]>; io2?: Array<[number, number]>;
+  /** The IO element that triggered this record, as the device reports it. */
+  eventIoId?: number;
 }
 
 /** Builds a Codec 8 or 8E packet (with preamble, length and CRC) for tests. */
@@ -16,7 +18,7 @@ export function buildPacket(codec: 0x08 | 0x8e, records: TestRecord[]): Buffer {
     const coord = (v: number) => { const b = Buffer.alloc(4); b.writeInt32BE(Math.round(v * 1e7)); return b; };
     parts.push(ts, Buffer.from([1]), coord(r.lon), coord(r.lat), put(10, 2), put(90, 2), Buffer.from([r.sats ?? 8]), put(r.speed, 2));
     const io1 = r.io1 ?? [], io2 = r.io2 ?? [];
-    parts.push(put(0, idSize), put(io1.length + io2.length, idSize));
+    parts.push(put(r.eventIoId ?? 0, idSize), put(io1.length + io2.length, idSize));
     parts.push(put(io1.length, idSize));
     for (const [id, v] of io1) parts.push(put(id, idSize), put(v, 1));
     parts.push(put(io2.length, idSize));

@@ -51,6 +51,39 @@ describe('the fix rule both ingest paths share', () => {
     expect(resolveFix({ latitude: 0, longitude: 46.6, speedKmh: 90, satellites: 9 }).gpsValid).toBe(true);
   });
 
+  it('refuses a coordinate that is not on earth, whatever the caller did', () => {
+    expect(resolveFix({ latitude: 91, longitude: 46.6, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    expect(resolveFix({ latitude: -90.5, longitude: 46.6, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    expect(resolveFix({ latitude: 24.7, longitude: 181, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    expect(resolveFix({ latitude: 24.7, longitude: -180.5, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    // The edges themselves are real places.
+    expect(resolveFix({ latitude: 90, longitude: 180, speedKmh: 0, satellites: 9 }).gpsValid).toBe(true);
+    expect(resolveFix({ latitude: -90, longitude: -180, speedKmh: 0, satellites: 9 }).gpsValid).toBe(true);
+  });
+
+  it('refuses a coordinate that is not a number', () => {
+    expect(resolveFix({ latitude: NaN, longitude: 46.6, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    expect(resolveFix({ latitude: 24.7, longitude: Infinity, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+    expect(resolveFix({ latitude: -Infinity, longitude: 46.6, speedKmh: 90, satellites: 9 }).gpsValid).toBe(false);
+  });
+
+  it('does not believe a satellite count that is not a whole, non-negative number', () => {
+    expect(resolveFix({ ...at, satellites: 1.5 }).satellites).toBeNull();
+    expect(resolveFix({ ...at, satellites: -3 }).satellites).toBeNull();
+    expect(resolveFix({ ...at, satellites: Number.NaN }).satellites).toBeNull();
+    expect(resolveFix({ ...at, satellites: Number.POSITIVE_INFINITY }).satellites).toBeNull();
+    // The count was the nonsense, not the position: the fix stays usable.
+    expect(resolveFix({ ...at, satellites: 1.5 }).gpsValid).toBe(true);
+    expect(resolveFix({ ...at, satellites: 0 }).gpsValid).toBe(false);
+    expect(resolveFix({ ...at, satellites: 12 }).satellites).toBe(12);
+  });
+
+  it('never keeps a speed that is not a number', () => {
+    expect(resolveFix({ ...at, speedKmh: Number.NaN, satellites: 9 }).speedKmh).toBe(0);
+    expect(resolveFix({ ...at, speedKmh: -5, satellites: 9 }).speedKmh).toBe(0);
+    expect(resolveFix({ ...at, speedKmh: Number.POSITIVE_INFINITY, satellites: 9 }).speedKmh).toBe(0);
+  });
+
   it('applies the same speed policy to both paths', () => {
     // The device path used to zero the speed and the forward path kept it, for one record.
     const deviceSide = resolveFix({ ...at, satellites: 0 });

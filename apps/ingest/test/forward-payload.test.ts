@@ -195,9 +195,22 @@ describe('validity on the forward path', () => {
   });
 
   it('rejects a coordinate that is not on earth before any of this', () => {
-    const { records, rejected } = parseForwardBody(position({ longitude: -190 }));
-    expect(records).toEqual([]);
-    expect(rejected[0].reason).toBe('bad-coordinates');
+    // The adapter is the first gate: an out-of-range record never reaches resolveFix, and the caller
+    // gets a reason it can count.
+    for (const patch of [{ longitude: -190 }, { latitude: 91 }, { latitude: -90.5 }]) {
+      const { records, rejected } = parseForwardBody(position(patch));
+      expect(records).toEqual([]);
+      expect(rejected[0].reason).toBe('bad-coordinates');
+    }
+  });
+
+  it('rejects a coordinate that is not a number at all', () => {
+    // JSON cannot carry NaN or Infinity, so what a payload really carries is a string or null.
+    for (const patch of [{ latitude: 'NaN' }, { longitude: null }, { latitude: '24.7' }]) {
+      const { records, rejected } = parseForwardBody(position(patch));
+      expect(records).toEqual([]);
+      expect(rejected[0].reason).toBe('bad-coordinates');
+    }
   });
 });
 

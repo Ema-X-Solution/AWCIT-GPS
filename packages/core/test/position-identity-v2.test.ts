@@ -47,6 +47,15 @@ describe('position identity v2', () => {
     movement: true,
   };
 
+  it('does not hash a field the server can synthesise', () => {
+    // Traccar 6.18.1 sets motion=true from its own motion detection when a packet carries no IO 240, so
+    // a record with movement and one without are the same record when nothing else differs.
+    const withMovement = positionFingerprintV2({ ...base, attributes: { ...socketAttributes, movement: true } });
+    const without = { ...socketAttributes } as Record<string, number | boolean>;
+    delete without.movement;
+    expect(positionFingerprintV2({ ...base, attributes: without })).toBe(withMovement);
+  });
+
   it('gives one record one identity, whichever path described it', () => {
     expect(positionFingerprintV2({ ...base, attributes: socketAttributes }))
       .toBe(positionFingerprintV2({ ...base, attributes: forwardAttributes }));
@@ -80,10 +89,20 @@ describe('position identity v2', () => {
     expect(withOdometer).toBe(positionFingerprintV2({ ...base, attributes: socketAttributes }));
   });
 
+  it('treats a key one path does not report as a difference, not as an absence to skip', () => {
+    // Presence is part of the value, on purpose: a key that is missing on one side may be a record
+    // that never carried it, and merging the two would lose one of them.
+    const full = positionFingerprintV2({ ...base, attributes: socketAttributes });
+    for (const key of IDENTITY_ATTRIBUTES) {
+      const missing: Record<string, number | boolean> = { ...socketAttributes };
+      delete missing[key];
+      expect(positionFingerprintV2({ ...base, attributes: missing })).not.toBe(full);
+    }
+  });
+
   it('separates records that differ in any attribute both paths agree on', () => {
     const variants = [
       { ignition: false },
-      { movement: false },
       { externalVoltageMv: 0 },
       { batteryVoltageMv: 0 },
       { batteryLevelPct: 84 },
@@ -120,7 +139,7 @@ describe('position identity v2', () => {
   it('reads only the agreed attributes out of a payload', () => {
     expect(identityAttributes(socketAttributes)).toBe(identityAttributes(forwardAttributes));
     expect(identityAttributes(socketAttributes)).toBe(
-      'batteryLevelPct=85.000000,batteryVoltageMv=4100.000000,externalVoltageMv=12400.000000,ignition=true,movement=true',
+      'batteryLevelPct=85.000000,batteryVoltageMv=4100.000000,externalVoltageMv=12400.000000,ignition=true',
     );
     for (const key of Object.keys(socketAttributes)) {
       const hashed = (IDENTITY_ATTRIBUTES as readonly string[]).includes(key);

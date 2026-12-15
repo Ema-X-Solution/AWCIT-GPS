@@ -51,23 +51,43 @@ export function canonicalAttributes(attributes: Record<string, AttributeValue> |
  * same unit. Everything else (a raw `io_*` key, `eventIoId`, `gsmSignal`, a sensor only one decoder
  * translates) stays in the stored attributes for analysis and stays out of the identity.
  *
+ * `movement` was in this list and is not any more. Measured against Traccar 6.18.1 on a Codec 8E packet
+ * with no IO elements at all: Traccar stores `"motion": true` from its own motion detection, so the
+ * forward path reported a value the device never sent and the socket path did not, and one record became
+ * two rows again. A field a server can synthesise is not evidence of what the device said.
+ *
  * A record that differs only outside this list is the same record: same device, same instant, same
  * position, same speed, and every IO value both paths agree on. A record that differs in any field
  * inside it is a different record, and so is one that differs in position, speed or time.
+ *
+ * Presence is part of the value. A key one path reports and the other does not is a difference, not an
+ * absence to skip: `ignition=true` and no `ignition` at all hash differently. That is deliberate, and
+ * it is the safe direction. Both decoders derive these five keys from the same IO elements, so they
+ * agree on presence whenever the device sent the element. If they ever disagree, the record is stored
+ * twice, which is visible and repairable; treating the missing key as equal would instead merge two
+ * records and lose one without a trace.
+ *
+ * What the identity does not cover, and where it lives instead: `eventIoId` and the raw `io_*` keys
+ * are diagnostics only the device socket can see, because Traccar forwards neither. Two records that
+ * agree on device, times, position, speed and these five values are one record even if their event ids
+ * differ. Nothing is lost when that happens: the socket writes every packet's bytes to `raw_packets`
+ * before any record is stored (apps/ingest/src/processing/frame-handler.service.ts), so the event id
+ * and the raw IO of a record that was treated as a duplicate are still on file, and the row that is
+ * kept carries the richer of the two attribute maps.
  */
 export const IDENTITY_ATTRIBUTES = [
   'batteryLevelPct',
   'batteryVoltageMv',
   'externalVoltageMv',
   'ignition',
-  'movement',
 ] as const;
 
 /**
  * The identity-relevant part of an attribute map, in the same canonical form as `canonicalAttributes`.
  *
- * Only the keys in `IDENTITY_ATTRIBUTES` are read. A key that is absent on both paths stays absent;
- * a key that is absent on one path only no longer changes the identity.
+ * Only the keys in `IDENTITY_ATTRIBUTES` are read. An absent key is not the same as a key with a
+ * value: absence is a state of its own and hashes differently, which is what keeps two different
+ * records apart when one of them simply did not report the value.
  */
 export function identityAttributes(attributes: Record<string, AttributeValue> | undefined): string {
   if (!attributes) return '';

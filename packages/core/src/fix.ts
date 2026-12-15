@@ -18,7 +18,14 @@
  *   - Speed is only kept for a record with a usable fix. A speed read from a bad fix is noise, and
  *     keeping it on one path only is what made the two paths disagree about the same record.
  *
- * `satellites` comes back as given, so a row can say "unknown" instead of inventing a zero.
+ * The rule is total: it never calls a record valid on nonsense. A coordinate that is not a finite
+ * number, or outside the earth's range, is not a position; a satellite count that is not a whole
+ * non-negative number is not a count, and is kept as unknown rather than believed; a speed that is not
+ * a finite non-negative number is zero. The adapters reject out-of-range records earlier, with a reason
+ * the caller can count (the forward path answers 'bad-coordinates'), and this is the second gate, the
+ * one that holds when a caller forgets.
+ *
+ * `satellites` comes back as given when it is a real count, and null when it is unknown.
  */
 export interface FixFacts {
   latitude: number;
@@ -39,13 +46,21 @@ export interface FixVerdict {
 }
 
 export function resolveFix(facts: FixFacts): FixVerdict {
-  const satellites = facts.satellites ?? null;
-  const known = satellites !== null && Number.isFinite(satellites);
-  const hasFix = !(facts.latitude === 0 && facts.longitude === 0);
-  const gpsValid = facts.valid !== false && hasFix && (!known || satellites > 0);
+  const satellites = wholeCount(facts.satellites);
+  const onEarth = Number.isFinite(facts.latitude) && Number.isFinite(facts.longitude)
+    && Math.abs(facts.latitude) <= 90 && Math.abs(facts.longitude) <= 180;
+  const hasFix = onEarth && !(facts.latitude === 0 && facts.longitude === 0);
+  const gpsValid = facts.valid !== false && hasFix && (satellites === null || satellites > 0);
+  const speed = Number.isFinite(facts.speedKmh) && facts.speedKmh > 0 ? facts.speedKmh : 0;
   return {
     gpsValid,
     satellites,
-    speedKmh: gpsValid ? facts.speedKmh : 0,
+    speedKmh: gpsValid ? speed : 0,
   };
+}
+
+/** A satellite count that is a whole, non-negative number; anything else is not a count. */
+function wholeCount(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || !Number.isInteger(value)) return null;
+  return value;
 }
