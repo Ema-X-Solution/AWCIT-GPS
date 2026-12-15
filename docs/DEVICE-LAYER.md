@@ -85,6 +85,30 @@ plus stored, duplicate, rejected and unaccounted for records. A run that leaves 
 non-zero (2 for pending, 3 for a device with no Traccar id), and `scripts/loadtest/compare.mjs`
 verifies the result per device by record identity, not by a fleet-wide total.
 
+### The identity contract, and how to undo it
+
+Phase 1 added `positions.fingerprint` and every write path fills it. Phase 2 (migration
+`0025_position_identity_contract`) is the contract: the column is NOT NULL and part of the primary key,
+so the key is (device, time, content) and two different records inside one millisecond are two records.
+There is no table rebuild; `positions` is partitioned by time, so both keys already carry the partition
+column and the change is a constraint swap.
+
+The migration is guarded twice. It does nothing if the key is already there, so a database contracted by
+hand is not broken by it, and it refuses to run while any row has no fingerprint, because a missing
+fingerprint is a write path that skipped it and inventing a value would hide that.
+
+`rollback.sql` in the same directory returns the database to the phase-1 key. The old key is narrower,
+so it can always be applied, but it would have to lose a record to do it: if any (device, time) pair
+holds more than one row, the rollback refuses and deletes nothing. Those rows have to be moved or
+archived first, or the database stays on the phase-2 key. That refusal is the point: a rollback that
+quietly dropped the second record of a millisecond would lose data the contract phase exists to keep.
+
+`scripts/db/contract-rollback-proof.mjs` proves all of it on a scratch database built from the
+migrations alone, with a writer inserting continuously while the key changes: it applies the contract,
+rolls it back, applies it again (a no-op), and checks that every insert the writer reported success for
+is still there, that no fingerprint is stored twice, that two records in one millisecond coexist, and
+that the rollback then refuses rather than dropping one.
+
 Two scripts check what a recovery run actually produced, and both compare identities rather than
 counts, because equal totals hide one record lost and another invented:
 

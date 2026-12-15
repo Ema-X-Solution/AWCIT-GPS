@@ -141,14 +141,14 @@ model Position {
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
-  /// Content identity of the record, see packages/core/src/position-identity.ts. Nullable until
-  /// phase 2 makes it NOT NULL and moves it into the primary key.
-  fingerprint String?
+  /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key: two
+  /// different records inside one millisecond are two records.
+  fingerprint String
   // The position id Traccar stored, used by the replay service as a second key so a replayed record
   // is recognised even when its content changed slightly (Traccar recomputes attributes on read).
   traccarPositionId BigInt? @map("traccar_position_id")
 
-  @@id([deviceId, ts])
+  @@id([deviceId, ts, fingerprint])
   @@unique([traccarPositionId, ts])
   @@index([vehicleId, ts(sort: Desc)])
   @@map("positions")

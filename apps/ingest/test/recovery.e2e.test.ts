@@ -159,7 +159,9 @@ run('recovery: checkpoints, repair and interruption', () => {
     // And because it re-read, damage done between the two repairs is found: delete one record and the
     // next repair restores it.
     const victim = await prisma.position.findFirstOrThrow({ where: { deviceId: device.id }, orderBy: { ts: 'asc' } });
-    await prisma.position.delete({ where: { deviceId_ts: { deviceId: victim.deviceId, ts: victim.ts } } });
+    await prisma.position.delete({
+      where: { deviceId_ts_fingerprint: { deviceId: victim.deviceId, ts: victim.ts, fingerprint: victim.fingerprint! } },
+    });
     expect(await rows(B)).toBe(afterRepair - 1);
     const third = await repairAll(replay, from, to);
     expect(third.read).toBe(repaired.read);
