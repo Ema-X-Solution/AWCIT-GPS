@@ -40,4 +40,8 @@
     <entry key='forward.retry.delay'>5000</entry>
     <entry key='forward.retry.count'>3</entry>
     <entry key='forward.retry.limit'>100</entry>
+
+    <!-- No Teltonika port on the server. Teltonika devices report to our own ingest on 5027, which is
+         unchanged, and the protocol is switched off in Traccar by init-protocols.mjs. A Teltonika
+         listener in this file is for local testing only. -->
 </properties>
