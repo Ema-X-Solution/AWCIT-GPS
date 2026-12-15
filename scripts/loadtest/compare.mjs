@@ -92,6 +92,15 @@ let verificationIncomplete = false;
 let samplesWithoutFix = 0;
 /** Records the device log carries, counted once each however many keys they are registered under. */
 const sentRecordsForDevice = new Map();
+/**
+ * Records whose fix the log does not report, keyed without a fix, per device.
+ *
+ * Held apart from `sentByDevice` so every count stays a count of records: registering one of them
+ * under both fixes made it one record in the total and two in the matching.
+ */
+const sentUnknownFixByDevice = new Map();
+/** Records in the log, however they are keyed. The leg sizes below are counts of these. */
+let sentRecordCount = 0;
 if (samplesPath) {
   const sampleLines = readFileSync(samplesPath, 'utf8').split('\n').filter((l) => l.trim());
   // The fix is part of the key only when every leg can supply it. A log that does not record it would
@@ -117,22 +126,30 @@ if (samplesPath) {
       if (!sentByDevice.has(row.imei)) sentByDevice.set(row.imei, new Map());
       const forDevice = sentByDevice.get(row.imei);
       sentRecordsForDevice.set(row.imei, (sentRecordsForDevice.get(row.imei) ?? 0) + 1);
+      sentRecordCount++;
       if (row.attrs) {
         contentLines++;
-        // A record whose fix is unknown can match either way; every other record keeps its fix in its
-        // key, so one unknown record does not turn the fix comparison off for the whole run.
-        const fixes = fix === undefined ? [true, false] : [fix];
-        for (const one of fixes) {
-          const k = contentKey({
-            imei: row.imei,
-            deviceTime: new Date(row.ts),
-            fixTime: new Date(row.ts),
-            latitude: row.lat,
-            longitude: row.lon,
-            speedKmh,
-            gpsValid: one,
-            attributes: row.attrs,
-          }, { fixKnown: true });
+        const identityOf = (gpsValid) => ({
+          imei: row.imei,
+          deviceTime: new Date(row.ts),
+          fixTime: new Date(row.ts),
+          latitude: row.lat,
+          longitude: row.lon,
+          speedKmh,
+          gpsValid,
+          attributes: row.attrs,
+        });
+        if (fix === undefined) {
+          // A record that does not report its fix is keyed without one and compared with the other
+          // legs keyed the same way. It is counted once: keying it under both possible fixes made one
+          // record look like two, which is what turned a single unknown sample into a false "missing
+          // in Traccar" as well as a match.
+          const k = contentKey(identityOf(true), { fixKnown: false });
+          if (!sentUnknownFixByDevice.has(row.imei)) sentUnknownFixByDevice.set(row.imei, new Map());
+          const forDeviceUnknown = sentUnknownFixByDevice.get(row.imei);
+          forDeviceUnknown.set(k, (forDeviceUnknown.get(k) ?? 0) + 1);
+        } else {
+          const k = contentKey(identityOf(fix), { fixKnown: true });
           sent.set(k, (sent.get(k) ?? 0) + 1);
           forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
         }
@@ -151,6 +168,8 @@ if (samplesPath) {
       timestampLines++;
       sent.set(k, (sent.get(k) ?? 0) + 1);
       if (!sentByDevice.has(imei)) sentByDevice.set(imei, new Map());
+      sentRecordsForDevice.set(imei, (sentRecordsForDevice.get(imei) ?? 0) + 1);
+      sentRecordCount++;
       const forDevice = sentByDevice.get(imei);
       forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
     }
@@ -180,7 +199,7 @@ if (strict && contentLines > 0 && timestampLines > 0) {
 
 // A samples file that parsed to nothing is not a clean run, it is no run at all: every leg would be
 // empty and the report would say the three agreed. Refuse rather than certify nothing.
-if (samplesPath && sent.size === 0) {
+if (samplesPath && sentRecordCount === 0) {
   console.error(
     `Nothing to reconcile: --samples ${samplesPath} contained no readable records. ` +
       'An empty device log cannot certify a delivery.',
@@ -188,7 +207,7 @@ if (samplesPath && sent.size === 0) {
   process.exit(4);
 }
 
-const useContent = sentKeyedByContent && sent.size > 0;
+const useContent = sentKeyedByContent && sentRecordCount > 0;
 const reconciliationMode = useContent ? 'CONTENT_FINGERPRINT' : 'TIMESTAMP_FALLBACK';
 // --strict promises a content reconciliation. Without a device log there is no content to reconcile
 // and every leg is empty, so the run would certify nothing while looking clean.
@@ -202,7 +221,7 @@ if (strict && !samplesPath) {
 // asked about and the run could still look clean. It gets its own row, and it makes the verdict fail,
 // because a device we do not know about is a device whose data we cannot vouch for.
 const registered = new Set(devices.map((d) => d.imei));
-for (const imei of sentByDevice.keys()) {
+for (const imei of new Set([...sentByDevice.keys(), ...sentUnknownFixByDevice.keys()])) {
   if (!registered.has(imei)) devices.push({ imei, traccarDeviceId: null, unregistered: true });
 }
 
@@ -250,6 +269,7 @@ for (const device of devices) {
   };
 
   const theirs = new Map();
+  const theirsNoFix = new Map();
   const theirFingerprints = new Map();
   let asked = false;
   if (device.unregistered) {
@@ -269,6 +289,16 @@ for (const device of devices) {
     } else {
       asked = true;
       for (const p of await res.json()) {
+        const identityOfPosition = (attributes) => ({
+          imei: device.imei,
+          deviceTime: new Date(p.deviceTime ?? p.fixTime),
+          fixTime: new Date(p.fixTime),
+          latitude: p.latitude,
+          longitude: p.longitude,
+          speedKmh: (p.speed ?? 0) * 1.852,
+          gpsValid: fixOfTraccarPosition(p),
+          attributes,
+        });
         const attributes = {};
         if (typeof p.attributes?.ignition === 'boolean') attributes.ignition = p.attributes.ignition;
         if (typeof p.attributes?.motion === 'boolean') attributes.movement = p.attributes.motion;
@@ -289,6 +319,10 @@ for (const device of devices) {
             }, { fixKnown })
           : key(device.imei, new Date(p.fixTime).getTime());
         theirs.set(k, (theirs.get(k) ?? 0) + 1);
+        if (verificationIncomplete) {
+          const noFix = contentKey(identityOfPosition(attributes), { fixKnown: false });
+          theirsNoFix.set(noFix, (theirsNoFix.get(noFix) ?? 0) + 1);
+        }
       }
       for (const [k, n] of theirs) if (n > 1) row.duplicatedInTraccar += n - 1;
     }
@@ -299,6 +333,7 @@ for (const device of devices) {
   // counted in its own category and compared by the hash it carries, never merged into the verified
   // identities above.
   const ours = new Map();
+  const oursNoFix = new Map();
   const oursUnverified = new Map();
   for (const line of psqlTab(
     `SELECT p.ts, p.fingerprint, coalesce(p.device_time, p.ts), p.lat, p.lon, p.speed_kmh,
@@ -322,6 +357,10 @@ for (const device of devices) {
       ? rowKey({ ts, deviceTime, lat, lon, speedKmh, gpsValid, attributes }, { imei: device.imei, fixKnown })
       : key(device.imei, new Date(ts).getTime());
     ours.set(k, (ours.get(k) ?? 0) + 1);
+    if (verificationIncomplete && useContent) {
+      const noFix = rowKey({ ts, deviceTime, lat, lon, speedKmh, gpsValid, attributes }, { imei: device.imei, fixKnown: false });
+      oursNoFix.set(noFix, (oursNoFix.get(noFix) ?? 0) + 1);
+    }
   }
   for (const [k, n] of ours) if (n > 1) row.duplicatedInUs += n - 1;
 
@@ -361,6 +400,16 @@ for (const device of devices) {
     const matched = Math.min(n, held);
     row.matchedOnlyAsUnverified += matched;
     row.missingInUs = Math.max(0, row.missingInUs - matched);
+  }
+
+  // Records the log reports without a fix: compared on the fix-less key, counted once each.
+  for (const [k, n] of sentUnknownFixByDevice.get(device.imei) ?? new Map()) {
+    const held = theirsNoFix.get(k) ?? 0;
+    const have = oursNoFix.get(k) ?? 0;
+    row.matchedAllThree += Math.min(n, held, have);
+    if (asked) row.missingInTraccar += Math.max(0, n - held);
+    row.missingInUs += Math.max(0, n - have);
+    row.extraInUs += Math.max(0, have - n);
   }
 
   // Present on all three legs.
@@ -430,7 +479,7 @@ if (verificationIncomplete) {
   console.error(
     `${samplesWithoutFix} sample(s) carry no fix information. They are matched under either fix; every ` +
       'other record still keeps its fix in its key, so a difference on a known record is still reported. ' +
-      'The run is incomplete because those samples' fix could not be verified.',
+      'The run is incomplete because the fix of those samples could not be verified.',
   );
 }
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);

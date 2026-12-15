@@ -126,11 +126,6 @@ export class PositionWriter {
       for (const p of fresh) await this.upsertAndMerge(tx, device, p);
       return (results[0] as { count: number }).count;
     }, { timeout: 30000 });
-    // A merge of a row that was visible when it was selected but is gone by the time the transaction
-    // runs is a second chance, not the mechanism: it can only happen when the writer that stored the
-    // row rolled back, in which case the record was dropped as a duplicate of a row that no longer
-    // exists. It fills keys only, so running it twice is the same as running it once.
-    for (const e of enrich) await this.mergeAttributes(this.prisma, device, e.ts, e.fingerprint, e.attributes);
     return inserted;
   }
 
