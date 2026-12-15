@@ -1,12 +1,16 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
 import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { repairAll } from '../src/forward/backfill';
 import { hasFlag } from '../src/forward/cli-args';
 import { TraccarClient } from '../src/forward/traccar-client';
+
+// npm runs workspace tests from apps/ingest, while direct Jest runs can start at the repo root.
+const ingestDir = resolve(__dirname, '..');
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -185,9 +189,9 @@ run('recovery: checkpoints, repair and interruption', () => {
       process.env.REPLAY_ENABLED = '1';
       process.env.FAULT_POINT = 'after-inserts-before-checkpoint';
       const { NestFactory } = require('@nestjs/core');
-      const { AppModule } = require('${process.cwd()}/apps/ingest/dist/app.module.js');
-      const { ReplayService } = require('${process.cwd()}/apps/ingest/dist/forward/replay.service.js');
-      const { TraccarClient } = require('${process.cwd()}/apps/ingest/dist/forward/traccar-client.js');
+      const { AppModule } = require('./dist/app.module.js');
+      const { ReplayService } = require('./dist/forward/replay.service.js');
+      const { TraccarClient } = require('./dist/forward/traccar-client.js');
       TraccarClient.prototype.positions = async (deviceId, from, to) => {
         const out = [];
         for (let t = from.getTime(); t < to.getTime(); t += 3_600_000) {
@@ -207,7 +211,7 @@ run('recovery: checkpoints, repair and interruption', () => {
     `;
     let exited = 0;
     try {
-      execFileSync('node', ['-e', script], { cwd: process.cwd(), env: process.env, stdio: 'pipe' });
+      execFileSync('node', ['-e', script], { cwd: ingestDir, env: process.env, stdio: 'pipe' });
     } catch (err) {
       exited = (err as { status?: number }).status ?? -1;
     }
@@ -272,9 +276,9 @@ run('recovery: checkpoints, repair and interruption', () => {
         process.env.REPLAY_ENABLED = '1';
         process.env.FAULT_POINT = '${point}';
         const { NestFactory } = require('@nestjs/core');
-        const { AppModule } = require('${process.cwd()}/apps/ingest/dist/app.module.js');
-        const { ReplayService } = require('${process.cwd()}/apps/ingest/dist/forward/replay.service.js');
-        const { TraccarClient } = require('${process.cwd()}/apps/ingest/dist/forward/traccar-client.js');
+        const { AppModule } = require('./dist/app.module.js');
+        const { ReplayService } = require('./dist/forward/replay.service.js');
+        const { TraccarClient } = require('./dist/forward/traccar-client.js');
         TraccarClient.prototype.positions = async (deviceId, from, to) => {
           const out = [];
           for (let t = from.getTime(); t < to.getTime(); t += 3_600_000) {
@@ -294,7 +298,7 @@ run('recovery: checkpoints, repair and interruption', () => {
       `;
       let exited = 0;
       try {
-        execFileSync('node', ['-e', script], { cwd: process.cwd(), env: process.env, stdio: 'pipe' });
+        execFileSync('node', ['-e', script], { cwd: ingestDir, env: process.env, stdio: 'pipe' });
       } catch (err) {
         exited = (err as { status?: number }).status ?? -1;
       }
