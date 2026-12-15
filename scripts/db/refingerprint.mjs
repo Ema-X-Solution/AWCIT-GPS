@@ -492,7 +492,7 @@ const [{ conflict }] = await prisma.$queryRawUnsafe(
 );
 // A row whose content moved after the snapshot is refused at write time, which is not a failure but
 // must be counted. A row that still looks untouched and was not written is a failure.
-const [refusals] = await prisma.$queryRawUnsafe(
+const refusals = apply ? (await prisma.$queryRawUnsafe(
   `SELECT count(*)::int AS refused,
           count(*) FILTER (WHERE EXISTS (
             SELECT 1 FROM positions p
@@ -504,7 +504,7 @@ const [refusals] = await prisma.$queryRawUnsafe(
       AND NOT EXISTS (SELECT 1 FROM ${ARCHIVE} a
                        WHERE a.run_id = w.run_id AND a.device_id = w.device_id AND a.ts = w.ts)`,
   runId,
-);
+))[0] : { refused: 0, unexplained: 0 };
 const toWrite = Number(convertible) - Number(conflict) - Number(refusals.refused);
 const recoveredBy = async (cls) =>
   Number((await prisma.$queryRawUnsafe(
