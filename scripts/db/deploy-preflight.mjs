@@ -23,9 +23,23 @@ const window = process.argv.includes('--window');
 
 const url = process.env.DATABASE_URL;
 if (!url) fail(1, 'DATABASE_URL is not set');
+
+// Prisma's own URL carries query parameters libpq has never heard of (`?schema=public`, pool sizes), and
+// psql rejects the whole URL over one of them: "invalid URI query parameter: schema". The parameters mean
+// nothing to psql and everything to the connection string's owner, so they are dropped here rather than
+// demanded away from the server's .env.
+const psqlUrl = (() => {
+  try {
+    const u = new URL(url);
+    for (const key of [...u.searchParams.keys()]) u.searchParams.delete(key);
+    return u.toString();
+  } catch {
+    return url;
+  }
+})();
 if (!existsSync(MIGRATIONS)) fail(1, `migrations directory not found at ${MIGRATIONS}`);
 
-const psql = (sql, quiet = false) => execFileSync('psql', [url, '-qtA', '-F', '\t', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+const psql = (sql, quiet = false) => execFileSync('psql', [psqlUrl, '-qtA', '-F', '\t', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
   encoding: 'utf8',
   // A fresh database has no ledger table, and psql says so on stderr. That is the answer, not a fault.
   stdio: ['ignore', 'pipe', quiet ? 'ignore' : 'inherit'],
