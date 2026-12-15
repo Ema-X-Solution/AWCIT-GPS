@@ -6,7 +6,9 @@
 // what it rewrote, and puts every value back on rollback.
 //
 // It runs the command the operator runs, not a copy of its logic. The database is wiped first: the pass
-// scans every position, so the counts are only meaningful on a database this test owns.
+// scans every position, so the counts are only meaningful on a database this test owns. That is also why
+// `test:scripts` runs one test file at a time: compare.test.mjs writes rows into the same positions table,
+// and a file running beside this one moves the counts between two reads of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
