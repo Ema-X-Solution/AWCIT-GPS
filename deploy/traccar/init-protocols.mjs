@@ -11,6 +11,12 @@ const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
 // The port Traccar listens on inside its container, which is the port the compose file publishes
 // (5028:5028). The default has to be that number: a default of 5027 would leave Traccar listening on
 // a port nothing publishes, and every device would fail to connect with no error on our side.
+// Which protocol this deployment serves, and on which port. On the server that is GT06 on 5023 and
+// nothing else. Teltonika stays with our own ingest and is switched off here unless a local test asks
+// for it explicitly.
+const enabledProtocol = process.env.TRACCAR_ENABLED_PROTOCOL ?? 'gt06';
+const enabledPort = Number(process.env.TRACCAR_ENABLED_PORT ?? 5023);
+const enableTeltonika = process.env.TRACCAR_ENABLE_TELTONIKA === 'true';
 const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5028);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,23 +65,24 @@ async function main() {
   const list = await fetch(`${base}/api/protocols`, { headers: { cookie: session } });
   const protocols = await list.json();
   let disabled = 0;
+  let enabled = 0;
   for (const protocol of protocols) {
+    const isEnabled = protocol.protocol === enabledProtocol;
     const isTeltonika = protocol.protocol === 'teltonika';
-    const body = {
-      ...protocol,
-      port: isTeltonika ? teltonikaPort : protocol.port,
-      transport: isTeltonika ? 'ALL' : 'DISABLED',
-    };
-    if (!isTeltonika && protocol.transport === 'DISABLED') continue;
+    const transport = isEnabled ? 'TCP' : isTeltonika && enableTeltonika ? 'ALL' : 'DISABLED';
+    const port = isEnabled ? enabledPort : isTeltonika ? teltonikaPort : protocol.port;
+    const body = { ...protocol, port, transport };
+    if (protocol.transport === transport && protocol.port === port) continue;
     const res = await fetch(`${base}/api/protocols/${protocol.id}`, {
       method: 'PUT',
       headers: { cookie: session, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`could not update ${protocol.protocol}: HTTP ${res.status}`);
-    if (!isTeltonika) disabled++;
+    if (isEnabled) enabled++;
+    else disabled++;
   }
-  console.log(`teltonika on port ${teltonikaPort}, ${disabled} other protocol(s) disabled`);
+  console.log(`${enabledProtocol} on port ${enabledPort}, ${disabled} protocol(s) disabled, teltonika ${enableTeltonika ? `on ${teltonikaPort} for local testing` : 'disabled'}`);
   // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
   // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
   console.log('listeners are re-created by Traccar itself; no restart needed');

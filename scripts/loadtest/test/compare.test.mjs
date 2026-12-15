@@ -194,3 +194,30 @@ test('a record stored twice is reported as a duplicate, not as a match', { skip 
     cleanup();
   }
 });
+
+test('a known-fix and an unknown-fix line for one record do not match twice', { skip }, async () => {
+  setup();
+  const server = await stub();
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'compare-samples-'));
+    const samples = join(dir, 'samples.jsonl');
+    writeFileSync(
+      samples,
+      `${JSON.stringify({ imei: IMEI, ts: new Date(TS).toISOString(), lat: LAT, lon: LON, kmh: KMH, sats: 9, attrs: { ignition: true } })}\n` +
+        `${JSON.stringify({ imei: IMEI, ts: new Date(TS).toISOString(), lat: LAT, lon: LON, kmh: KMH, attrs: { ignition: true } })}\n`,
+    );
+    const { totals } = await run(samples, `http://127.0.0.1:${server.address().port}`);
+    // One received record, described by two lines: matched once, and the second line is a sample
+    // defect, not a record missing in Traccar or missing in us.
+    assert.equal(totals.sent, 2);
+    assert.equal(totals.matchedAllThree, 1);
+    assert.equal(totals.missingInTraccar, 0);
+    assert.equal(totals.missingInUs, 0);
+    assert.equal(totals.extraInUs, 0);
+    assert.equal(totals.duplicatedInSent, 1);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    cleanup();
+  }
+});

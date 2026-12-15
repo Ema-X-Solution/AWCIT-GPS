@@ -16,6 +16,7 @@
 // comparison to match the three legs - what the device sent, what Traccar holds, what we stored - by
 // identity, instead of subtracting one count from another.
 import net from 'node:net';
+import { createAckReader } from './teltonika-ack.mjs';
 import { writeFileSync, createWriteStream } from 'node:fs';
 
 function arg(name, fallback) {
@@ -80,7 +81,7 @@ function buildPacket(records) {
       Buffer.from([SATS]),
       w(Math.round(rec.speed), 2),
       w(0, 2),
-      w(2, 2),
+      w(4, 2),
       w(2, 2),
       w(239, 2),
       w(rec.speed > 3 ? 1 : 0, 1),
@@ -101,7 +102,7 @@ function buildPacket(records) {
   return Buffer.concat([Buffer.alloc(4), w(data.length, 4), data, w(crc16(data), 4)]);
 }
 
-const stats = { devices, sent: 0, acked: 0, reconnects: 0, connectFailures: 0, errors: [], acks: [] };
+const stats = { devices, sent: 0, acked: 0, ackFrames: 0, unexpectedAckBytes: 0, loginRefused: 0, reconnects: 0, connectFailures: 0, errors: [], acks: [] };
 const samples = createWriteStream(samplesPath ?? '/dev/null', { flags: 'a' });
 // The sensor values this simulator puts on the wire, in the names our own decoder uses. Logged with
 // every record so the comparison can match the device leg by content, not only by timestamp: these
@@ -138,9 +139,16 @@ function startDevice(index) {
   socket.on('connect', () => {
     socket.write(Buffer.concat([Buffer.from([0, 15]), Buffer.from(imei, 'ascii')]));
   });
+  const ackReader = createAckReader();
   socket.on('data', (d) => {
     if (stats.acks.length < 5) stats.acks.push(d.toString('hex'));
-    if (!loggedIn) {
+    const seen = ackReader.push(d);
+    if (seen.refused) {
+      stats.loginRefused++;
+      socket.destroy();
+      return;
+    }
+    if (seen.login) {
       loggedIn = true;
       // Buffered mode: the device was "offline" and stored its records; it sends them at once.
       if (bufferedS > 0) {
@@ -164,15 +172,11 @@ function startDevice(index) {
         sendPending();
       }, intervalS * 1000);
     }
-    // A Teltonika acknowledgement is a four-byte frame, three zero bytes and the number of records
-    // acknowledged. The login answer is a single byte. Counting TCP data events counted both, and
-    // counted a reconnect handshake as an acknowledged record.
-    for (let i = 0; i + 3 < d.length; i++) {
-      if (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 0) {
-        stats.acked += d[i + 3];
-        i += 3;
-      }
-    }
+    // Acknowledgements are read off the stream, not per data event: the login answer is one byte, an
+    // ack is four, two acks can share a segment and one ack can be split across two.
+    stats.acked += seen.acks;
+    stats.ackFrames += seen.frames;
+    stats.unexpectedAckBytes += seen.unexpected;
   });
   socket.on('close', () => {
     sockets.delete(socket);

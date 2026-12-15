@@ -8,8 +8,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-const require = createRequire('/downloads/awcit-gps/');
+// Resolved from this file, so the test runs from any checkout: three levels up is the repository root.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const require = createRequire(path.join(repoRoot, 'package.json'));
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_refp_contract_test';
 const { createPrisma } = require('@awcit/db');

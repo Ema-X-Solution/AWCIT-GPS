@@ -15,9 +15,12 @@
     <entry key='database.url'>jdbc:postgresql://traccar-db:5432/traccar</entry>
     <entry key='database.user'>awcit</entry>
     <entry key='database.password'>REPLACE_DB_PASSWORD</entry>
-    <!-- A device that connects before it is registered in our own database is tracked here first;
-         our endpoint still rejects it until it exists in AWCIT GPS. -->
-    <entry key='database.registerUnknown'>true</entry>
+    <!-- Pre-registration only. A device must exist here and in AWCIT GPS before it can report: with
+         this true, one valid login frame from an unknown IMEI created a Traccar device and its next
+         frame became a stored position (measured 2026-12-15). Our endpoint rejects unknown devices, but
+         Traccar would still decode for anyone who found the port and keep their positions in its own
+         database. -->
+    <entry key='database.registerUnknown'>false</entry>
 
     <!-- The API listens on every interface inside the container, because other containers call it:
          the one-shot protocol setup and the ingest replay job. It is not exposed by that: the compose
@@ -40,4 +43,8 @@
     <entry key='forward.retry.delay'>5000</entry>
     <entry key='forward.retry.count'>3</entry>
     <entry key='forward.retry.limit'>100</entry>
+
+    <!-- No Teltonika port on the server. Teltonika devices report to our own ingest on 5027, which is
+         unchanged, and the protocol is switched off in Traccar by init-protocols.mjs. A Teltonika
+         listener in this file is for local testing only. -->
 </properties>

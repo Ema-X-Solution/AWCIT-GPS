@@ -5,6 +5,11 @@
 // `duration` to at least 300 s per cell so the numbers are steady-state rather than warm-up, and use
 // an outage long enough to match the replay window you intend to promise.
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+// Resolved from this file, so a scenario runs from any checkout: three levels up is the repository root.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,7 +23,7 @@ async function stopIngestAndRecover(seconds) {
   await sleep(seconds * 1000);
   execFileSync('bash', [
     '-c',
-    'cd /downloads/awcit-gps && DATABASE_URL=postgresql://awcit:awcit@localhost:5433/awcit_load ' +
+    `cd ${repoRoot} && DATABASE_URL=postgresql://awcit:awcit@localhost:5433/awcit_load ` +
       'FORWARD_SECRET=local-dev-secret FORWARD_PORT=15038 INGEST_PORT=15037 REPLAY_ENABLED=1 ' +
       'TRACCAR_TOKEN=local-service-token REPLAY_INTERVAL_SECONDS=3600 REPLAY_LOOKBACK_MINUTES=60 ' +
       'GEOCODE_ENABLED=0 setsid nohup node apps/ingest/dist/main.js >> /tmp/ingest.log 2>&1 < /dev/null &',

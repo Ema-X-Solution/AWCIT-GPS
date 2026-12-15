@@ -1,7 +1,13 @@
-# Traccar as the decode-and-forward gateway, next to the existing ingest.
+# Traccar as the decode-and-forward gateway for protocols we do not decode ourselves.
 #
-# Not deployed by this branch: it is here so the deployment is reviewable, and so the same file can
-# be used for the local device-layer tests. Copy to the server and fill the secrets from .env.
+# This file is the SERVER configuration. It differs from the local test one on purpose:
+#   - only 5023 (GT06) is published. Nothing else.
+#   - the Teltonika listener is DISABLED here. Teltonika devices keep reporting to our own ingest on
+#     5027, which is unchanged, and must not be pulled into Traccar. A Teltonika port in this file
+#     exists for local testing only; it is not published on the server.
+#   - the web API is not published at all. Other containers reach it on the internal network.
+#   - the JVM heap, the container memory limits and Traccar's retention window are set explicitly,
+#     sized against the host: 3916 MB RAM, 2571 MB available, and no swap.
 #
 # Traccar is the official image, unmodified. Its own database keeps positions so the replay job can
 # recover anything our API missed; retention keeps that buffer bounded.
@@ -14,23 +20,27 @@ services:
     depends_on:
       traccar-db: { condition: service_healthy }
     volumes:
-      - ./traccar.xml:/opt/traccar/conf/traccar.xml:ro   # copy traccar.xml.example and fill it
+      - ./traccar.xml:/opt/traccar/conf/traccar.xml:ro
       - traccar-logs:/opt/traccar/logs
     ports:
-      # 5028, not 5027: the ingest container keeps 5027 so every device that has not been moved keeps
-      # reporting to the old path. A device moves over by changing its port to 5028; when the last
-      # device has moved, the two swap and the address and port stay what the devices already have.
-      - "5028:5028/tcp"
-      # Loopback only: the web UI and API authenticate with a service-account token and have no
-      # business being reachable from the internet.
-      - "127.0.0.1:8082:8082/tcp"
+      # GT06 only. One protocol, one port, as agreed. 5027 belongs to our ingest and is not mentioned
+      # here at all, so nothing can take a Teltonika device away from it.
+      - "5023:5023/tcp"
     environment:
-      # Traccar stores timestamps without a zone and its API reads the from/to bounds as UTC. If the
-      # JVM runs in a local zone the two disagree by that offset, and a replay window lands hours away
-      # from the records it was asked for. Pinned to UTC so the database, the API and our own
-      # timestamps all mean the same instant.
       TZ: UTC
-      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+      # 384 MB heap. The host has 2571 MB available and no swap; the container is capped at 640 MB, so
+      # a heap runaway kills the container instead of the box.
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m -Duser.timezone=UTC
+    mem_limit: 640m
+    mem_reservation: 256m
+    healthcheck:
+      # The API answers before the decoder is ready, so this checks that the process answers at all;
+      # the decoder readiness is proven by a login attempt in the verification steps, not here.
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8082/api/server >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     networks: [awcit]
 
   traccar-db:
@@ -40,7 +50,10 @@ services:
       POSTGRES_USER: awcit
       POSTGRES_PASSWORD: ${TRACCAR_DB_PASSWORD}
       POSTGRES_DB: traccar
+      # Small and bounded: this database is a buffer, not history.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
     volumes: [traccar-dbdata:/var/lib/postgresql/data]
+    mem_limit: 384m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U awcit -d traccar"]
       interval: 5s
@@ -48,37 +61,32 @@ services:
     networks: [awcit]
 
   # One-shot: Traccar 6 keeps protocol ports in its own table and opens every protocol's port by
-  # default. This sets the Teltonika port and disables the other 268.
+  # default (5001-5269). This leaves GT06 on 5023 and switches every other protocol off, Teltonika
+  # included, because on this server Teltonika is our ingest's job.
   traccar-init:
     image: node:24-alpine
-    depends_on: { traccar: { condition: service_started } }
+    depends_on: { traccar: { condition: service_healthy } }
     environment:
       TRACCAR_URL: http://traccar:8082
       TRACCAR_ADMIN_EMAIL: ${TRACCAR_ADMIN_EMAIL}
       TRACCAR_ADMIN_PASSWORD: ${TRACCAR_ADMIN_PASSWORD}
-      TRACCAR_TELTONIKA_PORT: "5028"
+      TRACCAR_ENABLED_PROTOCOL: gt06
+      TRACCAR_ENABLED_PORT: "5023"
+      TRACCAR_ENABLE_TELTONIKA: "false"
     volumes:
       - ./init-protocols.mjs:/init-protocols.mjs:ro
     command: ["node", "/init-protocols.mjs"]
     restart: "no"
     networks: [awcit]
 
-  # Traccar's positions are a buffer, not history, but the buffer is trimmed by AWCIT's own script and
-  # never by a bare DELETE. The old loop here deleted every row older than a day by fix time alone,
-  # which threw away buffered history a returning device had just uploaded, before our replay read it.
-  #
-  # The script deletes a position only when a receipt in our database proves we hold that exact one, and
-  # only when both its fix time and the time Traccar stored it (servertime) are past the window. Records
-  # our pipeline refused have no receipt, so they stay until a policy of their own exists, and the run
-  # prints how many are waiting.
-  #
-  # It needs the AWCIT image, which carries the script, node and psql. Set AWCIT_IMAGE to the tag that is
-  # deployed (the same value the main stack's .current-image holds).
+  # Traccar's positions are a buffer, not history, and the buffer is trimmed by AWCIT's own script,
+  # never by a bare DELETE: it deletes a position only when a receipt in our database proves we hold
+  # that exact one. Seven days is the window; it is stated here rather than left to a default.
   traccar-retention:
     image: ${AWCIT_IMAGE:?set AWCIT_IMAGE to the deployed AWCIT image tag}
     restart: unless-stopped
     environment:
-      TRACCAR_RETENTION_DAYS: ${TRACCAR_RETENTION_DAYS:-7}
+      TRACCAR_RETENTION_DAYS: "7"
       TRACCAR_DB_URL: postgresql://awcit:${TRACCAR_DB_PASSWORD}@traccar-db:5432/traccar
       AWCIT_DB_URL: postgresql://awcit:${DB_PASSWORD}@db:5432/awcit
     entrypoint: ["/bin/sh", "-c"]
@@ -92,6 +100,7 @@ services:
           sleep 21600
         done
     depends_on: { traccar-db: { condition: service_healthy } }
+    mem_limit: 192m
     networks: [awcit]
 
 volumes:
@@ -100,8 +109,7 @@ volumes:
 
 networks:
   # The network the rest of the AWCIT stack is on, so Traccar can reach the ingest endpoint by name.
-  # Nothing about the forward endpoint is published to the host: the port is open inside the network
-  # only, and the shared secret is the second lock.
+  # The forward port is open inside the network only, and the shared secret is the second lock.
   awcit:
     external: true
     name: awcit-gps_awcit
