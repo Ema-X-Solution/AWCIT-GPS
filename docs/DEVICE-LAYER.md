@@ -165,7 +165,7 @@ affect a device on the old path.
 <entry key='database.url'>jdbc:postgresql://db:5432/traccar</entry>
 <entry key='database.user'>awcit</entry>
 <entry key='database.password'>…</entry>
-<entry key='database.registerUnknown'>true</entry>
+<entry key='database.registerUnknown'>false</entry>
 
 <entry key='web.address'>127.0.0.1</entry>
 <entry key='web.port'>8082</entry>
