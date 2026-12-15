@@ -41,8 +41,8 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Registration form accepts a serial | implemented (input pattern and help text); **not tested** in a browser |
 | Every identifier a device answers to is looked up, retired ones excluded | tested: lookup by `device_identifiers`, case-insensitive on the normalized key |
 | Collisions between two devices | tested: unique index on `(type, normalized)` where not retired; unique on `traccar_device_id`; unique on `traccar_unique_id` (migration 0032). A conflicting pairing is refused with `traccar-conflict`, never overwritten |
-| Historical record identity preserved when an identifier is corrected | **not tested**: the design is to retire the old identifier row and keep the rows it produced, but nothing exercises a correction yet |
-| Resend after a correction | **not tested** |
+| Historical record identity preserved when an identifier is corrected | **not implemented**: `DeviceIdentifier.retiredAt` exists in the schema and nothing writes it; `DevicesService.update` changes the device row only, and there is no endpoint that corrects an identifier. The rows a device produced are keyed by `device_id`, so they would survive a correction, but no path performs one |
+| Resend after a correction | **not implemented**: follows from the row above, since there is no correction to resend after |
 
 ## 4. Strict bidirectional routing
 
