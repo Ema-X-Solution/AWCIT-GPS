@@ -42,7 +42,7 @@ describe('a forwarded Traccar position', () => {
     expect(rejected).toEqual([]);
     expect(records).toHaveLength(1);
     const record = records[0];
-    expect(record.imei).toBe('860000000000003');
+    expect(record.identifier).toBe('860000000000003');
     // Knots in, km/h out: the device reported 60 km/h.
     expect(record.position.speedKmh).toBeCloseTo(60, 1);
     expect(record.position.latitude).toBeCloseTo(24.7139022, 6);
@@ -75,13 +75,13 @@ describe('a forwarded Traccar position', () => {
     const record = toForwardRecord(captured.position ?? {}, undefined, '860000000000003');
     expect(typeof record).not.toBe('string');
     if (typeof record === 'string') return;
-    expect(record.imei).toBe('860000000000003');
+    expect(record.identifier).toBe('860000000000003');
   });
 
   it('rejects a record with no IMEI', () => {
     const { records, rejected } = parseForwardBody({ position: captured.position });
     expect(records).toEqual([]);
-    expect(rejected).toEqual([{ reason: 'missing-imei', detail: 'no imei' }]);
+    expect(rejected).toEqual([{ reason: 'invalid-identifier', detail: 'no identifier' }]);
   });
 
   it('rejects coordinates that are not on earth', () => {
@@ -218,7 +218,7 @@ describe('the v2 identity on the forward path', () => {
   it('hashes only the attributes both paths agree on', () => {
     const forwarded = parseForwardBody(captured).records[0];
     const identity = {
-      imei: forwarded.imei,
+      imei: forwarded.identifier,
       deviceTime: forwarded.deviceTime as Date,
       fixTime: forwarded.position.timestamp,
       latitude: forwarded.position.latitude,

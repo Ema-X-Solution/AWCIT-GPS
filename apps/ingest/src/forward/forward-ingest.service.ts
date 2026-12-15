@@ -28,7 +28,7 @@ export interface ForwardOutcome {
    */
   rejected: Array<{
     identifier: string;
-    reason: 'unregistered' | 'disabled' | 'invalid' | 'wrong-route' | 'identifier-mismatch';
+    reason: 'unregistered' | 'disabled' | 'invalid' | 'wrong-route' | 'identifier-mismatch' | 'traccar-conflict';
     records: number;
   }>;
   /**
@@ -119,7 +119,17 @@ export class ForwardIngest {
       // identifier it arrived with, is what lets the replay job ask for this device's positions later
       // and what makes the mapping checkable afterwards.
       const before = device.traccarDeviceId ?? null;
-      await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId, identifier);
+      const pairing = await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId, identifier);
+      if (pairing === 'conflict') {
+        // Another device already claims this Traccar id or identifier. Two devices, one pairing: the
+        // records are refused and nothing is rewritten, because choosing a winner would move a
+        // vehicle's history onto whichever row happened to be written first.
+        this.log.error(
+          `Refused ${sane.length} forwarded record(s) from ${identifier}: Traccar id ${sane[0].traccarDeviceId} or the identifier is already paired with another device`,
+        );
+        outcome.rejected.push({ identifier, reason: 'traccar-conflict', records: sane.length });
+        continue;
+      }
       if (before !== null && device.traccarDeviceId !== before) {
         outcome.traccarIdChanged++;
         this.totals.traccarIdChanged++;

@@ -81,12 +81,12 @@ run('recovering an outage longer than one lookback', () => {
 
     await prisma.device.deleteMany({ where: { imei: { in: [LONG, FUTURE, TWIN, MIXED, TX, BROKEN] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Outage truck' } });
-    await prisma.device.create({ data: { imei: LONG, vehicleId: vehicle.id, traccarDeviceId: LONG_ID } });
-    await prisma.device.create({ data: { imei: FUTURE, vehicleId: vehicle.id, traccarDeviceId: FUTURE_ID } });
-    await prisma.device.create({ data: { imei: TWIN, vehicleId: vehicle.id, traccarDeviceId: TWIN_ID } });
-    await prisma.device.create({ data: { imei: MIXED, vehicleId: vehicle.id, traccarDeviceId: MIXED_ID } });
-    await prisma.device.create({ data: { imei: TX, vehicleId: vehicle.id, traccarDeviceId: TX_ID } });
-    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, traccarDeviceId: BROKEN_ID } });
+    await prisma.device.create({ data: { imei: LONG, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: LONG_ID } });
+    await prisma.device.create({ data: { imei: FUTURE, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: FUTURE_ID } });
+    await prisma.device.create({ data: { imei: TWIN, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: TWIN_ID } });
+    await prisma.device.create({ data: { imei: MIXED, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: MIXED_ID } });
+    await prisma.device.create({ data: { imei: TX, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: TX_ID } });
+    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: BROKEN_ID } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)

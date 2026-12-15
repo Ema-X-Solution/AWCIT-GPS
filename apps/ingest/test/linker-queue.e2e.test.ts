@@ -37,6 +37,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'linker-queue-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.LINKING_ENABLED = '1';
     process.env.TRACCAR_TOKEN = 'linker-queue-token';
     process.env.LINK_INTERVAL_SECONDS = '3600';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';
@@ -46,7 +47,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
     await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Linker queue truck' } });
     for (const imei of imeis) {
-      const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id } });
+      const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway' } });
       deviceIds.push(device.id);
     }
 

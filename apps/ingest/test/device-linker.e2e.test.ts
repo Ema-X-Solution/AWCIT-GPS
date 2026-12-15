@@ -32,6 +32,7 @@ run('linking devices to Traccar at registration', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'link-test-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.LINKING_ENABLED = '1';
     process.env.TRACCAR_TOKEN = 'link-test-token';
     process.env.LINK_INTERVAL_SECONDS = '3600';
 
@@ -40,7 +41,7 @@ run('linking devices to Traccar at registration', () => {
     await prisma.device.deleteMany({ where: { imei: { in: [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY] } } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Linker truck' } });
     for (const imei of [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY]) {
-      await prisma.device.create({ data: { imei, vehicleId: vehicle.id } });
+      await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway' } });
     }
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

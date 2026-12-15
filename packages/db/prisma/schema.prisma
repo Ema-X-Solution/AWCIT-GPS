@@ -112,7 +112,8 @@ model Device {
   // The catalog entry this device is known to be, when someone knows it.
   modelId    String?   @map("model_id") @db.Uuid
   // What Traccar calls this device. Kept next to traccar_device_id so a mapping can be checked
-  // against the identifier instead of trusted on its own.
+  // against the identifier instead of trusted on its own. Unique where not null (migration 0032):
+  // the index is partial, which Prisma cannot express here, so it lives in the migration.
   traccarUniqueId String? @map("traccar_unique_id")
   vehicleId  String?   @map("vehicle_id") @db.Uuid
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)

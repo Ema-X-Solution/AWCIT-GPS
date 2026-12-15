@@ -61,6 +61,7 @@ export class DeviceRepo {
              d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId"
         FROM devices d
        WHERE d.imei = ${value}
+          OR upper(d.imei) = ${upper}
           OR EXISTS (
                SELECT 1 FROM device_identifiers i
                 WHERE i.device_id = d.id
@@ -77,26 +78,38 @@ export class DeviceRepo {
    * Both are written together: an id with no identifier next to it is the mapping that could not be
    * checked, which is the state this pair exists to end. Written only when something changes, so the
    * hot path does not pay for an update per record.
+   *
+   * The two columns are unique (migrations 0031 and 0032), so a second device claiming the same
+   * Traccar id or identifier is refused by the database rather than silently overwriting the pairing
+   * that is already there. That is reported as `conflict` and the caller refuses the records: it is a
+   * contradiction between two devices, and the one thing it must not do is pick a winner.
    */
   async rememberTraccarId(
     device: KnownDevice,
     traccarDeviceId: number | null,
     traccarUniqueId?: string | null,
-  ): Promise<void> {
+  ): Promise<'ok' | 'conflict'> {
     const id = traccarDeviceId ?? null;
     const unique = traccarUniqueId ?? null;
     const idChanged = id !== null && id !== device.traccarDeviceId;
     const uniqueChanged = unique !== null && unique !== device.traccarUniqueId;
-    if (!idChanged && !uniqueChanged) return;
-    await this.prisma.device.update({
-      where: { id: device.id },
-      data: {
-        ...(idChanged ? { traccarDeviceId: id } : {}),
-        ...(uniqueChanged ? { traccarUniqueId: unique } : {}),
-      },
-    });
+    if (!idChanged && !uniqueChanged) return 'ok';
+    try {
+      await this.prisma.device.update({
+        where: { id: device.id },
+        data: {
+          ...(idChanged ? { traccarDeviceId: id } : {}),
+          ...(uniqueChanged ? { traccarUniqueId: unique } : {}),
+        },
+      });
+    } catch (err) {
+      // P2002: another device already holds this Traccar id or identifier.
+      if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') return 'conflict';
+      throw err;
+    }
     if (idChanged) device.traccarDeviceId = id;
     if (uniqueChanged) device.traccarUniqueId = unique;
+    return 'ok';
   }
 
   /**
