@@ -8,7 +8,10 @@
 const base = process.env.TRACCAR_URL ?? 'http://127.0.0.1:8082';
 const email = process.env.TRACCAR_ADMIN_EMAIL ?? '';
 const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
-const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5027);
+// The port Traccar listens on inside its container, which is the port the compose file publishes
+// (5028:5028). The default has to be that number: a default of 5027 would leave Traccar listening on
+// a port nothing publishes, and every device would fail to connect with no error on our side.
+const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5028);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,7 +76,9 @@ async function main() {
     if (!isTeltonika) disabled++;
   }
   console.log(`teltonika on port ${teltonikaPort}, ${disabled} other protocol(s) disabled`);
-  console.log('restart the Traccar container so the listeners are re-created');
+  // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
+  // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
+  console.log('listeners are re-created by Traccar itself; no restart needed');
 }
 
 main().catch((err) => {

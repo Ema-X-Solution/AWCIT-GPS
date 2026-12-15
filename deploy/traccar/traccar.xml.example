@@ -10,15 +10,20 @@
 <properties>
     <!-- Its own database on the same PostgreSQL server. -->
     <entry key='database.driver'>org.postgresql.Driver</entry>
-    <entry key='database.url'>jdbc:postgresql://db:5432/traccar</entry>
+    <!-- traccar-db is the service name in docker-compose.traccar.yml. It was "db" here, which does
+         not resolve on the awcit network, so Traccar could not reach its own database. -->
+    <entry key='database.url'>jdbc:postgresql://traccar-db:5432/traccar</entry>
     <entry key='database.user'>awcit</entry>
     <entry key='database.password'>REPLACE_DB_PASSWORD</entry>
     <!-- A device that connects before it is registered in our own database is tracked here first;
          our endpoint still rejects it until it exists in AWCIT GPS. -->
     <entry key='database.registerUnknown'>true</entry>
 
-    <!-- Web and API on loopback only, authenticated by a service account token. -->
-    <entry key='web.address'>127.0.0.1</entry>
+    <!-- The API listens on every interface inside the container, because other containers call it:
+         the one-shot protocol setup and the ingest replay job. It is not exposed by that: the compose
+         file publishes it as 127.0.0.1:8082 on the host only, so it stays off the internet. Binding
+         127.0.0.1 here would refuse both of those callers. -->
+    <entry key='web.address'>0.0.0.0</entry>
     <entry key='web.port'>8082</entry>
     <entry key='web.serviceAccountToken'>REPLACE_SERVICE_TOKEN</entry>
 
