@@ -104,13 +104,20 @@ run('accounts', () => {
     expect(admins.length).toBe(2);
 
     const results = await Promise.all(admins.map((a) => patch(`/users/${a.id}/role`, { role: 'viewer' })));
-    const codes = results.map((r) => r.status).sort();
-    expect(codes).toEqual([200, 400]);
+    const accepted = results.filter((r) => r.status === 200);
+    const refused = results.filter((r) => r.status !== 200);
+    expect(accepted.length).toBe(1);
+    // 400 when the other request got there first and the count refused it; 403 when the account whose
+    // token made the second request had just been demoted by the first. Either way one admin is left.
+    expect([400, 403]).toContain(refused[0]?.status);
 
     const left = await prisma.user.count({ where: { role: 'admin' } });
     expect(left).toBe(1);
-    // Put the fleet back the way the other tests expect it.
-    await patch(`/users/${viewerId}/role`, { role: 'viewer' }).expect(200);
+    // Sign in again as whichever account still administers, for the tests that follow.
+    const survivor = await prisma.user.findFirstOrThrow({ where: { role: 'admin' } });
+    const again = await request(app.getHttpServer()).post('/auth/login')
+      .send({ email: survivor.email, password: 'pw-123456' }).expect(201);
+    admin = { Authorization: `Bearer ${again.body.token}` };
   });
 
   it('lists every account with its role and vehicle count', async () => {
