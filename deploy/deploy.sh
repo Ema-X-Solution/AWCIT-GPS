@@ -26,6 +26,8 @@ GRACE_SECONDS="${DEPLOY_GRACE_SECONDS:-30}"
 STATE_FILE=.active-slot
 IMAGE_FILE=.current-image
 PROJECT=awcit-gps
+# Set when the preflight asked for the write window, so the migrate step knows to close it.
+WINDOW_OPENED=0
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
@@ -114,10 +116,55 @@ if [ "${avail_kb:-0}" -lt 3145728 ]; then
   docker image prune -a -f >/dev/null 2>&1 || true
 fi
 
-# --- 2. pull and migrate; the live slot keeps serving --------------------
+# --- 2. pull, check the database, then migrate ---------------------------
+# The prune above runs before the pull, because its whole point is to make room for it. Nothing else
+# touches the database until the preflight below has answered.
 IMAGE="$NEW" "${COMPOSE[@]}" pull
+
+# The preflight decides whether this release may migrate with the slots still serving writes. It exits
+# 0 for "safe", 10 for "this needs the write window", 20 for "refuse" and anything else for "the check
+# itself failed"; only 0 and 10 are allowed to reach the migrate step.
+preflight() {
+  IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint node migrate \
+    scripts/db/deploy-preflight.mjs "$@" > /tmp/awcit-preflight.out 2>&1
+  echo $?
+}
+log "preflight: checking the database with $NEW"
+PREFLIGHT_CODE="$(preflight || true)"
+sed -n '1,40p' /tmp/awcit-preflight.out 2>/dev/null | while IFS= read -r line; do log "  $line"; done
+case "$PREFLIGHT_CODE" in
+  0) log "preflight: safe to migrate with the live slots serving" ;;
+  10)
+    # The window: no writer may touch the tables while a contract migration swaps them. Ingest first
+    # (it writes positions), then the live api slot, so the site answers nothing it cannot serve.
+    log "preflight: this release needs the write window; stopping ingest and api-$ACTIVE"
+    WINDOW_OPENED=1
+    "${COMPOSE[@]}" stop ingest >/dev/null 2>&1 || true
+    if [ -n "$ACTIVE" ]; then "${COMPOSE[@]}" stop "api-$ACTIVE" >/dev/null 2>&1 || true; fi
+    PREFLIGHT_CODE="$(preflight --window || true)"
+    if [ "$PREFLIGHT_CODE" != "0" ]; then
+      log "preflight still refuses with the window open ($PREFLIGHT_CODE); restarting what was stopped"
+      if [ -n "$ACTIVE" ]; then "${COMPOSE[@]}" start "api-$ACTIVE" >/dev/null 2>&1 || true; fi
+      "${COMPOSE[@]}" start ingest >/dev/null 2>&1 || true
+      exit 1
+    fi
+    ;;
+  *)
+    log "preflight refused the upgrade ($PREFLIGHT_CODE); nothing was migrated and nothing was stopped"
+    exit 1
+    ;;
+esac
+
 log "running migrations with $NEW"
 IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
+
+# Close the window as soon as the schema is in place: the old slot comes back on its own image (docker
+# start, not compose up, so it is not recreated on the new tag), and ingest follows at step 6.
+if [ "${PREFLIGHT_CODE:-0}" = "0" ] && [ "${WINDOW_OPENED:-0}" = "1" ] && [ -n "$ACTIVE" ]; then
+  log "write window closed: starting api-$ACTIVE again"
+  "${COMPOSE[@]}" start "api-$ACTIVE" >/dev/null 2>&1 || true
+  wait_healthy "api-$ACTIVE" http://127.0.0.1:4000/api/health || log "warning: api-$ACTIVE did not answer after the window"
+fi
 
 # --- 3. start the idle slot and wait for it -----------------------------
 log "starting api-$NEXT and web-$NEXT"
