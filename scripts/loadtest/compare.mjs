@@ -148,6 +148,12 @@ if (samplesPath && sent.size === 0) {
 
 const useContent = sentKeyedByContent && sent.size > 0;
 const reconciliationMode = useContent ? 'CONTENT_FINGERPRINT' : 'TIMESTAMP_FALLBACK';
+// --strict promises a content reconciliation. Without a device log there is no content to reconcile
+// and every leg is empty, so the run would certify nothing while looking clean.
+if (strict && !samplesPath) {
+  console.error('--strict needs --samples: without the device log there is nothing to reconcile against.');
+  process.exit(4);
+}
 
 // A device that sent records but has no row in the local registry is the one case where the whole
 // per-device comparison silently skips a device: it is not in the loop below, so its records are never
