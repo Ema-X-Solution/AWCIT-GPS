@@ -55,12 +55,12 @@ export class PositionWriter {
       }
     }
     const fresh = await this.withoutLegacyDuplicates(device, records);
-    // The receipt is written for every record that carries Traccar's id, including the ones this batch
-    // found already stored: a duplicate is exactly the case the replay cursor cannot prove, and Traccar
-    // may only delete a position whose copy here is proven.
-    await this.receipt(device, records);
-    if (fresh.length === 0) return 0;
-    const result = await this.prisma.position.createMany({
+    const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
+    // The rows and their receipts go in one transaction, and the receipt is never written on its own.
+    // A receipt says "we hold this Traccar position" and it is what authorises Traccar's retention to
+    // delete its copy: written before the insert, or after an insert that failed, it would authorise the
+    // deletion of the only copy there is.
+    const statements: Prisma.PrismaPromise<{ count: number }>[] = [this.prisma.position.createMany({
       skipDuplicates: true,
       data: fresh.map((p) => ({
         deviceId: device.id,
@@ -80,29 +80,22 @@ export class PositionWriter {
         deviceTime: p.deviceTime ?? p.timestamp,
         traccarPositionId: p.traccarPositionId ?? null,
       })),
-    });
-    return result.count;
-  }
-
-  /**
-   * Records that this Traccar position is held here, one row per position id.
-   *
-   * Nothing to do on the device socket: those records never came from Traccar's buffer, so there is
-   * nothing to release. A record whose Traccar id is 0 or absent is left alone for the same reason -
-   * Traccar had not stored it yet, so it is not in the buffer to be trimmed.
-   */
-  private async receipt(device: KnownDevice, records: IngestRecord[]): Promise<void> {
-    const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
-    if (proven.length === 0) return;
-    await this.prisma.traccarReceipt.createMany({
-      skipDuplicates: true,
-      data: proven.map((r) => ({
-        deviceId: device.id,
-        traccarPositionId: r.traccarPositionId as bigint,
-        fixtime: r.timestamp,
-        servertime: r.serverTime ?? null,
-      })),
-    });
+    })];
+    if (proven.length > 0) {
+      // A duplicate is exactly the case the replay cursor cannot prove, so the ones this batch found
+      // already stored are receipted as well: they are in this database, which is the claim.
+      statements.push(this.prisma.traccarReceipt.createMany({
+        skipDuplicates: true,
+        data: proven.map((r) => ({
+          deviceId: device.id,
+          traccarPositionId: r.traccarPositionId as bigint,
+          fixtime: r.timestamp,
+          servertime: r.serverTime ?? null,
+        })),
+      }));
+    }
+    const [inserted] = await this.prisma.$transaction(statements);
+    return inserted.count;
   }
 
   /** One indexed batch lookup for both historical encodings. */
