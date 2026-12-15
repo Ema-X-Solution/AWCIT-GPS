@@ -27,57 +27,55 @@ process.env.DATABASE_URL = databaseUrl;
 const { createPrisma } = require('@awcit/db');
 const prisma = createPrisma();
 
+// The four kinds are decided by the shape of the stored value, in one pass, and they do not overlap:
+//   verified      a current-format content hash: 64 lowercase hex characters and nothing else.
+//   unverified    an unverified:v1 identity: the prefix and a 64-character digest.
+//   unverifiable  no content hash at all: NULL, or the literal 'legacy' written before the column
+//                 existed. Nothing can ever prove these, which is not the same as "not proven yet".
+//   malformed     anything else: a truncated hash, an unknown prefix, a stray value. It is not counted
+//                 as verified on the strength of being "not legacy and not unverified".
 const [row] = await prisma.$queryRawUnsafe(`
   SELECT count(*)::int AS total,
-         count(*) FILTER (WHERE fingerprint IS NULL)::int AS "nullIdentity",
-         count(*) FILTER (WHERE fingerprint = 'legacy')::int AS "legacyIdentity",
-         count(*) FILTER (WHERE fingerprint LIKE 'unverified:v1:%')::int AS "unverified",
+         count(*) FILTER (WHERE fingerprint ~ '^[0-9a-f]{64}$')::int AS "verified",
+         count(*) FILTER (WHERE fingerprint ~ '^unverified:v1:[0-9a-f]{64}$')::int AS "unverified",
+         count(*) FILTER (WHERE fingerprint IS NULL OR fingerprint = 'legacy')::int AS "unverifiable",
          count(*) FILTER (WHERE fingerprint IS NOT NULL AND fingerprint <> 'legacy'
-                            AND fingerprint NOT LIKE 'unverified:v1:%')::int AS "verified",
+                            AND fingerprint !~ '^[0-9a-f]{64}$'
+                            AND fingerprint !~ '^unverified:v1:[0-9a-f]{64}$')::int AS "malformed",
          count(*) FILTER (WHERE device_time IS NULL)::int AS "noDeviceTime",
          count(*) FILTER (WHERE fingerprint LIKE 'unverified:v1:%' AND device_time IS NOT NULL)::int AS "unverifiedWithDeviceTime"
     FROM positions`);
 
-// The prefix is checked here rather than trusted from the LIKE above, so a value that merely starts
-// with the text but is not a versioned hash cannot pass as one.
+// The prefix is checked here rather than trusted from the SQL above, so a value that merely looks like a
+// versioned hash but is not one cannot pass as unverified either.
 const prefixed = await prisma.$queryRawUnsafe(
   `SELECT fingerprint FROM positions WHERE fingerprint LIKE 'unverified:v1:%'`,
 );
-const malformed = prefixed.filter((r) => !isUnverifiedFingerprint(r.fingerprint)
-  || !/^[0-9a-f]{64}$/.test(r.fingerprint.slice('unverified:v1:'.length))).length;
+const malformedPrefixes = prefixed.filter((r) => !isUnverifiedFingerprint(r.fingerprint)).length;
 
-// The four kinds, named the way the repair policy talks about them, so a count that moves is readable
-// without knowing which column it came from:
-//   verified      a current-format hash computed from the record's own content.
-//   unverified    an unverified:v1 identity: a known record whose time source was assumed.
-//   unverifiable  no content hash at all ('legacy', or a row that predates the column). These can never
-//                 be verified, which is a different fact from "not verified yet".
-//   malformed     an unverified prefix that does not parse as a versioned hash.
-const unverifiable = Number(row.legacyIdentity) + Number(row.nullIdentity);
 const kinds = {
   verified: Number(row.verified),
   unverified: Number(row.unverified),
-  unverifiable,
-  malformed,
+  unverifiable: Number(row.unverifiable),
+  malformed: Number(row.malformed),
 };
+
 const report = {
   database: databaseUrl.replace(/^.*@/, ''),
   rows: Number(row.total),
   kinds,
   /** True when the four kinds account for every row: a row in none of them is a bug in this report. */
-  kindsCoverEveryRow: kinds.verified + kinds.unverified + unverifiable === Number(row.total),
+  kindsCoverEveryRow: kinds.verified + kinds.unverified + kinds.unverifiable + kinds.malformed === Number(row.total),
   verified: Number(row.verified),
   unverified: Number(row.unverified),
-  unverifiable,
-  legacyIdentity: Number(row.legacyIdentity),
-  nullIdentity: Number(row.nullIdentity),
+  unverifiable: Number(row.unverifiable),
   rowsWithoutDeviceTime: Number(row.noDeviceTime),
   unverifiedWithDeviceTime: Number(row.unverifiedWithDeviceTime),
-  malformedUnverified: malformed,
+  malformedUnverified: kinds.malformed,
 };
 await prisma.$disconnect();
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (malformed > 0) process.exitCode = 3;
+if (kinds.malformed > 0 || malformedPrefixes > 0) process.exitCode = 3;
 if (!report.kindsCoverEveryRow) process.exitCode = 5;
 if (expected !== null && Number(expected) !== report.unverified) {
   process.stderr.write(`unverified identities moved: expected ${expected}, found ${report.unverified}\n`);
