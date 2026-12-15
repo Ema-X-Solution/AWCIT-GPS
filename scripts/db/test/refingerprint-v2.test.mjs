@@ -11,8 +11,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-const require = createRequire('/downloads/awcit-gps/');
+// Resolved from this file, so the test runs from any checkout: three levels up is the repository root.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const require = createRequire(path.join(repoRoot, 'package.json'));
 const DB = process.env.AWCIT_TEST_DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_test';
 process.env.DATABASE_URL = DB;
 
@@ -65,7 +69,7 @@ const run = (args) => {
   try {
     return JSON.parse(execFileSync(process.execPath, ['scripts/db/refingerprint.mjs', ...args], {
       encoding: 'utf8',
-      cwd: '/downloads/awcit-gps',
+      cwd: repoRoot,
       maxBuffer: 1 << 26,
     }));
   } catch (error) {
