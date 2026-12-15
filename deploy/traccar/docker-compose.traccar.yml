@@ -63,21 +63,33 @@ services:
     restart: "no"
     networks: [awcit]
 
-  # Traccar's positions are a buffer, not history: 24 h is enough to replay any outage we can have.
+  # Traccar's positions are a buffer, not history, but the buffer is trimmed by AWCIT's own script and
+  # never by a bare DELETE. The old loop here deleted every row older than a day by fix time alone,
+  # which threw away buffered history a returning device had just uploaded, before our replay read it.
+  #
+  # The script deletes a position only when a receipt in our database proves we hold that exact one, and
+  # only when both its fix time and the time Traccar stored it (servertime) are past the window. Records
+  # our pipeline refused have no receipt, so they stay until a policy of their own exists, and the run
+  # prints how many are waiting.
+  #
+  # It needs the AWCIT image, which carries the script, node and psql. Set AWCIT_IMAGE to the tag that is
+  # deployed (the same value the main stack's .current-image holds).
   traccar-retention:
-    image: postgres:16-alpine
+    image: ${AWCIT_IMAGE:?set AWCIT_IMAGE to the deployed AWCIT image tag}
     restart: unless-stopped
     environment:
-      PGPASSWORD: ${TRACCAR_DB_PASSWORD}
-      TRACCAR_RETENTION_DAYS: ${TRACCAR_RETENTION_DAYS:-1}
+      TRACCAR_RETENTION_DAYS: ${TRACCAR_RETENTION_DAYS:-7}
+      TRACCAR_DB_URL: postgresql://awcit:${TRACCAR_DB_PASSWORD}@traccar-db:5432/traccar
+      AWCIT_DB_URL: postgresql://awcit:${DB_PASSWORD}@db:5432/awcit
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         while true; do
-          psql -h traccar-db -U awcit -d traccar -c \
-            "DELETE FROM tc_positions WHERE fixtime < now() - interval '$${TRACCAR_RETENTION_DAYS} days'" \
+          node scripts/db/traccar-retention.mjs \
+            --traccar-db "$$TRACCAR_DB_URL" --awcit-db "$$AWCIT_DB_URL" \
+            --days "$$TRACCAR_RETENTION_DAYS" --apply \
             || echo "traccar retention failed" >&2
-          sleep 3600
+          sleep 21600
         done
     depends_on: { traccar-db: { condition: service_healthy } }
     networks: [awcit]

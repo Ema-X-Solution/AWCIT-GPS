@@ -23,6 +23,8 @@ export interface IngestRecord extends NormalizedPosition {
   traccarPositionId?: bigint | null;
   /** Device time, when the protocol reports a different one from the fix time. */
   deviceTime?: Date;
+  /** When Traccar stored the row, on the replay path. NULL on the device socket, which never had one. */
+  serverTime?: Date | null;
 }
 
 @Injectable()
@@ -53,6 +55,10 @@ export class PositionWriter {
       }
     }
     const fresh = await this.withoutLegacyDuplicates(device, records);
+    // The receipt is written for every record that carries Traccar's id, including the ones this batch
+    // found already stored: a duplicate is exactly the case the replay cursor cannot prove, and Traccar
+    // may only delete a position whose copy here is proven.
+    await this.receipt(device, records);
     if (fresh.length === 0) return 0;
     const result = await this.prisma.position.createMany({
       skipDuplicates: true,
@@ -76,6 +82,27 @@ export class PositionWriter {
       })),
     });
     return result.count;
+  }
+
+  /**
+   * Records that this Traccar position is held here, one row per position id.
+   *
+   * Nothing to do on the device socket: those records never came from Traccar's buffer, so there is
+   * nothing to release. A record whose Traccar id is 0 or absent is left alone for the same reason -
+   * Traccar had not stored it yet, so it is not in the buffer to be trimmed.
+   */
+  private async receipt(device: KnownDevice, records: IngestRecord[]): Promise<void> {
+    const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
+    if (proven.length === 0) return;
+    await this.prisma.traccarReceipt.createMany({
+      skipDuplicates: true,
+      data: proven.map((r) => ({
+        deviceId: device.id,
+        traccarPositionId: r.traccarPositionId as bigint,
+        fixtime: r.timestamp,
+        servertime: r.serverTime ?? null,
+      })),
+    });
   }
 
   /** One indexed batch lookup for both historical encodings. */
