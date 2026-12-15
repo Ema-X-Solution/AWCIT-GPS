@@ -99,19 +99,32 @@ export class DeviceRepo {
     const unique = traccarUniqueId ?? null;
     // `?? null` matters: a work-list row built before the column existed carries undefined, and
     // undefined !== null would read as "already bound".
-    const bound = device.traccarDeviceId ?? null;
-    if (id !== null && bound !== null && id !== bound) return 'binding-changed';
-    const idChanged = id !== null && id !== device.traccarDeviceId;
-    const uniqueChanged = unique !== null && unique !== device.traccarUniqueId;
+    const boundId = device.traccarDeviceId ?? null;
+    const boundUnique = device.traccarUniqueId ?? null;
+    if (id !== null && boundId !== null && id !== boundId) return 'binding-changed';
+    const idChanged = id !== null && id !== boundId;
+    const uniqueChanged = unique !== null && unique !== boundUnique;
     if (!idChanged && !uniqueChanged) return 'ok';
     try {
-      await this.prisma.device.update({
-        where: { id: device.id },
+      // Conditional on the exact state this decision was read from: the row is only written if it
+      // still has the binding we looked at. Two requests that both saw "unbound" therefore cannot
+      // both write - the second one matches no row, and the row is read back to say what happened.
+      const written = await this.prisma.device.updateMany({
+        where: { id: device.id, traccarDeviceId: boundId, traccarUniqueId: boundUnique },
         data: {
           ...(idChanged ? { traccarDeviceId: id } : {}),
           ...(uniqueChanged ? { traccarUniqueId: unique } : {}),
         },
       });
+      if (written.count === 0) {
+        const fresh = await this.prisma.device.findUnique({
+          where: { id: device.id },
+          select: { traccarDeviceId: true },
+        });
+        // Someone wrote first. If the row now says what this request wanted, the outcome is the same
+        // binding either way; otherwise this request lost and must not pretend it wrote anything.
+        return (fresh?.traccarDeviceId ?? null) === id ? 'ok' : 'binding-changed';
+      }
     } catch (err) {
       // P2002: another device already holds this Traccar id or identifier.
       if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') return 'conflict';
@@ -131,14 +144,24 @@ export class DeviceRepo {
    * Ordered by when the linker last tried them, oldest first, so a device that fails every attempt
    * goes to the back of the queue instead of holding up every device behind it.
    */
-  async listUnlinked(limit: number): Promise<Array<{ id: string; imei: string; name: string }>> {
+  async listUnlinked(
+    limit: number,
+  ): Promise<Array<{ id: string; imei: string; name: string; traccarDeviceId: number | null; traccarUniqueId: string | null }>> {
     const rows = await this.prisma.device.findMany({
       where: { enabled: true, route: 'gateway', traccarDeviceId: null },
-      select: { id: true, imei: true, vehicle: { select: { name: true } } },
+      // The binding columns come along because the write is conditional on them: a row that changed
+      // since this read must not be written.
+      select: { id: true, imei: true, traccarDeviceId: true, traccarUniqueId: true, vehicle: { select: { name: true } } },
       take: limit,
       orderBy: [{ linkAttemptedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
     });
-    return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
+    return rows.map((r) => ({
+      id: r.id,
+      imei: r.imei,
+      name: r.vehicle?.name ?? r.imei,
+      traccarDeviceId: r.traccarDeviceId,
+      traccarUniqueId: r.traccarUniqueId,
+    }));
   }
 
   /** How many enabled gateway devices still have no Traccar id: the queue, not one batch. */

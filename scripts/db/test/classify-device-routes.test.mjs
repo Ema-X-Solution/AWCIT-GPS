@@ -93,9 +93,9 @@ test('--apply writes the route only; a binding moves only with --apply-bindings'
   }
 
   const rows = [
-    { id: created[0], imei: IMEI, protocol: 'teltonika', routeNow: 'direct', traccarDeviceId: 5, route: 'direct', verdict: 'direct', clearTraccarId: 5 },
-    { id: created[1], imei: GATEWAY, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: null, route: 'gateway', verdict: 'gateway', setTraccarId: 12, setTraccarUniqueId: GATEWAY },
-    { id: created[2], imei: UNDECIDED, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: null, route: null, verdict: 'undecided' },
+    { id: created[0], imei: IMEI, protocol: 'teltonika', routeNow: 'direct', traccarDeviceId: 5, traccarUniqueId: null, route: 'direct', verdict: 'direct', clearTraccarId: 5 },
+    { id: created[1], imei: GATEWAY, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: null, traccarUniqueId: null, route: 'gateway', verdict: 'gateway', setTraccarId: 12, setTraccarUniqueId: GATEWAY },
+    { id: created[2], imei: UNDECIDED, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: null, traccarUniqueId: null, route: null, verdict: 'undecided' },
   ];
 
   const routeOnly = await applyVerdicts(prisma, rows, { bindings: false });
@@ -111,7 +111,7 @@ test('--apply writes the route only; a binding moves only with --apply-bindings'
   // whose route moved since it was read, which is exactly what happened to the gateway row.
   const rowsAfterRoutes = await Promise.all(rows.map(async (r) => {
     const now = await prisma.device.findUniqueOrThrow({ where: { id: r.id } });
-    return { ...r, routeNow: now.route, traccarDeviceId: now.traccarDeviceId ?? null };
+    return { ...r, routeNow: now.route, traccarDeviceId: now.traccarDeviceId ?? null, traccarUniqueId: now.traccarUniqueId ?? null };
   }));
   const withBindings = await applyVerdicts(prisma, rowsAfterRoutes, { bindings: true });
   assert.equal(withBindings.bindingsApplied, 2);
@@ -123,7 +123,7 @@ test('--apply writes the route only; a binding moves only with --apply-bindings'
 
 test('a device that changed between the check and the write is skipped', async () => {
   const rows = [
-    { id: created[3], imei: STALE, protocol: 'teltonika', routeNow: 'direct', traccarDeviceId: 6, route: 'gateway', verdict: 'gateway' },
+    { id: created[3], imei: STALE, protocol: 'teltonika', routeNow: 'direct', traccarDeviceId: 6, traccarUniqueId: null, route: 'gateway', verdict: 'gateway' },
   ];
   // Someone bound it to a different Traccar device after the verdict was computed.
   await prisma.device.update({ where: { id: created[3] }, data: { traccarDeviceId: 77 } });

@@ -10,6 +10,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
 const SECRET = 'test-forward-secret';
 const IMEI = '860000000000911';
 const OTHER_IMEI = '860000000000912';
+const UNBOUND = '860000000000913';
 
 /**
  * The Traccar binding is not something a forwarded packet may move.
@@ -50,6 +51,7 @@ run('a forwarded record cannot move the Traccar binding', () => {
   let base: string;
   let deviceId: string;
   let otherId: string;
+  let unboundId: string;
 
   const post = async (body: unknown) => {
     const res = await fetch(`${base}/ingest/forward`, {
@@ -69,7 +71,7 @@ run('a forwarded record cannot move the Traccar binding', () => {
     process.env.FORWARD_SECRET = SECRET;
     process.env.REPLAY_ENABLED = '0';
     process.env.ROUTE_ENFORCEMENT = '0';
-    for (const imei of [IMEI, OTHER_IMEI]) {
+    for (const imei of [IMEI, OTHER_IMEI, UNBOUND]) {
       const existing = await prisma.device.findUnique({ where: { imei } });
       if (existing) {
         await prisma.position.deleteMany({ where: { deviceId: existing.id } });
@@ -87,6 +89,12 @@ run('a forwarded record cannot move the Traccar binding', () => {
       data: { imei: OTHER_IMEI, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: 8, traccarUniqueId: OTHER_IMEI },
     });
     otherId = other.id;
+    // Unbound on purpose: the first write for a device with no binding is the one that has to be
+    // atomic, because two requests can both see "no binding" and both decide to write.
+    const unbound = await prisma.device.create({
+      data: { imei: UNBOUND, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: null },
+    });
+    unboundId = unbound.id;
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = await moduleRef.init();
@@ -95,13 +103,13 @@ run('a forwarded record cannot move the Traccar binding', () => {
 
   afterAll(async () => {
     await app?.close();
-    for (const id of [deviceId, otherId]) {
+    for (const id of [deviceId, otherId, unboundId]) {
       if (!id) continue;
       await prisma.position.deleteMany({ where: { deviceId: id } });
       await prisma.traccarReceipt.deleteMany({ where: { deviceId: id } });
       await prisma.deviceIdentifier.deleteMany({ where: { deviceId: id } });
     }
-    await prisma.device.deleteMany({ where: { imei: { in: [IMEI, OTHER_IMEI] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: [IMEI, OTHER_IMEI, UNBOUND] } } });
     await prisma.vehicle.deleteMany({ where: { name: 'Binding truck' } });
     await prisma.$disconnect();
   });
@@ -145,6 +153,31 @@ run('a forwarded record cannot move the Traccar binding', () => {
     const device = await prisma.device.findUniqueOrThrow({ where: { id: deviceId } });
     expect(device.traccarDeviceId).toBe(7);
     expect(await positions(deviceId)).toBe(1);
+  });
+
+  it('lets exactly one of two concurrent first bindings win', async () => {
+    // Two independent requests, two different ids, a device that has no binding yet. The write is
+    // conditional on the binding still being null, so the second one matches no row instead of
+    // overwriting the first.
+    const [a, b] = await Promise.all([
+      post(forwarded({ imei: UNBOUND, traccarId: 5100, ts: '2026-12-14T11:04:00.000+00:00' })),
+      post(forwarded({ imei: UNBOUND, traccarId: 5200, ts: '2026-12-14T11:04:01.000+00:00' })),
+    ]);
+    const stored = [a, b].filter((r) => r.body.stored === 1);
+    const refused = [a, b].filter((r) => r.body.stored === 0);
+    expect(stored).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+
+    const device = await prisma.device.findUniqueOrThrow({ where: { id: unboundId } });
+    expect([5100, 5200]).toContain(device.traccarDeviceId);
+    // The rows belong to the binding that won, and the refused one left nothing behind.
+    expect(await positions(unboundId)).toBe(1);
+    expect(await receipts(unboundId)).toBe(0);
+    const winner = device.traccarDeviceId;
+    const rows = await prisma.position.findMany({ where: { deviceId: unboundId } });
+    expect(rows[0].ts.toISOString()).toBe(
+      winner === 5100 ? '2026-12-14T11:04:00.000Z' : '2026-12-14T11:04:01.000Z',
+    );
   });
 
   it('refuses a Traccar id another device already holds, and writes no receipt', async () => {

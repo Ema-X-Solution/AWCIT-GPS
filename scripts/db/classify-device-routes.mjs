@@ -91,6 +91,7 @@ try {
       enabled: d.enabled,
       routeNow: d.route,
       traccarDeviceId: d.traccarDeviceId ?? null,
+      traccarUniqueId: d.traccarUniqueId ?? null,
       ...verdict,
     });
   }

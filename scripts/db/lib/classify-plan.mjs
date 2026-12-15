@@ -76,28 +76,38 @@ export async function applyVerdicts(prisma, rows, { bindings }) {
   let bindingsApplied = 0;
   for (const r of rows) {
     if (!r.route) continue;
-    const fresh = await prisma.device.findUnique({ where: { id: r.id } });
-    if (!fresh) {
-      skipped.push({ imei: r.imei, why: 'deleted since the check' });
-      continue;
-    }
-    if (fresh.protocol !== r.protocol || (fresh.traccarDeviceId ?? null) !== r.traccarDeviceId || fresh.route !== r.routeNow) {
-      skipped.push({ imei: r.imei, why: 'changed since the check' });
-      continue;
-    }
     const data = { route: r.route };
+    let movesBinding = false;
     if (bindings && r.setTraccarId !== undefined) {
       data.traccarDeviceId = r.setTraccarId;
       data.traccarUniqueId = r.setTraccarUniqueId;
-      bindingsApplied += 1;
+      movesBinding = true;
     }
     if (bindings && r.clearTraccarId) {
       data.traccarDeviceId = null;
       data.traccarUniqueId = null;
-      bindingsApplied += 1;
+      movesBinding = true;
     }
-    await prisma.device.update({ where: { id: r.id }, data });
+    // The write is conditional on the state the verdict was computed from - the identifier, the
+    // protocol, the route and both binding columns - inside the statement itself, so a concurrent
+    // change cannot slip between a check and a write. A row that no longer matches is not written.
+    const written = await prisma.device.updateMany({
+      where: {
+        id: r.id,
+        imei: r.imei,
+        protocol: r.protocol,
+        route: r.routeNow,
+        traccarDeviceId: r.traccarDeviceId ?? null,
+        traccarUniqueId: r.traccarUniqueId ?? null,
+      },
+      data,
+    });
+    if (written.count === 0) {
+      skipped.push({ imei: r.imei, why: 'changed since the check' });
+      continue;
+    }
     applied += 1;
+    if (movesBinding) bindingsApplied += 1;
   }
   return { applied, bindingsApplied, skipped };
 }
