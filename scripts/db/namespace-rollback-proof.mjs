@@ -34,10 +34,15 @@ const hasDeviceTime = psql(`SELECT count(*) FROM information_schema.columns
   WHERE table_name='positions' AND column_name='device_time'`) === '1';
 
 const ts = arg('ts', '2026-12-13T09:00:00.000Z');
+// The arriving record's device time can differ from the assumption the stored row made while the fix
+// time and every other part of the content stay the same. That is the case where the arriving record
+// is genuinely a different identity, not a resend of the stored one.
+const deviceShiftMs = Number(arg('device-shift-ms', '0'));
 const lat = 24.7139022;
 const lon = 46.6756658;
 const attributes = { ignition: true, movement: true, externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 85 };
 const content = { imei, deviceTime: new Date(ts), fixTime: new Date(ts), latitude: lat, longitude: lon, speedKmh: 60, attributes };
+const arrivingDeviceTime = new Date(new Date(ts).getTime() + deviceShiftMs).toISOString();
 const verified = positionFingerprint(content);
 const [device, vehicle] = psql(`SELECT d.id || ' ' || coalesce(d.vehicle_id::text, '') FROM devices d WHERE d.imei = '${imei}'`).split(' ');
 
@@ -50,7 +55,7 @@ psql(`INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, hea
 const body = {
   position: {
     id: 0, deviceId: 9, protocol: 'teltonika', valid: true,
-    deviceTime: ts, fixTime: ts, serverTime: ts,
+    deviceTime: arrivingDeviceTime, fixTime: ts, serverTime: ts,
     latitude: lat, longitude: lon, altitude: 10, speed: 60 / 1.852, course: 48,
     attributes: { sat: 9, ignition: true, motion: true, power: 12.4, battery: 4.1, io113: 85 },
   },
@@ -100,5 +105,6 @@ const outcome = !ready ? 'the previous release did not start'
 process.stdout.write(`${JSON.stringify({
   database: db.replace(/^.*@/, ''),
   release: execFileSync('git', ['-C', worktree, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
-  key: keyKind, deviceTimeColumn: hasDeviceTime, forwarded: answer, rowsAtThatInstant: rows, outcome,
+  key: keyKind, deviceTimeColumn: hasDeviceTime, arrivingDeviceTime, storedDeviceTime: ts,
+  forwarded: answer, rowsAtThatInstant: rows, outcome,
 }, null, 2)}\n`);

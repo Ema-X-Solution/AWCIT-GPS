@@ -88,6 +88,14 @@ if (rollbackRun) {
       WHERE table_name = 'position_fingerprint_archive'`,
   );
   if (Number(exists) === 0) throw new Error('no position_fingerprint_archive table: nothing to roll back');
+  // An archive written by an earlier build may lack the later columns. A rollback has to be able to
+  // read its own record whatever build wrote it, so the missing ones are added empty rather than
+  // making the rollback impossible.
+  for (const column of ['new_fingerprint', 'row_version', 'old_device_time', 'new_device_time']) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE position_fingerprint_archive ADD COLUMN IF NOT EXISTS ${column} text`);
+  }
+  await prisma.$executeRawUnsafe('ALTER TABLE position_fingerprint_archive ALTER COLUMN old_device_time TYPE timestamptz(3) USING old_device_time::timestamptz');
+  await prisma.$executeRawUnsafe('ALTER TABLE position_fingerprint_archive ALTER COLUMN new_device_time TYPE timestamptz(3) USING new_device_time::timestamptz');
   const [{ archived }] = await prisma.$queryRawUnsafe(
     `SELECT count(*)::int AS archived FROM position_fingerprint_archive WHERE run_id = $1`, rollbackRun,
   );
@@ -104,8 +112,8 @@ if (rollbackRun) {
     const slice = ids.slice(i, i + batch).map((r) => Number(r.id));
     restored += await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe(
-        `SELECT device_id, ts, fingerprint, new_fingerprint, row_version FROM position_fingerprint_archive
-          WHERE id = ANY($1::bigint[])`,
+        `SELECT device_id, ts, fingerprint, new_fingerprint, row_version, old_device_time
+           FROM position_fingerprint_archive WHERE id = ANY($1::bigint[])`,
         slice,
       );
       let n = 0;
@@ -113,11 +121,13 @@ if (rollbackRun) {
         // The row is only ours to put back if it still holds the value this session wrote AND has not
         // been modified since: a newer session that changed it and changed it back leaves the value
         // equal but the row version different, and that row is left alone.
+        // Both what the row was called and the device time it carried: the pass wrote both, so a
+        // rollback that restored only the identity would leave the row describing a time it never had.
         const touched = await tx.$executeRawUnsafe(
-          `UPDATE positions SET fingerprint = $1
+          `UPDATE positions SET fingerprint = $1, device_time = $6::timestamptz
             WHERE device_id = $2 AND ts = $3 AND fingerprint IS NOT DISTINCT FROM $4
               AND ($5::text IS NULL OR xmin::text = $5::text)`,
-          row.fingerprint, row.device_id, row.ts, row.new_fingerprint, row.row_version,
+          row.fingerprint, row.device_id, row.ts, row.new_fingerprint, row.row_version, row.old_device_time,
         );
         if (touched === 0) unmatched++;
         else {
@@ -321,10 +331,13 @@ if (apply) {
   await prisma.$executeRawUnsafe(`ALTER TABLE ${PROGRESS} ADD COLUMN IF NOT EXISTS phase text NOT NULL DEFAULT 'classify'`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${ARCHIVE} (
     id bigserial PRIMARY KEY, run_id text NOT NULL, device_id uuid NOT NULL, ts timestamptz(3) NOT NULL,
-    fingerprint text, new_fingerprint text, row_version text, reason text NOT NULL,
+    fingerprint text, new_fingerprint text, row_version text, old_device_time timestamptz(3),
+    new_device_time timestamptz(3), reason text NOT NULL,
     archived_at timestamptz(3) NOT NULL DEFAULT now())`);
   await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS new_fingerprint text`);
   await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS row_version text`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS old_device_time timestamptz(3)`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS new_device_time timestamptz(3)`);
 } else {
   // A dry run works in a session-local temp table that shadows the permanent one by name, and never
   // drops anything: a dry run started while an apply session is paused must not be able to destroy
@@ -446,7 +459,7 @@ if (pauseBeforeWrite > 0) await new Promise((r) => setTimeout(r, pauseBeforeWrit
 let writeComplete = false;
 for (;;) {
   const batch = await prisma.$queryRawUnsafe(
-    `SELECT w.id, w.device_id, w.ts, w.fingerprint, w.target
+    `SELECT w.id, w.device_id, w.ts, w.fingerprint, w.target, p.device_time AS old_device_time
        FROM ${WORK} w
        JOIN positions p ON p.device_id = w.device_id AND p.ts = w.ts
                        AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
@@ -467,7 +480,7 @@ for (;;) {
                 device_time = (SELECT w.device_time FROM ${WORK} w WHERE w.id = $5)
           WHERE p.device_id = $2 AND p.ts = $3 AND p.fingerprint IS NOT DISTINCT FROM $4
             AND ${CONTENT_HASH('p')} = (SELECT w.content_hash FROM ${WORK} w WHERE w.id = $5)
-          RETURNING xmin::text AS version`,
+          RETURNING xmin::text AS version, p.device_time AS new_device_time`,
         row.target, row.device_id, row.ts, row.fingerprint, row.id,
       );
       affected += updated.length;
@@ -475,9 +488,11 @@ for (;;) {
         // The version this write produced, so a rollback can tell "still exactly as this session left
         // it" from "changed since, even if the value came back".
         await tx.$executeRawUnsafe(
-          `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, new_fingerprint, row_version, reason)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, new_fingerprint, row_version,
+                                   old_device_time, new_device_time, reason)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           runId, row.device_id, row.ts, row.fingerprint, row.target, updated[0].version,
+          row.old_device_time ?? null, row.new_device_time ?? null,
           isUnverifiedFingerprint(row.target) ? 'identity-unverified' : 'identity-verified',
         );
       }
