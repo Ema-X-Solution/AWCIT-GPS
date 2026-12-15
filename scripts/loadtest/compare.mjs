@@ -99,6 +99,13 @@ const sentRecordsForDevice = new Map();
  * under both fixes made it one record in the total and two in the matching.
  */
 const sentUnknownFixByDevice = new Map();
+/**
+ * Records whose fix the log does report, keyed without a fix, per device.
+ *
+ * Only used when the log also carries records without one: an unknown-fix record and a known-fix record
+ * can describe the same received record, and without this the tool counted that record twice.
+ */
+const sentKnownNoFixByDevice = new Map();
 /** Records in the log, however they are keyed. The leg sizes below are counts of these. */
 let sentRecordCount = 0;
 if (samplesPath) {
@@ -152,6 +159,12 @@ if (samplesPath) {
           const k = contentKey(identityOf(fix), { fixKnown: true });
           sent.set(k, (sent.get(k) ?? 0) + 1);
           forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
+          if (verificationIncomplete) {
+            const noFix = contentKey(identityOf(fix), { fixKnown: false });
+            if (!sentKnownNoFixByDevice.has(row.imei)) sentKnownNoFixByDevice.set(row.imei, new Map());
+            const known = sentKnownNoFixByDevice.get(row.imei);
+            known.set(noFix, (known.get(noFix) ?? 0) + 1);
+          }
         }
       } else {
         timestampLines++;
@@ -402,14 +415,23 @@ for (const device of devices) {
     row.missingInUs = Math.max(0, row.missingInUs - matched);
   }
 
-  // Records the log reports without a fix: compared on the fix-less key, counted once each.
+  // Records the log reports without a fix: compared on the fix-less key, counted once each. A record
+  // the log reports WITH a fix can describe the same received record, so the counts a known record
+  // already explains are taken out first; otherwise one received record was matched twice.
+  const knownNoFix = sentKnownNoFixByDevice.get(device.imei) ?? new Map();
   for (const [k, n] of sentUnknownFixByDevice.get(device.imei) ?? new Map()) {
-    const held = theirsNoFix.get(k) ?? 0;
-    const have = oursNoFix.get(k) ?? 0;
-    row.matchedAllThree += Math.min(n, held, have);
-    if (asked) row.missingInTraccar += Math.max(0, n - held);
-    row.missingInUs += Math.max(0, n - have);
-    row.extraInUs += Math.max(0, have - n);
+    const known = knownNoFix.get(k) ?? 0;
+    // Lines beyond the ones a known-fix line already explains. They describe a record the log has
+    // already accounted for, which is a defect in the sample, not a record missing on another leg.
+    const fresh = Math.max(0, n - known);
+    if (n - fresh > 0) duplicatedInSent += n - fresh;
+    if (fresh === 0) continue;
+    const held = Math.max(0, (theirsNoFix.get(k) ?? 0) - known);
+    const have = Math.max(0, (oursNoFix.get(k) ?? 0) - known);
+    row.matchedAllThree += Math.min(fresh, held, have);
+    if (asked) row.missingInTraccar += Math.max(0, fresh - held);
+    row.missingInUs += Math.max(0, fresh - have);
+    row.extraInUs += Math.max(0, have - fresh);
   }
 
   // Present on all three legs.
