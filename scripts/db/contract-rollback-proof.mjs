@@ -22,7 +22,8 @@ const arg = (name, fallback) => {
 
 const name = arg('db-name', 'awcit_contract_test');
 if (!/^[a-z0-9_]+_test$/.test(name)) throw new Error('--db-name must be a local database ending in _test');
-const base = 'postgresql://awcit:awcit@localhost:5433';
+// The PostgreSQL server to work on. CI points this at its own service; locally it is the sandbox's.
+const base = process.env.PG_BASE_URL ?? 'postgresql://awcit:awcit@localhost:5433';
 const url = `${base}/${name}`;
 const migrationDir = resolve('packages/db/prisma/migrations/0025_position_identity_contract');
 const contract = readFileSync(`${migrationDir}/migration.sql`, 'utf8');

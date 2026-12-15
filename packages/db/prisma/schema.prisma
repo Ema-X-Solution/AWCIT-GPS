@@ -122,6 +122,9 @@ model Device {
   replayRejections ReplayRejection[]
 
   @@index([vehicleId])
+  // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
+  // the model, not only of the database.
+  @@index([linkAttemptedAt])
   @@map("devices")
 }
 
@@ -176,7 +179,7 @@ model Trip {
 model Geofence {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
-  shape        String   @default("circle")
+  shape        String   @default("polygon")
   color        String   @default("#7d7d7d")
   visible      Boolean  @default(true)
   speedLimitKmh Int?    @map("speed_limit_kmh")
@@ -497,9 +500,13 @@ model DeviceReplayState {
   // Which repair invocation wrote that position. Passes of one repair resume; a new repair gets a new
   // session and re-verifies the whole range, which is the only thing repair is for.
   repairSession String?  @map("repair_session")
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
+  // Both indexes exist in the migrations and both serve a real query: pending_since finds the devices
+  // whose recovery is still open, backfill_to finds the ones a named window has not finished.
+  @@index([pendingSince])
+  @@index([backfillTo])
   @@map("device_replay_state")
 }
