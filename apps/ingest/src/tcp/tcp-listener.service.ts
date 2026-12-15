@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { createServer, Server } from 'node:net';
 import { buildAdapterPorts } from '../adapters/adapter-registry';
+import { forwardConfig } from '../forward/forward.config';
 import { ingestConfig } from '../config/ingest.config';
 import { FrameHandler } from '../processing/frame-handler.service';
 import { Connection } from './connection';
@@ -15,6 +16,11 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
   constructor(private readonly handler: FrameHandler) {}
 
   async onModuleInit(): Promise<void> {
+    if (forwardConfig().maintenance) {
+      // A maintenance process must never take a port the running service owns.
+      this.log.log('Device listener off: this is a maintenance process');
+      return;
+    }
     for (const [port, adapter] of buildAdapterPorts(ingestConfig.port)) {
       // Half-open: a device may hang up right after sending, and the frames it already sent are
       // still stored and answered before the server closes its side.

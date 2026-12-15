@@ -108,15 +108,29 @@ model Device {
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
   // Main tab switch: an inactive device keeps its history but the ingest ignores its packets.
   enabled    Boolean   @default(true)
+  // Traccar's id for this device, learned from the forwarder (it is in every forwarded record). Used
+  // only to read positions back on the replay path: our own keys never use it, because it changes
+  // when Traccar is reinstalled.
+  traccarDeviceId Int? @map("traccar_device_id")
+  // Last time the linker tried to give this device a Traccar id, successful or not. The work list is
+  // ordered by it, so a device that keeps failing goes to the back instead of starving the rest.
+  linkAttemptedAt DateTime? @map("link_attempted_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  replayState DeviceReplayState?
+  replayRejections ReplayRejection[]
 
   @@index([vehicleId])
+  // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
+  // the model, not only of the database.
+  @@index([linkAttemptedAt])
   @@map("devices")
 }
 
-// Partitioned monthly by "ts" (see the init migration). Unique per (device, time).
+// Partitioned monthly by "ts" (see the init migration). One row per record: the identity is
+// (device, time, fingerprint), so two records a device sends in the same millisecond are two rows
+// and a record delivered twice is one.
 model Position {
   deviceId   String   @map("device_id") @db.Uuid
   vehicleId  String?  @map("vehicle_id") @db.Uuid
@@ -130,8 +144,18 @@ model Position {
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key: two
+  /// different records inside one millisecond are two records.
+  fingerprint String
+  // The position id Traccar stored, used by the replay service as a second key so a replayed record
+  // is recognised even when its content changed slightly (Traccar recomputes attributes on read).
+  traccarPositionId BigInt? @map("traccar_position_id")
+  /// The device time the record carried, as the identity hashed it. NULL when the row's time source is
+  /// not proven: an unverified:v1 identity, or a historical fingerprint that cannot be rebuilt.
+  deviceTime DateTime? @map("device_time") @db.Timestamptz(3)
 
-  @@id([deviceId, ts])
+  @@id([deviceId, ts, fingerprint])
+  @@unique([traccarPositionId, ts])
   @@index([vehicleId, ts(sort: Desc)])
   @@map("positions")
 }
@@ -158,7 +182,7 @@ model Trip {
 model Geofence {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
-  shape        String   @default("circle")
+  shape        String   @default("polygon")
   color        String   @default("#7d7d7d")
   visible      Boolean  @default(true)
   speedLimitKmh Int?    @map("speed_limit_kmh")
@@ -431,4 +455,61 @@ model RawPacket {
 
   @@index([receivedAt])
   @@map("raw_packets")
+}
+
+/// Where the replay job got to. Durable so a restart continues instead of re-reading the whole
+/// retention window, and so two processes cannot drift apart.
+// Records a replay read from Traccar and the pipeline refused for good, kept with their reason.
+//
+// A rejected record is accounted for, not dropped: the device's progress may move past it only
+// because it is written down here, and an operator can see why a device's history has a hole.
+model ReplayRejection {
+  deviceId   String   @map("device_id") @db.Uuid
+  reason     String
+  records    Int      @default(0)
+  windowFrom DateTime @map("window_from") @db.Timestamptz(3)
+  windowTo   DateTime @map("window_to") @db.Timestamptz(3)
+  firstSeen  DateTime @default(now()) @map("first_seen") @db.Timestamptz(3)
+  lastSeen   DateTime @default(now()) @map("last_seen") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, reason])
+  @@map("replay_rejections")
+}
+
+// Recovery progress, one row per device.
+//
+// A single fleet-wide cursor makes one device everybody's problem: an unlinked or broken device holds
+// the window open for the other 499, which then re-read the same positions every run. Per device,
+// each one carries its own position, an unlinked device keeps its own window open, and a failure
+// only stops that device.
+model DeviceReplayState {
+  deviceId     String    @id @map("device_id") @db.Uuid
+  // Last instant this device was read up to. NULL until it has been replayed once.
+  lastTo       DateTime? @map("last_to") @db.Timestamptz(3)
+  // When recovery for this device could not run (no Traccar id yet, or a failed read). The next
+  // successful run starts from here, so an outage longer than the lookback is still recovered whole.
+  pendingSince DateTime? @map("pending_since") @db.Timestamptz(3)
+  lastError    String?   @map("last_error")
+  // Progress of a one-off backfill over a named window, kept apart from the periodic cursor above:
+  // the backfill resumes where it stopped without touching where the steady state has got to.
+  backfillFrom DateTime? @map("backfill_from") @db.Timestamptz(3)
+  backfillTo   DateTime? @map("backfill_to") @db.Timestamptz(3)
+  // Repair's own traversal of a re-verified range: it ignores the two positions above, but still
+  // resumes its own when a record budget stops it part way through the fleet.
+  repairFrom   DateTime? @map("repair_from") @db.Timestamptz(3)
+  repairTo     DateTime? @map("repair_to") @db.Timestamptz(3)
+  // Which repair invocation wrote that position. Passes of one repair resume; a new repair gets a new
+  // session and re-verifies the whole range, which is the only thing repair is for.
+  repairSession String?  @map("repair_session")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  // Both indexes exist in the migrations and both serve a real query: pending_since finds the devices
+  // whose recovery is still open, backfill_to finds the ones a named window has not finished.
+  @@index([pendingSince])
+  @@index([backfillTo])
+  @@map("device_replay_state")
 }

@@ -1,0 +1,746 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { DeviceRepo } from '../persistence/device-repo.service';
+import { Prisma } from '@awcit/db';
+import { PrismaService } from '../persistence/prisma.service';
+import { forwardConfig, ForwardConfig } from './forward.config';
+import { ForwardIngest } from './forward-ingest.service';
+import { tripFault } from './failpoint';
+import { TraccarClient } from './traccar-client';
+import { ForwardRecord, toForwardRecord } from './traccar-payload';
+
+export interface ReplaySummary {
+  from: string;
+  to: string;
+  /** Devices that could be read this run: enabled, with a Traccar id. */
+  eligible: number;
+  /** Devices whose window was actually started. */
+  attempted: number;
+  /** Which devices were started, so a caller can count distinct devices across passes. */
+  attemptedIds: string[];
+  /** Devices read all the way to `to`. */
+  completed: number;
+  /** Devices not finished: the budget ran out, or their read failed. */
+  pending: number;
+  /** Devices skipped because Traccar has no id for them yet; their recovery window stays open. */
+  unmappedDevices: number;
+  /** Windows read, one per device per chunk. */
+  chunks: number;
+  /** Positions Traccar returned. */
+  read: number;
+  /** Records we handed to the ingest pipeline. */
+  submitted: number;
+  /** New rows. */
+  stored: number;
+  /** Records our database already had. */
+  duplicate: number;
+  /** Records the pipeline refused for good, written to replay_rejections with their reason. */
+  rejected: number;
+  /** Positions that could not be read into a record at all. */
+  unreadable: number;
+  /** Records neither stored, duplicated, rejected nor unreadable: a bug, and the device is held back. */
+  unaccounted: number;
+  /** Devices whose read failed or whose records were not fully accounted for. */
+  failed: number;
+  /** True when REPLAY_MAX_POSITIONS stopped the run before every device was finished. */
+  budgetExhausted: boolean;
+  /** Whether per-device progress was written after this run. */
+  progressSaved: boolean;
+}
+
+/**
+ * What a backfill run should exit with.
+ *
+ * 0 only when every eligible device finished and nothing was left unresolved. An unmapped device is
+ * not "fine": its positions could not be read at all, so the fleet was not fully recovered even if
+ * every device that could be read was.
+ */
+export function backfillExitCode(summary: Pick<ReplaySummary, 'pending' | 'unmappedDevices'>): number {
+  if (summary.pending > 0) return 2;
+  if (summary.unmappedDevices > 0) return 3;
+  return 0;
+}
+
+/** How many records go to one database write. */
+const BATCH = 500;
+/** Devices read in parallel. Traccar is one process on the same host; this keeps it busy, not flooded. */
+const CONCURRENCY = 4;
+
+interface DeviceState {
+  lastTo: Date | null;
+  pendingSince: Date | null;
+  /** How far a one-off backfill over a named window has got for this device. */
+  backfillTo: Date | null;
+  /** The window that progress belongs to. Progress from another window is not reusable. */
+  backfillFrom: Date | null;
+  /** Repair's own position, kept apart from both of the above. */
+  repairTo: Date | null;
+  repairFrom: Date | null;
+  /** Which repair invocation wrote that position. A position from another repair is not reusable. */
+  repairSession: string | null;
+}
+
+interface DeviceWork {
+  id: string;
+  imei: string;
+  traccarDeviceId: number;
+}
+
+interface Rejection {
+  deviceId: string;
+  reason: string;
+  records: number;
+  from: Date;
+  to: Date;
+}
+
+/**
+ * Sends the positions our API never received.
+ *
+ * Traccar is a buffer, not a source of truth: this reads what it stored inside its retention window
+ * and pushes the ones missing from our database through the same pipeline the live forwarder uses.
+ * Every write is idempotent at the database - the record's fingerprint and Traccar's position id both
+ * make a repeat an `ON CONFLICT DO NOTHING` - so it is safe to run as often as you like, from more
+ * than one process at once, and again after a kill.
+ *
+ * Three things it does deliberately:
+ *
+ * - Progress is per device (`device_replay_state`), so one device that cannot be read never holds the
+ *   rest of the fleet back, and each device resumes from where it stopped.
+ * - Recovery is read in bounded chunks (`REPLAY_CHUNK_MINUTES`) from the device's own progress, not
+ *   from a fixed lookback. A twelve-hour outage is twelve chunks, not the last hour with eleven hours
+ *   silently dropped.
+ * - A device's progress only moves past a window when every record in it is accounted for: stored,
+ *   already present, refused for good with the reason written down, or unreadable. Anything else is a
+ *   bug, and that device is held where it is rather than walking past records nobody counted.
+ */
+@Injectable()
+export class ReplayService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger(ReplayService.name);
+  private readonly config: ForwardConfig = forwardConfig();
+  private firstRun?: NodeJS.Timeout;
+  private timer?: NodeJS.Timeout;
+  private running = false;
+
+  constructor(
+    private readonly ingest: ForwardIngest,
+    private readonly client: TraccarClient,
+    private readonly devices: DeviceRepo,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!this.config.replay.enabled) {
+      this.log.log('Replay off: TRACCAR_TOKEN is not set');
+      return;
+    }
+    if (this.config.maintenance) {
+      this.log.log('Replay scheduled runs off: this is a maintenance process');
+      return;
+    }
+    // The first run waits a moment: on a restart the forwarder may be reconnecting at the same time.
+    this.firstRun = setTimeout(() => this.schedule(), 10_000).unref();
+    this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
+    this.timer.unref();
+    this.log.log(
+      `Replay every ${this.config.replay.intervalMs / 1000}s, per device, chunks of ${this.config.replay.chunkMs / 60_000} minutes, ` +
+        `${this.config.replay.retentionMs / 3_600_000}h of recoverable history`,
+    );
+  }
+
+  onApplicationShutdown(): void {
+    if (this.firstRun) clearTimeout(this.firstRun);
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * A scheduled run must never produce an unhandled rejection: a Traccar restart or a database blip
+   * is expected, and the devices that failed keep their own window for the next tick.
+   */
+  private schedule(): void {
+    this.run().catch((err: Error) => this.log.error(`Replay run failed: ${err.message}`));
+  }
+
+  /**
+   * One pass over the fleet.
+   *
+   * Without arguments every device continues from its own stored progress, in chunks. With `from` and
+   * `to` it is a historical recovery over exactly that window for every device, regardless of where
+   * the normal replay has got to - which is what an outage needs, because progress may already have
+   * walked past the window. `advanceCursor` decides whether such a run also moves each device's stored
+   * progress; a historical recovery leaves it alone by default.
+   */
+  async run(
+    options: {
+      from?: Date;
+      to?: Date;
+      advanceCursor?: boolean;
+      /**
+       * replay   - the periodic job, continuing from each device's own cursor
+       * backfill - a historical window with its own resumable progress
+       * repair   - re-verify a range and fix what is missing, ignoring every saved position and
+       *            leaving the periodic cursor alone
+       */
+      progress?: 'replay' | 'backfill' | 'repair';
+      /**
+       * Repair's session identity. Passes of one repair share it and resume each other's position; a
+       * different session starts at the window start and re-verifies the range, because re-verifying
+       * is the only reason repair exists. Omitted, one is generated for this call.
+       */
+      repairSession?: string;
+    } = {},
+  ): Promise<ReplaySummary> {
+    const to = options.to ?? new Date();
+    const explicit = options.from !== undefined;
+    // A backfill carries its own per-device progress: it resumes a named window where it stopped,
+    // without moving the steady-state cursor, and a device it has already finished is skipped.
+    const repair = options.progress === 'repair' && explicit;
+    // A repair with no session of its own still gets one, so it can never inherit another repair's
+    // position: the default is to re-verify, never to trust.
+    const repairSession = repair ? (options.repairSession ?? randomUUID()) : null;
+    const backfill = options.progress === 'backfill' && explicit;
+    // Repair writes no progress at all: it re-verifies a range, and its outcome is the rows it found
+    // missing, not a position to resume from.
+    const saveProgress = repair
+      ? true
+      : explicit
+        ? options.advanceCursor !== false || backfill
+        : options.advanceCursor !== false;
+    const summary: ReplaySummary = {
+      from: options.from?.toISOString() ?? '',
+      to: to.toISOString(),
+      eligible: 0,
+      attempted: 0,
+      attemptedIds: [],
+      completed: 0,
+      pending: 0,
+      unmappedDevices: 0,
+      chunks: 0,
+      read: 0,
+      submitted: 0,
+      stored: 0,
+      duplicate: 0,
+      rejected: 0,
+      unreadable: 0,
+      unaccounted: 0,
+      failed: 0,
+      budgetExhausted: false,
+      progressSaved: false,
+    };
+    if (!this.config.replay.enabled) return summary;
+    if (this.running) {
+      // The run in flight already covers this window; the next tick picks up from its progress.
+      this.log.debug('Replay skipped: the previous run has not finished');
+      return summary;
+    }
+
+    this.running = true;
+    const started = Date.now();
+    try {
+      const work = await this.devices.listForReplay();
+      const unmapped = await this.devices.listUnmapped();
+      summary.eligible = work.length;
+      summary.unmappedDevices = unmapped.length;
+
+      const states = await this.readStates();
+      const done: Array<{ deviceId: string; to: Date }> = [];
+      const stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }> = [];
+      const rejections = new Map<string, Rejection>();
+      const earliest = new Date(to.getTime() - this.config.replay.retentionMs);
+
+      // An unmapped device is not skipped silently: it is recorded as waiting for recovery from the
+      // start of the window it could not be read over, so its positions are still there to recover
+      // when the id arrives - even if that is several runs later.
+      for (const device of unmapped) {
+        stuck.push({
+          deviceId: device.id,
+          error: 'no Traccar device id',
+          from: options.from ?? earliest,
+          completedTo: null,
+        });
+      }
+
+      // Progress is written as the run goes, not only at the end: a kill in the middle of a long
+      // recovery then costs at most the batch in flight, instead of everything the run had finished.
+      const flushProgress = async (): Promise<void> => {
+        // Repair writes only its own per-chunk checkpoints: its refusals go with them, and it must
+        // never touch the periodic cursor.
+        if (!saveProgress || repair) return;
+        if (done.length === 0 && stuck.length === 0 && rejections.size === 0) return;
+        await this.saveProgress(
+          done.splice(0),
+          stuck.splice(0),
+          new Map(rejections),
+          backfill ? (options.from as Date) : null,
+        );
+        rejections.clear();
+        summary.progressSaved = true;
+      };
+
+      let budget = this.config.replay.maxPositions;
+      for (let i = 0; i < work.length; i += CONCURRENCY) {
+        const slice = work.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          slice.map(async (device) => {
+            const state = states.get(device.id) ?? {
+              lastTo: null,
+              pendingSince: null,
+              backfillTo: null,
+              backfillFrom: null,
+              repairTo: null,
+              repairFrom: null,
+              repairSession: null,
+            };
+            const start = repair
+              ? this.repairStart(state, options.from as Date, repairSession as string)
+              : backfill
+                ? this.backfillStart(state, options.from as Date)
+                : explicit
+                  ? (options.from as Date)
+                  : this.windowStart(state, earliest);
+            if (start >= to) {
+              // Already caught up: nothing to read, and its progress stays where it is.
+              summary.completed++;
+              return;
+            }
+            summary.attempted++;
+            summary.attemptedIds.push(device.id);
+            try {
+              const result = await this.replayDevice(
+                device,
+                start,
+                to,
+                budget,
+                summary,
+                rejections,
+                // Records are committed by the ingest call before this runs: the checkpoint can only
+                // ever be behind the data, never ahead of it.
+                async (chunkTo, chunkRejections) => {
+                  await this.saveCheckpoint(
+                    device.id,
+                    chunkTo,
+                    backfill ? (options.from as Date) : null,
+                    chunkRejections,
+                    repair ? (options.from as Date) : null,
+                    repairSession,
+                  );
+                },
+              );
+              budget -= result.read;
+              if (result.completedTo !== null) done.push({ deviceId: device.id, to: result.completedTo });
+              if (!result.error && result.completedTo?.getTime() === to.getTime()) summary.completed++;
+              else summary.pending++;
+              if (result.error) {
+                summary.failed++;
+                stuck.push({
+                  deviceId: device.id,
+                  error: result.error,
+                  from: start,
+                  completedTo: result.completedTo,
+                });
+                this.log.warn(`Replay stopped for device ${device.imei}: ${result.error}`);
+              }
+            } catch (err) {
+              // One device's failure is its own: the others keep their progress and the run continues.
+              summary.failed++;
+              summary.pending++;
+              stuck.push({
+                deviceId: device.id,
+                error: (err as Error).message.slice(0, 200),
+                from: start,
+                completedTo: null,
+              });
+              this.log.warn(`Replay could not read device ${device.imei}: ${(err as Error).message}`);
+            }
+          }),
+        );
+        // Small batches: a device is the unit of progress, and a kill should cost only the few in
+        // flight. Five keeps the write overhead invisible next to the HTTP reads.
+        if (done.length + stuck.length >= 5) await flushProgress();
+        if (budget <= 0) {
+          summary.budgetExhausted = true;
+          this.log.warn(
+            `Replay stopped at REPLAY_MAX_POSITIONS=${this.config.replay.maxPositions}: ` +
+              `${summary.completed} of ${summary.eligible} device(s) finished so far; each device keeps the ` +
+              'progress it reached and the next run continues from there',
+          );
+          break;
+        }
+      }
+
+      // Pending is what did not finish, whatever the reason: budget, failure, or a window that never
+      // started. Derived from the totals so no path can report a fleet as complete when it is not.
+      summary.pending = summary.eligible - summary.completed;
+      tripFault('during-final-checkpoint');
+      await flushProgress();
+      this.log.log(
+        `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
+          `${summary.pending ? `, ${summary.pending} pending` : ''}, ${summary.unmappedDevices} waiting for a Traccar id, ` +
+          `${summary.chunks} chunk(s), read ${summary.read}, stored ${summary.stored}, already had ${summary.duplicate}, ` +
+          `rejected ${summary.rejected}, unreadable ${summary.unreadable}, unaccounted ${summary.unaccounted}, ` +
+          `${summary.failed} failed${summary.budgetExhausted ? ', budget exhausted' : ''} (${Date.now() - started} ms)`,
+      );
+      return summary;
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /**
+   * Reads one device's window in chunks, writing everything through the same pipeline as the live
+   * forwarder.
+   *
+   * Progress moves chunk by chunk, so a kill in the middle of a long recovery loses at most the chunk
+   * in flight, and a record that cannot be accounted for stops the device exactly where it is.
+   */
+  private async replayDevice(
+    device: DeviceWork,
+    start: Date,
+    to: Date,
+    budget: number,
+    summary: ReplaySummary,
+    rejections: Map<string, Rejection>,
+    checkpoint: (chunkTo: Date, rejections: Rejection[]) => Promise<void>,
+  ): Promise<{ completedTo: Date | null; read: number; error?: string }> {
+    let cursor = start;
+    let completedTo: Date | null = null;
+    let read = 0;
+    while (cursor < to) {
+      if (budget - read <= 0) break;
+      const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
+      const positions = await this.client.positions(device.traccarDeviceId, cursor, chunkTo);
+      tripFault('during-chunk');
+      summary.chunks++;
+      read += positions.length;
+      summary.read += positions.length;
+
+      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary);
+      // The chunk balances against what Traccar returned, record by record: every position read is
+      // either stored, already present, refused for good with a reason, or unreadable.
+      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable;
+      if (accounted !== positions.length || outcome.submitted + outcome.unreadable !== positions.length) {
+        summary.unaccounted += Math.abs(positions.length - accounted);
+        return {
+          completedTo,
+          read,
+          error:
+            `${positions.length} position(s) read, ${accounted} accounted for ` +
+            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, unreadable ${outcome.unreadable})`,
+        };
+      }
+      tripFault('after-inserts-before-checkpoint');
+      // Commit first, then the checkpoint: a kill between the two re-reads a chunk and finds it
+      // already stored, which is harmless. The other order would skip records nobody wrote.
+      await checkpoint(chunkTo, outcome.rejections);
+      completedTo = chunkTo;
+      cursor = chunkTo;
+      tripFault('between-chunks');
+    }
+    return { completedTo, read };
+  }
+
+  /**
+   * Where this device's window starts.
+   *
+   * Waiting for recovery (`pending_since`): from the moment it started waiting, because that is the
+   * whole point - an outage longer than the retention must still be recovered whole. Otherwise from
+   * just before its last successful read, and never further back than the retention, which is all
+   * Traccar still holds.
+   */
+  /** Where a repair resumes this device: after what it already re-verified in this same range. */
+  private repairStart(state: DeviceState, windowFrom: Date, session: string): Date {
+    // Only this same repair's own traversal is resumable. A position left by an earlier repair - even
+    // over the identical range - is not evidence about the rows in it now, so it is ignored and the
+    // range is read again. That is what makes a second repair able to find damage the first did not.
+    const sameRun = state.repairSession === session && state.repairFrom?.getTime() === windowFrom.getTime();
+    if (sameRun && state.repairTo && state.repairTo > windowFrom) return state.repairTo;
+    return windowFrom;
+  }
+
+  /** Where a backfill resumes this device: after what it already finished, never before the window. */
+  private backfillStart(state: DeviceState, windowFrom: Date): Date {
+    // Progress only counts for the window it was recorded for. Asked for a different window - an
+    // older one after a newer one, say - the device starts at that window's start and is read again,
+    // rather than reporting success for a window nobody read.
+    const sameWindow = state.backfillFrom?.getTime() === windowFrom.getTime();
+    if (sameWindow && state.backfillTo && state.backfillTo > windowFrom) return state.backfillTo;
+    return windowFrom;
+  }
+
+  private windowStart(state: DeviceState, earliest: Date): Date {
+    if (state.pendingSince) return state.pendingSince;
+    if (state.lastTo) {
+      const overlap = new Date(state.lastTo.getTime() - this.config.replay.overlapMs);
+      return overlap > earliest ? overlap : earliest;
+    }
+    return earliest;
+  }
+
+  private async ingestPositions(
+    positions: Awaited<ReturnType<TraccarClient['positions']>>,
+    imei: string,
+    deviceId: string,
+    from: Date,
+    to: Date,
+    summary: ReplaySummary,
+  ): Promise<{
+    submitted: number;
+    stored: number;
+    duplicate: number;
+    rejected: number;
+    unreadable: number;
+    rejections: Rejection[];
+  }> {
+    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0 };
+    const chunkRejections = new Map<string, Rejection>();
+    let batch: ForwardRecord[] = [];
+    const flush = async (): Promise<void> => {
+      if (batch.length === 0) return;
+      const outcome = await this.ingest.ingest(batch);
+      counts.submitted += outcome.received;
+      counts.stored += outcome.stored;
+      counts.duplicate += outcome.duplicate;
+      for (const rejected of outcome.rejected) {
+        // Counted per record, not per reason: the pipeline reports how many records it refused.
+        counts.rejected += rejected.records;
+        // Written down with its reason before the device's progress may move past this window.
+        const key = `${deviceId}|${rejected.reason}`;
+        const existing = chunkRejections.get(key);
+        if (existing) existing.records += rejected.records;
+        else chunkRejections.set(key, { deviceId, reason: rejected.reason, records: rejected.records, from, to });
+      }
+      batch = [];
+    };
+    for (const position of positions) {
+      const record = toForwardRecord(position, undefined, imei);
+      if (typeof record === 'string') {
+        counts.unreadable++;
+        const key = `${deviceId}|unreadable:${record}`;
+        const existing = chunkRejections.get(key);
+        if (existing) existing.records++;
+        else chunkRejections.set(key, { deviceId, reason: `unreadable:${record}`, records: 1, from, to });
+        continue;
+      }
+      batch.push(record);
+      if (batch.length >= BATCH) await flush();
+    }
+    await flush();
+    summary.submitted += counts.submitted;
+    summary.stored += counts.stored;
+    summary.duplicate += counts.duplicate;
+    summary.rejected += counts.rejected;
+    summary.unreadable += counts.unreadable;
+    return { ...counts, rejections: [...chunkRejections.values()] };
+  }
+
+  /**
+   * Writes one device's position, and nothing else.
+   *
+   * Called after every accounted chunk, never in the same statement as the inserts: the data is
+   * committed first, so a checkpoint can only lag behind what is stored.
+   */
+  private async saveCheckpoint(
+    deviceId: string,
+    at: Date,
+    backfillFrom: Date | null,
+    rejections: Rejection[],
+    repairFrom: Date | null,
+    repairSession: string | null,
+  ): Promise<void> {
+    // The refused records and the checkpoint land together: a checkpoint that moved without its
+    // rejections would walk past records nobody wrote down, which is the one thing it must not do.
+    await this.prisma.$transaction(async (tx) => {
+      if (rejections.length > 0) await this.writeRejections(tx, rejections);
+      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom, repairSession);
+    });
+  }
+
+  private async writeCheckpoint(
+    tx: Prisma.TransactionClient,
+    deviceId: string,
+    at: Date,
+    backfillFrom: Date | null,
+    repairFrom: Date | null,
+    repairSession: string | null,
+  ): Promise<void> {
+    if (repairFrom !== null) {
+      // Repair's own position: it never reads or writes the other two operations' progress.
+      await tx.$executeRaw`
+        INSERT INTO device_replay_state (device_id, repair_from, repair_to, repair_session, updated_at)
+        VALUES (${deviceId}::uuid, ${repairFrom}::timestamptz, ${at}::timestamptz, ${repairSession}, now())
+        ON CONFLICT (device_id) DO UPDATE
+          SET repair_to = CASE
+                WHEN device_replay_state.repair_from = EXCLUDED.repair_from
+                  AND device_replay_state.repair_session IS NOT DISTINCT FROM EXCLUDED.repair_session
+                  THEN GREATEST(COALESCE(device_replay_state.repair_to, EXCLUDED.repair_to), EXCLUDED.repair_to)
+                ELSE EXCLUDED.repair_to
+              END,
+              repair_from = EXCLUDED.repair_from,
+              repair_session = EXCLUDED.repair_session,
+              updated_at = now()`;
+      return;
+    }
+    if (backfillFrom === null) {
+      await tx.$executeRaw`
+        INSERT INTO device_replay_state (device_id, last_to, updated_at)
+        VALUES (${deviceId}::uuid, ${at}::timestamptz, now())
+        ON CONFLICT (device_id) DO UPDATE
+          SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+              pending_since = NULL,
+              last_error = NULL,
+              updated_at = now()`;
+      return;
+    }
+    await tx.$executeRaw`
+      INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+      VALUES (${deviceId}::uuid, ${backfillFrom}::timestamptz, ${at}::timestamptz, now())
+      ON CONFLICT (device_id) DO UPDATE
+        SET backfill_to = CASE
+              WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                THEN GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to)
+              ELSE EXCLUDED.backfill_to
+            END,
+            backfill_from = EXCLUDED.backfill_from,
+            updated_at = now()`;
+  }
+
+  private async readStates(): Promise<Map<string, DeviceState>> {
+    const rows = await this.prisma.deviceReplayState.findMany({
+      select: {
+        deviceId: true,
+        lastTo: true,
+        pendingSince: true,
+        backfillTo: true,
+        backfillFrom: true,
+        repairTo: true,
+        repairFrom: true,
+        repairSession: true,
+      },
+    });
+    return new Map(
+      rows.map((r) => [
+        r.deviceId,
+        {
+          lastTo: r.lastTo,
+          pendingSince: r.pendingSince,
+          backfillTo: r.backfillTo,
+          backfillFrom: r.backfillFrom,
+          repairTo: r.repairTo,
+          repairFrom: r.repairFrom,
+          repairSession: r.repairSession,
+        },
+      ]),
+    );
+  }
+
+  /**
+   * Writes every device's progress in a handful of statements rather than one per device: at a few
+   * thousand devices a per-row round trip is the difference between a fast tick and a slow one.
+   *
+   * `GREATEST` on the success path keeps a slower, older run from moving a device backwards when two
+   * processes replay the same fleet at once. On the failure path the device keeps the progress it did
+   * make and its window reopens exactly there, so nothing is read twice and nothing is skipped.
+   */
+  private async saveProgress(
+    done: Array<{ deviceId: string; to: Date }>,
+    stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
+    rejections: Map<string, Rejection>,
+    backfillFrom: Date | null,
+  ): Promise<void> {
+    // One transaction: a device's progress and the records it refused to store land together or not
+    // at all. A half-written pair would let the cursor move past records nobody wrote down.
+    await this.prisma.$transaction(async (tx) => {
+      await this.writeProgress(tx, done, stuck, rejections, backfillFrom);
+    });
+  }
+
+  private async writeProgress(
+    tx: Prisma.TransactionClient,
+    done: Array<{ deviceId: string; to: Date }>,
+    stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
+    rejections: Map<string, Rejection>,
+    backfillFrom: Date | null,
+  ): Promise<void> {
+    if (done.length > 0) {
+      const ids = done.map((d) => d.deviceId);
+      const times = done.map((d) => d.to);
+      if (backfillFrom === null) {
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, last_to, updated_at)
+          SELECT x.device_id, x.last_to, now()
+          FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, last_to)
+          ON CONFLICT (device_id) DO UPDATE
+            SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+                pending_since = NULL,
+                last_error = NULL,
+                updated_at = now()`;
+      } else {
+        // A backfill records its own progress and leaves the steady-state cursor alone.
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+          SELECT x.device_id, ${backfillFrom}::timestamptz, x.backfill_to, now()
+          FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, backfill_to)
+          ON CONFLICT (device_id) DO UPDATE
+            SET backfill_to = CASE
+                  WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                    THEN GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to)
+                  ELSE EXCLUDED.backfill_to
+                END,
+                backfill_from = EXCLUDED.backfill_from,
+                updated_at = now()`;
+      }
+    }
+    for (const row of stuck) {
+      // Row by row: failures are the exception, and each one has its own starting point.
+      if (backfillFrom !== null) {
+        // A failed backfill device keeps its backfill position and leaves the steady-state cursor
+        // completely alone: an operator's window must not open a gap in the periodic replay.
+        await tx.$executeRaw`
+          INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+          VALUES (${row.deviceId}::uuid, ${backfillFrom}::timestamptz, ${row.completedTo}::timestamptz, now())
+          ON CONFLICT (device_id) DO UPDATE
+            SET backfill_to = CASE
+                  WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                    THEN COALESCE(EXCLUDED.backfill_to, device_replay_state.backfill_to)
+                  ELSE EXCLUDED.backfill_to
+                END,
+                backfill_from = EXCLUDED.backfill_from,
+                updated_at = now()`;
+        continue;
+      }
+      const pendingFrom = row.completedTo ?? row.from;
+      await tx.$executeRaw`
+        INSERT INTO device_replay_state (device_id, last_to, pending_since, last_error, updated_at)
+        VALUES (${row.deviceId}::uuid, ${row.completedTo}::timestamptz, ${pendingFrom}::timestamptz, ${row.error}, now())
+        ON CONFLICT (device_id) DO UPDATE
+          SET last_to = COALESCE(EXCLUDED.last_to, device_replay_state.last_to),
+              pending_since = EXCLUDED.pending_since,
+              last_error = EXCLUDED.last_error,
+              updated_at = now()`;
+    }
+    if (rejections.size > 0) {
+      await this.writeRejections(tx, [...rejections.values()]);
+    }
+  }
+
+  /** The refused records, written with their reasons. Shared by the chunk checkpoint and the flush. */
+  private async writeRejections(tx: Prisma.TransactionClient, rows: Rejection[]): Promise<void> {
+    {
+      const ids = rows.map((r) => r.deviceId);
+      const reasons = rows.map((r) => r.reason);
+      const counts = rows.map((r) => r.records);
+      const froms = rows.map((r) => r.from);
+      const tos = rows.map((r) => r.to);
+      await tx.$executeRaw`
+        INSERT INTO replay_rejections (device_id, reason, records, window_from, window_to, first_seen, last_seen)
+        SELECT x.device_id, x.reason, x.records, x.window_from, x.window_to, now(), now()
+        FROM unnest(${ids}::uuid[], ${reasons}::text[], ${counts}::int[], ${froms}::timestamptz[], ${tos}::timestamptz[])
+          AS x(device_id, reason, records, window_from, window_to)
+        ON CONFLICT (device_id, reason) DO UPDATE
+          SET records = replay_rejections.records + EXCLUDED.records,
+              window_from = LEAST(replay_rejections.window_from, EXCLUDED.window_from),
+              window_to = GREATEST(replay_rejections.window_to, EXCLUDED.window_to),
+              last_seen = now()`;
+    }
+  }
+}

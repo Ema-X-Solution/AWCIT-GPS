@@ -1,0 +1,168 @@
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { DeviceRepo } from '../persistence/device-repo.service';
+import { forwardConfig, ForwardConfig } from './forward.config';
+import { TraccarClient } from './traccar-client';
+import { TraccarDirectory } from './traccar-directory';
+
+export interface LinkSummary {
+  /** Devices that had no Traccar id when the run started (one batch at most). */
+  unlinked: number;
+  /** The whole queue: every enabled device still without a Traccar id. */
+  remaining: number;
+  /** Devices this run actually tried. */
+  attempted: number;
+  /** Which devices this run tried, so a caller can count distinct devices across passes. */
+  attemptedIds: string[];
+  /** Devices that now have one. */
+  linked: number;
+  /** Ids read straight from Traccar's device table, without creating anything. */
+  foundInDirectory: number;
+  /** Ids learned from a create Traccar accepted. */
+  created: number;
+  /** Traccar held the IMEI but its table could not be read, so no id could be learned this run. */
+  mappingUnresolved: number;
+  /** Devices whose create failed and will be retried. */
+  failed: number;
+}
+
+/** How many devices one run links. A big import should not become one huge burst. */
+const BATCH = 100;
+
+/**
+ * Gives every device a Traccar id, and keeps it there, before the device ever reports.
+ *
+ * Without this, a device commissioned while our API was down has no id, and the replay job - which
+ * asks Traccar for positions per device id - cannot see it at all: its positions sit in Traccar's
+ * buffer unrecoverable until the device happens to report again after the API comes back. A fleet
+ * that never reports again would therefore never be recovered, which is the case this exists for.
+ *
+ * So the id is resolved from Traccar's own table, not from a new position:
+ *   1. read `tc_devices` by IMEI (read-only, no API call);
+ *   2. if it is absent, create the device through the API;
+ *   3. if the create says Traccar already holds that IMEI, read the table again for the id.
+ * Step 3 is the branch that used to give up and wait for a report. It no longer does.
+ *
+ * The run is idempotent: an IMEI Traccar already holds creates no second device, and storing the
+ * same id twice is a no-op.
+ */
+@Injectable()
+export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger(DeviceLinker.name);
+  private readonly config: ForwardConfig = forwardConfig();
+  private firstRun?: NodeJS.Timeout;
+  private timer?: NodeJS.Timeout;
+  private running = false;
+
+  constructor(
+    private readonly devices: DeviceRepo,
+    private readonly client: TraccarClient,
+    private readonly directory: TraccarDirectory,
+  ) {}
+
+  onModuleInit(): void {
+    if (!this.config.replay.enabled) {
+      this.log.log('Device linking off: TRACCAR_TOKEN is not set');
+      return;
+    }
+    if (this.config.maintenance) {
+      this.log.log('Device linking scheduled runs off: this is a maintenance process');
+      return;
+    }
+    // Right away, then on a cadence: a device registered a moment ago must be linkable before its
+    // first position arrives, not a minute later.
+    this.firstRun = setTimeout(() => this.schedule(), 3_000).unref();
+    this.timer = setInterval(() => this.schedule(), this.config.linkIntervalMs);
+    this.timer.unref();
+    this.log.log(`Device linking every ${this.config.linkIntervalMs / 1000}s`);
+  }
+
+  onApplicationShutdown(): void {
+    if (this.firstRun) clearTimeout(this.firstRun);
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private schedule(): void {
+    this.run().catch((err: Error) => this.log.error(`Device linking failed: ${err.message}`));
+  }
+
+  async run(): Promise<LinkSummary> {
+    const summary: LinkSummary = {
+      unlinked: 0,
+      remaining: 0,
+      attempted: 0,
+      attemptedIds: [],
+      linked: 0,
+      foundInDirectory: 0,
+      created: 0,
+      mappingUnresolved: 0,
+      failed: 0,
+    };
+    if (!this.config.replay.enabled || this.running) return summary;
+    this.running = true;
+    try {
+      const pending = await this.devices.listUnlinked(BATCH);
+      summary.unlinked = pending.length;
+      summary.attempted = pending.length;
+      summary.attemptedIds = pending.map((d) => d.id);
+      // The batch size says nothing about how much is left behind it.
+      summary.remaining = await this.devices.countUnlinked();
+      const attempted: string[] = [];
+      if (pending.length === 0) return summary;
+
+      // One table read for the whole batch. A device Traccar already knows needs no create at all.
+      const known = await this.directory.findIds(pending.map((d) => d.imei)).catch((err: Error) => {
+        this.log.warn(`Could not read Traccar's device table: ${err.message}`);
+        return new Map<string, number>();
+      });
+
+      for (const device of pending) {
+        const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true };
+        attempted.push(device.id);
+        const fromDirectory = known.get(device.imei);
+        if (fromDirectory !== undefined) {
+          await this.devices.rememberTraccarId(target, fromDirectory);
+          summary.linked++;
+          summary.foundInDirectory++;
+          continue;
+        }
+        try {
+          const created = await this.client.createDevice(device.imei, device.name);
+          if (created !== null) {
+            await this.devices.rememberTraccarId(target, created);
+            summary.linked++;
+            summary.created++;
+            continue;
+          }
+          // Traccar refused the create because it already holds this IMEI. That is exactly the
+          // device whose id we need, so read its table for the row the API would not hand over.
+          const found = await this.directory.findIds([device.imei]);
+          const id = found.get(device.imei);
+          if (id === undefined) {
+            summary.mappingUnresolved++;
+            this.log.warn(`Traccar holds ${device.imei} but its device table did not return an id; will retry`);
+            continue;
+          }
+          await this.devices.rememberTraccarId(target, id);
+          summary.linked++;
+          summary.foundInDirectory++;
+        } catch (err) {
+          summary.failed++;
+          this.log.warn(`Could not link ${device.imei}: ${(err as Error).message}`);
+        }
+      }
+      // Every attempt is stamped, success or not: that is what rotates a failing device to the back
+      // of the queue instead of letting it starve the devices behind it.
+      await this.devices.markLinkAttempts(attempted);
+      if (summary.linked || summary.failed || summary.mappingUnresolved) {
+        this.log.log(
+          `Linked ${summary.linked} of ${summary.unlinked} unlinked device(s): ` +
+            `${summary.foundInDirectory} from Traccar's table, ${summary.created} created; ` +
+            `${summary.mappingUnresolved} unresolved, ${summary.failed} failed`,
+        );
+      }
+      return summary;
+    } finally {
+      this.running = false;
+    }
+  }
+}

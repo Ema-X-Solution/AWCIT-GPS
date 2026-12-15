@@ -1,0 +1,172 @@
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
+import { forwardConfig, ForwardConfig } from './forward.config';
+import { ForwardIngest } from './forward-ingest.service';
+import { ReplayService } from './replay.service';
+import { parseForwardBody } from './traccar-payload';
+
+/**
+ * The endpoint Traccar's forwarder posts decoded positions to.
+ *
+ * One record per request is what the forwarder sends; the array form is accepted so a batch uploader
+ * or an operator can hand over many at once. The reply is 200 whenever the request was understood,
+ * including when some records were rejected, because a 4xx would make Traccar retry a request that
+ * will never succeed. A database failure answers 503 so Traccar's own retry (and our replay job)
+ * pick the records up again.
+ */
+@Injectable()
+export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger(ForwardListener.name);
+  private readonly config: ForwardConfig = forwardConfig();
+  private server?: Server;
+
+  constructor(
+    private readonly ingest: ForwardIngest,
+    private readonly replay: ReplayService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (this.config.maintenance) {
+      // A maintenance process must never take a port the running service owns.
+      this.log.log('Traccar forward endpoint off: this is a maintenance process');
+      return;
+    }
+    if (!this.config.secret) {
+      // No secret means no endpoint: an unauthenticated position writer is not something to open by
+      // accident on a server that already accepts devices on port 5027.
+      this.log.log('Traccar forward endpoint off: FORWARD_SECRET is not set');
+      return;
+    }
+    const server = createServer((req, res) => {
+      this.handle(req, res).catch((err: Error) => {
+        this.log.error(`Forward request failed: ${err.message}`);
+        this.reply(res, 503, { error: 'unavailable' });
+      });
+    });
+    // One forwarded record per request, so the keep-alive reuse matters: the forwarder posts
+    // continuously and opening a socket per position would cost more than the write itself.
+    server.keepAliveTimeout = 65_000;
+    await new Promise<void>((resolve) => server.listen(this.config.port, this.config.host, resolve));
+    this.server = server;
+    this.log.log(`Traccar forward listening on HTTP ${this.config.host}:${this.config.port}`);
+  }
+
+  onApplicationShutdown(): void {
+    this.server?.close();
+  }
+
+  /** For tests: the port actually bound. */
+  boundPort(): number {
+    const addr = this.server?.address();
+    return typeof addr === 'object' && addr ? addr.port : 0;
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = req.url ?? '/';
+    if (req.method === 'GET' && url.startsWith('/health')) {
+      this.reply(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === 'GET' && url.startsWith('/metrics')) {
+      // Behind the same secret as the writes: the totals are not secret, but they say how many
+      // vehicles are reporting, which is the client's business and not the internet's.
+      if (!this.authorised(req)) {
+        this.reply(res, 401, { error: 'unauthorised' });
+        return;
+      }
+      this.reply(res, 200, { ...this.ingest.metrics(), uptimeSeconds: Math.round(process.uptime()) });
+      return;
+    }
+    if (req.method !== 'POST' || (!url.startsWith('/ingest/forward') && !url.startsWith('/ingest/replay'))) {
+      this.reply(res, 404, { error: 'not-found' });
+      return;
+    }
+    if (!this.authorised(req)) {
+      // Loud on purpose: a wrong secret is a configuration error, and Traccar's retry limit stops
+      // the traffic instead of hammering us forever.
+      this.log.warn(`Rejected a forward request with a wrong or missing secret from ${req.socket.remoteAddress ?? 'unknown'}`);
+      this.reply(res, 401, { error: 'unauthorised' });
+      return;
+    }
+
+    const body = await this.readBody(req, res);
+    if (body === null) return;
+
+    if (url.startsWith('/ingest/replay')) {
+      // Operators and the load tests ask for a recovery pass explicitly instead of waiting for the
+      // next tick. Same secret: it writes the same rows the live path writes.
+      const summary = await this.replay.run();
+      this.reply(res, 200, summary);
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      this.reply(res, 400, { error: 'invalid-json' });
+      return;
+    }
+
+    const { records, rejected } = parseForwardBody(parsed);
+    const outcome = await this.ingest.ingest(records);
+    this.reply(res, 200, {
+      received: outcome.received,
+      stored: outcome.stored,
+      duplicate: outcome.duplicate,
+      rejected: outcome.rejected.reduce((sum, r) => sum + r.records, 0) + rejected.length,
+    });
+  }
+
+  /**
+   * Compares digests rather than the strings, so the comparison takes the same time whatever the
+   * secret's length and a rejected request cannot be used to guess it character by character.
+   */
+  private authorised(req: IncomingMessage): boolean {
+    const header = req.headers['x-awcit-forward-secret'];
+    const given = Array.isArray(header) ? header[0] : header;
+    if (typeof given !== 'string' || given === '') return false;
+    const a = createHash('sha256').update(given).digest();
+    const b = createHash('sha256').update(this.config.secret).digest();
+    return timingSafeEqual(a, b);
+  }
+
+  /** Reads the body up to the configured limit; null means the response was already sent. */
+  private readBody(req: IncomingMessage, res: ServerResponse): Promise<string | null> {
+    return new Promise((resolve) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      let done = false;
+      req.on('data', (chunk: Buffer) => {
+        if (done) return;
+        size += chunk.length;
+        if (size > this.config.maxBodyBytes) {
+          done = true;
+          this.reply(res, 413, { error: 'too-large' });
+          req.destroy();
+          resolve(null);
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', () => {
+        if (done) return;
+        done = true;
+        resolve(Buffer.concat(chunks).toString('utf8'));
+      });
+      req.on('error', () => {
+        if (done) return;
+        done = true;
+        resolve(null);
+      });
+    });
+  }
+
+  private reply(res: ServerResponse, status: number, body: unknown): void {
+    if (res.writableEnded) return;
+    const payload = JSON.stringify(body);
+    res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) });
+    res.end(payload);
+  }
+}

@@ -28,3 +28,34 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run build -w @awcit/web
+
+  schema:
+    # The drift this exists to prevent: a migration removed from the repository while a database kept
+    # its effect, so everything measured afterwards was measured on a schema the repository does not
+    # build. A fresh database from the migrations, checked against the datamodel and the constraints,
+    # is what makes that impossible to repeat.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: awcit, POSTGRES_PASSWORD: awcit, POSTGRES_DB: awcit_ci_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U awcit" --health-interval 5s --health-retries 10
+    env:
+      PG_BASE_URL: postgresql://awcit:awcit@localhost:5432
+      DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_ci_test
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Build a fresh database from the committed migrations only
+        run: npm run db:migrate
+      - name: The migrations produce the schema, the key, the indexes and every partition
+        run: node scripts/db/schema-verify.mjs --db "$DATABASE_URL" --datamodel-check
+      - name: Upgrade from the expand schema with data, and from a drifted database
+        run: node scripts/db/upgrade-proof.mjs
+      - name: Contract and rollback with writes running
+        run: node scripts/db/contract-rollback-proof.mjs --inserts 100 --scale-rows 50000
