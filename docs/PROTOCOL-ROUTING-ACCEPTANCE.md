@@ -84,10 +84,26 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Test on PostgreSQL 16 | tested: PostgreSQL 16.9, migrations through 0033, ingest 177 tests in 21 suites and api 77 in 9 suites |
 | Test with real Traccar, Teltonika and GT06 concurrently | partly: GT06 through a real Traccar 6.18.1 on PostgreSQL 16 end to end (4 sent, 4 acked, 4 in Traccar, 4 stored); the two protocols together ran only against the deployed version, not against the branch |
 
+## 7. Duplicate fixes, receipts and retention
+
+Measured in the isolated environment against a real Traccar 6.18.1 on PostgreSQL 16.9: the branch's
+own replay command (`apps/ingest/dist/forward/replay-backfill.js`) read Traccar's HTTP API, and the
+branch's own retention script (`scripts/db/traccar-retention.mjs`) decided what may be deleted.
+
+| Item | Status |
+| --- | --- |
+| A fix Traccar stored twice is one record | tested: 27 positions over 26 identities -> read 27, stored 26, duplicate 1, rejected 0, unaccounted 0. Pinned by `receipts-duplicate-pair.test.ts` |
+| Every position read is proven, resends included | tested: 27 distinct receipts for 27 positions, two of them describing the same fix |
+| A second pass adds no record and no receipt | tested: pass 2 read 0, stored 0, duplicate 0; the receipt count stayed 27 |
+| Retention deletes on each receipt on its own | tested: the 27 receipted positions were deleted, 0 held without a receipt, and the 26 records stayed |
+| 164 Traccar positions over 104 records | tested: read 164, stored 104, duplicate 60, rejected 0, unaccounted 0, receipts 164 over 164 distinct position ids. Pinned by `receipts-vs-records.test.ts` |
+| Retention after that run | tested: 164 deleted, 0 held without a receipt; the 104 records stayed, so ours is the only copy left |
+| Nothing without a receipt is ever deleted | tested: the positions that had no receipt were left in place while the receipted ones were removed |
+
 ## Numbers from this session
 
 - `npm test -w @awcit/core`: 46 passed, 6 suites.
-- `npm test -w @awcit/ingest`: 173 passed, 20 suites.
+- `npm test -w @awcit/ingest`: 192 passed, 24 suites (including the two new receipt suites).
 - `npm test -w @awcit/api`: 77 passed, 9 suites.
 - `npm test -w @awcit/web`: 60 passed, 8 suites.
 - `node scripts/check-architecture.mjs`: 250 source files, no violation.
@@ -127,6 +143,10 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
   Traccar's ports, replay and linking off, 6 records sent on the direct listener, 6 acknowledged, 6
   rows stored with 6 distinct fingerprints.
 - Each flag on its own: `flags.test.ts`, 7 tests, all passing.
+
+- Duplicate fixes and receipts against the real Traccar: 27 positions -> 26 records -> 27 receipts;
+  164 positions -> 104 records -> 164 receipts; retention then deleted exactly the receipted positions
+  and held nothing else (section 7).
 
 Still not run, and therefore still not claimed: pre-registration with Traccar failing and returning,
 two conflicting identifiers with a double registration in parallel, and the branch with both protocols
