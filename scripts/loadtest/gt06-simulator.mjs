@@ -19,6 +19,7 @@
 //   --fixed-ts ISO         send every record with this fix time (the same-timestamp case)
 //   --start-offset S       start the route S seconds in the past, so both devices can share instants
 import net from 'node:net';
+import { gpsFrame, loginFrame } from './gt06-frames.mjs';
 import { writeFileSync, createWriteStream } from 'node:fs';
 
 function arg(name, fallback) {
@@ -43,73 +44,6 @@ const samplesPath = arg('samples', null);
 const startLat = Number(arg('lat', 24.75));
 const startLon = Number(arg('lon', 46.63));
 const speedKmh = Number(arg('speed', 42));
-
-const u16 = (v) => {
-  const b = Buffer.alloc(2);
-  b.writeUInt16BE(v & 0xffff, 0);
-  return b;
-};
-const u32 = (v) => {
-  const b = Buffer.alloc(4);
-  b.writeUInt32BE(v >>> 0, 0);
-  return b;
-};
-
-/** CRC-16/X25, which is what GT06 frames carry. */
-function crc16x25(buf) {
-  let crc = 0xffff;
-  for (const byte of buf) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i++) crc = crc & 1 ? (crc >>> 1) ^ 0x8408 : crc >>> 1;
-  }
-  return ~crc & 0xffff;
-}
-
-function frame(protocol, content, serial) {
-  const body = Buffer.concat([Buffer.from([protocol]), content, u16(serial)]);
-  const length = body.length + 2; // the two CRC bytes
-  const head = Buffer.from([0x78, 0x78, length]);
-  const crc = crc16x25(Buffer.concat([Buffer.from([length]), body]));
-  return Buffer.concat([head, body, u16(crc), Buffer.from([0x0d, 0x0a])]);
-}
-
-function loginFrame(serial) {
-  // 16 BCD digits: a leading 0 then the 15-digit IMEI, which is the shape the decoder reads
-  // (`ByteBufUtil.hexDump(...).substring(1)`).
-  const padded = `0${imei}`;
-  const id = Buffer.alloc(8);
-  // BCD: each byte carries two decimal digits, so the pair is parsed as hex, not as a number.
-  for (let i = 0; i < 8; i++) id[i] = parseInt(padded.slice(i * 2, i * 2 + 2), 16);
-  return frame(0x01, id, serial);
-}
-
-function gpsFrame(when, lat, lon, kmh, course, serial) {
-  const time = Buffer.from([
-    when.getUTCFullYear() - 2000,
-    when.getUTCMonth() + 1,
-    when.getUTCDate(),
-    when.getUTCHours(),
-    when.getUTCMinutes(),
-    when.getUTCSeconds(),
-  ]);
-  const satellites = Buffer.from([0x09]);
-  // The decoder divides by 60 and by 30000, so the wire value is degrees * 60 * 30000.
-  const latRaw = u32(Math.round(Math.abs(lat) * 60 * 30000));
-  const lonRaw = u32(Math.round(Math.abs(lon) * 60 * 30000));
-  const speed = Buffer.from([Math.min(255, Math.max(0, Math.round(kmh)))]);
-  // The decoder negates the coordinate when the hemisphere bit is CLEAR (`if (!check(flags, 10))`),
-  // so a positive latitude sets bit 10 and a positive longitude sets bit 11. Setting them only for
-  // negative values put every northern position in the southern hemisphere.
-  let flags = (course & 0x3ff) | (1 << 12); // valid fix
-  flags |= 3 << 14; // ignition on
-  // The two hemispheres are not spelled the same way in this decoder: latitude is negated when bit
-  // 10 is clear, longitude when bit 11 is SET. Read from Traccar's decodeGps, not assumed.
-  if (lat >= 0) flags |= 1 << 10;
-  if (lon < 0) flags |= 1 << 11;
-  const lbs = Buffer.alloc(8); // mcc 2, mnc 1, lac 2, cid 3: zeroes are a valid "no cell" reading
-  const content = Buffer.concat([time, satellites, latRaw, lonRaw, speed, u16(flags), lbs]);
-  return frame(0x12, content, serial);
-}
 
 const samples = createWriteStream(samplesPath ?? '/dev/null', { flags: 'a' });
 const summary = {
@@ -143,7 +77,7 @@ function connect() {
     socket.on('connect', () => {
       summary.logins++;
       sinceConnect = 0;
-      const login = loginFrame(serial++);
+      const login = loginFrame(imei, serial++);
       if (debug) process.stderr.write(`send login ${login.toString('hex')}\n`);
       socket.write(login);
       resolve();
@@ -207,7 +141,7 @@ async function main() {
     const course = (45 + step) % 360;
     for (let copy = 0; copy < Math.max(1, resend); copy++) {
       const s = serial++;
-      const bytes = gpsFrame(when, lat, lon, speedKmh, course, s);
+      const bytes = gpsFrame({ when, lat, lon, kmh: speedKmh, course, serial: s });
       pending.set(s, Date.now());
       if (debug) process.stderr.write(`send gps ${bytes.toString('hex')}\n`);
       if (socket.writable) socket.write(bytes);
