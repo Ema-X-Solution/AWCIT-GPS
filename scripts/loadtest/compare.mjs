@@ -90,6 +90,8 @@ let fixKnown = true;
 /** True when the fix could not be part of the key, so the comparison is weaker than it claims. */
 let verificationIncomplete = false;
 let samplesWithoutFix = 0;
+/** Records the device log carries, counted once each however many keys they are registered under. */
+const sentRecordsForDevice = new Map();
 if (samplesPath) {
   const sampleLines = readFileSync(samplesPath, 'utf8').split('\n').filter((l) => l.trim());
   // The fix is part of the key only when every leg can supply it. A log that does not record it would
@@ -100,35 +102,47 @@ if (samplesPath) {
   // One sample that does not say whether it had a fix would key every leg two ways if it were used per
   // record, so the run drops the fix from every key instead. That is a weaker comparison, and the
   // report says so rather than letting it pass as a complete one.
-  fixKnown = samplesWithoutFix === 0;
-  verificationIncomplete = !fixKnown;
+  // A sample that does not report its fix is registered under both possible fixes instead of
+  // weakening every other record: a known record keeps the fix in its key, so a real mismatch on it
+  // is still caught, and the run is reported as an incomplete verification, not a clean one.
+  fixKnown = true;
+  verificationIncomplete = samplesWithoutFix > 0;
   for (const line of sampleLines) {
     if (line.startsWith('{')) {
       const row = JSON.parse(line);
       // Traccar reports speed in knots and the forward path multiplies back, so the device leg has to
       // make the same round trip for the doubles to agree exactly.
       const speedKmh = (row.kmh / 1.852) * 1.852;
-      const k = row.attrs
-        ? contentKey({
+      const fix = fixOfLine(row);
+      if (!sentByDevice.has(row.imei)) sentByDevice.set(row.imei, new Map());
+      const forDevice = sentByDevice.get(row.imei);
+      sentRecordsForDevice.set(row.imei, (sentRecordsForDevice.get(row.imei) ?? 0) + 1);
+      if (row.attrs) {
+        contentLines++;
+        // A record whose fix is unknown can match either way; every other record keeps its fix in its
+        // key, so one unknown record does not turn the fix comparison off for the whole run.
+        const fixes = fix === undefined ? [true, false] : [fix];
+        for (const one of fixes) {
+          const k = contentKey({
             imei: row.imei,
             deviceTime: new Date(row.ts),
             fixTime: new Date(row.ts),
             latitude: row.lat,
             longitude: row.lon,
             speedKmh,
-            gpsValid: fixOfLine(row),
+            gpsValid: one,
             attributes: row.attrs,
-          }, { fixKnown })
-        : key(row.imei, row.ts);
-      if (row.attrs) contentLines++;
-      else {
+          }, { fixKnown: true });
+          sent.set(k, (sent.get(k) ?? 0) + 1);
+          forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
+        }
+      } else {
         timestampLines++;
         sentKeyedByContent = false;
+        const k = key(row.imei, row.ts);
+        sent.set(k, (sent.get(k) ?? 0) + 1);
+        forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
       }
-      sent.set(k, (sent.get(k) ?? 0) + 1);
-      if (!sentByDevice.has(row.imei)) sentByDevice.set(row.imei, new Map());
-      const forDevice = sentByDevice.get(row.imei);
-      forDevice.set(k, (forDevice.get(k) ?? 0) + 1);
     } else {
       const [imei, ts] = line.split(',');
       if (!imei || !ts) continue;
@@ -314,7 +328,7 @@ for (const device of devices) {
   // The sent leg is a fingerprint map; the device is part of the fingerprint's input, so the per
   // device view comes from the log itself rather than from a key prefix.
   const sentForDevice = sentByDevice.get(device.imei) ?? new Map();
-  row.sent = [...sentForDevice.values()].reduce((a, b) => a + b, 0);
+  row.sent = sentRecordsForDevice.get(device.imei) ?? 0;
   row.inTraccar = [...theirs.values()].reduce((a, b) => a + b, 0);
   row.inUs = [...ours.values()].reduce((a, b) => a + b, 0);
   row.unverified = [...oursUnverified.values()].reduce((a, b) => a + b, 0);
@@ -409,13 +423,14 @@ const md = [
 
 writeFileSync(outPath, md);
 process.stdout.write(`${md}\n`);
-totals.fixCompared = fixKnown;
+totals.fixCompared = !verificationIncomplete;
 totals.samplesWithoutFix = samplesWithoutFix;
 totals.verificationIncomplete = verificationIncomplete;
 if (verificationIncomplete) {
   console.error(
-    `${samplesWithoutFix} sample(s) carry no fix information, so the fix is not part of the comparison ` +
-      'key for this run: a record whose fix differs on the other side will not be reported as a difference.',
+    `${samplesWithoutFix} sample(s) carry no fix information. They are matched under either fix; every ` +
+      'other record still keeps its fix in its key, so a difference on a known record is still reported. ' +
+      'The run is incomplete because those samples' fix could not be verified.',
   );
 }
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
@@ -428,6 +443,20 @@ if (totals.matchedOnlyAsUnverified > 0) {
 // A run is only clean when every device is clean: the exit code says so, so a script cannot read a
 // fleet-wide total as a per-device verification.
 totals.duplicatedInSent = duplicatedInSent;
+if (strict && verificationIncomplete) {
+  console.error(
+    `Strict run failed: ${samplesWithoutFix} sample(s) carry no fix information, so their fix could not ` +
+      'be verified against our rows. A strict run certifies the fix for every record it accepts.',
+  );
+  process.exitCode = 5;
+}
+if (strict && !useContent) {
+  console.error(
+    'Strict run failed: the device log carries no content, so the comparison fell back to device and ' +
+      'timestamp and proves nothing about what was stored.',
+  );
+  process.exitCode = 5;
+}
 if (
   totals.devicesWithMismatch > 0 ||
   totals.missingInTraccar > 0 ||

@@ -57,6 +57,18 @@ test('an invalid record with a device speed keys like the row the writer stores'
   assert.equal(contentKey(device), rowKey(row, { imei: RECORD.imei }));
 });
 
+test('a sample with valid true and zero satellites is no fix', () => {
+  // The writer stores this record with gpsValid false, so a comparison that read the flag first would
+  // call it a fix and report every such record as a difference.
+  assert.equal(fixOfLine({ valid: true, sats: 0 }), false);
+  assert.equal(fixOfLine({ valid: true, sats: 0, sat: 0 }), false);
+  assert.equal(fixOfLine({ valid: false, sats: 9 }), false);
+  assert.equal(fixOfLine({ valid: true, sats: 9 }), true);
+  assert.equal(fixOfLine({ sats: 9 }), true);
+  assert.equal(fixOfLine({ valid: true }), true);
+  assert.equal(fixOfLine({}), undefined);
+});
+
 test('a reported count of zero is no fix even when the position says it is valid', () => {
   const position = { valid: true, latitude: 24.7, longitude: 46.6, attributes: { sat: 0 } };
   assert.equal(fixOfTraccarPosition(position), false);

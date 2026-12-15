@@ -60,9 +60,14 @@ export function unverifiedKey(fingerprint) {
 
 /** The fix a device log line reports, or undefined when the line does not carry one. */
 export function fixOfLine(row) {
-  if (typeof row.valid === 'boolean') return row.valid;
-  if (typeof row.sats === 'number') return row.sats > 0;
-  if (typeof row.sat === 'number') return row.sat > 0;
+  const sats = typeof row.sats === 'number' ? row.sats : typeof row.sat === 'number' ? row.sat : undefined;
+  // The same two rules the forward path applies: a position the device marked invalid has no fix, and
+  // neither does one that reports zero satellites, whatever the validity flag says. Reading the flag
+  // first let `valid: true` with `sat: 0` compare as a fix, which the writer stores as no fix.
+  if (row.valid === false) return false;
+  if (sats === 0) return false;
+  if (row.valid === true) return true;
+  if (sats !== undefined) return sats > 0;
   return undefined;
 }
 

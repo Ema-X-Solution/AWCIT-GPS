@@ -71,7 +71,8 @@ export class PositionWriter {
     // One transaction for the rows, their receipts and the attribute merges. The merge is not a
     // follow-up: a crash between an insert and a merge would leave a row that lost its sensors with
     // nothing left to notice it, so both commit together or neither does.
-    const statements: Prisma.PrismaPromise<unknown>[] = [this.prisma.position.createMany({
+    type Tx = Prisma.TransactionClient;
+    const statements: Array<(tx: Tx) => Prisma.PrismaPromise<unknown>> = [(tx) => tx.position.createMany({
       skipDuplicates: true,
       data: fresh.map((p) => ({
         deviceId: device.id,
@@ -95,7 +96,7 @@ export class PositionWriter {
     if (proven.length > 0) {
       // A duplicate is exactly the case the replay cursor cannot prove, so the ones this batch found
       // already stored are receipted as well: they are in this database, which is the claim.
-      statements.push(this.prisma.traccarReceipt.createMany({
+      statements.push((tx) => tx.traccarReceipt.createMany({
         skipDuplicates: true,
         data: proven.map((r) => ({
           deviceId: device.id,
@@ -110,25 +111,26 @@ export class PositionWriter {
     // values would be lost, so the keys the row lacks are filled in, in the same transaction as the
     // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
     const enrichFrom = statements.length;
-    for (const e of enrich) statements.push(this.mergeAttributes(device, e.ts, e.fingerprint, e.attributes));
-    const results = await this.prisma.$transaction(statements);
-    // A concurrent writer may be inserting the very row this merge targets, and a merge that ran
-    // before that commit found nothing to update. The row is there now, so the same statement is run
-    // once more, outside the transaction that could not see it. The statement only fills keys the row
-    // lacks, so running it twice is the same as running it once.
-    for (let i = 0; i < enrich.length; i++) {
-      if ((results[enrichFrom + i] as number) > 0) continue;
-      const e = enrich[i];
-      await this.mergeAttributes(device, e.ts, e.fingerprint, e.attributes);
-    }
-    const inserted = (results[0] as { count: number }).count;
-    // Fewer rows than records means the conflict dropped some: another writer stored the same identity
-    // first, and its row is the one that survived. Those records' sensors have not been merged into it,
-    // so the same idempotent merge runs for every record of the batch. It fills only missing keys, so a
-    // record whose row is already complete changes nothing.
-    if (inserted < fresh.length) {
-      for (const p of fresh) await this.upsertAndMerge(device, p);
-    }
+    for (const e of enrich) statements.push((tx) => this.mergeAttributes(tx, device, e.ts, e.fingerprint, e.attributes));
+    // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
+    // rows another writer stored first. The last one used to run after the commit, which left a window:
+    // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
+    // of the same transaction, so either the row and its sensors commit together or neither does.
+    const inserted = await this.prisma.$transaction(async (tx) => {
+      const results: unknown[] = [];
+      for (const statement of statements) results.push(await statement(tx));
+      // Every record of the batch is merged into its row by an upsert in this same transaction. For a
+      // row this batch just inserted the statement changes nothing (the attributes are already there);
+      // for a row another writer holds it waits on that writer's lock and then fills the keys the row
+      // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
+      for (const p of fresh) await this.upsertAndMerge(tx, device, p);
+      return (results[0] as { count: number }).count;
+    }, { timeout: 30000 });
+    // A merge of a row that was visible when it was selected but is gone by the time the transaction
+    // runs is a second chance, not the mechanism: it can only happen when the writer that stored the
+    // row rolled back, in which case the record was dropped as a duplicate of a row that no longer
+    // exists. It fills keys only, so running it twice is the same as running it once.
+    for (const e of enrich) await this.mergeAttributes(this.prisma, device, e.ts, e.fingerprint, e.attributes);
     return inserted;
   }
 
@@ -140,9 +142,13 @@ export class PositionWriter {
    * row, and lose the sensors for good. An upsert waits on the other transaction's lock and then merges
    * the same row, so there is no window and no queue.
    */
-  private upsertAndMerge(device: KnownDevice, p: IngestRecord): Prisma.PrismaPromise<number> {
+  private upsertAndMerge(
+    tx: Prisma.TransactionClient,
+    device: KnownDevice,
+    p: IngestRecord,
+  ): Prisma.PrismaPromise<number> {
     const attributes = JSON.stringify(p.attributes);
-    return this.prisma.$executeRaw`
+    return tx.$executeRaw`
       INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
                              gps_valid, attributes, fingerprint, device_time, traccar_position_id)
       VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
@@ -152,6 +158,9 @@ export class PositionWriter {
       ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
          SET attributes = EXCLUDED.attributes || positions.attributes
                           || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  WHEN positions.fingerprint LIKE 'v2:%'
+                                    OR positions.fingerprint LIKE 'unverified:%'
                                   THEN '{}'::jsonb
                                   ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, positions.attributes) END`;
   }
@@ -166,15 +175,18 @@ export class PositionWriter {
    * unaffected, and the stored fingerprint is never rewritten.
    */
   private mergeAttributes(
+    db: Prisma.TransactionClient | PrismaService,
     device: KnownDevice,
     ts: Date,
     fingerprint: string,
     attributes: Record<string, AttributeValue>,
   ): Prisma.PrismaPromise<number> {
-    return this.prisma.$executeRaw`
+    return db.$executeRaw`
       UPDATE positions
          SET attributes = ${JSON.stringify(attributes)}::jsonb || attributes
                           || CASE WHEN attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  WHEN fingerprint LIKE 'v2:%' OR fingerprint LIKE 'unverified:%'
                                   THEN '{}'::jsonb
                                   ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, attributes) END
        WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
