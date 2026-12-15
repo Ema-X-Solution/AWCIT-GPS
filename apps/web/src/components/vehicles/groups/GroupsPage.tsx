@@ -63,7 +63,7 @@ export function GroupsPage() {
             </select>
           </label>
           <span className="tabular-nums text-ink">
-            {t.groups.rowsRange(groups.length === 0 ? 0 : (current - 1) * perPage + 1, Math.min(current * perPage, groups.length))}
+            {t.groups.rowsRange(groups.length === 0 ? 0 : (current - 1) * perPage + 1, Math.min(current * perPage, groups.length), groups.length)}
           </span>
           <button type="button" onClick={() => { setEditing(null); setDialogOpen(true); }} aria-label={t.groups.addTitle}
             className="grid size-11 place-items-center rounded-[10px] bg-brand text-white transition hover:bg-brand-strong">

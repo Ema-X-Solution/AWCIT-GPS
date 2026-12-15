@@ -115,7 +115,12 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* The empty map background follows the light chrome; the controls stay dark so they read over imagery. */
-.leaflet-container { font-family: inherit; background: var(--color-shell-3); }
+/* A neutral ground tone under the tiles: while they load, the gaps between them used to show the
+   shell colour and read as seams across the map. */
+.leaflet-container { font-family: inherit; background: #e7e3d9; }
+/* Tiles are positioned on fractional pixels at some zoom levels, which leaves a hairline between
+   them; a transparent outline makes each tile paint one pixel past its box and closes it. */
+.leaflet-tile { outline: 1px solid transparent; }
 /* Attribution must stay readable over both satellite and street tiles. */
 .leaflet-container .leaflet-control-attribution {
   background: rgba(6, 13, 31, 0.78); color: var(--color-silver-dim); padding: 2px 6px;

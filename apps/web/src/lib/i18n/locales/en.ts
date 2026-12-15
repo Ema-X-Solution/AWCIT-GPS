@@ -36,6 +36,7 @@ export const en: Strings = {
     noExpiry: 'No expiry', unavailable: 'This link is not available', expiredReason: 'This link has expired.',
     revokedReason: 'This link was stopped.', lastSeen: 'Last update', watchTitle: 'Vehicle tracking',
     tabLinks: 'Share links', tabAccounts: 'Account access', accounts: 'Accounts', email: 'Email',
+    newAccount: 'New account', accountEmail: 'Email', accountPassword: 'Password (8 characters or more)', accountRole: 'Role', createAccount: 'Create account', emailTaken: 'An account with this email already exists', lastAdmin: 'The last admin account cannot be demoted',
     role: 'Role', vehiclesCount: 'Vehicles', edit: 'Edit', saveAccounts: 'Save', adminRole: 'Admin', viewerRole: 'Viewer',
     noVehicles: 'No vehicles assigned', accountsHint: 'Pick the vehicles this account may see. Nothing assigned means it sees nothing.',
     rowActions: 'Link actions', copyLink: 'Copy link', openLink: 'Open link', extend: 'Extend',
@@ -105,7 +106,7 @@ export const en: Strings = {
     menuDevices: 'Devices', menuEdit: 'Edit', menuDelete: 'Delete',
     confirmTitle: 'Delete', confirmBody: 'Are you sure you want to delete?', confirmYes: 'Confirm',
     savedToast: 'Saved successfully', deletedToast: 'Deleted', clearName: 'Clear the title',
-    rowsPerPage: 'Rows per page', rowsRange: (a: number, b: number) => `${a} to ${b}`,
+    rowsPerPage: 'Rows per page', rowsRange: (a: number, b: number, total: number) => `${a}–${b} of ${total}`,
     noDevices: 'No devices in this group',
   },
   table: {
@@ -114,7 +115,7 @@ export const en: Strings = {
     settings: 'Settings', export: 'Export', refresh: 'Refresh',
     columns: 'Columns', selectAll: 'Select all', searchColumns: 'Search columns',
     defaultSort: 'Default sort column', direction: 'Direction', asc: 'Ascending', desc: 'Descending',
-    pageSize: 'Rows per page', perPage: 'per page', goToPage: 'Go to page', page: 'Page',
+    pageSize: 'Rows per page', perPage: 'per page', goToPage: 'Go to page', page: 'Page', prevPage: 'Previous page', nextPage: 'Next page',
     of: 'of', total: (n: number) => `${n} vehicles`, loading: 'Loading…',
     empty: 'No vehicles match the filter', clearFilter: 'Clear filter',
     hideColumn: 'Hide column', sortBy: 'Sort by', yes: 'Yes', no: 'No',
@@ -151,6 +152,7 @@ export const en: Strings = {
     maxSpeed: 'Max speed', drive: 'Driving time (min)', stop: 'Stopped time (min)', startTime: 'Start', endTime: 'End', duration: 'Duration (min)',
     location: 'Location', open: 'Ongoing', limitNote: 'Shows the latest 200 trips per vehicle in the period', total: 'Total',
     summaryNote: 'Totalled on the server from every trip in the period, not from a capped page',
+    rangeLabel: (from: string, to: string) => `${from} to ${to}`,
   },
   geofences: {
     title: 'Geofences', list: 'List', map: 'Map', add: 'Add', search: 'Search',

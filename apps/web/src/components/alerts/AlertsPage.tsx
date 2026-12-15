@@ -37,7 +37,8 @@ export function AlertsPage() {
         <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> {t.alerts.unreadOnly}
         </label>
-        <button onClick={markAll} className="ms-auto rounded-lg bg-shell-2 px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3">{t.alerts.markAll}</button>
+        <button onClick={markAll} disabled={alerts.length === 0}
+          className="ms-auto rounded-lg bg-shell-2 px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3 disabled:cursor-not-allowed disabled:opacity-40">{t.alerts.markAll}</button>
       </div>
       {alerts.length === 0 && <p className="py-10 text-center text-ink-dim">{t.alerts.empty}</p>}
       <ul className="space-y-2">

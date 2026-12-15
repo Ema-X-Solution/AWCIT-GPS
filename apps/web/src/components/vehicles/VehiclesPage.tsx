@@ -24,7 +24,7 @@ export function VehiclesPage() {
   const statuses = useMemo(
     () => (params.get('status') ?? '').split(',').filter((s): s is VehicleStatus => STATUS_ORDER.includes(s as VehicleStatus)),
     [params]);
-  const { vehicles, loading } = useVehicles();
+  const { vehicles, loading, reload } = useVehicles();
   const [query, setQuery] = useState('');
   const [addOpen, setAddOpen] = useState(false);
 
@@ -41,7 +41,11 @@ export function VehiclesPage() {
     <div className="mx-auto h-full max-w-6xl overflow-y-auto p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-bold text-ink">{t.list.title}</h1>
-        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{t.list.count(shown.length)}</span>
+        {/* A real zero is not the same as "not loaded yet": showing "0 vehicles" while the list is still
+              loading tells the operator their fleet is empty. */}
+        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">
+          {loading ? t.common.loading : t.list.count(shown.length)}
+        </span>
         <button type="button" onClick={() => setAddOpen(true)}
           className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
           <PlusIcon className="size-4" />{t.list.add}
@@ -101,7 +105,8 @@ export function VehiclesPage() {
           )}
       </div>
       <VehicleDialog open={addOpen} vehicle={null} onClose={() => setAddOpen(false)}
-        onSaved={() => { setAddOpen(false); router.refresh(); }} />
+        onSaved={() => { setAddOpen(false); /* The list is client state fed by /vehicles: a router refresh
+          does not re-run its loader, so the new vehicle only appeared after the next 60s poll. */ void reload(); }} />
     </div>
   );
 }
