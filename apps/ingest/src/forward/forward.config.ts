@@ -57,6 +57,20 @@ export interface ForwardConfig {
     overlapMs: number;
     /** Upper bound on positions handled in one run, so a first run on a long window cannot stall. */
     maxPositions: number;
+    /**
+     * The receipt sweep, which runs behind the cursor after every periodic pass. Traccar commits
+     * positions in its own order, so a row with an earlier serverTime can appear after the cursor has
+     * walked past that instant. The sweep re-reads this much history and submits only the rows with no
+     * receipt: a receipt is the proof that we stored it, so a row without one is not assumed lost, it
+     * is proven missing.
+     */
+    sweep: {
+      enabled: boolean;
+      lookbackMs: number;
+      /** How long a row may legitimately have no receipt yet: it is in flight, not late. */
+      graceMs: number;
+      maxPerDevice: number;
+    };
   };
 }
 
@@ -99,6 +113,12 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       chunkMs: readInt(env, 'REPLAY_CHUNK_MINUTES', 60) * 60_000,
       overlapMs: readInt(env, 'REPLAY_OVERLAP_MINUTES', 5) * 60_000,
       maxPositions: readInt(env, 'REPLAY_MAX_POSITIONS', 200_000),
+      sweep: {
+        enabled: read(env, 'REPLAY_SWEEP_ENABLED') !== '0',
+        lookbackMs: readInt(env, 'REPLAY_SWEEP_LOOKBACK_MINUTES', 360) * 60_000,
+        graceMs: readInt(env, 'REPLAY_SWEEP_GRACE_SECONDS', 120) * 1000,
+        maxPerDevice: readInt(env, 'REPLAY_SWEEP_MAX_PER_DEVICE', 5_000),
+      },
     },
   };
 }

@@ -72,6 +72,10 @@ run('recovering an outage longer than one lookback', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'outage-test-secret';
     process.env.REPLAY_ENABLED = '1';
+    // This suite asserts the shape of the recovery reads: every window is one bounded chunk and the
+    // last one ends where the outage ends. The receipt sweep makes one wider read behind the cursor on
+    // purpose, so it is off here and covered by receipt-sweep.e2e.test.ts instead.
+    process.env.REPLAY_SWEEP_ENABLED = '0';
     process.env.TRACCAR_TOKEN = 'outage-test-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';
     process.env.LINK_INTERVAL_SECONDS = '3600';
@@ -109,7 +113,10 @@ run('recovering an outage longer than one lookback', () => {
     await prisma.deviceReplayState.upsert({
       where: { deviceId: (await prisma.device.findUniqueOrThrow({ where: { imei: LONG } })).id },
       create: { deviceId: (await prisma.device.findUniqueOrThrow({ where: { imei: LONG } })).id, lastTo: from },
-      update: { lastTo: from, pendingSince: null, lastError: null },
+      // An outage means this device has not been read since `from`, so the cursor has to go back with
+      // it: the cursor is the resume point now, and a cursor left at a later instant would make the
+      // run read only what came after it.
+      update: { lastTo: from, cursorServerTime: null, cursorPositionId: null, pendingSince: null, lastError: null },
     });
     windows.length = 0;
     const summary = await replay.run({ to });

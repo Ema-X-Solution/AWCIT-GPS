@@ -34,6 +34,12 @@ export interface ReplaySummary {
   stored: number;
   /** Records our database already had. */
   duplicate: number;
+  /**
+   * Records inside the window that the cursor had already carried this device past, and which the
+   * overlap re-read. Not submitted: they are ordered at or before the cursor, so they were read by an
+   * earlier run. Counted so the chunk still balances against what Traccar returned.
+   */
+  alreadyRead: number;
   /** Records the pipeline refused for good, written to replay_rejections with their reason. */
   rejected: number;
   /** Positions that could not be read into a record at all. */
@@ -46,6 +52,12 @@ export interface ReplaySummary {
   budgetExhausted: boolean;
   /** Whether per-device progress was written after this run. */
   progressSaved: boolean;
+  /** Positions the receipt sweep re-read behind the cursor. Zero unless the sweep ran. */
+  swept: number;
+  /** Swept positions that had no receipt and were submitted again. */
+  sweptMissing: number;
+  /** Of those, the ones old enough that they should have been stored already: a real gap. */
+  sweptLate: number;
 }
 
 /**
@@ -61,6 +73,41 @@ export function backfillExitCode(summary: Pick<ReplaySummary, 'pending' | 'unmap
   return 0;
 }
 
+/**
+ * One row of the replay cursor: when Traccar committed it, and which row it was.
+ *
+ * Both halves are needed. Traccar commits positions in its own order, so two rows can share a
+ * serverTime and a timestamp alone cannot say which came last; and a row can be committed with a
+ * serverTime earlier than one already processed, which is why the sweep behind the cursor exists.
+ */
+export interface ReplayCursor {
+  serverTime: Date;
+  positionId: bigint | null;
+}
+
+/** Order a position by (serverTime, positionId), the order the cursor moves in. */
+function compareCursor(
+  a: { serverTime?: Date | string | null; id?: number | null },
+  b: ReplayCursor,
+): number {
+  const at = a.serverTime ? new Date(a.serverTime).getTime() : Number.NaN;
+  if (!Number.isFinite(at)) return 1; // unorderable rows are always processed, never skipped
+  const bt = b.serverTime.getTime();
+  if (at !== bt) return at < bt ? -1 : 1;
+  const aid = typeof a.id === 'number' && a.id > 0 ? BigInt(a.id) : null;
+  const bid = b.positionId;
+  if (aid === null || bid === null) return 0;
+  return aid === bid ? 0 : aid < bid ? -1 : 1;
+}
+
+/** The later of two cursors, treating "no cursor yet" as older than any row. */
+function maxCursor(a: ReplayCursor | null, b: ReplayCursor | null): ReplayCursor | null {
+  if (!a) return b;
+  if (!b) return a;
+  const bAsPosition = { serverTime: b.serverTime, id: b.positionId === null ? null : Number(b.positionId) };
+  return compareCursor(bAsPosition, a) > 0 ? b : a;
+}
+
 /** How many records go to one database write. */
 const BATCH = 500;
 /** Devices read in parallel. Traccar is one process on the same host; this keeps it busy, not flooded. */
@@ -68,6 +115,13 @@ const CONCURRENCY = 4;
 
 interface DeviceState {
   lastTo: Date | null;
+  /**
+   * Traccar's serverTime and position id of the last row this device processed. The periodic replay
+   * resumes after this pair, not after the clock: a row Traccar commits late with an earlier
+   * serverTime is ordered before the cursor, and the receipt sweep is what proves it was stored.
+   */
+  cursorServerTime: Date | null;
+  cursorPositionId: bigint | null;
   pendingSince: Date | null;
   /** How far a one-off backfill over a named window has got for this device. */
   backfillTo: Date | null;
@@ -121,6 +175,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private firstRun?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
   private running = false;
+  /** The last receipt sweep's counts, kept for the metrics endpoint. */
+  private lastSweep: { at: string; swept: number; missing: number; late: number; stored: number } | null = null;
 
   constructor(
     private readonly ingest: ForwardIngest,
@@ -220,12 +276,16 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       submitted: 0,
       stored: 0,
       duplicate: 0,
+      alreadyRead: 0,
       rejected: 0,
       unreadable: 0,
       unaccounted: 0,
       failed: 0,
       budgetExhausted: false,
       progressSaved: false,
+      swept: 0,
+      sweptMissing: 0,
+      sweptLate: 0,
     };
     if (!this.config.replay.enabled) return summary;
     if (this.running) {
@@ -243,7 +303,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       summary.unmappedDevices = unmapped.length;
 
       const states = await this.readStates();
-      const done: Array<{ deviceId: string; to: Date }> = [];
+      const done: Array<{ deviceId: string; to: Date; cursor: ReplayCursor | null }> = [];
       const stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }> = [];
       const rejections = new Map<string, Rejection>();
       const earliest = new Date(to.getTime() - this.config.replay.retentionMs);
@@ -284,6 +344,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           slice.map(async (device) => {
             const state = states.get(device.id) ?? {
               lastTo: null,
+              cursorServerTime: null,
+              cursorPositionId: null,
               pendingSince: null,
               backfillTo: null,
               backfillFrom: null,
@@ -315,7 +377,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 rejections,
                 // Records are committed by the ingest call before this runs: the checkpoint can only
                 // ever be behind the data, never ahead of it.
-                async (chunkTo, chunkRejections) => {
+                async (chunkTo, chunkRejections, cursor) => {
                   await this.saveCheckpoint(
                     device.id,
                     chunkTo,
@@ -323,11 +385,24 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                     chunkRejections,
                     repair ? (options.from as Date) : null,
                     repairSession,
+                    // Only the periodic replay owns the cursor: a backfill or a repair over a named
+                    // window must not move where the steady state has got to.
+                    !explicit && !backfill && !repair ? cursor : null,
                   );
                 },
+                // Where the cursor already is. Rows at or before it were read by an earlier run.
+                !explicit && !backfill && !repair && state.cursorServerTime
+                  ? { serverTime: state.cursorServerTime, positionId: state.cursorPositionId }
+                  : null,
               );
               budget -= result.read;
-              if (result.completedTo !== null) done.push({ deviceId: device.id, to: result.completedTo });
+              if (result.completedTo !== null) {
+                done.push({
+                  deviceId: device.id,
+                  to: result.completedTo,
+                  cursor: explicit || backfill || repair ? null : result.cursor,
+                });
+              }
               if (!result.error && result.completedTo?.getTime() === to.getTime()) summary.completed++;
               else summary.pending++;
               if (result.error) {
@@ -373,6 +448,20 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       summary.pending = summary.eligible - summary.completed;
       tripFault('during-final-checkpoint');
       await flushProgress();
+      // Behind the cursor, every pass: a row Traccar committed late with an earlier serverTime is
+      // ordered before the cursor and would otherwise never be looked at again. Only rows with no
+      // receipt are submitted, so this costs one read per device and writes nothing when all is well.
+      if (!explicit && this.config.replay.sweep.enabled) {
+        const swept = await this.sweepReceipts(to).catch((err: Error) => {
+          this.log.warn(`Receipt sweep failed: ${err.message}`);
+          return null;
+        });
+        if (swept) {
+          summary.swept = swept.swept;
+          summary.sweptMissing = swept.missing;
+          summary.sweptLate = swept.late;
+        }
+      }
       this.log.log(
         `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
           `${summary.pending ? `, ${summary.pending} pending` : ''}, ${summary.unmappedDevices} waiting for a Traccar id, ` +
@@ -384,6 +473,93 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       this.running = false;
     }
+  }
+
+  /**
+   * Re-reads the window behind the cursor and submits only the positions with no receipt.
+   *
+   * A receipt is written in the same transaction as the row it proves (see PositionWriter), so "no
+   * receipt" means "this Traccar position was never stored by us", not "we think it was lost". That is
+   * what makes this safe to run as often as the schedule likes: a row that is already stored is not
+   * re-submitted, and a row that is not is stored exactly once, because the fingerprint makes the
+   * insert idempotent.
+   *
+   * Two ages are reported separately, because they mean different things:
+   *  - `recent`: no receipt yet, but Traccar committed it inside the grace window. It is in flight -
+   *    the forwarder may still be delivering it, or this pass is reading it for the first time.
+   *  - `late`: committed longer ago than the grace and still unproven. That is a gap: the forwarder
+   *    failed, or a row was committed after the cursor walked past its serverTime. It is logged as a
+   *    warning, and the records are submitted now.
+   */
+  async sweepReceipts(now: Date = new Date()): Promise<{ devices: number; swept: number; missing: number; late: number; stored: number }> {
+    const result = { devices: 0, swept: 0, missing: 0, late: 0, stored: 0 };
+    if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
+    const devices = await this.devices.listForReplay();
+    const states = await this.readStates();
+    const { lookbackMs, graceMs, maxPerDevice } = this.config.replay.sweep;
+    const graceEdge = new Date(now.getTime() - graceMs);
+
+    for (let i = 0; i < devices.length; i += CONCURRENCY) {
+      await Promise.all(
+        devices.slice(i, i + CONCURRENCY).map(async (device) => {
+          const state = states.get(device.id);
+          // Nothing has been read for this device yet: the periodic pass owns the first read, and
+          // sweeping a device that has no cursor would read its whole retention window twice.
+          if (!state?.cursorServerTime) return;
+          const from = new Date(state.cursorServerTime.getTime() - lookbackMs);
+          try {
+            const positions = await this.client.positions(device.traccarDeviceId, from, now);
+            result.devices++;
+            result.swept += positions.length;
+            // Only rows that can be receipted: a forward-path record carries id 0, and a receipt for
+            // id 0 would be a receipt for nothing.
+            const proven = positions.filter((p) => typeof p.id === 'number' && p.id > 0);
+            if (proven.length === 0) return;
+            const have = await this.prisma.traccarReceipt.findMany({
+              where: { deviceId: device.id, traccarPositionId: { in: proven.map((p) => BigInt(p.id as number)) } },
+              select: { traccarPositionId: true },
+            });
+            const known = new Set(have.map((r) => r.traccarPositionId.toString()));
+            const missing = proven.filter((p) => !known.has(String(p.id)));
+            if (missing.length === 0) return;
+            result.missing += missing.length;
+            const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
+            result.late += late.length;
+            if (late.length > 0) {
+              // Loud on purpose: a row this old with no receipt is a position that exists in Traccar
+              // and not in our database, which is exactly the loss the receipts exist to make visible.
+              this.log.warn(
+                `${device.imei}: ${late.length} position(s) older than ${Math.round(graceMs / 1000)}s have no receipt; recovering them now`,
+              );
+            }
+            const records: ForwardRecord[] = [];
+            for (const position of missing.slice(0, maxPerDevice)) {
+              const record = toForwardRecord(position, undefined, device.imei);
+              if (typeof record !== 'string') records.push(record);
+            }
+            if (records.length === 0) return;
+            const outcome = await this.ingest.ingest(records);
+            result.stored += outcome.stored;
+          } catch (err) {
+            // One device's read failing is that device's problem; the next pass tries again.
+            this.log.warn(`Receipt sweep could not read ${device.imei}: ${(err as Error).message}`);
+          }
+        }),
+      );
+    }
+    if (result.missing > 0) {
+      this.log.log(
+        `Receipt sweep: ${result.swept} position(s) re-read across ${result.devices} device(s), ` +
+          `${result.missing} without a receipt (${result.late} late), ${result.stored} stored now`,
+      );
+    }
+    this.lastSweep = { ...result, at: now.toISOString() };
+    return result;
+  }
+
+  /** The last sweep's counts, for the metrics endpoint. */
+  sweepMetrics(): { at: string; swept: number; missing: number; late: number; stored: number } | null {
+    return this.lastSweep;
   }
 
   /**
@@ -400,11 +576,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     budget: number,
     summary: ReplaySummary,
     rejections: Map<string, Rejection>,
-    checkpoint: (chunkTo: Date, rejections: Rejection[]) => Promise<void>,
-  ): Promise<{ completedTo: Date | null; read: number; error?: string }> {
+    checkpoint: (chunkTo: Date, rejections: Rejection[], cursor: ReplayCursor | null) => Promise<void>,
+    cursorFrom: ReplayCursor | null,
+  ): Promise<{ completedTo: Date | null; read: number; cursor: ReplayCursor | null; error?: string }> {
     let cursor = start;
     let completedTo: Date | null = null;
     let read = 0;
+    let furthest: ReplayCursor | null = cursorFrom;
     while (cursor < to) {
       if (budget - read <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
@@ -414,29 +592,35 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       read += positions.length;
       summary.read += positions.length;
 
-      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary);
+      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
+      furthest = maxCursor(furthest, outcome.cursor);
       // The chunk balances against what Traccar returned, record by record: every position read is
       // either stored, already present, refused for good with a reason, or unreadable.
-      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable;
-      if (accounted !== positions.length || outcome.submitted + outcome.unreadable !== positions.length) {
+      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
+      if (
+        accounted !== positions.length ||
+        outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
+      ) {
         summary.unaccounted += Math.abs(positions.length - accounted);
         return {
           completedTo,
           read,
+          cursor: furthest,
           error:
             `${positions.length} position(s) read, ${accounted} accounted for ` +
-            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, unreadable ${outcome.unreadable})`,
+            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
+            `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
         };
       }
       tripFault('after-inserts-before-checkpoint');
       // Commit first, then the checkpoint: a kill between the two re-reads a chunk and finds it
       // already stored, which is harmless. The other order would skip records nobody wrote.
-      await checkpoint(chunkTo, outcome.rejections);
+      await checkpoint(chunkTo, outcome.rejections, furthest);
       completedTo = chunkTo;
       cursor = chunkTo;
       tripFault('between-chunks');
     }
-    return { completedTo, read };
+    return { completedTo, read, cursor: furthest };
   }
 
   /**
@@ -469,6 +653,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
   private windowStart(state: DeviceState, earliest: Date): Date {
     if (state.pendingSince) return state.pendingSince;
+    // The cursor is the resume point: its own serverTime minus the overlap, so a row committed with
+    // the same millisecond is re-read rather than missed. `last_to` is only the fallback for a device
+    // that has progress from before the cursor existed.
+    if (state.cursorServerTime) {
+      const overlap = new Date(state.cursorServerTime.getTime() - this.config.replay.overlapMs);
+      return overlap > earliest ? overlap : earliest;
+    }
     if (state.lastTo) {
       const overlap = new Date(state.lastTo.getTime() - this.config.replay.overlapMs);
       return overlap > earliest ? overlap : earliest;
@@ -483,15 +674,27 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     from: Date,
     to: Date,
     summary: ReplaySummary,
+    cursorFrom: ReplayCursor | null,
   ): Promise<{
     submitted: number;
     stored: number;
     duplicate: number;
     rejected: number;
     unreadable: number;
+    alreadyRead: number;
+    cursor: ReplayCursor | null;
     rejections: Rejection[];
   }> {
-    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0 };
+    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0, alreadyRead: 0 };
+    let furthest: ReplayCursor | null = null;
+    // Traccar returns a window, not a stream in cursor order, so it is ordered here before anything
+    // is skipped or counted: the cursor is only meaningful if the rows are walked in its order.
+    const ascending = [...positions].sort((a, b) => {
+      const at = a.serverTime ? new Date(a.serverTime).getTime() : Number.POSITIVE_INFINITY;
+      const bt = b.serverTime ? new Date(b.serverTime).getTime() : Number.POSITIVE_INFINITY;
+      if (at !== bt) return at < bt ? -1 : 1;
+      return (a.id ?? 0) - (b.id ?? 0);
+    });
     const chunkRejections = new Map<string, Rejection>();
     let batch: ForwardRecord[] = [];
     const flush = async (): Promise<void> => {
@@ -511,7 +714,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       }
       batch = [];
     };
-    for (const position of positions) {
+    for (const position of ascending) {
+      // At or before the cursor: an earlier run read this row. Re-submitting it would only find the
+      // duplicate the fingerprint already prevents, so it is counted and skipped.
+      if (cursorFrom && compareCursor(position, cursorFrom) <= 0) {
+        counts.alreadyRead++;
+        continue;
+      }
       const record = toForwardRecord(position, undefined, imei);
       if (typeof record === 'string') {
         counts.unreadable++;
@@ -522,6 +731,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         continue;
       }
       batch.push(record);
+      // The cursor follows the row that was handed to the pipeline, whether it lands as a new row or
+      // as a duplicate: both mean this row is accounted for. A row with no serverTime or no id cannot
+      // be placed in the order, so it never moves the cursor.
+      if (position.serverTime && typeof position.id === 'number' && position.id > 0) {
+        furthest = maxCursor(furthest, { serverTime: new Date(position.serverTime), positionId: BigInt(position.id) });
+      }
       if (batch.length >= BATCH) await flush();
     }
     await flush();
@@ -530,7 +745,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     summary.duplicate += counts.duplicate;
     summary.rejected += counts.rejected;
     summary.unreadable += counts.unreadable;
-    return { ...counts, rejections: [...chunkRejections.values()] };
+    summary.alreadyRead += counts.alreadyRead;
+    return { ...counts, cursor: furthest, rejections: [...chunkRejections.values()] };
   }
 
   /**
@@ -546,12 +762,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     rejections: Rejection[],
     repairFrom: Date | null,
     repairSession: string | null,
+    cursor: ReplayCursor | null,
   ): Promise<void> {
     // The refused records and the checkpoint land together: a checkpoint that moved without its
     // rejections would walk past records nobody wrote down, which is the one thing it must not do.
     await this.prisma.$transaction(async (tx) => {
       if (rejections.length > 0) await this.writeRejections(tx, rejections);
-      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom, repairSession);
+      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom, repairSession, cursor);
     });
   }
 
@@ -562,6 +779,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     backfillFrom: Date | null,
     repairFrom: Date | null,
     repairSession: string | null,
+    cursor: ReplayCursor | null,
   ): Promise<void> {
     if (repairFrom !== null) {
       // Repair's own position: it never reads or writes the other two operations' progress.
@@ -581,11 +799,26 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (backfillFrom === null) {
+      const cursorTime = cursor?.serverTime ?? null;
+      const cursorId = cursor?.positionId === null || cursor?.positionId === undefined ? null : String(cursor.positionId);
+      // The cursor only ever moves forward: two processes replaying one device must not let the
+      // slower one pull the resume point back. A NULL cursor (a chunk with no orderable row) leaves
+      // the stored one alone.
       await tx.$executeRaw`
-        INSERT INTO device_replay_state (device_id, last_to, updated_at)
-        VALUES (${deviceId}::uuid, ${at}::timestamptz, now())
+        INSERT INTO device_replay_state (device_id, last_to, cursor_server_time, cursor_position_id, updated_at)
+        VALUES (${deviceId}::uuid, ${at}::timestamptz, ${cursorTime}::timestamptz, ${cursorId}::bigint, now())
         ON CONFLICT (device_id) DO UPDATE
           SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+              cursor_server_time = COALESCE(
+                CASE WHEN ROW(COALESCE(EXCLUDED.cursor_server_time, '-infinity'::timestamptz), COALESCE(EXCLUDED.cursor_position_id, -1))
+                          > ROW(COALESCE(device_replay_state.cursor_server_time, '-infinity'::timestamptz), COALESCE(device_replay_state.cursor_position_id, -1))
+                     THEN EXCLUDED.cursor_server_time END,
+                device_replay_state.cursor_server_time),
+              cursor_position_id = COALESCE(
+                CASE WHEN ROW(COALESCE(EXCLUDED.cursor_server_time, '-infinity'::timestamptz), COALESCE(EXCLUDED.cursor_position_id, -1))
+                          > ROW(COALESCE(device_replay_state.cursor_server_time, '-infinity'::timestamptz), COALESCE(device_replay_state.cursor_position_id, -1))
+                     THEN EXCLUDED.cursor_position_id END,
+                device_replay_state.cursor_position_id),
               pending_since = NULL,
               last_error = NULL,
               updated_at = now()`;
@@ -609,6 +842,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       select: {
         deviceId: true,
         lastTo: true,
+        cursorServerTime: true,
+        cursorPositionId: true,
         pendingSince: true,
         backfillTo: true,
         backfillFrom: true,
@@ -622,6 +857,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         r.deviceId,
         {
           lastTo: r.lastTo,
+          cursorServerTime: r.cursorServerTime,
+          cursorPositionId: r.cursorPositionId,
           pendingSince: r.pendingSince,
           backfillTo: r.backfillTo,
           backfillFrom: r.backfillFrom,
@@ -642,7 +879,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * make and its window reopens exactly there, so nothing is read twice and nothing is skipped.
    */
   private async saveProgress(
-    done: Array<{ deviceId: string; to: Date }>,
+    done: Array<{ deviceId: string; to: Date; cursor: ReplayCursor | null }>,
     stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
     rejections: Map<string, Rejection>,
     backfillFrom: Date | null,
@@ -656,7 +893,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
   private async writeProgress(
     tx: Prisma.TransactionClient,
-    done: Array<{ deviceId: string; to: Date }>,
+    done: Array<{ deviceId: string; to: Date; cursor: ReplayCursor | null }>,
     stuck: Array<{ deviceId: string; error: string; from: Date; completedTo: Date | null }>,
     rejections: Map<string, Rejection>,
     backfillFrom: Date | null,
@@ -665,12 +902,27 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       const ids = done.map((d) => d.deviceId);
       const times = done.map((d) => d.to);
       if (backfillFrom === null) {
+        // The cursor travels with the progress, in the same statement: a device whose last_to moved
+        // but whose cursor did not would re-read the same chunk on every run.
+        const cursorTimes = done.map((d) => d.cursor?.serverTime ?? null);
+        const cursorIds = done.map((d) => (d.cursor?.positionId === null || d.cursor?.positionId === undefined ? null : String(d.cursor.positionId)));
         await tx.$executeRaw`
-          INSERT INTO device_replay_state (device_id, last_to, updated_at)
-          SELECT x.device_id, x.last_to, now()
-          FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, last_to)
+          INSERT INTO device_replay_state (device_id, last_to, cursor_server_time, cursor_position_id, updated_at)
+          SELECT x.device_id, x.last_to, x.cursor_server_time, x.cursor_position_id::bigint, now()
+          FROM unnest(${ids}::uuid[], ${times}::timestamptz[], ${cursorTimes}::timestamptz[], ${cursorIds}::text[])
+            AS x(device_id, last_to, cursor_server_time, cursor_position_id)
           ON CONFLICT (device_id) DO UPDATE
             SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+                cursor_server_time = COALESCE(
+                  CASE WHEN ROW(COALESCE(EXCLUDED.cursor_server_time, '-infinity'::timestamptz), COALESCE(EXCLUDED.cursor_position_id, -1))
+                            > ROW(COALESCE(device_replay_state.cursor_server_time, '-infinity'::timestamptz), COALESCE(device_replay_state.cursor_position_id, -1))
+                       THEN EXCLUDED.cursor_server_time END,
+                  device_replay_state.cursor_server_time),
+                cursor_position_id = COALESCE(
+                  CASE WHEN ROW(COALESCE(EXCLUDED.cursor_server_time, '-infinity'::timestamptz), COALESCE(EXCLUDED.cursor_position_id, -1))
+                            > ROW(COALESCE(device_replay_state.cursor_server_time, '-infinity'::timestamptz), COALESCE(device_replay_state.cursor_position_id, -1))
+                       THEN EXCLUDED.cursor_position_id END,
+                  device_replay_state.cursor_position_id),
                 pending_since = NULL,
                 last_error = NULL,
                 updated_at = now()`;

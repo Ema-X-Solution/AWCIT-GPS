@@ -590,6 +590,11 @@ model DeviceReplayState {
   // the backfill resumes where it stopped without touching where the steady state has got to.
   backfillFrom DateTime? @map("backfill_from") @db.Timestamptz(3)
   backfillTo   DateTime? @map("backfill_to") @db.Timestamptz(3)
+  // The replay cursor: Traccar's serverTime and position id of the last row this device processed.
+  // A time-only cursor walks past a row Traccar committed late with an earlier serverTime; this pair
+  // cannot, and the receipt sweep behind it re-reads the window for anything still unproven.
+  cursorServerTime DateTime? @map("cursor_server_time") @db.Timestamptz(3)
+  cursorPositionId BigInt?   @map("cursor_position_id")
   // Repair's own traversal of a re-verified range: it ignores the two positions above, but still
   // resumes its own when a record budget stops it part way through the fleet.
   repairFrom   DateTime? @map("repair_from") @db.Timestamptz(3)
