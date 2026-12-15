@@ -21,6 +21,12 @@ export interface ForwardConfig {
   /** How often devices registered without a Traccar id are linked to one. */
   linkIntervalMs: number;
   /**
+   * Whether the linker runs at all. Its own switch, separate from replay: registering a device in
+   * Traccar and reading Traccar's stored positions back are two different acts, and either one must
+   * be startable and stoppable on its own. Off unless `LINKING_ENABLED=1`.
+   */
+  linking: { enabled: boolean };
+  /**
    * Traccar's own PostgreSQL, read-only, used only to map an IMEI to Traccar's device id. Its REST
    * device list is broken on 6.18.1 with a service-account token, so this is the reliable path.
    */
@@ -73,12 +79,19 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     port: readInt(env, 'FORWARD_PORT', 5030),
     maxBodyBytes: readInt(env, 'FORWARD_MAX_BODY_BYTES', 1_000_000),
     linkIntervalMs: readInt(env, 'LINK_INTERVAL_SECONDS', 30) * 1000,
+    linking: {
+      // Off by default. Registering devices in Traccar changes another system's state, so it is a
+      // step someone turns on deliberately, not a default a deployment inherits.
+      enabled: read(env, 'LINKING_ENABLED') === '1',
+    },
     maintenance: read(env, 'MAINTENANCE') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     replay: {
-      // A replay run without a token could only read a Traccar with authentication switched off,
-      // which is the opposite of how this is deployed. Off unless both are configured.
-      enabled: read(env, 'REPLAY_ENABLED') !== '0' && token !== '',
+      // Off unless `REPLAY_ENABLED=1` and a token is configured. Reading Traccar's stored positions
+      // writes rows into the fleet's history, so it starts when someone says so - not because a
+      // deployment happened to carry a token. A run without a token could only read a Traccar with
+      // authentication switched off, which is the opposite of how this is deployed.
+      enabled: read(env, 'REPLAY_ENABLED') === '1' && token !== '',
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,

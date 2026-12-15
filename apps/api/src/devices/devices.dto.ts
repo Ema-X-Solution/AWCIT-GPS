@@ -1,8 +1,17 @@
 import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 
 export class CreateDeviceDto {
-  @Matches(/^\d{15}$/, { message: 'IMEI must be 15 digits' }) imei!: string;
+  /**
+   * The identifier the device answers to. Usually a 15-digit IMEI, but a gateway tracker may be
+   * registered under a serial, so this is text and not a number: leading zeros are part of the value.
+   * The rule is `identifierProblem` in @awcit/core, which the forward path and the dashboard share.
+   */
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/, {
+    message: 'identifier must be 1-64 letters, digits, ".", "_", ":" or "-", and start with a letter or digit',
+  })
+  imei!: string;
   @IsOptional() @IsString() model?: string;
+  /** Which protocol the device speaks. The route it takes follows from this, through the registry. */
   @IsOptional() @IsString() protocol?: string;
   @IsOptional() @IsUUID() vehicleId?: string;
 }

@@ -104,6 +104,16 @@ model Device {
   imei       String    @unique
   model      String?
   protocol   String    @default("teltonika")
+  // How this device reaches us: `direct` (our listener decodes it, Traccar never sees it) or
+  // `gateway` (Traccar decodes it and forwards it). It is not derived from protocol at read time,
+  // because a device can change route without changing protocol, and because the migration that
+  // introduced it had to classify rows that already existed.
+  route      String    @default("direct")
+  // The catalog entry this device is known to be, when someone knows it.
+  modelId    String?   @map("model_id") @db.Uuid
+  // What Traccar calls this device. Kept next to traccar_device_id so a mapping can be checked
+  // against the identifier instead of trusted on its own.
+  traccarUniqueId String? @map("traccar_unique_id")
   vehicleId  String?   @map("vehicle_id") @db.Uuid
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
   // Main tab switch: an inactive device keeps its history but the ingest ignores its packets.
@@ -118,6 +128,8 @@ model Device {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  modelEntry DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  identifiers DeviceIdentifier[]
   replayState DeviceReplayState?
   replayRejections ReplayRejection[]
   receipts TraccarReceipt[]
@@ -126,7 +138,67 @@ model Device {
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
   // the model, not only of the database.
   @@index([linkAttemptedAt])
+  // The two jobs that use Traccar ask for gateway devices only, so the filter is indexed.
+  @@index([route, enabled])
   @@map("devices")
+}
+
+/// The protocol registry as the database sees it: a projection of packages/protocols, written by
+/// scripts/db/sync-protocols.mjs. The code is authoritative; a row that disagrees with it is drift
+/// and is reported, never silently trusted.
+model Protocol {
+  id            String   @id
+  name          String
+  manufacturer  String
+  decoder       String
+  defaultRoute  String   @map("default_route")
+  listenerKind  String   @map("listener_kind")
+  listenerPort  Int      @map("listener_port")
+  listenerPublic Boolean @map("listener_public")
+  identifierType String  @map("identifier_type")
+  /// SHA-256 of the registry entry, so a hand-edited row is detectable.
+  registryHash  String   @map("registry_hash")
+  syncedAt      DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
+
+  models DeviceModelCatalog[]
+
+  @@map("protocols")
+}
+
+/// The manufacturer/model catalog, also a projection of the registry.
+model DeviceModelCatalog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  protocolId   String   @map("protocol_id")
+  manufacturer String
+  model        String
+  notes        String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  protocol Protocol @relation(fields: [protocolId], references: [id], onDelete: Cascade)
+  devices  Device[]
+
+  @@unique([protocolId, manufacturer, model])
+  @@map("device_models")
+}
+
+/// Every identifier a device answers to. `value` is what the device sends, unchanged; `normalized`
+/// is the comparison key and keeps leading zeros. One (type, normalized) belongs to exactly one
+/// live device, which is what stops two devices claiming one identifier.
+model DeviceIdentifier {
+  id         String    @id @default(dbgenerated("gen_random_uuid()"))
+  deviceId   String    @map("device_id") @db.Uuid
+  type       String
+  value      String
+  normalized String
+  isPrimary  Boolean   @default(false) @map("is_primary")
+  /// Set when the identifier is corrected or retired; the row is never rewritten in place.
+  retiredAt  DateTime? @map("retired_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId])
+  @@map("device_identifiers")
 }
 
 // Partitioned monthly by "ts" (see the init migration). One row per record: the identity is

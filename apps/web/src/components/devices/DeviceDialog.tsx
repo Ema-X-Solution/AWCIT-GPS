@@ -59,8 +59,9 @@ export function DeviceDialog({ open, device, vehicles, onClose, onSaved }: Props
           <span className="text-[11.5px] font-semibold text-ink-dim">{t.settings.imei}</span>
           {editing
             ? <p className="rounded-lg bg-shell-2 px-2.5 py-2 font-mono text-[12.5px] text-ink-dim" dir="ltr">{device?.imei}</p>
-            : <input className={field} dir="ltr" inputMode="numeric" pattern="\d{15}" required autoFocus
-                value={imei} onChange={(e) => setImei(e.target.value)} placeholder={t.settings.imei} />}
+            : <input className={field} dir="ltr" inputMode="text" pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,63}"
+                title="IMEI or device identifier: 1-64 letters, digits, . _ : -"
+                required autoFocus value={imei} onChange={(e) => setImei(e.target.value)} placeholder={t.settings.imei} />}
         </label>
         <label className="block space-y-1">
           <span className="text-[11.5px] font-semibold text-ink-dim">{t.settings.model}</span>

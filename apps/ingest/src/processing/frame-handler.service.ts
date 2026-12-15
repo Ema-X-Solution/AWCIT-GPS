@@ -7,6 +7,7 @@ import { VehicleProcessor } from './vehicle-processor.service';
 import { RawPackets } from '../persistence/raw-packet.service';
 import { VehicleState } from '../persistence/vehicle-state.service';
 import { sanitizeRecords } from './record-guard';
+import { routeAllows, routeEnforcementEnabled } from '../forward/routing';
 
 export interface HandlerResult {
   /** Bytes to send back to the device, if any. */
@@ -40,6 +41,12 @@ export class FrameHandler {
           this.log.warn(`Rejected disabled IMEI ${frame.imei}`);
           return { reply: frame.ack(false), close: true };
         }
+        if (routeEnforcementEnabled() && !routeAllows(known.route, 'direct')) {
+          // A gateway device is Traccar's to decode. Accepting it here too would give one device two
+          // decoders, and the two would disagree about the same fix.
+          this.log.warn(`Rejected ${frame.imei} on the direct listener: its route is ${known.route}`);
+          return { reply: frame.ack(false), close: true };
+        }
         return { reply: frame.ack(true), device: known };
       }
       case 'records': {
@@ -53,6 +60,12 @@ export class FrameHandler {
         }
         if (!fresh.enabled) {
           this.log.warn(`Closed a session for a disabled device: ${imei}`);
+          return { close: true };
+        }
+        if (routeEnforcementEnabled() && !routeAllows(fresh.route, 'direct')) {
+          // Re-read every packet, like `enabled`: a device reclassified as gateway while its socket
+          // is still open must stop being decoded here at once.
+          this.log.warn(`Closed a session for ${imei}: its route is ${fresh.route}, not direct`);
           return { close: true };
         }
         try {

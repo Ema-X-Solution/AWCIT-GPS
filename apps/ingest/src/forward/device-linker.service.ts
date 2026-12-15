@@ -60,7 +60,11 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   onModuleInit(): void {
-    if (!this.config.replay.enabled) {
+    if (!this.config.linking.enabled) {
+      this.log.log('Device linking off: LINKING_ENABLED is not 1');
+      return;
+    }
+    if (!this.config.replay.token) {
       this.log.log('Device linking off: TRACCAR_TOKEN is not set');
       return;
     }
@@ -97,7 +101,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       mappingUnresolved: 0,
       failed: 0,
     };
-    if (!this.config.replay.enabled || this.running) return summary;
+    if (!this.config.linking.enabled || this.running) return summary;
     this.running = true;
     try {
       const pending = await this.devices.listUnlinked(BATCH);
@@ -116,11 +120,13 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       });
 
       for (const device of pending) {
-        const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true };
+        const target = { id: device.id, imei: device.imei, vehicleId: null, enabled: true, route: 'gateway' };
         attempted.push(device.id);
         const fromDirectory = known.get(device.imei);
         if (fromDirectory !== undefined) {
-          await this.devices.rememberTraccarId(target, fromDirectory);
+          // The directory answered for this identifier, so the id and the identifier are a checked
+          // pair: both are written together rather than the id alone.
+          await this.devices.rememberTraccarId(target, fromDirectory, device.imei);
           summary.linked++;
           summary.foundInDirectory++;
           continue;
@@ -128,7 +134,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
         try {
           const created = await this.client.createDevice(device.imei, device.name);
           if (created !== null) {
-            await this.devices.rememberTraccarId(target, created);
+            await this.devices.rememberTraccarId(target, created, device.imei);
             summary.linked++;
             summary.created++;
             continue;
@@ -142,7 +148,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
             this.log.warn(`Traccar holds ${device.imei} but its device table did not return an id; will retry`);
             continue;
           }
-          await this.devices.rememberTraccarId(target, id);
+          await this.devices.rememberTraccarId(target, id, device.imei);
           summary.linked++;
           summary.foundInDirectory++;
         } catch (err) {

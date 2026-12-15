@@ -3,45 +3,114 @@ import { PrismaService } from './prisma.service';
 
 export interface KnownDevice {
   id: string;
+  /**
+   * The device's primary identifier, which is the historical `devices.imei` column. It is a text
+   * identifier, not necessarily an IMEI, and it is never parsed as a number: leading zeros are part
+   * of the value and of the identity hash built from it.
+   */
   imei: string;
   vehicleId: string | null;
   enabled: boolean;
+  /** `direct` (our listener decodes it) or `gateway` (Traccar decodes it and forwards it). */
+  route: string;
   /** Traccar's id for this device, learned from the forwarded records. */
   traccarDeviceId?: number | null;
+  /** What Traccar calls this device. Checked against the identifier a forwarded record carries. */
+  traccarUniqueId?: string | null;
 }
+
+const SELECT = {
+  id: true,
+  imei: true,
+  vehicleId: true,
+  enabled: true,
+  route: true,
+  traccarDeviceId: true,
+  traccarUniqueId: true,
+} as const;
 
 @Injectable()
 export class DeviceRepo {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Returns the registered device for this IMEI, or null (unregistered devices are rejected). */
+  /** Returns the registered device for this identifier, or null (unregistered devices are rejected). */
   async findByImei(imei: string): Promise<KnownDevice | null> {
-    const d = await this.prisma.device.findUnique({
-      where: { imei },
-      select: { id: true, imei: true, vehicleId: true, enabled: true, traccarDeviceId: true },
-    });
-    return d;
+    return this.prisma.device.findUnique({ where: { imei }, select: SELECT });
   }
 
   /**
-   * Remembers Traccar's id for a device, learned from a forwarded record. Written only when it
-   * changes, so the hot path does not pay for an update per record.
+   * The registered device an identifier belongs to, whether it is an IMEI, a serial or something the
+   * device was registered under before identifiers had types.
+   *
+   * The lookup is on `device_identifiers`, not on `devices.imei` alone: a device that answers to a
+   * second identifier (a corrected one, or the serial the gateway uses next to the IMEI the label
+   * carries) is found by either. The legacy column is still checked, because a row written before the
+   * identifier table existed may not have been backfilled yet.
+   *
+   * Every candidate form is compared, and the comparison is exact on the stored `normalized` key:
+   * the digits of the value, and its uppercased form without whitespace. Leading zeros survive both,
+   * so `000123` never matches `123`.
    */
-  async rememberTraccarId(device: KnownDevice, traccarDeviceId: number | null): Promise<void> {
-    if (traccarDeviceId === null || traccarDeviceId === device.traccarDeviceId) return;
-    await this.prisma.device.update({ where: { id: device.id }, data: { traccarDeviceId } });
-    device.traccarDeviceId = traccarDeviceId;
+  async findByIdentifier(raw: string): Promise<KnownDevice | null> {
+    const value = raw.trim();
+    if (value === '') return null;
+    const digits = value.replace(/[^0-9]/g, '');
+    const upper = value.replace(/\s+/g, '').toUpperCase();
+    const rows = await this.prisma.$queryRaw<KnownDevice[]>`
+      SELECT d.id, d.imei, d.vehicle_id AS "vehicleId", d.enabled, d.route,
+             d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId"
+        FROM devices d
+       WHERE d.imei = ${value}
+          OR EXISTS (
+               SELECT 1 FROM device_identifiers i
+                WHERE i.device_id = d.id
+                  AND i.retired_at IS NULL
+                  AND (i.value = ${value} OR i.normalized = ${digits} OR i.normalized = ${upper}))
+       ORDER BY (d.imei = ${value}) DESC
+       LIMIT 1`;
+    return rows[0] ?? null;
   }
 
   /**
-   * Enabled devices Traccar has no id for yet: the linker's work list.
+   * Remembers what Traccar calls this device and which id it gave it, learned from a forwarded record.
+   *
+   * Both are written together: an id with no identifier next to it is the mapping that could not be
+   * checked, which is the state this pair exists to end. Written only when something changes, so the
+   * hot path does not pay for an update per record.
+   */
+  async rememberTraccarId(
+    device: KnownDevice,
+    traccarDeviceId: number | null,
+    traccarUniqueId?: string | null,
+  ): Promise<void> {
+    const id = traccarDeviceId ?? null;
+    const unique = traccarUniqueId ?? null;
+    const idChanged = id !== null && id !== device.traccarDeviceId;
+    const uniqueChanged = unique !== null && unique !== device.traccarUniqueId;
+    if (!idChanged && !uniqueChanged) return;
+    await this.prisma.device.update({
+      where: { id: device.id },
+      data: {
+        ...(idChanged ? { traccarDeviceId: id } : {}),
+        ...(uniqueChanged ? { traccarUniqueId: unique } : {}),
+      },
+    });
+    if (idChanged) device.traccarDeviceId = id;
+    if (uniqueChanged) device.traccarUniqueId = unique;
+  }
+
+  /**
+   * Enabled gateway devices Traccar has no id for yet: the linker's work list.
+   *
+   * Only gateway devices: a direct device is never registered in Traccar, so asking for its id is
+   * asking Traccar to hold a device it must not decode.
    *
    * Ordered by when the linker last tried them, oldest first, so a device that fails every attempt
    * goes to the back of the queue instead of holding up every device behind it.
    */
   async listUnlinked(limit: number): Promise<Array<{ id: string; imei: string; name: string }>> {
     const rows = await this.prisma.device.findMany({
-      where: { enabled: true, traccarDeviceId: null },
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null },
       select: { id: true, imei: true, vehicle: { select: { name: true } } },
       take: limit,
       orderBy: [{ linkAttemptedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
@@ -49,9 +118,9 @@ export class DeviceRepo {
     return rows.map((r) => ({ id: r.id, imei: r.imei, name: r.vehicle?.name ?? r.imei }));
   }
 
-  /** How many enabled devices still have no Traccar id: the size of the queue, not of one batch. */
+  /** How many enabled gateway devices still have no Traccar id: the queue, not one batch. */
   async countUnlinked(): Promise<number> {
-    return this.prisma.device.count({ where: { enabled: true, traccarDeviceId: null } });
+    return this.prisma.device.count({ where: { enabled: true, route: 'gateway', traccarDeviceId: null } });
   }
 
   /** Records that the linker tried these devices just now, whatever the outcome. */
@@ -61,22 +130,26 @@ export class DeviceRepo {
       UPDATE devices SET link_attempted_at = now() WHERE id = ANY(${deviceIds}::uuid[])`;
   }
 
-  /** Every enabled device Traccar has an id for: the replay job's work list, keyed by our own id. */
+  /**
+   * Every enabled gateway device Traccar has an id for: the replay job's work list, keyed by our own
+   * id. A direct device is not Traccar's to hold, so its positions are never read back from there.
+   */
   async listForReplay(): Promise<Array<{ id: string; imei: string; traccarDeviceId: number }>> {
     const rows = await this.prisma.device.findMany({
-      where: { enabled: true, traccarDeviceId: { not: null } },
+      where: { enabled: true, route: 'gateway', traccarDeviceId: { not: null } },
       select: { id: true, imei: true, traccarDeviceId: true },
     });
     return rows.map((r) => ({ id: r.id, imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
   }
 
   /**
-   * Enabled devices with no Traccar id. The replay job cannot ask Traccar about these, so their
-   * positions are invisible to it; they are recorded as waiting for recovery rather than skipped.
+   * Enabled gateway devices with no Traccar id. The replay job cannot ask Traccar about these, so
+   * their positions are invisible to it; they are recorded as waiting for recovery rather than
+   * skipped. A direct device is not in this list: its positions never go through Traccar at all.
    */
   async listUnmapped(): Promise<Array<{ id: string; imei: string }>> {
     return this.prisma.device.findMany({
-      where: { enabled: true, traccarDeviceId: null },
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null },
       select: { id: true, imei: true },
       orderBy: { createdAt: 'asc' },
     });

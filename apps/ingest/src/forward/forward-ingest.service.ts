@@ -6,6 +6,7 @@ import { IngestRecord, PositionWriter } from '../persistence/position-writer.ser
 import { VehicleState } from '../persistence/vehicle-state.service';
 import { VehicleProcessor } from '../processing/vehicle-processor.service';
 import { isSaneRecord } from '../processing/record-guard';
+import { routeAllows, routeEnforcementEnabled } from './routing';
 import { ForwardRecord } from './traccar-payload';
 
 /** How recent a record has to be for the device to count as seen now. */
@@ -19,11 +20,23 @@ export interface ForwardOutcome {
   /** Records the database already had: same content, same device and time, or same Traccar id. */
   duplicate: number;
   /**
-   * Records that were not stored and never will be: unregistered device, disabled device, bad values.
+   * Records that were not stored and never will be: unregistered device, disabled device, bad values,
+   * a device whose row says it is decoded by us rather than by Traccar, or a record whose identifier
+   * contradicts the one this device was paired with.
    * One entry per reason per device, with how many records it covers, so a caller can account for
    * every record it handed over rather than counting reasons.
    */
-  rejected: Array<{ imei: string; reason: 'unregistered' | 'disabled' | 'invalid'; records: number }>;
+  rejected: Array<{
+    identifier: string;
+    reason: 'unregistered' | 'disabled' | 'invalid' | 'wrong-route' | 'identifier-mismatch';
+    records: number;
+  }>;
+  /**
+   * Devices whose Traccar id was replaced by the one the forwarder reported. Not a rejection: the
+   * identifier matched, so this id is that device's. Counted because an id that moves means Traccar
+   * was reinstalled or the device was edited there, and that is worth seeing rather than assuming.
+   */
+  traccarIdChanged: number;
 }
 
 /**
@@ -39,7 +52,7 @@ export class ForwardIngest {
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
    * delivering at all. Counters only: no ids, no coordinates, nothing that identifies a vehicle.
    */
-  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0 };
+  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0, traccarIdChanged: 0 };
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -50,26 +63,46 @@ export class ForwardIngest {
   ) {}
 
   async ingest(records: ForwardRecord[]): Promise<ForwardOutcome> {
-    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, rejected: [] };
+    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, rejected: [], traccarIdChanged: 0 };
     this.totals.batches++;
     this.totals.received += records.length;
 
-    const byImei = new Map<string, ForwardRecord[]>();
+    const byIdentifier = new Map<string, ForwardRecord[]>();
     for (const record of records) {
-      const list = byImei.get(record.imei);
+      const list = byIdentifier.get(record.identifier);
       if (list) list.push(record);
-      else byImei.set(record.imei, [record]);
+      else byIdentifier.set(record.identifier, [record]);
     }
 
-    for (const [imei, group] of byImei) {
-      const device = await this.devices.findByImei(imei);
+    for (const [identifier, group] of byIdentifier) {
+      // Matched against every identifier the device answers to, not against the IMEI column alone:
+      // a gateway tracker may be registered under a serial, and a corrected identifier must still
+      // find the row it belongs to.
+      const device = await this.devices.findByIdentifier(identifier);
       if (!device) {
         // Never retried: a device has to be registered in our own database before its data counts.
-        outcome.rejected.push({ imei, reason: 'unregistered', records: group.length });
+        outcome.rejected.push({ identifier, reason: 'unregistered', records: group.length });
         continue;
       }
       if (!device.enabled) {
-        outcome.rejected.push({ imei, reason: 'disabled', records: group.length });
+        outcome.rejected.push({ identifier, reason: 'disabled', records: group.length });
+        continue;
+      }
+      if (routeEnforcementEnabled() && !routeAllows(device.route, 'gateway')) {
+        // This device is ours to decode. Traccar holding a copy of it means two decoders are reading
+        // one device, which is the state routing exists to end - not something to store twice.
+        this.log.warn(`Refused ${group.length} forwarded record(s) from ${identifier}: device route is ${device.route}, not gateway`);
+        outcome.rejected.push({ identifier, reason: 'wrong-route', records: group.length });
+        continue;
+      }
+      if (device.traccarUniqueId && device.traccarUniqueId !== identifier) {
+        // The device was paired with a different Traccar identifier than the one this record arrived
+        // under. One of the two is wrong, and storing it would put a vehicle's positions on whichever
+        // device the row happens to name. Refused, and loud, until someone resolves the pairing.
+        this.log.error(
+          `Refused ${group.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
+        );
+        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: group.length });
         continue;
       }
 
@@ -77,14 +110,21 @@ export class ForwardIngest {
       // the ones that survive have to keep their own fingerprint.
       const sane = group.filter((r) => isSaneRecord(r.position));
       if (sane.length < group.length) {
-        outcome.rejected.push({ imei, reason: 'invalid', records: group.length - sane.length });
-        this.log.warn(`Dropped ${group.length - sane.length} forwarded record(s) outside the allowed time or position range from ${imei}`);
+        outcome.rejected.push({ identifier, reason: 'invalid', records: group.length - sane.length });
+        this.log.warn(`Dropped ${group.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
       }
       if (sane.length === 0) continue;
 
-      // Traccar's id for this device comes with every forwarded record; keeping it is what lets the
-      // replay job ask for this device's positions later.
-      await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId);
+      // Traccar's id for this device comes with every forwarded record; keeping it, next to the
+      // identifier it arrived with, is what lets the replay job ask for this device's positions later
+      // and what makes the mapping checkable afterwards.
+      const before = device.traccarDeviceId ?? null;
+      await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId, identifier);
+      if (before !== null && device.traccarDeviceId !== before) {
+        outcome.traccarIdChanged++;
+        this.totals.traccarIdChanged++;
+        this.log.warn(`Traccar id for ${identifier} changed from ${before} to ${device.traccarDeviceId}; the forwarder is authoritative for the identifier that matched`);
+      }
 
       const kept = sane.map((r) => r.position);
       const stored = await this.store(device, sane);
@@ -102,7 +142,7 @@ export class ForwardIngest {
   }
 
   /** Totals since the process started, plus the outcome of the last batch. */
-  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number } {
+  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number; traccarIdChanged: number } {
     return { ...this.totals };
   }
 

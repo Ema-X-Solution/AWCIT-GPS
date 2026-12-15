@@ -1,4 +1,4 @@
-import { AttributeValue, NormalizedPosition, positionFingerprintV2, resolveFix } from '@awcit/core';
+import { AttributeValue, NormalizedPosition, isDeviceIdentifier, positionFingerprintV2, resolveFix } from '@awcit/core';
 
 /**
  * One position as Traccar sends it.
@@ -43,13 +43,17 @@ export interface TraccarForwardBody {
 /** Why a forwarded record was not stored. Reported back to the caller and counted in the tests. */
 export type ForwardRejectReason =
   | 'unknown-shape'
-  | 'missing-imei'
+  | 'invalid-identifier'
   | 'missing-time'
   | 'bad-coordinates'
   | 'bad-speed';
 
 export interface ForwardRecord {
-  imei: string;
+  /**
+   * The device's identifier as Traccar names it (`uniqueId`). Text, not necessarily an IMEI, and never
+   * parsed as a number: a serial keeps its letters and a leading zero is part of the value.
+   */
+  identifier: string;
   /** Identity of the record's content, see `fingerprint()`. */
   fingerprint: string;
   /** Traccar's stored position id. 0 on the forward path (the row does not exist yet), set on replay. */
@@ -92,8 +96,11 @@ export function toForwardRecord(
   device: TraccarDeviceJson | undefined,
   uniqueId?: string,
 ): ForwardRecord | ForwardRejectReason {
-  const imei = (device?.uniqueId ?? uniqueId ?? '').trim();
-  if (!/^\d{6,20}$/.test(imei)) return 'missing-imei';
+  const identifier = (device?.uniqueId ?? uniqueId ?? '').trim();
+  // Any identifier a device answers to, not only a 15-digit IMEI: a gateway tracker registered under
+  // a serial has to be readable here, and a value that is not an identifier at all is refused rather
+  // than hashed into a device's identity.
+  if (!isDeviceIdentifier(identifier)) return 'invalid-identifier';
 
   const fixTime = iso(position.fixTime);
   const deviceTime = iso(position.deviceTime) ?? fixTime;
@@ -136,14 +143,14 @@ export function toForwardRecord(
   const traccarId = num(position.id);
 
   return {
-    imei,
+    identifier,
     deviceTime: new Date(deviceTime),
     // One identity for both ingest paths, defined in packages/core so the socket and the forwarder
     // cannot drift apart.
     // The v2 identity hashes the same speed the row stores, and only the attributes both paths agree
     // on, so the socket and the forwarder key one record the same way.
     fingerprint: positionFingerprintV2({
-      imei,
+      imei: identifier,
       deviceTime: new Date(deviceTime),
       fixTime: new Date(fixTime),
       latitude,
@@ -191,7 +198,7 @@ export function parseForwardBody(body: unknown): ParsedForward {
     }
     const result = toForwardRecord(position, wrapped.device);
     if (typeof result === 'string') {
-      out.rejected.push({ reason: result, detail: wrapped.device?.uniqueId ?? 'no imei' });
+      out.rejected.push({ reason: result, detail: wrapped.device?.uniqueId ?? 'no identifier' });
     } else {
       out.records.push(result);
     }
