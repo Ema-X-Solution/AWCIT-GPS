@@ -149,6 +149,9 @@ const writer = spawn(
 );
 let writerOut = '';
 writer.stdout.on('data', (d) => (writerOut += d));
+// Captured at spawn, not when we get round to waiting: a short run can finish before the listener is
+// attached, and then the await below never settles. That is how this failed with --inserts 20.
+const writerExited = new Promise((resolve) => writer.on('exit', resolve));
 
 // Let the writer get going before the key changes under it.
 await new Promise((r) => setTimeout(r, 1500));
@@ -163,7 +166,7 @@ const contractAgain = timeIt(() =>
 );
 const finalShape = keyShape(name);
 
-await new Promise((resolve) => writer.on('exit', resolve));
+await writerExited;
 const [ok, fail] = writerOut.trim().split('\n').pop().replace('ok=', '').split(' fail=').map(Number);
 const insertMs = writerOut
   .split('\n')
