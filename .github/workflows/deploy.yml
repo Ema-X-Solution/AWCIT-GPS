@@ -26,5 +26,28 @@ jobs:
           IMAGE: ${{ steps.img.outputs.name }}
         run: |
           install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
-          ssh -i key -o StrictHostKeyChecking=accept-new "$USER_NAME@$HOST" \
-            "cd '$APP_DIR' && git fetch -q origin main && git reset -q --hard origin/main && ./deploy/deploy.sh '$IMAGE'"
+          # The runner's path to the host has failed intermittently: the same job reached it at
+          # 02:43, 02:49 and 04:06 and got no answer at 02:32, 18:06 and 19:38, with nothing
+          # arriving at sshd in the failed windows. One attempt is therefore not a test of the
+          # host, so the step makes four, and says which one worked.
+          # The command is unchanged: same key, same remote command, same deploy script.
+          for attempt in 1 2 3 4; do
+            echo "::group::deploy attempt $attempt of 4 at $(date -u +%H:%M:%SZ)"
+            if ssh -i key \
+                 -o StrictHostKeyChecking=accept-new \
+                 -o ConnectTimeout=20 \
+                 -o ServerAliveInterval=15 \
+                 -o ServerAliveCountMax=4 \
+                 -o BatchMode=yes \
+                 "$USER_NAME@$HOST" \
+                 "cd '$APP_DIR' && git fetch -q origin main && git reset -q --hard origin/main && ./deploy/deploy.sh '$IMAGE'"; then
+              echo "::endgroup::"
+              echo "deploy succeeded on attempt $attempt of 4"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "attempt $attempt of 4 did not complete"
+            if [ "$attempt" -lt 4 ]; then sleep $(( attempt * 15 )); fi
+          done
+          echo "all four attempts failed; nothing was deployed"
+          exit 1
