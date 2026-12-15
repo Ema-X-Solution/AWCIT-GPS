@@ -46,11 +46,29 @@ const prefixed = await prisma.$queryRawUnsafe(
 const malformed = prefixed.filter((r) => !isUnverifiedFingerprint(r.fingerprint)
   || !/^[0-9a-f]{64}$/.test(r.fingerprint.slice('unverified:v1:'.length))).length;
 
+// The four kinds, named the way the repair policy talks about them, so a count that moves is readable
+// without knowing which column it came from:
+//   verified      a current-format hash computed from the record's own content.
+//   unverified    an unverified:v1 identity: a known record whose time source was assumed.
+//   unverifiable  no content hash at all ('legacy', or a row that predates the column). These can never
+//                 be verified, which is a different fact from "not verified yet".
+//   malformed     an unverified prefix that does not parse as a versioned hash.
+const unverifiable = Number(row.legacyIdentity) + Number(row.nullIdentity);
+const kinds = {
+  verified: Number(row.verified),
+  unverified: Number(row.unverified),
+  unverifiable,
+  malformed,
+};
 const report = {
   database: databaseUrl.replace(/^.*@/, ''),
   rows: Number(row.total),
+  kinds,
+  /** True when the four kinds account for every row: a row in none of them is a bug in this report. */
+  kindsCoverEveryRow: kinds.verified + kinds.unverified + unverifiable === Number(row.total),
   verified: Number(row.verified),
   unverified: Number(row.unverified),
+  unverifiable,
   legacyIdentity: Number(row.legacyIdentity),
   nullIdentity: Number(row.nullIdentity),
   rowsWithoutDeviceTime: Number(row.noDeviceTime),
@@ -60,6 +78,7 @@ const report = {
 await prisma.$disconnect();
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 if (malformed > 0) process.exitCode = 3;
+if (!report.kindsCoverEveryRow) process.exitCode = 5;
 if (expected !== null && Number(expected) !== report.unverified) {
   process.stderr.write(`unverified identities moved: expected ${expected}, found ${report.unverified}\n`);
   process.exitCode = 4;
