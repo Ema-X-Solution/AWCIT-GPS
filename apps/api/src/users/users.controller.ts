@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put } from '@nestjs/common';
-import { IsArray, IsUUID } from 'class-validator';
+import { Body, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, BadRequestException } from '@nestjs/common';
+import { Transform } from 'class-transformer';
+import { IsArray, IsEmail, IsIn, IsString, IsUUID, MinLength } from 'class-validator';
+import { hashPassword } from '@awcit/core';
 import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
 
@@ -9,8 +11,30 @@ class SetUserVehiclesDto {
 }
 
 /**
+ * A new account. The password is the one the admin hands over; it is hashed here and never stored or
+ * returned in the clear, and the response carries the account, not the password.
+ */
+class CreateUserDto {
+  /** An address pasted with a trailing space is the same address; trim it before it is validated. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsEmail() email!: string;
+  @IsString() @MinLength(8) password!: string;
+  @IsIn(['admin', 'viewer']) role: 'admin' | 'viewer' = 'viewer';
+}
+
+class SetUserRoleDto {
+  @IsIn(['admin', 'viewer']) role!: 'admin' | 'viewer';
+}
+
+const ACCOUNT_FIELDS = { id: true, email: true, role: true } as const;
+
+/**
  * The accounts and the vehicles each one may see. Admin only: this is the screen that hands a
  * customer their vehicles, which is what the viewer scope reads.
+ *
+ * Creating an account and changing its role live here too. Before this there was no way to add a
+ * second account from the product at all: POST /users answered 404 and the auth module has no
+ * register route, so a new customer meant editing the database by hand.
  */
 @AdminOnly()
 @Controller('users')
@@ -28,6 +52,39 @@ export class UsersController {
       vehicles: u.vehicleAccess.length,
       vehicleIds: u.vehicleAccess.map((v) => v.vehicleId),
     }));
+  }
+
+  @Post()
+  async create(@Body() dto: CreateUserDto) {
+    const email = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    // The unique index is the real guard; this answers with a sentence instead of a database error.
+    if (existing) throw new ConflictException('an account with this email already exists');
+    return this.prisma.user.create({
+      data: { email, passwordHash: await hashPassword(dto.password), role: dto.role },
+      select: ACCOUNT_FIELDS,
+    });
+  }
+
+  /**
+   * Changes an account's role. The last admin cannot be demoted: that would leave a fleet with no
+   * account that can create vehicles, add devices or hand out access, and no way back in.
+   */
+  @Patch(':id/role')
+  async setRole(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetUserRoleDto) {
+    return this.prisma.$transaction(async (tx) => {
+      // The admin rows are locked for the length of this transaction. Counting and then updating lets
+      // two demotions race: each reads "two admins", each decides it is safe, and the fleet is left with
+      // none. The second transaction blocks here until the first commits, then counts what is really left.
+      const admins = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM users WHERE role = 'admin' FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id }, select: { role: true } });
+      if (!user) throw new NotFoundException();
+      if (user.role === 'admin' && dto.role !== 'admin' && admins.length <= 1) {
+        throw new BadRequestException('the last admin account cannot be demoted');
+      }
+      return tx.user.update({ where: { id }, data: { role: dto.role }, select: ACCOUNT_FIELDS });
+    });
   }
 
   @Put(':id/vehicles')

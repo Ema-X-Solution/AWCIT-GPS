@@ -36,6 +36,7 @@ export const hi: Strings = {
     noExpiry: 'कोई समाप्ति नहीं', unavailable: 'यह लिंक उपलब्ध नहीं है', expiredReason: 'इस लिंक की अवधि समाप्त हो गई है।',
     revokedReason: 'यह लिंक बंद कर दिया गया है।', lastSeen: 'अंतिम अद्यतन', watchTitle: 'वाहन ट्रैकिंग',
     tabLinks: 'साझा लिंक', tabAccounts: 'खाता अनुमतियाँ', accounts: 'खाते', email: 'ईमेल',
+    newAccount: 'नया खाता', accountEmail: 'ईमेल', accountPassword: 'पासवर्ड (कम से कम 8 अक्षर)', accountRole: 'भूमिका', createAccount: 'खाता बनाएँ', emailTaken: 'इस ईमेल से खाता पहले से मौजूद है', lastAdmin: 'अंतिम व्यवस्थापक खाते की भूमिका नहीं बदली जा सकती',
     role: 'भूमिका', vehiclesCount: 'वाहन', edit: 'संपादित करें', saveAccounts: 'सहेजें', adminRole: 'व्यवस्थापक', viewerRole: 'दर्शक',
     noVehicles: 'कोई वाहन नहीं सौंपा गया', accountsHint: 'इस खाते को दिखने वाले वाहन चुनें। कुछ भी न चुनने पर कुछ नहीं दिखेगा।',
     rowActions: 'लिंक क्रियाएँ', copyLink: 'लिंक कॉपी करें', openLink: 'लिंक खोलें', extend: 'बढ़ाएँ',
@@ -105,7 +106,7 @@ export const hi: Strings = {
     menuDevices: 'डिवाइस', menuEdit: 'संपादित करें', menuDelete: 'हटाएं',
     confirmTitle: 'हटाएं', confirmBody: 'क्या आप वाकई हटाना चाहते हैं?', confirmYes: 'पुष्टि करें',
     savedToast: 'सफलतापूर्वक सहेजा गया', deletedToast: 'हटा दिया गया', clearName: 'शीर्षक साफ़ करें',
-    rowsPerPage: 'प्रति पृष्ठ पंक्तियाँ', rowsRange: (a: number, b: number) => `${a} से ${b}`,
+    rowsPerPage: 'प्रति पृष्ठ पंक्तियाँ', rowsRange: (a: number, b: number, total: number) => `${a}–${b} कुल ${total} में से`,
     noDevices: 'इस समूह में कोई डिवाइस नहीं',
   },
   table: {
@@ -114,7 +115,7 @@ export const hi: Strings = {
     settings: 'सेटिंग्स', export: 'निर्यात', refresh: 'रीफ़्रेश',
     columns: 'कॉलम', selectAll: 'सभी चुनें', searchColumns: 'कॉलम खोजें',
     defaultSort: 'डिफ़ॉल्ट क्रम', direction: 'दिशा', asc: 'बढ़ता', desc: 'घटता',
-    pageSize: 'प्रति पेज पंक्तियाँ', perPage: 'प्रति पेज', goToPage: 'पेज पर जाएँ', page: 'पेज',
+    pageSize: 'प्रति पेज पंक्तियाँ', perPage: 'प्रति पेज', goToPage: 'पेज पर जाएँ', page: 'पेज', prevPage: 'पिछला पेज', nextPage: 'अगला पेज',
     of: 'में से', total: (n: number) => `${n} वाहन`, loading: 'लोड हो रहा है…',
     empty: 'फ़िल्टर से मेल खाता कोई वाहन नहीं', clearFilter: 'फ़िल्टर साफ़ करें',
     hideColumn: 'कॉलम छिपाएँ', sortBy: 'क्रमबद्ध करें', yes: 'हाँ', no: 'नहीं',
@@ -151,6 +152,7 @@ export const hi: Strings = {
     maxSpeed: 'अधिकतम गति', drive: 'चलने का समय (मिनट)', stop: 'ठहराव समय (मिनट)', startTime: 'शुरू', endTime: 'अंत', duration: 'अवधि (मिनट)',
     location: 'स्थान', open: 'जारी', limitNote: 'अवधि में प्रति वाहन नवीनतम 200 यात्राएँ दिखाता है', total: 'कुल',
     summaryNote: 'योग सर्वर पर अवधि की सभी यात्राओं से बनता है, किसी सीमित पृष्ठ से नहीं',
+    rangeLabel: (from: string, to: string) => `${from} से ${to}`,
   },
   geofences: {
     title: 'भू-फेंस', list: 'सूची', map: 'मैप', add: 'जोड़ें', search: 'खोजें',

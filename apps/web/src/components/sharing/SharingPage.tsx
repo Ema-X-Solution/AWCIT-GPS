@@ -83,6 +83,7 @@ export function SharingPage() {
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
+    newAccount, setNewAccount, accountError, createAccount, changeRole,
     failed,
   } = useSharing();
   return (
@@ -185,7 +186,40 @@ export function SharingPage() {
 
       {tab === 'accounts' && (
         <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
-          <p className="mb-3 text-[12.5px] text-ink-dim">{t.share.accountsHint}</p>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <p className="text-[12.5px] text-ink-dim">{t.share.accountsHint}</p>
+            <button type="button" onClick={() => setNewAccount(newAccount ? null : { email: '', password: '', role: 'viewer' })}
+              className="ms-auto rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+              {t.share.newAccount}
+            </button>
+          </div>
+          {newAccount && (
+            <form onSubmit={(e) => { e.preventDefault(); void createAccount(); }}
+              className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-shell-2 p-3 ring-1 ring-line">
+              <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountEmail}
+                <input required type="email" dir="ltr" autoComplete="off" value={newAccount.email}
+                  onChange={(e) => setNewAccount({ ...newAccount, email: e.target.value })}
+                  className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountPassword}
+                <input required type="password" minLength={8} dir="ltr" autoComplete="new-password" value={newAccount.password}
+                  onChange={(e) => setNewAccount({ ...newAccount, password: e.target.value })}
+                  className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountRole}
+                <select value={newAccount.role} onChange={(e) => setNewAccount({ ...newAccount, role: e.target.value as 'admin' | 'viewer' })}
+                  className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand">
+                  <option value="viewer">{t.share.viewerRole}</option>
+                  <option value="admin">{t.share.adminRole}</option>
+                </select>
+              </label>
+              <button type="submit" disabled={busy}
+                className="h-9 rounded-lg bg-brand px-4 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
+                {t.share.createAccount}
+              </button>
+            </form>
+          )}
+          {accountError && <p className="mb-2 text-[12.5px] font-semibold text-red-500">{accountError}</p>}
           <table className="w-full border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-line text-ink-dim">
@@ -199,7 +233,14 @@ export function SharingPage() {
               {accounts.map((a) => (
                 <tr key={a.id} className="border-b border-line/70 hover:bg-shell-2">
                   <td className="px-2 py-2.5 font-semibold text-ink" dir="ltr">{a.email}</td>
-                  <td className="px-2 py-2.5 text-ink-dim">{a.role === 'admin' ? t.share.adminRole : t.share.viewerRole}</td>
+                  <td className="px-2 py-2.5 text-ink-dim">
+                    <select value={a.role} disabled={busy} aria-label={t.share.accountRole}
+                      onChange={(e) => void changeRole(a, e.target.value as 'admin' | 'viewer')}
+                      className="h-8 rounded-lg bg-shell px-2 text-[12.5px] text-ink outline-none ring-1 ring-line focus:ring-brand">
+                      <option value="viewer">{t.share.viewerRole}</option>
+                      <option value="admin">{t.share.adminRole}</option>
+                    </select>
+                  </td>
                   <td className="px-2 py-2.5 text-ink">{a.vehicles || t.share.noVehicles}</td>
                   <td className="px-2 py-2.5 text-end">
                     {a.role !== 'admin' && (

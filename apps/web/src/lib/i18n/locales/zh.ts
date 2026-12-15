@@ -36,6 +36,7 @@ export const zh: Strings = {
     noExpiry: '不过期', unavailable: '此链接不可用', expiredReason: '此链接已过期。',
     revokedReason: '此链接已停用。', lastSeen: '最后更新', watchTitle: '车辆跟踪',
     tabLinks: '分享链接', tabAccounts: '账户权限', accounts: '账户', email: '邮箱',
+    newAccount: '新建账户', accountEmail: '邮箱', accountPassword: '密码（至少 8 个字符）', accountRole: '角色', createAccount: '创建账户', emailTaken: '该邮箱已有账户', lastAdmin: '不能更改最后一个管理员账户的角色',
     role: '角色', vehiclesCount: '车辆数', edit: '编辑', saveAccounts: '保存', adminRole: '管理员', viewerRole: '查看者',
     noVehicles: '未分配车辆', accountsHint: '选择该账户可见的车辆。未分配即看不到任何车辆。',
     rowActions: '链接操作', copyLink: '复制链接', openLink: '打开链接', extend: '延长',
@@ -105,7 +106,7 @@ export const zh: Strings = {
     menuDevices: '设备', menuEdit: '编辑', menuDelete: '删除',
     confirmTitle: '删除', confirmBody: '确定要删除吗？', confirmYes: '确认',
     savedToast: '保存成功', deletedToast: '已删除', clearName: '清除标题',
-    rowsPerPage: '每页行数', rowsRange: (a: number, b: number) => `${a} 至 ${b}`,
+    rowsPerPage: '每页行数', rowsRange: (a: number, b: number, total: number) => `${a}–${b}，共 ${total}`,
     noDevices: '该分组没有设备',
   },
   table: {
@@ -114,7 +115,7 @@ export const zh: Strings = {
     settings: '设置', export: '导出', refresh: '刷新',
     columns: '列', selectAll: '全选', searchColumns: '搜索列',
     defaultSort: '默认排序列', direction: '方向', asc: '升序', desc: '降序',
-    pageSize: '每页行数', perPage: '每页', goToPage: '跳转到页', page: '页',
+    pageSize: '每页行数', perPage: '每页', goToPage: '跳转到页', page: '页', prevPage: '上一页', nextPage: '下一页',
     of: '共', total: (n: number) => `${n} 辆车`, loading: '加载中…',
     empty: '没有符合筛选的车辆', clearFilter: '清除筛选',
     hideColumn: '隐藏此列', sortBy: '排序方式', yes: '是', no: '否',
@@ -151,6 +152,7 @@ export const zh: Strings = {
     maxSpeed: '最高速度', drive: '行驶时长（分）', stop: '停留时长（分）', startTime: '开始', endTime: '结束', duration: '时长（分）',
     location: '位置', open: '进行中', limitNote: '显示该时段每辆车最近 200 条行程', total: '合计',
     summaryNote: '合计由服务器按该时段全部行程计算，不依赖分页上限',
+    rangeLabel: (from: string, to: string) => `${from} 至 ${to}`,
   },
   geofences: {
     title: '地理围栏', list: '列表', map: '地图', add: '添加', search: '搜索',

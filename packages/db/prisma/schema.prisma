@@ -38,7 +38,7 @@ model Vehicle {
   name           String
   plate          String?
   type           String?
-  speedLimitKmh  Int       @default(100) @map("speed_limit_kmh")
+  speedLimitKmh  Int?      @map("speed_limit_kmh")
   // Latest state, for the fast map list.
   lastLat        Float?    @map("last_lat")
   lastLon        Float?    @map("last_lon")
@@ -120,6 +120,7 @@ model Device {
   vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   replayState DeviceReplayState?
   replayRejections ReplayRejection[]
+  receipts TraccarReceipt[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
@@ -484,6 +485,24 @@ model ReplayRejection {
 // the window open for the other 499, which then re-read the same positions every run. Per device,
 // each one carries its own position, an unlinked device keeps its own window open, and a failure
 // only stops that device.
+/// A positive receipt for one Traccar position we have stored or proven a duplicate of. Traccar's
+/// buffer may only be trimmed for positions that have one, and never on the strength of an old fix
+/// time alone: servertime is when Traccar stored the row, so a late upload is protected by it.
+model TraccarReceipt {
+  deviceId          String    @map("device_id") @db.Uuid
+  traccarPositionId BigInt    @map("traccar_position_id")
+  fixtime           DateTime  @db.Timestamptz(3)
+  servertime        DateTime? @db.Timestamptz(3)
+  receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, traccarPositionId])
+  @@index([fixtime])
+  @@index([servertime])
+  @@map("traccar_receipts")
+}
+
 model DeviceReplayState {
   deviceId     String    @id @map("device_id") @db.Uuid
   // Last instant this device was read up to. NULL until it has been replayed once.

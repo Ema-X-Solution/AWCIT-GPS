@@ -57,6 +57,8 @@ export interface ForwardRecord {
   /** Traccar's device id. Never used as our key: it changes when Traccar is reinstalled. */
   traccarDeviceId: number | null;
   deviceTime?: Date;
+  /** When Traccar stored the row. Absent on a record forwarded before Traccar saved it. */
+  serverTime?: Date;
   position: NormalizedPosition;
 }
 
@@ -145,6 +147,7 @@ export function toForwardRecord(
     // 0 means Traccar had not stored the row yet when it forwarded it.
     traccarPositionId: traccarId !== undefined && traccarId > 0 ? BigInt(traccarId) : null,
     traccarDeviceId: num(position.deviceId) ?? device?.id ?? null,
+    serverTime: position.serverTime ? new Date(position.serverTime) : undefined,
     position: {
       timestamp: new Date(fixTime),
       latitude,

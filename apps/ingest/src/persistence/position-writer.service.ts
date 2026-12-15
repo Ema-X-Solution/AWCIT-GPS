@@ -23,6 +23,8 @@ export interface IngestRecord extends NormalizedPosition {
   traccarPositionId?: bigint | null;
   /** Device time, when the protocol reports a different one from the fix time. */
   deviceTime?: Date;
+  /** When Traccar stored the row, on the replay path. NULL on the device socket, which never had one. */
+  serverTime?: Date | null;
 }
 
 @Injectable()
@@ -53,8 +55,12 @@ export class PositionWriter {
       }
     }
     const fresh = await this.withoutLegacyDuplicates(device, records);
-    if (fresh.length === 0) return 0;
-    const result = await this.prisma.position.createMany({
+    const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
+    // The rows and their receipts go in one transaction, and the receipt is never written on its own.
+    // A receipt says "we hold this Traccar position" and it is what authorises Traccar's retention to
+    // delete its copy: written before the insert, or after an insert that failed, it would authorise the
+    // deletion of the only copy there is.
+    const statements: Prisma.PrismaPromise<{ count: number }>[] = [this.prisma.position.createMany({
       skipDuplicates: true,
       data: fresh.map((p) => ({
         deviceId: device.id,
@@ -74,8 +80,22 @@ export class PositionWriter {
         deviceTime: p.deviceTime ?? p.timestamp,
         traccarPositionId: p.traccarPositionId ?? null,
       })),
-    });
-    return result.count;
+    })];
+    if (proven.length > 0) {
+      // A duplicate is exactly the case the replay cursor cannot prove, so the ones this batch found
+      // already stored are receipted as well: they are in this database, which is the claim.
+      statements.push(this.prisma.traccarReceipt.createMany({
+        skipDuplicates: true,
+        data: proven.map((r) => ({
+          deviceId: device.id,
+          traccarPositionId: r.traccarPositionId as bigint,
+          fixtime: r.timestamp,
+          servertime: r.serverTime ?? null,
+        })),
+      }));
+    }
+    const [inserted] = await this.prisma.$transaction(statements);
+    return inserted.count;
   }
 
   /** One indexed batch lookup for both historical encodings. */

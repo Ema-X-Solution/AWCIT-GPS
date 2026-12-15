@@ -113,6 +113,9 @@ export class ForwardIngest {
       fingerprint: r.fingerprint,
       deviceTime: r.deviceTime,
       traccarPositionId: r.traccarPositionId,
+      // When Traccar stored the row. The retention job keeps a late upload alive with it, so an old fix
+      // time alone never makes a position eligible for deletion.
+      serverTime: r.serverTime ?? null,
     }));
     const inserted = await this.writer.save(device, data);
     // "Last seen" means the device is reporting now. A device whose hour-old positions are being

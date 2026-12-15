@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { dayKey, DaySummary, ReportTrip, Stop, stopsFor, toCsv, tripMinutes } from '@/lib/reports';
 import { dayRange, km } from '@/lib/trip-format';
+import { formatTime } from '@/lib/format';
 import { Trip, Vehicle } from '@/lib/types';
 
 type Tab = 'trips' | 'stops' | 'summary';
@@ -116,6 +117,7 @@ export function ReportsPage() {
           <label className="flex flex-col gap-1 text-xs text-ink-dim">{r.to}
             <input className={field} type="date" value={to} min={from} max={iso(new Date())} onChange={(e) => setTo(e.target.value)} />
           </label>
+          <span className="pb-2 text-[12px] text-ink-dim">{r.rangeLabel(formatTime(dayRange(from).from, t.dateLocale), formatTime(dayRange(to).to, t.dateLocale))}</span>
           <button onClick={exportCsv} disabled={table.rows.length === 0} className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-strong disabled:opacity-40 md:ms-auto">{r.export}</button>
         </div>
         <div className="flex gap-1 text-sm">

@@ -31,6 +31,10 @@ export function useSharing() {
   const [tab, setTab] = useState<'links' | 'accounts'>('links');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [editing, setEditing] = useState<Account | null>(null);
+  /** The new-account form in the accounts tab: null while it is closed. */
+  const [newAccount, setNewAccount] = useState<{ email: string; password: string; role: 'admin' | 'viewer' } | null>(null);
+  /** The sentence the accounts tab shows when the api refuses a create or a role change. */
+  const [accountError, setAccountError] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Share | null>(null);
   /** The share dialog: closed, creating, or editing one row. */
@@ -136,6 +140,28 @@ export function useSharing() {
     } catch { setFailed(true); } finally { setBusy(false); }
   }
 
+  /** Creates an account. The password is hashed by the api and never kept in the browser. */
+  async function createAccount() {
+    if (!newAccount) return;
+    setBusy(true); setAccountError('');
+    try {
+      await api('/users', { method: 'POST', body: JSON.stringify(newAccount) });
+      setNewAccount(null);
+      await loadAccounts();
+    } catch (e) {
+      setAccountError((e as { status?: number }).status === 409 ? t.share.emailTaken : t.share.emailTaken);
+    } finally { setBusy(false); }
+  }
+
+  /** Changes a role. The api refuses to demote the last admin, and that is what the sentence says. */
+  async function changeRole(a: Account, role: 'admin' | 'viewer') {
+    setBusy(true); setAccountError('');
+    try {
+      await api(`/users/${a.id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      await loadAccounts();
+    } catch { setAccountError(t.share.lastAdmin); } finally { setBusy(false); }
+  }
+
   const dialogTabs: { key: 'main' | 'devices' | 'zones' | 'landmarks' | 'roads'; label: string }[] = [
     { key: 'main', label: t.share.tabMain },
     { key: 'devices', label: t.share.tabDevices },
@@ -151,6 +177,7 @@ export function useSharing() {
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
+    newAccount, setNewAccount, accountError, setAccountError, createAccount, changeRole,
     failed,
   };
 }

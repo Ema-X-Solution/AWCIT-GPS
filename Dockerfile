@@ -15,7 +15,11 @@ ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
 RUN npm run build && npm run build -w @awcit/web
 
 FROM node:24-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+# postgresql-client is for the scripts under scripts/db: the retention job, the deploy preflight and the
+# identity report all read the database through psql, and without it they fail inside the image while
+# working on the host.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates postgresql-client \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app /app
