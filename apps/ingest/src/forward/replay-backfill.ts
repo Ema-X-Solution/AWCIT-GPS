@@ -58,7 +58,11 @@ async function main(): Promise<void> {
     const replay = flag('repair')
       ? await repairAll(app.get(ReplayService), from, to)
       : await replayAll(app.get(ReplayService), from, to);
-    process.stdout.write(`${JSON.stringify({ link, replay }, null, 2)}\n`);
+    // One line with --json, so a script that has to read this run's own summary can parse it instead
+    // of scraping logs. The pretty form stays the default for a person reading a terminal.
+    process.stdout.write(
+      flag('json') ? `${JSON.stringify({ link, replay })}\n` : `${JSON.stringify({ link, replay }, null, 2)}\n`,
+    );
     // A command that leaves work behind says so with its exit code, so a script cannot read a partial
     // recovery as a finished one.
     process.exitCode = backfillExitCode(replay);

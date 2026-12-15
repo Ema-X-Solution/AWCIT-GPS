@@ -74,10 +74,28 @@ cursor nor the backfill's own. It exists because a checkpoint can only say where
 to, never that the rows behind it are still there. Running it twice must insert nothing the second
 time; that is the test of it.
 
+Repair is a session, not a position. Each invocation generates a session id and stores it beside its
+own progress, and only a pass of that same session resumes from it: a second repair re-reads the whole
+range it was asked for, which is the only way it can find damage done since the first one. The
+position lives in `device_replay_state.repair_to` with `repair_session`; progress from another session
+is ignored, never trusted.
+
 Every one of them reports what it did per device: eligible, attempted, completed, pending, failed,
 plus stored, duplicate, rejected and unaccounted for records. A run that leaves work behind exits
 non-zero (2 for pending, 3 for a device with no Traccar id), and `scripts/loadtest/compare.mjs`
 verifies the result per device by record identity, not by a fleet-wide total.
+
+Two scripts check what a recovery run actually produced, and both compare identities rather than
+counts, because equal totals hide one record lost and another invented:
+
+- `scripts/loadtest/concurrency-check.mjs` runs a single worker and then two, each arm from the same
+  cleared state, and compares positions, trips (vehicle, start, end, endpoints) and alerts per device.
+  It captures each worker's own summary and fails unless both workers read something over the same
+  devices: a "second worker" that did nothing is not a concurrency test.
+- `scripts/loadtest/alert-check.mjs` builds the case the overspeed rule exists for (limit 80 km/h, 60,
+  100 sustained past the 30 s window, back to 60, then above again) and requires the expected two
+  alerts per device from both arms, at the same instants. The load dataset's constant 32 km/h can
+  never raise one, so an alert count from it would mean nothing.
 
 All of it assumes one timezone: Traccar runs on UTC (`TZ` and `-Duser.timezone=UTC` in the compose
 file), PostgreSQL stores UTC, and the ingest and API work in UTC. Window bounds passed to the backfill

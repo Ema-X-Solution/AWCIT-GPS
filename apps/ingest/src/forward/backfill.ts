@@ -1,4 +1,5 @@
 import { DeviceLinker, LinkSummary } from './device-linker.service';
+import { randomUUID } from 'node:crypto';
 import { ReplayService, ReplaySummary } from './replay.service';
 
 /**
@@ -126,14 +127,17 @@ export async function repairAll(
   to: Date,
   maxPasses = MAX_REPLAY_PASSES,
 ): Promise<ReplayTotals> {
-  // Repair resumes its own traversal, so a record budget that stops it part way through the fleet
-  // continues at the next device rather than starting again at the first.
-  const first = await service.run({ from, to, progress: 'repair' });
+  // One session for this whole repair. Its passes resume each other's position so a record budget
+  // continues at the next device; any other repair invocation gets its own session and therefore
+  // re-verifies the range from the start, which is the only way a second repair can find damage the
+  // first one left behind.
+  const repairSession = randomUUID();
+  const first = await service.run({ from, to, progress: 'repair', repairSession });
   const attempted = new Set<string>(first.attemptedIds);
   const totals: ReplayTotals = { ...first, passes: 1, attempted: attempted.size, attemptedIds: [...attempted] };
   let pending = first.pending;
   while (pending > 0 && totals.passes < maxPasses) {
-    const next = await service.run({ from, to, progress: 'repair' });
+    const next = await service.run({ from, to, progress: 'repair', repairSession });
     totals.passes++;
     totals.chunks += next.chunks;
     totals.read += next.read;

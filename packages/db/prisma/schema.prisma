@@ -494,6 +494,9 @@ model DeviceReplayState {
   // resumes its own when a record budget stops it part way through the fleet.
   repairFrom   DateTime? @map("repair_from") @db.Timestamptz(3)
   repairTo     DateTime? @map("repair_to") @db.Timestamptz(3)
+  // Which repair invocation wrote that position. Passes of one repair resume; a new repair gets a new
+  // session and re-verifies the whole range, which is the only thing repair is for.
+  repairSession String?  @map("repair_session")
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)

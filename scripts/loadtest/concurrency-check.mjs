@@ -1,100 +1,110 @@
-// Two independent recovery workers against one database, compared with a single-worker baseline.
+// One recovery worker against two, from the same starting state, compared by identity.
 //
 // Running the service twice inside one process proves nothing: the second call sees the first's
 // in-flight flag and returns without doing any work. This starts real processes.
 //
-// Usage: node scripts/loadtest/concurrency-check.mjs --from ISO --to ISO [--devices 10] [--db URL]
-import { execFileSync, spawn } from 'node:child_process';
+// What makes the comparison mean something:
+//   - both arms start from the same state, cleared rather than inherited, so the second arm is not
+//     measured from where the first one finished;
+//   - each worker's own summary is captured, and both must have read something, over the same devices;
+//   - trips and alerts are compared as identities (vehicle, instants, endpoints), not as counts.
+//
+// The devices are created for this run and deleted after it, one vehicle each.
+//
+// Usage: node scripts/loadtest/concurrency-check.mjs [--from ISO --to ISO] [--devices 4] [--db URL]
+import { psql, rows, clearDerived, diff, identities, overlappingReads, runWorker, withScope, workerFacts } from './arms.mjs';
+import { createScenarioDevices, destroyScenario, insertPositions, scenarioReport } from './scenario.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? fallback : process.argv[i + 1];
 };
 
-const from = arg('from');
-const to = arg('to');
-const deviceLimit = Number(arg('devices', 10));
 const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load');
-if (!from || !to) {
-  console.error('--from and --to are required');
-  process.exit(1);
-}
+const traccarDb = arg('traccar-db', 'postgresql://awcit:awcit@localhost:5433/traccar');
+const deviceCount = Number(arg('devices', 4));
+// A historical window by default: hours old, so the live-only rules stay quiet and what is compared
+// is trips and positions. The alert scenario is its own run.
+const to = new Date(arg('to') ?? Date.now() - 3 * 3_600_000);
+const from = new Date(arg('from') ?? to.getTime() - 4 * 3_600_000);
 
-const psql = (sql) => execFileSync('psql', [db, '-t', '-A', '-F', ',', '-c', sql], { encoding: 'utf8' }).trim();
+const imeis = Array.from({ length: deviceCount }, (_, i) => `8690000000009${String(10 + i).padStart(2, '0')}`);
+// One position a minute across the window, at a steady 60 km/h: a trip, no overspeed.
+const points = [];
+for (let t = from.getTime(); t < to.getTime(); t += 60_000) points.push({ ts: new Date(t), kmh: 60 });
 
-const imeis = psql(`SELECT imei FROM devices WHERE imei ~ '^[0-9]{15}$' ORDER BY imei LIMIT ${deviceLimit}`)
-  .split('\n')
-  .filter(Boolean);
-const list = imeis.map((i) => `'${i}'`).join(',');
+const scenario = createScenarioDevices({ db, traccarDb, imeis, speedLimitKmh: 80, name: 'Concurrency arm' });
+try {
+  for (const device of scenario) insertPositions({ traccarDb, traccarDeviceId: device.traccarDeviceId, points });
 
-const counts = () => {
-  const [positions, trips, alerts] = psql(
-    `SELECT (SELECT count(*) FROM positions p JOIN devices d ON d.id=p.device_id WHERE d.imei IN (${list})),` +
-      ` (SELECT count(*) FROM trips t JOIN vehicles v ON v.id=t.vehicle_id JOIN devices d ON d.vehicle_id=v.id WHERE d.imei IN (${list})),` +
-      ` (SELECT count(*) FROM alerts a JOIN devices d ON d.vehicle_id=a.vehicle_id WHERE d.imei IN (${list}))`,
-  ).split(',');
-  const duplicates = psql(
-    `SELECT count(*) FROM (SELECT p.device_id, p.fingerprint FROM positions p JOIN devices d ON d.id=p.device_id` +
-      ` WHERE d.imei IN (${list}) GROUP BY 1,2 HAVING count(*)>1) x`,
-  );
-  return {
-    positions: Number(positions),
-    trips: Number(trips),
-    alerts: Number(alerts),
-    duplicates: Number(duplicates),
-  };
-};
+  const arms = await withScope(db, imeis, async () => {
+    // Arm one: a single worker.
+    clearDerived(db, imeis);
+    const single = [await runWorker({ from: from.toISOString(), to: to.toISOString(), label: 'single' })];
+    const singleState = identities(db, imeis);
 
-const clear = () => {
-  psql(`DELETE FROM positions p USING devices d WHERE d.id=p.device_id AND d.imei IN (${list})`);
-  psql(`DELETE FROM device_replay_state s USING devices d WHERE d.id=s.device_id AND d.imei IN (${list})`);
-};
-
-const runWorker = () =>
-  new Promise((resolve, reject) => {
-    const child = spawn(
-      'node',
-      ['apps/ingest/dist/forward/replay-backfill.js', '--no-link', '--from', from, '--to', to],
-      { cwd: process.cwd(), env: process.env, stdio: 'inherit' },
-    );
-    child.on('exit', (code) => (code === 0 ? resolve(code) : reject(new Error(`worker exited ${code}`))));
+    // Arm two: two workers, from the same cleared state, so the only difference is the concurrency.
+    clearDerived(db, imeis);
+    const pair = await Promise.all([
+      runWorker({ from: from.toISOString(), to: to.toISOString(), label: 'worker-a' }),
+      runWorker({ from: from.toISOString(), to: to.toISOString(), label: 'worker-b' }),
+    ]);
+    const pairState = identities(db, imeis);
+    return { single, singleState, pair, pairState };
   });
 
-// The worker replays every enabled device, so the scenario is scoped by disabling the rest and
-// putting their flags back afterwards.
-const scope = () => {
-  psql('DROP TABLE IF EXISTS concurrency_scope');
-  psql('CREATE TABLE concurrency_scope AS SELECT id, enabled FROM devices');
-  psql(`UPDATE devices SET enabled = (imei IN (${list})) WHERE imei ~ '^[0-9]{15}$'`);
-};
-const unscope = () => {
-  psql('UPDATE devices d SET enabled = c.enabled FROM concurrency_scope c WHERE c.id = d.id');
-  psql('DROP TABLE IF EXISTS concurrency_scope');
-};
+  const positionsDiff = diff(arms.singleState.positions, arms.pairState.positions);
+  const tripsDiff = diff(arms.singleState.trips, arms.pairState.trips);
+  const alertsDiff = diff(arms.singleState.alerts, arms.pairState.alerts);
+  const overlap = overlappingReads(arms.pair);
+  const facts = [...arms.single, ...arms.pair].map(workerFacts);
+  const bothRead = arms.pair.every((w) => (w.summary?.replay?.read ?? 0) > 0);
 
-scope();
-try {
-  clear();
-  await runWorker();
-  const baseline = counts();
-
-  clear();
-  await Promise.all([runWorker(), runWorker()]);
-  const concurrent = counts();
-
-  const verdict =
-    concurrent.positions === baseline.positions &&
-    concurrent.trips === baseline.trips &&
-    concurrent.alerts === baseline.alerts &&
-    concurrent.duplicates === 0 &&
-    baseline.duplicates === 0
-      ? 'PASS'
-      : 'FAIL';
+  const checks = {
+    // Two workers that both read the same devices, or it was not two workers.
+    bothWorkersRead: bothRead,
+    overlappingDevices: overlap.length > 0,
+    samePositions: positionsDiff.equal,
+    sameTrips: tripsDiff.equal,
+    sameAlerts: alertsDiff.equal,
+    noDuplicatesInPair: new Set(arms.pairState.positions).size === arms.pairState.positions.length,
+    exitsClean: arms.pair.every((w) => w.code === 0),
+  };
+  const verdict = Object.values(checks).every(Boolean) ? 'PASS' : 'FAIL';
 
   process.stdout.write(
-    `${JSON.stringify({ devices: imeis.length, window: { from, to }, baseline, concurrent, verdict }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        scenario: 'historical replay, single worker vs two',
+        devices: imeis.length,
+        window: { from: from.toISOString(), to: to.toISOString() },
+        workers: facts,
+        overlappingDevices: overlap.length,
+        counts: {
+          single: {
+            positions: arms.singleState.positions.length,
+            trips: arms.singleState.trips.length,
+            alerts: arms.singleState.alerts.length,
+          },
+          pair: {
+            positions: arms.pairState.positions.length,
+            trips: arms.pairState.trips.length,
+            alerts: arms.pairState.alerts.length,
+          },
+        },
+        identityDiffs: {
+          positions: { onlySingle: positionsDiff.onlyA.length, onlyPair: positionsDiff.onlyB.length },
+          trips: { onlySingle: tripsDiff.onlyA.slice(0, 5), onlyPair: tripsDiff.onlyB.slice(0, 5) },
+          alerts: { onlySingle: alertsDiff.onlyA.slice(0, 5), onlyPair: alertsDiff.onlyB.slice(0, 5) },
+        },
+        checks,
+        verdict,
+      },
+      null,
+      2,
+    )}\n`,
   );
   if (verdict !== 'PASS') process.exitCode = 2;
 } finally {
-  unscope();
+  destroyScenario({ db, traccarDb, devices: scenario });
 }

@@ -139,6 +139,15 @@ if (strict && contentLines > 0 && timestampLines > 0) {
 const useContent = sentKeyedByContent && sent.size > 0;
 const reconciliationMode = useContent ? 'CONTENT_FINGERPRINT' : 'TIMESTAMP_FALLBACK';
 
+// A device that sent records but has no row in the local registry is the one case where the whole
+// per-device comparison silently skips a device: it is not in the loop below, so its records are never
+// asked about and the run could still look clean. It gets its own row, and it makes the verdict fail,
+// because a device we do not know about is a device whose data we cannot vouch for.
+const registered = new Set(devices.map((d) => d.imei));
+for (const imei of sentByDevice.keys()) {
+  if (!registered.has(imei)) devices.push({ imei, traccarDeviceId: null, unregistered: true });
+}
+
 const rows = [];
 const totals = {
   devices: devices.length,
@@ -153,6 +162,7 @@ const totals = {
   duplicatedInTraccar: 0,
   missingMapping: 0,
   queryFailed: 0,
+  unregistered: 0,
   devicesWithMismatch: 0,
   duplicatedInSent: 0,
 };
@@ -172,6 +182,7 @@ for (const device of devices) {
     duplicatedInTraccar: 0,
     missingMapping: 0,
     queryFailed: 0,
+    unregistered: 0,
     mismatch: 0,
     note: '',
   };
@@ -179,7 +190,10 @@ for (const device of devices) {
   const theirs = new Map();
   const theirFingerprints = new Map();
   let asked = false;
-  if (device.traccarDeviceId === null) {
+  if (device.unregistered) {
+    // Sent by a device the registry does not hold: every record it sent is unreconciled.
+    row.note = 'sent by the device but absent from the local device registry';
+  } else if (device.traccarDeviceId === null) {
     row.missingMapping = 1;
     row.note = 'no Traccar id: nothing could be asked of Traccar';
     totals.missingMapping++;
@@ -264,6 +278,11 @@ for (const device of devices) {
     row.matchedAllThree += Math.min(n, held, have);
   }
 
+  // Counted from the device log, the only leg that knows this device at all.
+  if (device.unregistered) {
+    row.unregistered = row.sent;
+    totals.unregistered += row.unregistered;
+  }
   totals.sent += row.sent;
   totals.inTraccar += row.inTraccar;
   totals.inUs += row.inUs;
@@ -274,20 +293,21 @@ for (const device of devices) {
   totals.duplicatedInUs += row.duplicatedInUs;
   totals.duplicatedInTraccar += row.duplicatedInTraccar;
   // Per-device verdict: equal totals can hide one device short and another over.
-  row.mismatch = row.missingInUs + row.extraInUs + row.duplicatedInUs + row.missingMapping + row.queryFailed;
+  row.mismatch =
+    row.missingInUs + row.extraInUs + row.duplicatedInUs + row.missingMapping + row.queryFailed + row.unregistered;
   if (row.mismatch > 0) totals.devicesWithMismatch++;
   rows.push(row);
 }
 
 const header =
-  '| Device | Traccar id | Sent | In Traccar | In our DB | On all three | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Missing mapping | Query failed | Note |';
+  '| Device | Traccar id | Sent | In Traccar | In our DB | On all three | Missing in Traccar | Missing in us | Extra in us | Duplicated in us | Missing mapping | Query failed | Not in registry | Note |';
 const rule =
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
 const body = rows.map(
   (r) =>
-    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matchedAllThree} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.missingMapping} | ${r.queryFailed} | ${r.note || ''} |`,
+    `| ${r.imei} | ${r.traccarDeviceId ?? '—'} | ${r.sent} | ${r.inTraccar} | ${r.inUs} | ${r.matchedAllThree} | ${r.missingInTraccar} | ${r.missingInUs} | ${r.extraInUs} | ${r.duplicatedInUs} | ${r.missingMapping} | ${r.queryFailed} | ${r.unregistered} | ${r.note || ''} |`,
 );
-const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matchedAllThree}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | **${totals.missingMapping}** | **${totals.queryFailed}** | |`;
+const totalRow = `| **all ${totals.devices}** | | **${totals.sent}** | **${totals.inTraccar}** | **${totals.inUs}** | **${totals.matchedAllThree}** | **${totals.missingInTraccar}** | **${totals.missingInUs}** | **${totals.extraInUs}** | **${totals.duplicatedInUs}** | **${totals.missingMapping}** | **${totals.queryFailed}** | **${totals.unregistered}** | |`;
 
 const md = [
   '# Record-level comparison, three legs by identity',
@@ -319,7 +339,8 @@ if (
   totals.missingInUs > 0 ||
   totals.extraInUs > 0 ||
   totals.duplicatedInUs > 0 ||
-  totals.duplicatedInSent > 0
+  totals.duplicatedInSent > 0 ||
+  totals.unregistered > 0
 ) {
   process.exitCode = 5;
 }

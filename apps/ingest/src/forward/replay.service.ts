@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { DeviceRepo } from '../persistence/device-repo.service';
 import { Prisma } from '@awcit/db';
@@ -75,6 +76,8 @@ interface DeviceState {
   /** Repair's own position, kept apart from both of the above. */
   repairTo: Date | null;
   repairFrom: Date | null;
+  /** Which repair invocation wrote that position. A position from another repair is not reusable. */
+  repairSession: string | null;
 }
 
 interface DeviceWork {
@@ -177,6 +180,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
        *            leaving the periodic cursor alone
        */
       progress?: 'replay' | 'backfill' | 'repair';
+      /**
+       * Repair's session identity. Passes of one repair share it and resume each other's position; a
+       * different session starts at the window start and re-verifies the range, because re-verifying
+       * is the only reason repair exists. Omitted, one is generated for this call.
+       */
+      repairSession?: string;
     } = {},
   ): Promise<ReplaySummary> {
     const to = options.to ?? new Date();
@@ -184,6 +193,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     // A backfill carries its own per-device progress: it resumes a named window where it stopped,
     // without moving the steady-state cursor, and a device it has already finished is skipped.
     const repair = options.progress === 'repair' && explicit;
+    // A repair with no session of its own still gets one, so it can never inherit another repair's
+    // position: the default is to re-verify, never to trust.
+    const repairSession = repair ? (options.repairSession ?? randomUUID()) : null;
     const backfill = options.progress === 'backfill' && explicit;
     // Repair writes no progress at all: it re-verifies a range, and its outcome is the rows it found
     // missing, not a position to resume from.
@@ -275,9 +287,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               backfillFrom: null,
               repairTo: null,
               repairFrom: null,
+              repairSession: null,
             };
             const start = repair
-              ? this.repairStart(state, options.from as Date)
+              ? this.repairStart(state, options.from as Date, repairSession as string)
               : backfill
                 ? this.backfillStart(state, options.from as Date)
                 : explicit
@@ -307,6 +320,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                     backfill ? (options.from as Date) : null,
                     chunkRejections,
                     repair ? (options.from as Date) : null,
+                    repairSession,
                   );
                 },
               );
@@ -432,9 +446,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * Traccar still holds.
    */
   /** Where a repair resumes this device: after what it already re-verified in this same range. */
-  private repairStart(state: DeviceState, windowFrom: Date): Date {
-    const sameRange = state.repairFrom?.getTime() === windowFrom.getTime();
-    if (sameRange && state.repairTo && state.repairTo > windowFrom) return state.repairTo;
+  private repairStart(state: DeviceState, windowFrom: Date, session: string): Date {
+    // Only this same repair's own traversal is resumable. A position left by an earlier repair - even
+    // over the identical range - is not evidence about the rows in it now, so it is ignored and the
+    // range is read again. That is what makes a second repair able to find damage the first did not.
+    const sameRun = state.repairSession === session && state.repairFrom?.getTime() === windowFrom.getTime();
+    if (sameRun && state.repairTo && state.repairTo > windowFrom) return state.repairTo;
     return windowFrom;
   }
 
@@ -526,12 +543,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     backfillFrom: Date | null,
     rejections: Rejection[],
     repairFrom: Date | null,
+    repairSession: string | null,
   ): Promise<void> {
     // The refused records and the checkpoint land together: a checkpoint that moved without its
     // rejections would walk past records nobody wrote down, which is the one thing it must not do.
     await this.prisma.$transaction(async (tx) => {
       if (rejections.length > 0) await this.writeRejections(tx, rejections);
-      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom);
+      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom, repairSession);
     });
   }
 
@@ -541,19 +559,22 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     at: Date,
     backfillFrom: Date | null,
     repairFrom: Date | null,
+    repairSession: string | null,
   ): Promise<void> {
     if (repairFrom !== null) {
       // Repair's own position: it never reads or writes the other two operations' progress.
       await tx.$executeRaw`
-        INSERT INTO device_replay_state (device_id, repair_from, repair_to, updated_at)
-        VALUES (${deviceId}::uuid, ${repairFrom}::timestamptz, ${at}::timestamptz, now())
+        INSERT INTO device_replay_state (device_id, repair_from, repair_to, repair_session, updated_at)
+        VALUES (${deviceId}::uuid, ${repairFrom}::timestamptz, ${at}::timestamptz, ${repairSession}, now())
         ON CONFLICT (device_id) DO UPDATE
           SET repair_to = CASE
                 WHEN device_replay_state.repair_from = EXCLUDED.repair_from
+                  AND device_replay_state.repair_session IS NOT DISTINCT FROM EXCLUDED.repair_session
                   THEN GREATEST(COALESCE(device_replay_state.repair_to, EXCLUDED.repair_to), EXCLUDED.repair_to)
                 ELSE EXCLUDED.repair_to
               END,
               repair_from = EXCLUDED.repair_from,
+              repair_session = EXCLUDED.repair_session,
               updated_at = now()`;
       return;
     }
@@ -591,6 +612,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         backfillFrom: true,
         repairTo: true,
         repairFrom: true,
+        repairSession: true,
       },
     });
     return new Map(
@@ -603,6 +625,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           backfillFrom: r.backfillFrom,
           repairTo: r.repairTo,
           repairFrom: r.repairFrom,
+          repairSession: r.repairSession,
         },
       ]),
     );

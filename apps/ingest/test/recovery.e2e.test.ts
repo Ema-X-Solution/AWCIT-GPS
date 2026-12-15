@@ -149,8 +149,21 @@ run('recovery: checkpoints, repair and interruption', () => {
     // Repair leaves the periodic cursor alone.
     expect((await state(B))?.lastTo).toBeNull();
 
+    // A second repair is a different session, so it re-verifies the range instead of trusting the
+    // first one's position: it reads every record again, and finds nothing to insert.
     const second = await repairAll(replay, from, to);
+    expect(second.read).toBe(repaired.read);
     expect(second.stored).toBe(0);
+    expect(await rows(B)).toBe(afterRepair);
+
+    // And because it re-read, damage done between the two repairs is found: delete one record and the
+    // next repair restores it.
+    const victim = await prisma.position.findFirstOrThrow({ where: { deviceId: device.id }, orderBy: { ts: 'asc' } });
+    await prisma.position.delete({ where: { deviceId_ts: { deviceId: victim.deviceId, ts: victim.ts } } });
+    expect(await rows(B)).toBe(afterRepair - 1);
+    const third = await repairAll(replay, from, to);
+    expect(third.read).toBe(repaired.read);
+    expect(third.stored).toBe(1);
     expect(await rows(B)).toBe(afterRepair);
   });
 
