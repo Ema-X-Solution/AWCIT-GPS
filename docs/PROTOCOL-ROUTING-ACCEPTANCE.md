@@ -1,0 +1,103 @@
+# Protocol routing and identifiers: acceptance status
+
+Scope: branch `feat/protocol-routing` only. Not merged, not deployed, no server setting changed.
+Everything below was measured on this branch, on Node 24.9 against PostgreSQL 16 (local, migrated
+through 0033), with a mocked Traccar client. The one exception is the device correction of
+2026-12-15, which was applied to the live server with Amr's written approval and is recorded at
+`/root/awcit-audit/2026-12-15-traccar-device-id-9-correction.md`.
+
+Legend: **tested** = a test in the repo fails if this stops working, and it was run in this session.
+**not tested** = implemented but nothing exercises it, or it needs the real server.
+
+## 1. Single source of truth
+
+| Item | Status |
+| --- | --- |
+| `packages/protocols` registry holds protocol, decoder, route, listener port, identifier type, models | tested (used by the classifier, the API device writer and the sync script) |
+| Catalog tables are a projection written by `scripts/db/sync-protocols.mjs` | tested: first `--apply` wrote 8 rows (2 protocols, 6 models), second wrote 0, drift 0 both before and after |
+| Idempotent, drift-detecting | tested: a hand-edited row is reported as `drift` with its kind, never silently trusted |
+| A new model needs no writer change | tested: models are rows in `device_models`, written by the sync script |
+
+Not tested: nothing runs the sync automatically at deploy; it is a command someone runs.
+
+## 2. Existing-device inventory and dry run before activation
+
+| Item | Status |
+| --- | --- |
+| Classifier decides per device from protocol + Traccar's own table, never from `traccar_device_id` alone | tested on a local copy of the two real devices against a simulated Traccar: Teltonika → `direct`, GT06 → `gateway` (id 2, uniqueId 869000000000555) |
+| Undecided devices are listed and left alone | tested: an undecided device has `route: null` and `--apply` skips it |
+| A stale Traccar mapping is proposed, not silently cleared | tested: with the old `traccar_device_id = 9` restored, the dry run reports `proposedCorrections [{imei 869000000000123, clearTraccarDeviceId 9}]`; after `--apply` a second dry run proposes nothing |
+| The live inventory was corrected | done with his approval: `traccar_device_id` 9 → NULL, 72 positions unchanged (digest `94cafd32…` before and after), GT06 untouched |
+| Proof that the existing GT06 device still works after the migration | **not tested**: needs the real server with both protocols reporting |
+
+## 3. Complete identifier support
+
+| Item | Status |
+| --- | --- |
+| One rule for what an identifier is, shared by API, ingest and the dashboard (`@awcit/core`) | tested (6 unit tests: IMEI, serial, empty, spaces, leading `-`, 65 chars, inference) |
+| Text identifiers accepted end to end | tested: a device registered as `SN-000123` receives a forwarded position |
+| Leading zeros preserved, `000123` ≠ `123` | tested: two devices, each looked up and each receiving only its own record; unit test pins that `Number('000123')` is not the key |
+| API validation no longer assumes 15 digits | tested: `SN-000900` → 201, `not a valid id` → 400, unknown protocol → 400 |
+| Registration form accepts a serial | implemented (input pattern and help text); **not tested** in a browser |
+| Every identifier a device answers to is looked up, retired ones excluded | tested: lookup by `device_identifiers`, case-insensitive on the normalized key |
+| Collisions between two devices | tested: unique index on `(type, normalized)` where not retired; unique on `traccar_device_id`; unique on `traccar_unique_id` (migration 0032). A conflicting pairing is refused with `traccar-conflict`, never overwritten |
+| Historical record identity preserved when an identifier is corrected | **not tested**: the design is to retire the old identifier row and keep the rows it produced, but nothing exercises a correction yet |
+| Resend after a correction | **not tested** |
+
+## 4. Strict bidirectional routing
+
+| Item | Status |
+| --- | --- |
+| Forward path refuses a `direct` device | tested (with `ROUTE_ENFORCEMENT=1`): 200 with `rejected: 1`, no position written |
+| Direct listener refuses a `gateway` device | tested: login answered with a refusal and the socket closed |
+| Each side accepts its own | tested: gateway record stored on the forward path; direct login acknowledged on 5027 |
+| With enforcement off, a mismatch is stored and counted | tested: the flag is the dry-run/activation boundary, not a silent default |
+| Teltonika stays on 5027, GT06 on 5023, no IP/port change | implemented: nothing in the branch opens, closes or moves a listener; the registry records the ports as facts |
+| No automatic enabling of protocols or ports | implemented: `TcpListener` still binds only the adapters `buildAdapterPorts` returns |
+| Linker never registers a `direct` device in Traccar | tested: a direct device with no Traccar id yields `unlinked 0`, is not in `attemptedIds`, and keeps `traccar_device_id` NULL |
+| Traccar pre-registration before activation, with retry | implemented (existing linker, now gateway-only and behind `LINKING_ENABLED`); **not tested** against a real Traccar |
+| deviceId / uniqueId match verification | tested at the record level: a device paired with one Traccar identifier that reports under another is refused with `identifier-mismatch` and the pairing is left as evidence |
+
+## 5. Late positions, cursor and receipts
+
+| Item | Status |
+| --- | --- |
+| Cursor on `(serverTime, positionId)` in UTC | tested: two rows in one millisecond are ordered by id and the cursor lands on the higher one |
+| Overlap re-read that skips what the cursor already covered | tested: second pass reports `alreadyRead 2`, `stored 0` |
+| A row committed late with an earlier `serverTime` | tested: the periodic pass misses it, the receipt sweep recovers it and its receipt is written |
+| Receipt for every stored or confirmed position | tested: written in the same transaction as the row (existing `position-receipts` suite, still green) |
+| No receipt for position id 0 | tested: a position with id 0 in the sweep window creates no receipt and is not counted missing |
+| No deletion without a receipt | not applicable in our code: nothing deletes from Traccar. Traccar's own retention is its setting and was not changed. Our retention (`drop_expired_positions`) deletes only our rows, by age plus the late-arrival grace |
+| Alarm separates recently-expected from genuinely late | tested: `recent` vs `late` counted separately; a late row logs a warning |
+| Ten days late: forward ok, then replay | **not tested** |
+| Ten days late: forward failed, then replay | **not tested** |
+| Ten days late: process stopped mid-recovery, then resumed | **not tested** |
+| Ten days late: simultaneous arrival and resend | **not tested** |
+
+## 6. Feature flags and acceptance
+
+| Item | Status |
+| --- | --- |
+| Gradual migration, each stage separately disableable | implemented: `ROUTE_ENFORCEMENT`, `LINKING_ENABLED`, `REPLAY_ENABLED`, `REPLAY_SWEEP_ENABLED` |
+| Closing a flag must not restart linking or replay on direct devices | tested for linking (direct devices are never in the work list); replay's work list is gateway-only by the same filter |
+| Both Traccar-facing jobs off unless asked | implemented: `REPLAY_ENABLED` and `LINKING_ENABLED` must be `1`. This is a behaviour change: the old code enabled replay whenever a token was present |
+| Test on PostgreSQL 16 | tested locally, migrations through 0033 |
+| Test with real Traccar, Teltonika and GT06 concurrently | **not tested**: needs the server and his word |
+
+## Numbers from this session
+
+- `npm test -w @awcit/core`: 46 passed, 6 suites.
+- `npm test -w @awcit/ingest`: 173 passed, 20 suites.
+- `npm test -w @awcit/api`: 77 passed, 9 suites.
+- `npm test -w @awcit/web`: 60 passed, 8 suites.
+- `node scripts/check-architecture.mjs`: 250 source files, no violation.
+- `node scripts/check-scripts.mjs`: 36 scripts parse.
+- Node 24.9.0 is required by `engines`; the sandbox default (22) cannot load the Nest ESM packages under jest.
+
+## Activation, in the order it has to happen
+
+1. Run `scripts/db/sync-protocols.mjs` (dry, then `--apply`) and read the drift it reports.
+2. Run `scripts/db/classify-device-routes.mjs` with `--traccar-db` (dry run) and read the verdicts and
+   `proposedCorrections`.
+3. Only then `--apply`, and only then `ROUTE_ENFORCEMENT=1`.
+4. `LINKING_ENABLED=1` and `REPLAY_ENABLED=1` are separate decisions, each reversible on its own.
