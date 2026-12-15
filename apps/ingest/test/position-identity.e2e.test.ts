@@ -680,6 +680,53 @@ run('one record delivered by both paths', () => {
     expect((again.attributes as Record<string, unknown>).io_68).toBe(120);
   });
 
+  it('does not let an invalid v1 row swallow a valid record at the same instant', async () => {
+    // A v1 hash never carried the fix, so the row alone cannot prove it. The row's own gps_valid is
+    // compared with the record's, which is the only way an invalid row and a valid record at the same
+    // instant stay two records.
+    const at = new Date(TS);
+    const base = socketRecord({ sats: 0 });
+    const v1 = positionFingerprint({
+      imei: IMEI_FORWARD, deviceTime: at, fixTime: at, latitude: base.latitude,
+      longitude: base.longitude, speedKmh: base.speedKmh, attributes: base.attributes,
+    });
+    const writeRow = async (gpsValid: boolean, satellites: number) => {
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.create({
+        data: {
+          deviceId: device.id, vehicleId: device.vehicleId, ts: at, lat: base.latitude, lon: base.longitude,
+          speedKmh: base.speedKmh, heading: base.heading, altitude: base.altitude, satellites,
+          gpsValid, attributes: base.attributes, fingerprint: v1, deviceTime: null,
+        },
+      });
+    };
+    // Invalid row, valid record arriving: stored, not swallowed.
+    await writeRow(false, 0);
+    expect(await writer.save(device, [socketRecord({ sats: 9 })])).toBe(1);
+    // The other direction: a valid row must not swallow an invalid record either.
+    await writeRow(true, 9);
+    expect(await writer.save(device, [socketRecord({ sats: 0 })])).toBe(1);
+  });
+
+  it('merges complementary sensors of two records in one batch, and of two racing writers', async () => {
+    // Same batch: the insert keeps one row, and the other record's sensors are merged before it.
+    const a = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120]] });
+    const b = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [16, 12345]] });
+    expect(await writer.save(device, [a, b])).toBe(1);
+    let [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    let attributes = row.attributes as Record<string, unknown>;
+    expect(attributes.io_68).toBe(120);
+    expect(attributes.totalOdometerM).toBe(12345);
+    // Two writers at once, each holding one of the two records.
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+    await Promise.all([writer.save(device, [a]), writer.save(device, [b])]);
+    const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(rows).toHaveLength(1);
+    attributes = rows[0].attributes as Record<string, unknown>;
+    expect(attributes.io_68).toBe(120);
+    expect(attributes.totalOdometerM).toBe(12345);
+  });
+
   it('writes the v2 identity, and one row for one record', async () => {
     expect(await writer.save(device, [socketRecord()])).toBe(1);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });

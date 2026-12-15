@@ -26,7 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
-const { positionFingerprintV2, isUnverifiedFingerprint, unverifiedIdentityHash } = require('../../packages/core/dist/index.js');
+const { isUnverifiedFingerprint } = require('../../packages/core/dist/index.js');
+const { contentKey, rowKey, unverifiedKey, fixOfLine, fixOfTraccarPosition } = await import('./identity-key.mjs');
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -79,24 +80,37 @@ const sentByDevice = new Map();
 let sentKeyedByContent = true;
 let contentLines = 0;
 let timestampLines = 0;
+/**
+ * Whether the fix can be part of the key in this run.
+ *
+ * It can only when every leg can supply it: the device log, Traccar's answer and our own rows. A log
+ * that does not record it would otherwise key one record two ways and report a false difference.
+ */
+let fixKnown = true;
 if (samplesPath) {
-  for (const line of readFileSync(samplesPath, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
+  const sampleLines = readFileSync(samplesPath, 'utf8').split('\n').filter((l) => l.trim());
+  // The fix is part of the key only when every leg can supply it. A log that does not record it would
+  // otherwise key one record two ways and report a false difference.
+  for (const line of sampleLines) {
+    if (line.startsWith('{') && fixOfLine(JSON.parse(line)) === undefined) fixKnown = false;
+  }
+  for (const line of sampleLines) {
     if (line.startsWith('{')) {
       const row = JSON.parse(line);
       // Traccar reports speed in knots and the forward path multiplies back, so the device leg has to
       // make the same round trip for the doubles to agree exactly.
       const speedKmh = (row.kmh / 1.852) * 1.852;
       const k = row.attrs
-        ? positionFingerprintV2({
+        ? contentKey({
             imei: row.imei,
             deviceTime: new Date(row.ts),
             fixTime: new Date(row.ts),
             latitude: row.lat,
             longitude: row.lon,
             speedKmh,
+            gpsValid: fixOfLine(row),
             attributes: row.attrs,
-          })
+          }, { fixKnown })
         : key(row.imei, row.ts);
       if (row.attrs) contentLines++;
       else {
@@ -241,15 +255,16 @@ for (const device of devices) {
         if (typeof p.attributes?.io113 === 'number') attributes.batteryLevelPct = p.attributes.io113;
         if (typeof p.attributes?.rssi === 'number') attributes.gsmSignal = p.attributes.rssi;
         const k = useContent
-          ? positionFingerprintV2({
+          ? contentKey({
               imei: device.imei,
               deviceTime: new Date(p.deviceTime ?? p.fixTime),
               fixTime: new Date(p.fixTime),
               latitude: p.latitude,
               longitude: p.longitude,
               speedKmh: (p.speed ?? 0) * 1.852,
+              gpsValid: fixOfTraccarPosition(p),
               attributes,
-            })
+            }, { fixKnown })
           : key(device.imei, new Date(p.fixTime).getTime());
         theirs.set(k, (theirs.get(k) ?? 0) + 1);
       }
@@ -274,7 +289,7 @@ for (const device of devices) {
     const [ts, fingerprint, deviceTime, lat, lon, speedKmh, gpsValid, attributes] = line.split('\t');
     if (!fingerprint) continue;
     if (isUnverifiedFingerprint(fingerprint)) {
-      const body = unverifiedIdentityHash(fingerprint);
+      const body = unverifiedKey(fingerprint);
       if (body) oursUnverified.set(body, (oursUnverified.get(body) ?? 0) + 1);
       continue;
     }
@@ -282,16 +297,7 @@ for (const device of devices) {
     // the same record land on the same key. Keying by the stored value would report every v1 row as
     // missing and every v2 row as extra, which is a version difference, not a delivery problem.
     const k = useContent
-      ? positionFingerprintV2({
-          imei: device.imei,
-          deviceTime: new Date(deviceTime),
-          fixTime: new Date(ts),
-          latitude: Number(lat),
-          longitude: Number(lon),
-          speedKmh: Number(speedKmh),
-          gpsValid: gpsValid === 't',
-          attributes: JSON.parse(attributes || '{}'),
-        })
+      ? rowKey({ ts, deviceTime, lat, lon, speedKmh, gpsValid, attributes }, { imei: device.imei, fixKnown })
       : key(device.imei, new Date(ts).getTime());
     ours.set(k, (ours.get(k) ?? 0) + 1);
   }
