@@ -12,7 +12,7 @@
 //   Traccar position. The replay cursor in `device_replay_state` says how far a device was read; it
 //   cannot prove a specific position was stored, and a duplicate write leaves no row behind, so a
 //   cursor-based cutoff would delete records whose only copy is in Traccar. Receipts are written by the
-//   ingest in the same call that stores (or proves a duplicate of) the position.
+//   ingest in the same transaction that stores (or proves a duplicate of) the position.
 //
 //   Two ages must both be past the window: the record's own time (fixtime) and the moment Traccar
 //   stored it (servertime). A device that comes back after an outage uploads buffered history whose fix
@@ -23,8 +23,11 @@
 //   until a policy of their own exists, and the run prints how many are waiting so the pile is visible
 //   instead of silently growing.
 //
+//   The run is bounded in memory: receipts are read a page at a time and never all at once, so a fleet
+//   of two hundred devices costs the same memory as one.
+//
 //   node scripts/db/traccar-retention.mjs --traccar-db postgresql://.../traccar --awcit-db postgresql://.../awcit
-//   ... [--days 7] [--apply] [--batch 5000]
+//   ... [--days 7] [--apply] [--batch 2000]
 //
 // Without --apply it prints what it would delete and changes nothing.
 import { createRequire } from 'node:module';
@@ -42,95 +45,110 @@ if (!traccarDb || !awcitDb) throw new Error('--traccar-db and --awcit-db are req
 const days = Number(arg('days', process.env.TRACCAR_RETENTION_DAYS ?? '7'));
 if (!Number.isFinite(days) || days <= 0) throw new Error('--days must be a positive number');
 const apply = process.argv.includes('--apply');
-const batch = Number(arg('batch', '5000'));
+const batch = Math.max(1, Number(arg('batch', '2000')));
 
 const psql = (db, sql) => execFileSync('psql', [db, '-qtA', '-F', '\t', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' }).trim();
 const rows = (db, sql) => psql(db, sql).split('\n').filter(Boolean).map((line) => line.split('\t'));
 
 const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+const eligibleWhere = `r.fixtime < '${cutoff}' AND r.servertime IS NOT NULL AND r.servertime < '${cutoff}'`;
 
-// Receipts whose position is past both ages: these are the only positions Traccar may drop.
-const eligible = rows(awcitDb, `
-  SELECT d.imei, r.traccar_position_id
-    FROM traccar_receipts r
-    JOIN devices d ON d.id = r.device_id
-   WHERE r.fixtime < '${cutoff}'
-     AND r.servertime IS NOT NULL
-     AND r.servertime < '${cutoff}'
-   ORDER BY r.fixtime`);
+// imei -> Traccar device id, so a page of receipts can be turned into deletes without a join across
+// two databases (they are separate servers; nothing here assumes otherwise).
+const traccarId = new Map();
+for (const [id, imei] of rows(traccarDb, 'SELECT id, uniqueid FROM tc_devices')) traccarId.set(imei, id);
 
-const byImei = new Map();
-for (const [imei, id] of eligible) {
-  const list = byImei.get(imei) ?? [];
-  list.push(id);
-  byImei.set(imei, list);
-}
-
-const devices = rows(traccarDb, 'SELECT id, uniqueid FROM tc_devices');
 let deleted = 0;
-let receiptsPruned = 0;
-let heldWithoutReceipt = 0;
-let oldestHeld = null;
+let prunable = 0;
+let receiptsSeen = 0;
+// One aggregate before anything is deleted. What is still past the cutoff at the end is exactly what no
+// eligible receipt covered, so the held count needs no per-device bookkeeping and cannot subtract a row
+// twice.
+const [beforeRow] = rows(traccarDb, `SELECT count(*), coalesce(min(fixtime)::text, '')
+    FROM tc_positions WHERE fixtime < '${cutoff}'`);
+const pastCutoffBefore = Number(beforeRow?.[0] ?? 0);
+const oldestPastCutoff = beforeRow?.[1] || null;
 
-for (const [deviceId, imei] of devices) {
-  const ids = byImei.get(imei) ?? [];
-  let eligibleHere = 0;
-  if (ids.length > 0) {
-    for (let i = 0; i < ids.length; i += batch) {
-      const slice = ids.slice(i, i + batch);
-      const list = slice.join(',');
-      // The receipt is the authorisation; the two age guards are repeated here so a receipt written
-      // with an unexpected value cannot delete a fresh row.
-      const sql = `DELETE FROM tc_positions p
-                    WHERE p.deviceid = ${Number(deviceId)}
-                      AND p.id IN (${list})
-                      AND p.fixtime < '${cutoff}'
-                      AND p.servertime IS NOT NULL
-                      AND p.servertime < '${cutoff}'`;
-      if (apply) {
-        const out = psql(traccarDb, `WITH gone AS (${sql} RETURNING 1) SELECT count(*) FROM gone`);
-        deleted += Number(out || 0);
-        eligibleHere += Number(out || 0);
-      } else {
-        const out = psql(traccarDb, `SELECT count(*) FROM tc_positions p
-                    WHERE p.deviceid = ${Number(deviceId)} AND p.id IN (${list})
-                      AND p.fixtime < '${cutoff}'
-                      AND p.servertime IS NOT NULL AND p.servertime < '${cutoff}'`);
-        deleted += Number(out || 0);
-        eligibleHere += Number(out || 0);
+// Keyset pagination over (device_id, traccar_position_id). The order makes a device's receipts
+// contiguous, so each device's "before" count is taken once, before any of its rows are deleted.
+let cursor = null;
+for (;;) {
+  const after = cursor === null ? '' : `AND (r.device_id, r.traccar_position_id) > ('${cursor.device}'::uuid, ${cursor.id})`;
+  const page = rows(awcitDb, `
+    SELECT d.imei, r.device_id, r.traccar_position_id
+      FROM traccar_receipts r
+      JOIN devices d ON d.id = r.device_id
+     WHERE ${eligibleWhere} ${after}
+     ORDER BY r.device_id, r.traccar_position_id
+     LIMIT ${batch}`);
+  if (page.length === 0) break;
+  receiptsSeen += page.length;
+  cursor = { device: page[page.length - 1][1], id: page[page.length - 1][2] };
+
+  // Group the page by device: one DELETE per device per page, and one existence check for the rest.
+  const byDevice = new Map();
+  for (const [imei, deviceId, positionId] of page) {
+    const key = `${deviceId}\t${imei}`;
+    const entry = byDevice.get(key) ?? { ids: [] };
+    entry.ids.push(positionId);
+    byDevice.set(key, entry);
+  }
+
+  for (const [key, entry] of byDevice) {
+    const [deviceId, imei] = key.split('\t');
+    const tid = traccarId.get(imei);
+    if (tid === undefined) {
+      // Traccar has no device with this IMEI: there is no position to delete, and no receipt to prune
+      // on the strength of an assumption.
+      continue;
+    }
+    const list = entry.ids.join(',');
+    const guards = `AND p.fixtime < '${cutoff}' AND p.servertime IS NOT NULL AND p.servertime < '${cutoff}'`;
+    if (apply) {
+      // RETURNING gives the rows that were really removed, which is the only number worth reporting.
+      const gone = rows(traccarDb, `WITH gone AS (
+            DELETE FROM tc_positions p
+             WHERE p.deviceid = ${Number(tid)} AND p.id IN (${list}) ${guards}
+            RETURNING p.id)
+          SELECT id FROM gone`);
+      deleted += gone.length;
+      // A receipt is pruned only for a position that is now proven absent: either this run deleted it,
+      // or it was already gone. A row that is still there keeps its receipt.
+      const goneIds = new Set(gone.map((g) => g[0]));
+      const still = new Set(rows(traccarDb, `SELECT id FROM tc_positions
+          WHERE deviceid = ${Number(tid)} AND id IN (${list})`).map((r) => r[0]));
+      const prune = entry.ids.filter((id) => goneIds.has(id) || !still.has(id));
+      if (prune.length > 0) {
+        const removed = rows(awcitDb, `WITH gone AS (
+              DELETE FROM traccar_receipts
+               WHERE device_id = '${deviceId}'::uuid AND traccar_position_id IN (${prune.join(',')})
+              RETURNING 1)
+            SELECT count(*) FROM gone`);
+        prunable += Number(removed[0]?.[0] ?? 0);
       }
+    } else {
+      const present = rows(traccarDb, `SELECT id FROM tc_positions p
+          WHERE p.deviceid = ${Number(tid)} AND p.id IN (${list}) ${guards}`);
+      deleted += present.length;
+      prunable += present.length;
     }
   }
-  // Everything this device still holds past the window that no receipt covers: refused records and
-  // anything the replay has not reached yet. Counted, never touched.
-  const held = rows(traccarDb, `SELECT count(*)::text || '\t' || coalesce(min(p.fixtime)::text, '') FROM tc_positions p
-      WHERE p.deviceid = ${Number(deviceId)} AND p.fixtime < '${cutoff}'`);
-  const pastCutoff = Number(held[0]?.[0] ?? 0);
-  const coveredHere = eligibleHere;
-  const n = Math.max(0, pastCutoff - coveredHere);
-  if (n > 0) {
-    heldWithoutReceipt += n;
-    if (held[0]?.[1] && (!oldestHeld || held[0][1] < oldestHeld)) oldestHeld = held[0][1];
-  }
 }
 
-// The receipts did their job once the row they point at is gone from the buffer. Pruning them keeps
-// the table bounded; a receipt whose delete failed is pruned too, which costs nothing but a leftover
-// row in Traccar, and never a lost position.
-if (apply) {
-  receiptsPruned = Number(psql(awcitDb, `
-    DELETE FROM traccar_receipts
-     WHERE fixtime < '${cutoff}' AND servertime IS NOT NULL AND servertime < '${cutoff}'`) || 0);
-}
+// Everything still past the window that no eligible receipt covered: refused records, and anything the
+// replay has not reached yet. Counted once, never touched.
+const heldWithoutReceipt = Math.max(0, pastCutoffBefore - deleted);
+const oldestHeld = heldWithoutReceipt > 0 ? oldestPastCutoff : null;
 
-const summary = {
+console.log(JSON.stringify({
   days,
   apply,
-  devices: devices.length,
-  receiptsEligible: eligible.length,
+  batch,
+  devices: traccarId.size,
+  receiptsScanned: receiptsSeen,
   deletedFromTraccar: deleted,
   heldWithoutReceipt,
   oldestHeldWithoutReceipt: oldestHeld,
-  receiptsPruned,
-};
-console.log(JSON.stringify(summary, null, 2));
+  receiptsPruned: apply ? prunable : 0,
+  receiptsPrunable: apply ? undefined : prunable,
+}, null, 2));
