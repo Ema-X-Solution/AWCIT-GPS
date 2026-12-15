@@ -32,6 +32,14 @@ export interface ForwardConfig {
    */
   traccarDbUrl: string;
   /**
+   * The device allowance configured on the ingest account in Traccar, or 0 when unknown.
+   *
+   * Traccar reports "write access denied" both for a missing permission and for an account that has
+   * used up its allowance, so the allowance has to be known here to tell a full account from a broken
+   * one. It is a number the operator already set on the account, not a secret.
+   */
+  traccarDeviceLimit: number;
+  /**
    * A maintenance run (the backfill command) must not take the ports the live service owns, and must
    * not fire the scheduled workers while it works. Set from MAINTENANCE=1.
    */
@@ -100,6 +108,7 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     },
     maintenance: read(env, 'MAINTENANCE') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
+    traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 0),
     replay: {
       // Off unless `REPLAY_ENABLED=1` and a token is configured. Reading Traccar's stored positions
       // writes rows into the fleet's history, so it starts when someone says so - not because a

@@ -121,15 +121,15 @@ export class DeviceRepo {
           where: { id: device.id },
           select: { traccarDeviceId: true, traccarUniqueId: true },
         });
-        // Someone wrote first. This request only succeeded if the row now holds what *it* wanted to
-        // write: both halves of the pairing are checked, because a winner that stored the same id
-        // next to a different identifier is a contradiction, not the same binding. A field this
-        // request did not ask for is not its business - a winner that filled in more than we asked
-        // for is still the same binding, and refusing the records over it would be a false alarm.
+        // Someone wrote first. This request only succeeded if the row now holds every value it was
+        // given: both halves of the pairing, and not only the half it wanted to change. A request that
+        // found the id already correct and only wanted to store the identifier must still find the
+        // identifier it asked for - the other writer may have stored a different one in between, and
+        // reading back only what this request meant to write would call that a success.
         const freshId = fresh?.traccarDeviceId ?? null;
         const freshUnique = fresh?.traccarUniqueId ?? null;
-        const idHeld = !idChanged || freshId === id;
-        const uniqueHeld = !uniqueChanged || freshUnique === unique;
+        const idHeld = id === null || freshId === id;
+        const uniqueHeld = unique === null || freshUnique === unique;
         if (!fresh || !idHeld || !uniqueHeld) return 'binding-changed';
         // The write landed under this request's name, so the caller's view is brought up to the row
         // it is now working with instead of keeping the state it read before the race.

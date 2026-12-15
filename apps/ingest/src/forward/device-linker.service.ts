@@ -24,6 +24,13 @@ export interface LinkSummary {
   /** Devices whose create failed and will be retried. */
   failed: number;
   /**
+   * Devices left alone because Traccar's device table could not be read at all.
+   *
+   * A subset of `failed`: without the table there is no way to tell a device Traccar already holds
+   * from one it does not, so nothing is created and the whole batch is retried on the next run.
+   */
+  directoryUnavailable: number;
+  /**
    * Devices whose binding was refused: another writer got there first, or the row no longer matched
    * the state the decision was made from. Counted apart from `linked`, so the counters and the rows
    * agree.
@@ -107,6 +114,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       created: 0,
       mappingUnresolved: 0,
       failed: 0,
+      directoryUnavailable: 0,
     };
     if (!this.config.linking.enabled || this.running) return summary;
     this.running = true;
@@ -120,11 +128,24 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       const attempted: string[] = [];
       if (pending.length === 0) return summary;
 
-      // One table read for the whole batch. A device Traccar already knows needs no create at all.
-      const known = await this.directory.findIds(pending.map((d) => d.imei)).catch((err: Error) => {
-        this.log.warn(`Could not read Traccar's device table: ${err.message}`);
-        return new Map<string, number>();
-      });
+      // One table read for the whole batch. A device Traccar already knows needs no create at all,
+      // and a table that cannot be read says nothing about which devices exist: it is not an empty
+      // list of devices. Without it the run creates nothing and retries, because a blind create is a
+      // write to another system made on a guess.
+      let known: Map<string, number>;
+      try {
+        known = await this.directory.findIds(pending.map((d) => d.imei));
+      } catch (err) {
+        const reason = (err as Error).message;
+        summary.failed = pending.length;
+        summary.directoryUnavailable = pending.length;
+        this.log.warn(
+          `Device linking left ${pending.length} device(s) alone: Traccar's device table could not be read (${reason}); ` +
+            'nothing was created and the batch is retried on the next run',
+        );
+        await this.devices.markLinkAttempts(pending.map((d) => d.id));
+        return summary;
+      }
 
       for (const device of pending) {
         // The row as it was read: the binding write is conditional on exactly this state.
@@ -169,7 +190,10 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
           const id = found.get(device.imei);
           if (id === undefined) {
             summary.mappingUnresolved++;
-            this.log.warn(`Traccar holds ${device.imei} but its device table did not return an id; will retry`);
+            this.log.warn(
+              `Traccar refused ${device.imei} as a duplicate but its device table has no row for it; ` +
+                'the create and the table disagree and nothing was written',
+            );
             continue;
           }
           if ((await this.devices.rememberTraccarId(target, id, device.imei)) === 'ok') {
@@ -180,6 +204,8 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
           }
         } catch (err) {
           summary.failed++;
+          // The client reports the class of the failure (auth, permission, device-limit, invalid,
+          // unknown) and never the response body: a Traccar error page carries its own SQL.
           this.log.warn(`Could not link ${device.imei}: ${(err as Error).message}`);
         }
       }

@@ -75,6 +75,23 @@ describe('the read-back after losing the binding race', () => {
     expect(device.traccarUniqueId).toBeNull();
   });
 
+  test('one side of the pairing changes while the other is being written', async () => {
+    // The id was already right, so this request only wanted to store the identifier. Another writer
+    // stored a different identifier in the same instant: the id it asked for is still there, and the
+    // identifier it asked for is not.
+    const device = { ...unbound(), traccarDeviceId: 7 };
+    const { repo } = repoWith(0, { traccarDeviceId: 7, traccarUniqueId: '860000000000999' });
+    await expect(repo.rememberTraccarId(device, 7, '860000000000911')).resolves.toBe('binding-changed');
+    expect(device.traccarUniqueId).toBeNull();
+  });
+
+  test('the identifier was already right and another writer moved the id', async () => {
+    const device = { ...unbound(), traccarUniqueId: '860000000000911' };
+    const { repo } = repoWith(0, { traccarDeviceId: 9, traccarUniqueId: '860000000000911' });
+    await expect(repo.rememberTraccarId(device, 7, '860000000000911')).resolves.toBe('binding-changed');
+    expect(device.traccarDeviceId).toBeNull();
+  });
+
   test('a row that is no longer there is refused rather than read as a success', async () => {
     const device = unbound();
     const { repo } = repoWith(0, null);
