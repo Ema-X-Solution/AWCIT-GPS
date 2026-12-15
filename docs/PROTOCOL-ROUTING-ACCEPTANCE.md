@@ -69,10 +69,10 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | No receipt for position id 0 | tested: a position with id 0 in the sweep window creates no receipt and is not counted missing |
 | No deletion without a receipt | not applicable in our code: nothing deletes from Traccar. Traccar's own retention is its setting and was not changed. Our retention (`drop_expired_positions`) deletes only our rows, by age plus the late-arrival grace |
 | Alarm separates recently-expected from genuinely late | tested: `recent` vs `late` counted separately; a late row logs a warning |
-| Ten days late: forward ok, then replay | **not tested** |
-| Ten days late: forward failed, then replay | **not tested** |
-| Ten days late: process stopped mid-recovery, then resumed | **not tested** |
-| Ten days late: simultaneous arrival and resend | **not tested** |
+| Ten days late: forward ok, then replay | tested (`late-ten-days.e2e`): 20 stored by the forward path, replay stores 0, finds 20 duplicates, and writes 20 receipts |
+| Ten days late: forward failed, then replay | tested: 20 recovered from Traccar, 20 receipts |
+| Ten days late: recovery interrupted, then resumed | tested: the read dies after 5 records, the next run resumes from the device's checkpoint, 20 rows in total, 0 duplicates |
+| Ten days late: simultaneous arrival and resend | tested: both paths at once, 20 rows, 20 receipts |
 
 ## 6. Feature flags and acceptance
 
@@ -81,8 +81,8 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Gradual migration, each stage separately disableable | implemented: `ROUTE_ENFORCEMENT`, `LINKING_ENABLED`, `REPLAY_ENABLED`, `REPLAY_SWEEP_ENABLED` |
 | Closing a flag must not restart linking or replay on direct devices | tested for linking (direct devices are never in the work list); replay's work list is gateway-only by the same filter |
 | Both Traccar-facing jobs off unless asked | implemented: `REPLAY_ENABLED` and `LINKING_ENABLED` must be `1`. This is a behaviour change: the old code enabled replay whenever a token was present |
-| Test on PostgreSQL 16 | tested locally, migrations through 0033 |
-| Test with real Traccar, Teltonika and GT06 concurrently | **not tested**: needs the server and his word |
+| Test on PostgreSQL 16 | tested: PostgreSQL 16.9, migrations through 0033, ingest 177 tests in 21 suites and api 77 in 9 suites |
+| Test with real Traccar, Teltonika and GT06 concurrently | partly: GT06 through a real Traccar 6.18.1 on PostgreSQL 16 end to end (4 sent, 4 acked, 4 in Traccar, 4 stored); the two protocols together ran only against the deployed version, not against the branch |
 
 ## Numbers from this session
 
@@ -101,3 +101,29 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
    `proposedCorrections`.
 3. Only then `--apply`, and only then `ROUTE_ENFORCEMENT=1`.
 4. `LINKING_ENABLED=1` and `REPLAY_ENABLED=1` are separate decisions, each reversible on its own.
+
+
+## Measured after this document was first written
+
+- PostgreSQL 16.9 is real now (the earlier local runs were on the sandbox's embedded PostgreSQL 19,
+  which this file previously and wrongly called 16): ingest 177 tests in 21 suites, api 77 in 9.
+- The isolated environment exists and is documented in `docs/ISOLATED-ENVIRONMENT.md`: PostgreSQL 16.9,
+  Traccar 6.18.1 from the official release, the server's own Traccar settings, the branch's ingest on
+  15027/15038.
+- GT06 through that real Traccar, end to end: 4 sent, 4 acked (p50 5 ms), 4 in Traccar, 4 in our
+  database at the coordinates sent.
+- The deployed version's baseline, both protocols at once for about ten minutes: 31, 11, 19, 15, 19
+  and 9 Teltonika records and 40, 10, 60, 19, 20 and 10 GT06 records, all acknowledged; ACK p50
+  171-342 ms; every record the simulator put on the wire present in the database, none lost, none
+  duplicated; no row of one device under the other; trips and alerts without a duplicate pair.
+- Two simulator bugs were found and fixed (a BCD login identifier and two inverted hemisphere bits),
+  and five regression tests now pin them, including positions in all four quadrants.
+- The 104 GT06 rows written while the simulator was wrong were removed with his approval: 104 rows
+  backed up to a CSV first, deleted in one transaction, positions 340 -> 236, the other device and
+  the trips and alerts untouched. Traccar still holds its own copy of those rows; a replay would
+  re-import them, and replay is off.
+
+Still not run, and therefore still not claimed: pre-registration with Traccar failing and returning,
+two conflicting identifiers with a double registration in parallel, each flag switched off and on
+independently, Teltonika continuing while Traccar is fully stopped, and the branch with both protocols
+reporting against one real Traccar at the same time.
