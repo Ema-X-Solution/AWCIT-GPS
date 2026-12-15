@@ -119,11 +119,23 @@ export class DeviceRepo {
       if (written.count === 0) {
         const fresh = await this.prisma.device.findUnique({
           where: { id: device.id },
-          select: { traccarDeviceId: true },
+          select: { traccarDeviceId: true, traccarUniqueId: true },
         });
-        // Someone wrote first. If the row now says what this request wanted, the outcome is the same
-        // binding either way; otherwise this request lost and must not pretend it wrote anything.
-        return (fresh?.traccarDeviceId ?? null) === id ? 'ok' : 'binding-changed';
+        // Someone wrote first. This request only succeeded if the row now holds what *it* wanted to
+        // write: both halves of the pairing are checked, because a winner that stored the same id
+        // next to a different identifier is a contradiction, not the same binding. A field this
+        // request did not ask for is not its business - a winner that filled in more than we asked
+        // for is still the same binding, and refusing the records over it would be a false alarm.
+        const freshId = fresh?.traccarDeviceId ?? null;
+        const freshUnique = fresh?.traccarUniqueId ?? null;
+        const idHeld = !idChanged || freshId === id;
+        const uniqueHeld = !uniqueChanged || freshUnique === unique;
+        if (!fresh || !idHeld || !uniqueHeld) return 'binding-changed';
+        // The write landed under this request's name, so the caller's view is brought up to the row
+        // it is now working with instead of keeping the state it read before the race.
+        device.traccarDeviceId = freshId;
+        device.traccarUniqueId = freshUnique;
+        return 'ok';
       }
     } catch (err) {
       // P2002: another device already holds this Traccar id or identifier.
