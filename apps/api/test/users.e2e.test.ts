@@ -95,6 +95,24 @@ run('accounts', () => {
     expect(still.role).toBe('admin');
   });
 
+  it('cannot be raced into leaving no admin at all', async () => {
+    // Two admins, two demotions fired at once. Counting and then updating would let both read "two
+    // admins" and both proceed, leaving a fleet nobody can administer.
+    await patch(`/users/${viewerId}/role`, { role: 'admin' }).expect(200);
+    const rows = (await request(app.getHttpServer()).get('/users').set(admin).expect(200)).body as Array<{ id: string; role: string }>;
+    const admins = rows.filter((r) => r.role === 'admin');
+    expect(admins.length).toBe(2);
+
+    const results = await Promise.all(admins.map((a) => patch(`/users/${a.id}/role`, { role: 'viewer' })));
+    const codes = results.map((r) => r.status).sort();
+    expect(codes).toEqual([200, 400]);
+
+    const left = await prisma.user.count({ where: { role: 'admin' } });
+    expect(left).toBe(1);
+    // Put the fleet back the way the other tests expect it.
+    await patch(`/users/${viewerId}/role`, { role: 'viewer' }).expect(200);
+  });
+
   it('lists every account with its role and vehicle count', async () => {
     const rows = (await request(app.getHttpServer()).get('/users').set(admin).expect(200)).body;
     expect(rows.map((r: { email: string }) => r.email).sort()).toEqual(['admin@awcit.test', 'new.customer@example.com']);

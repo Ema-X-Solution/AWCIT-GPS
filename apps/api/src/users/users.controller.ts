@@ -72,13 +72,19 @@ export class UsersController {
    */
   @Patch(':id/role')
   async setRole(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetUserRoleDto) {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { role: true } });
-    if (!user) throw new NotFoundException();
-    if (user.role === 'admin' && dto.role !== 'admin') {
-      const admins = await this.prisma.user.count({ where: { role: 'admin' } });
-      if (admins <= 1) throw new BadRequestException('the last admin account cannot be demoted');
-    }
-    return this.prisma.user.update({ where: { id }, data: { role: dto.role }, select: ACCOUNT_FIELDS });
+    return this.prisma.$transaction(async (tx) => {
+      // The admin rows are locked for the length of this transaction. Counting and then updating lets
+      // two demotions race: each reads "two admins", each decides it is safe, and the fleet is left with
+      // none. The second transaction blocks here until the first commits, then counts what is really left.
+      const admins = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM users WHERE role = 'admin' FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id }, select: { role: true } });
+      if (!user) throw new NotFoundException();
+      if (user.role === 'admin' && dto.role !== 'admin' && admins.length <= 1) {
+        throw new BadRequestException('the last admin account cannot be demoted');
+      }
+      return tx.user.update({ where: { id }, data: { role: dto.role }, select: ACCOUNT_FIELDS });
+    });
   }
 
   @Put(':id/vehicles')
