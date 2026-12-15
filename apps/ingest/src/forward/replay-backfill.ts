@@ -23,10 +23,10 @@
 // Static: this module has no side effects, and the window bounds are parsed before anything else runs.
 import { parseWindowBound } from './window-bound';
 
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i === -1 ? undefined : process.argv[i + 1];
-}
+import { hasFlag, optionValue } from './cli-args';
+
+const flag = (name: string): boolean => hasFlag(process.argv, name);
+const arg = (name: string): string | undefined => optionValue(process.argv, name);
 
 async function main(): Promise<void> {
   const fromRaw = arg('from');
@@ -52,10 +52,10 @@ async function main(): Promise<void> {
   try {
     // Both loops live in ./backfill so the command's own orchestration is what the tests drive.
     const { linkAll, replayAll, repairAll } = await import('./backfill');
-    const link = arg('no-link') === undefined ? await linkAll(app.get(DeviceLinker)) : null;
+    const link = flag('no-link') ? null : await linkAll(app.get(DeviceLinker));
     // Three operations, kept apart on purpose: --repair re-verifies a range and ignores saved
     // progress; the default is a backfill that resumes. Neither touches the periodic cursor.
-    const replay = arg('repair') !== undefined
+    const replay = flag('repair')
       ? await repairAll(app.get(ReplayService), from, to)
       : await replayAll(app.get(ReplayService), from, to);
     process.stdout.write(`${JSON.stringify({ link, replay }, null, 2)}\n`);

@@ -5,6 +5,7 @@ import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { repairAll } from '../src/forward/backfill';
+import { hasFlag } from '../src/forward/cli-args';
 import { TraccarClient } from '../src/forward/traccar-client';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
@@ -317,5 +318,49 @@ run('recovery: checkpoints, repair and interruption', () => {
     await replay.run({ from, to, progress: 'repair' });
     expect(await prisma.trip.count({ where: { vehicleId: { in: vehicles } } })).toBe(trips);
     expect(await prisma.alert.count({ where: { vehicleId: { in: vehicles } } })).toBe(alerts);
+  });
+
+  it('resumes repair across a record budget instead of re-reading the same devices', async () => {
+    const imeis = Array.from({ length: 8 }, (_, i) => `86000000000095${i}`);
+    await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Repair fleet' } });
+    for (const [i, imei] of imeis.entries()) {
+      await prisma.device.create({ data: { imei, vehicleId: vehicle.id, traccarDeviceId: 800 + i } });
+    }
+    const to = new Date();
+    const from = new Date(to.getTime() - 3 * 3_600_000);
+
+    process.env.REPLAY_MAX_POSITIONS = '9';
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TraccarClient)
+      .useValue({
+        positions: async (deviceId: number, windowFrom: Date, windowTo: Date) => hourly(deviceId, windowFrom, windowTo),
+        createDevice: async () => null,
+      })
+      .compile();
+    const tight = await moduleRef.init();
+    try {
+      const { repairAll: repair } = await import('../src/forward/backfill');
+      const totals = await repair(tight.get(ReplayService), from, to);
+      expect(totals.passes).toBeGreaterThan(1);
+      expect(totals.pending).toBe(0);
+      const withProgress = await prisma.deviceReplayState.count({
+        where: { device: { imei: { in: imeis } }, repairTo: { not: null } },
+      });
+      expect(withProgress).toBe(imeis.length);
+      expect(totals.attempted).toBeGreaterThanOrEqual(imeis.length);
+    } finally {
+      await tight.close();
+      delete process.env.REPLAY_MAX_POSITIONS;
+      await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
+      await prisma.vehicle.deleteMany({ where: { name: 'Repair fleet' } });
+    }
+  });
+
+  it('recognises --repair wherever it appears on the command line', () => {
+    expect(hasFlag(['--from', 'a', '--to', 'b', '--repair'], 'repair')).toBe(true);
+    expect(hasFlag(['--repair', '--from', 'a'], 'repair')).toBe(true);
+    expect(hasFlag(['--from', 'a', '--to', 'b'], 'repair')).toBe(false);
+    expect(hasFlag(['--no-link'], 'no-link')).toBe(true);
   });
 });

@@ -490,6 +490,10 @@ model DeviceReplayState {
   // the backfill resumes where it stopped without touching where the steady state has got to.
   backfillFrom DateTime? @map("backfill_from") @db.Timestamptz(3)
   backfillTo   DateTime? @map("backfill_to") @db.Timestamptz(3)
+  // Repair's own traversal of a re-verified range: it ignores the two positions above, but still
+  // resumes its own when a record budget stops it part way through the fleet.
+  repairFrom   DateTime? @map("repair_from") @db.Timestamptz(3)
+  repairTo     DateTime? @map("repair_to") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)

@@ -72,6 +72,9 @@ interface DeviceState {
   backfillTo: Date | null;
   /** The window that progress belongs to. Progress from another window is not reusable. */
   backfillFrom: Date | null;
+  /** Repair's own position, kept apart from both of the above. */
+  repairTo: Date | null;
+  repairFrom: Date | null;
 }
 
 interface DeviceWork {
@@ -185,7 +188,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     // Repair writes no progress at all: it re-verifies a range, and its outcome is the rows it found
     // missing, not a position to resume from.
     const saveProgress = repair
-      ? false
+      ? true
       : explicit
         ? options.advanceCursor !== false || backfill
         : options.advanceCursor !== false;
@@ -246,7 +249,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       // Progress is written as the run goes, not only at the end: a kill in the middle of a long
       // recovery then costs at most the batch in flight, instead of everything the run had finished.
       const flushProgress = async (): Promise<void> => {
-        if (!saveProgress) return;
+        // Repair writes only its own per-chunk checkpoints: its refusals go with them, and it must
+        // never touch the periodic cursor.
+        if (!saveProgress || repair) return;
         if (done.length === 0 && stuck.length === 0 && rejections.size === 0) return;
         await this.saveProgress(
           done.splice(0),
@@ -268,9 +273,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               pendingSince: null,
               backfillTo: null,
               backfillFrom: null,
+              repairTo: null,
+              repairFrom: null,
             };
             const start = repair
-              ? (options.from as Date)
+              ? this.repairStart(state, options.from as Date)
               : backfill
                 ? this.backfillStart(state, options.from as Date)
                 : explicit
@@ -294,12 +301,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 // Records are committed by the ingest call before this runs: the checkpoint can only
                 // ever be behind the data, never ahead of it.
                 async (chunkTo, chunkRejections) => {
-                  if (repair) return;
                   await this.saveCheckpoint(
                     device.id,
                     chunkTo,
                     backfill ? (options.from as Date) : null,
                     chunkRejections,
+                    repair ? (options.from as Date) : null,
                   );
                 },
               );
@@ -424,6 +431,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * just before its last successful read, and never further back than the retention, which is all
    * Traccar still holds.
    */
+  /** Where a repair resumes this device: after what it already re-verified in this same range. */
+  private repairStart(state: DeviceState, windowFrom: Date): Date {
+    const sameRange = state.repairFrom?.getTime() === windowFrom.getTime();
+    if (sameRange && state.repairTo && state.repairTo > windowFrom) return state.repairTo;
+    return windowFrom;
+  }
+
   /** Where a backfill resumes this device: after what it already finished, never before the window. */
   private backfillStart(state: DeviceState, windowFrom: Date): Date {
     // Progress only counts for the window it was recorded for. Asked for a different window - an
@@ -511,12 +525,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     at: Date,
     backfillFrom: Date | null,
     rejections: Rejection[],
+    repairFrom: Date | null,
   ): Promise<void> {
     // The refused records and the checkpoint land together: a checkpoint that moved without its
     // rejections would walk past records nobody wrote down, which is the one thing it must not do.
     await this.prisma.$transaction(async (tx) => {
       if (rejections.length > 0) await this.writeRejections(tx, rejections);
-      await this.writeCheckpoint(tx, deviceId, at, backfillFrom);
+      await this.writeCheckpoint(tx, deviceId, at, backfillFrom, repairFrom);
     });
   }
 
@@ -525,7 +540,23 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     deviceId: string,
     at: Date,
     backfillFrom: Date | null,
+    repairFrom: Date | null,
   ): Promise<void> {
+    if (repairFrom !== null) {
+      // Repair's own position: it never reads or writes the other two operations' progress.
+      await tx.$executeRaw`
+        INSERT INTO device_replay_state (device_id, repair_from, repair_to, updated_at)
+        VALUES (${deviceId}::uuid, ${repairFrom}::timestamptz, ${at}::timestamptz, now())
+        ON CONFLICT (device_id) DO UPDATE
+          SET repair_to = CASE
+                WHEN device_replay_state.repair_from = EXCLUDED.repair_from
+                  THEN GREATEST(COALESCE(device_replay_state.repair_to, EXCLUDED.repair_to), EXCLUDED.repair_to)
+                ELSE EXCLUDED.repair_to
+              END,
+              repair_from = EXCLUDED.repair_from,
+              updated_at = now()`;
+      return;
+    }
     if (backfillFrom === null) {
       await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, updated_at)
@@ -552,7 +583,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
   private async readStates(): Promise<Map<string, DeviceState>> {
     const rows = await this.prisma.deviceReplayState.findMany({
-      select: { deviceId: true, lastTo: true, pendingSince: true, backfillTo: true, backfillFrom: true },
+      select: {
+        deviceId: true,
+        lastTo: true,
+        pendingSince: true,
+        backfillTo: true,
+        backfillFrom: true,
+        repairTo: true,
+        repairFrom: true,
+      },
     });
     return new Map(
       rows.map((r) => [
@@ -562,6 +601,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           pendingSince: r.pendingSince,
           backfillTo: r.backfillTo,
           backfillFrom: r.backfillFrom,
+          repairTo: r.repairTo,
+          repairFrom: r.repairFrom,
         },
       ]),
     );

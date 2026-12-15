@@ -120,6 +120,39 @@ export async function replayAll(
  * range for every device, writes what is absent, and touches neither the periodic cursor nor the
  * backfill's own progress. Running it twice must insert nothing the second time.
  */
-export async function repairAll(service: ReplayService, from: Date, to: Date): Promise<ReplaySummary> {
-  return service.run({ from, to, progress: 'repair' });
+export async function repairAll(
+  service: ReplayService,
+  from: Date,
+  to: Date,
+  maxPasses = MAX_REPLAY_PASSES,
+): Promise<ReplayTotals> {
+  // Repair resumes its own traversal, so a record budget that stops it part way through the fleet
+  // continues at the next device rather than starting again at the first.
+  const first = await service.run({ from, to, progress: 'repair' });
+  const attempted = new Set<string>(first.attemptedIds);
+  const totals: ReplayTotals = { ...first, passes: 1, attempted: attempted.size, attemptedIds: [...attempted] };
+  let pending = first.pending;
+  while (pending > 0 && totals.passes < maxPasses) {
+    const next = await service.run({ from, to, progress: 'repair' });
+    totals.passes++;
+    totals.chunks += next.chunks;
+    totals.read += next.read;
+    totals.submitted += next.submitted;
+    totals.stored += next.stored;
+    totals.duplicate += next.duplicate;
+    totals.rejected += next.rejected;
+    totals.unreadable += next.unreadable;
+    totals.unaccounted += next.unaccounted;
+    totals.failed += next.failed;
+    for (const id of next.attemptedIds) attempted.add(id);
+    totals.attempted = attempted.size;
+    totals.attemptedIds = [...attempted];
+    totals.eligible = next.eligible;
+    totals.completed = next.completed;
+    totals.pending = next.pending;
+    totals.budgetExhausted = next.budgetExhausted;
+    pending = next.pending;
+    if (next.read === 0) break;
+  }
+  return totals;
 }

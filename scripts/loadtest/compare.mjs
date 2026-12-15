@@ -115,6 +115,11 @@ if (samplesPath) {
   }
 }
 
+// A source that logged the same record twice is a sample defect, not a delivery problem, and it would
+// otherwise look like an extra record on the other legs.
+let duplicatedInSent = 0;
+for (const n of sent.values()) if (n > 1) duplicatedInSent += n - 1;
+
 const count = (list) => {
   const map = new Map();
   for (const k of list) map.set(k, (map.get(k) ?? 0) + 1);
@@ -149,6 +154,7 @@ const totals = {
   missingMapping: 0,
   queryFailed: 0,
   devicesWithMismatch: 0,
+  duplicatedInSent: 0,
 };
 
 for (const device of devices) {
@@ -306,6 +312,14 @@ process.stdout.write(`${md}\n`);
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
 // A run is only clean when every device is clean: the exit code says so, so a script cannot read a
 // fleet-wide total as a per-device verification.
-if (totals.devicesWithMismatch > 0 || totals.missingInUs > 0 || totals.extraInUs > 0 || totals.duplicatedInUs > 0) {
+totals.duplicatedInSent = duplicatedInSent;
+if (
+  totals.devicesWithMismatch > 0 ||
+  totals.missingInTraccar > 0 ||
+  totals.missingInUs > 0 ||
+  totals.extraInUs > 0 ||
+  totals.duplicatedInUs > 0 ||
+  totals.duplicatedInSent > 0
+) {
   process.exitCode = 5;
 }
