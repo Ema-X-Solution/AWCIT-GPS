@@ -97,14 +97,25 @@ const rows = psql(`SELECT left(fingerprint, 14) || '/' || coalesce(traccar_posit
   FROM positions WHERE device_id = '${device}' AND ts = '${ts}' ORDER BY fingerprint`).split('\n').filter(Boolean);
 const verifiedRows = rows.filter((r) => r.startsWith(verified.slice(0, 14))).length;
 
-const outcome = !ready ? 'the previous release did not start'
-  : rows.length === 1 && verifiedRows === 0 ? 'the record was dropped: the unverified row is the only row and nothing recorded the arriving record'
-  : rows.length === 2 ? 'a duplicate was created: the same record now exists twice at one instant, once unverified and once verified'
-  : `unexpected: ${rows.length} row(s) at that instant`;
+// Judge by what the arriving record was, not by the row count. A resend that is not stored again is
+// correct; a record with a different identity that is not stored is a loss; two rows for one identity
+// is a duplicate. The earlier version called every single-row result a loss, which reported the right
+// behaviour as a defect.
+const resend = deviceShiftMs === 0;
+let verdict;
+if (!ready) verdict = 'the release did not start';
+else if (resend) {
+  verdict = rows.length === 1 && verifiedRows === 0
+    ? 'correct: the resend was recognised and not stored twice'
+    : `wrong: a resend should not create a row, and ${verifiedRows} verified row(s) exist`;
+} else if (rows.length === 2) verdict = 'correct: the record is a different identity and both are kept';
+else if (rows.length === 1 && verifiedRows === 0) {
+  verdict = 'loss: the record is a different identity and it was not stored';
+} else verdict = `unexpected: ${rows.length} row(s) at that instant, ${verifiedRows} of them verified`;
 
 process.stdout.write(`${JSON.stringify({
   database: db.replace(/^.*@/, ''),
   release: execFileSync('git', ['-C', worktree, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
   key: keyKind, deviceTimeColumn: hasDeviceTime, arrivingDeviceTime, storedDeviceTime: ts,
-  forwarded: answer, rowsAtThatInstant: rows, outcome,
+  sameIdentity: resend, forwarded: answer, rowsAtThatInstant: rows, outcome: verdict,
 }, null, 2)}\n`);

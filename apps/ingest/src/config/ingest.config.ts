@@ -19,5 +19,11 @@ export const ingestConfig = {
   maxConnections: int('INGEST_MAX_CONNECTIONS', 5000),
   idleTimeoutMs: int('INGEST_IDLE_TIMEOUT_SECONDS', 300) * 1000,
   retentionMonths: int('RETENTION_MONTHS', 12),
+  /**
+   * How long a late arrival is protected. A device that has been offline uploads buffered history whose
+   * timestamps may already be past the retention cutoff; without this, those rows would be deleted
+   * seconds after they arrived, and they may be the only copy we have.
+   */
+  lateArrivalGraceDays: int('LATE_ARRIVAL_GRACE_DAYS', 7),
   rawPacketRetentionDays: int('RAW_PACKET_RETENTION_DAYS', 14),
 };

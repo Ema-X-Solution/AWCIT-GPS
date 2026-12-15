@@ -23,7 +23,12 @@ export class Maintenance implements OnModuleInit, OnModuleDestroy {
   private async run(): Promise<void> {
     try {
       await ensurePartitions(this.prisma, 2);
-      await dropExpiredData(this.prisma, ingestConfig.retentionMonths, ingestConfig.rawPacketRetentionDays);
+      await dropExpiredData(
+        this.prisma,
+        ingestConfig.retentionMonths,
+        ingestConfig.rawPacketRetentionDays,
+        ingestConfig.lateArrivalGraceDays,
+      );
     } catch (err) {
       this.log.error(`Maintenance failed: ${(err as Error).message}`);
     }
