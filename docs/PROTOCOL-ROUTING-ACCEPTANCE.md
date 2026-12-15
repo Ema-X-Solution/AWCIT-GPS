@@ -141,6 +141,10 @@ service.
   `SELECT id, uniqueid FROM tc_devices` and nothing else.
 - `TRACCAR_DEVICE_LIMIT`: the device allowance set on that Traccar account, so the client can tell an
   exhausted allowance from a missing permission (Traccar reports both as "write access denied").
+- `TRACCAR_URL`: `http://traccar:8082`. Traccar's API listens on 8082 inside the compose network and
+  is not published on the host (the only published Traccar port is 5023). The code's default,
+  `127.0.0.1:8082`, is the ingest container itself, so this has to be set here or every call fails to
+  connect.
 
 Without `TRACCAR_DB_URL` the linker does nothing: a table it cannot read is not a table with no rows,
 and creating on that reading writes devices into Traccar on a guess. The run reports

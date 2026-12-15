@@ -44,6 +44,19 @@ describe('classifying what Traccar answered', () => {
     expect(isDuplicateIdentifier(500, DUPLICATE)).toBe(false);
   });
 
+  test('a violation of a different unique constraint is a failure, not an existing device', () => {
+    // Same table, same kind of error, different column: this must never be read as "already there".
+    const otherConstraint =
+      'org.traccar.storage.StorageException: org.postgresql.util.PSQLException: ERROR: duplicate key value ' +
+      'violates unique constraint "tc_devices_name_key"\n  Detail: Key (name)=(fleet-1) already exists.';
+    expect(isDuplicateIdentifier(400, otherConstraint)).toBe(false);
+    // And a name that merely contains the constraint name, without the quoting, does not match either.
+    const lookalike = 'ERROR: duplicate key value violates unique constraint tc_devices_uniqueid_key_old';
+    expect(isDuplicateIdentifier(400, lookalike)).toBe(false);
+    const unrelated = 'ERROR: duplicate key value violates unique constraint "tc_users_email_key"';
+    expect(isDuplicateIdentifier(400, unrelated)).toBe(false);
+  });
+
   test('permission, auth and validation are told apart', () => {
     expect(classifyTraccarFailure(401, '')).toBe('auth');
     expect(classifyTraccarFailure(403, '')).toBe('permission');

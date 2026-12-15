@@ -22,17 +22,23 @@ export class TraccarRequestError extends Error {
   }
 }
 
+/** The one constraint whose violation means "this device is already in Traccar". */
+const UNIQUE_IDENTIFIER_CONSTRAINT = 'tc_devices_uniqueid_key';
+
 /**
  * Whether a failed answer says the identifier is already taken.
  *
  * This is the one 400 that is not an error: Traccar keeps a unique constraint on `tc_devices.uniqueid`,
  * and the create that hits it created nothing because the device is already there. It is matched on
- * the constraint itself rather than on the status, because Traccar answers 400 for almost everything.
+ * that exact constraint name, not on the status and not on the word "uniqueid": the same table has
+ * other unique constraints, and a violation of one of those is a real failure, not a device that
+ * already exists.
  */
 export function isDuplicateIdentifier(status: number, body: string): boolean {
   if (status !== 400) return false;
-  const text = body.toLowerCase();
-  return text.includes('unique constraint') && text.includes('uniqueid');
+  // Postgres words it `duplicate key value violates unique constraint "tc_devices_uniqueid_key"`.
+  // The name is matched with its quotes so a constraint that merely contains it cannot match.
+  return new RegExp(`duplicate key value violates unique constraint "${UNIQUE_IDENTIFIER_CONSTRAINT}"`, 'i').test(body);
 }
 
 /**
