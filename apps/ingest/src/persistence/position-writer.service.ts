@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AttributeValue, NormalizedPosition, canonicalAttributes, positionFingerprint } from '@awcit/core';
+import { AttributeValue, NormalizedPosition, canonicalAttributes, positionFingerprint, previousPositionFingerprint } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
@@ -26,9 +26,7 @@ export class PositionWriter {
    *
    * Duplicates are ignored, so a device resend, a forwarder retry and a replay of the same record
    * are all safe. The identity is the fingerprint; the database enforces it with `ON CONFLICT DO
-   * NOTHING`, which is what makes two replays of the same record race safely. Until the phase-2 key
-   * change the primary key is still (device, time), so two *different* records inside one
-   * millisecond still collapse into one row - a known limitation that phase 2 closes. A forwarded
+   * NOTHING`, which is what makes two replays of the same record race safely. A forwarded
    * record also carries Traccar's position id, unique together with its time. The caller can tell how
    * many of its records were already known from `records.length - returned`.
    */
@@ -50,45 +48,38 @@ export class PositionWriter {
         satellites: p.satellites,
         gpsValid: p.gpsValid,
         attributes: p.attributes as Prisma.InputJsonObject,
-        fingerprint:
-          p.fingerprint ??
-          positionFingerprint({
-            imei: device.imei,
-            deviceTime: p.deviceTime ?? p.timestamp,
-            fixTime: p.timestamp,
-            latitude: p.latitude,
-            longitude: p.longitude,
-            speedKmh: p.speedKmh,
-            attributes: p.attributes,
-          }),
+        fingerprint: p.fingerprint ?? positionFingerprint(identity(device, p)),
         traccarPositionId: p.traccarPositionId ?? null,
       })),
     });
     return result.count;
   }
 
-  /**
-   * Drops records that the migration left behind under the old key, but only when they are the same
-   * record.
-   *
-   * Rows written before the identity change carry the constant 'legacy' fingerprint, so a record that
-   * arrives again computes a real hash and would take a second row beside its own history. The old key
-   * was (device, time), which is not enough to decide: a device can send two different records inside
-   * one millisecond, and the second is not a re-send of the first. So the content decides - position,
-   * speed and the sensor payload - and only an exact match is skipped. One indexed lookup per batch,
-   * and only while such rows exist.
-   */
+  /** One indexed batch lookup for both historical encodings. */
   private async withoutLegacyDuplicates(device: KnownDevice, records: IngestRecord[]): Promise<IngestRecord[]> {
     const legacy = await this.prisma.position.findMany({
-      where: { deviceId: device.id, fingerprint: 'legacy', ts: { in: records.map((r) => r.timestamp) } },
-      select: { ts: true, lat: true, lon: true, speedKmh: true, attributes: true },
+      where: { deviceId: device.id, ts: { in: records.map((r) => r.timestamp) } },
+      select: { fingerprint: true, ts: true, lat: true, lon: true, speedKmh: true, attributes: true },
     });
     if (legacy.length === 0) return records;
-    const byTime = new Map(legacy.map((row) => [row.ts.getTime(), row]));
+    const byTime = new Map<number, typeof legacy>();
+    for (const row of legacy) {
+      const time = row.ts.getTime();
+      const group = byTime.get(time);
+      if (group) group.push(row);
+      else byTime.set(time, [row]);
+    }
     return records.filter((record) => {
-      const row = byTime.get(record.timestamp.getTime());
-      if (!row) return true;
-      return !sameContent(row, record);
+      const group = byTime.get(record.timestamp.getTime());
+      if (!group) return true;
+      let previous: string | undefined;
+      return !group.some((row) => {
+        // A six-place digest alone cannot distinguish adjacent fixes.
+        if (!sameContent(row, record)) return false;
+        if (row.fingerprint === 'legacy') return true;
+        previous ??= previousPositionFingerprint(identity(device, record));
+        return row.fingerprint === previous;
+      });
     });
   }
 }
@@ -98,9 +89,21 @@ function sameContent(
   row: { lat: number; lon: number; speedKmh: number; attributes: unknown },
   record: IngestRecord,
 ): boolean {
-  if (row.lat.toFixed(6) !== record.latitude.toFixed(6)) return false;
-  if (row.lon.toFixed(6) !== record.longitude.toFixed(6)) return false;
+  if (row.lat.toFixed(7) !== record.latitude.toFixed(7)) return false;
+  if (row.lon.toFixed(7) !== record.longitude.toFixed(7)) return false;
   if (row.speedKmh.toFixed(3) !== record.speedKmh.toFixed(3)) return false;
   const stored = canonicalAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
   return stored === canonicalAttributes(record.attributes);
+}
+
+function identity(device: KnownDevice, record: IngestRecord) {
+  return {
+    imei: device.imei,
+    deviceTime: record.deviceTime ?? record.timestamp,
+    fixTime: record.timestamp,
+    latitude: record.latitude,
+    longitude: record.longitude,
+    speedKmh: record.speedKmh,
+    attributes: record.attributes,
+  };
 }

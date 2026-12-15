@@ -23,6 +23,7 @@ describe('position identity', () => {
     const a = positionFingerprint(base);
     const b = positionFingerprint({ ...base, latitude: 24.7139023 });
     expect(a).not.toBe(b);
+    expect(a).not.toBe(positionFingerprint({ ...base, longitude: 46.6756659 }));
   });
 
   it('separates two records that share everything but the sensor payload', () => {
@@ -36,7 +37,7 @@ describe('position identity', () => {
     expect(positionFingerprint(base)).not.toBe(positionFingerprint({ ...base, imei: '860000000000124' }));
   });
 
-  it('ignores float noise below a micrometre and a thousandth of a km/h', () => {
+  it('ignores float noise below coordinate and speed precision', () => {
     expect(positionFingerprint({ ...base, latitude: base.latitude + 1e-9 })).toBe(positionFingerprint(base));
     expect(positionFingerprint({ ...base, speedKmh: base.speedKmh + 1e-7 })).toBe(positionFingerprint(base));
   });

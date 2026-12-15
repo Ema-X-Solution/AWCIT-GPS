@@ -111,6 +111,7 @@ export class ForwardIngest {
     const data: IngestRecord[] = sane.map((r) => ({
       ...r.position,
       fingerprint: r.fingerprint,
+      deviceTime: r.deviceTime,
       traccarPositionId: r.traccarPositionId,
     }));
     const inserted = await this.writer.save(device, data);

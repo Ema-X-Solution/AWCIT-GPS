@@ -12,6 +12,11 @@ column has `fingerprint = NULL`, so the contract cannot be applied there until t
 `positionFingerprint` in `packages/core/src/position-identity.ts`, the same function every write path
 uses (`PositionWriter.save`, the forward endpoint, the replay job).
 
+Use the seven-decimal coordinate writer for both backfill and ingest. Drain older writers before
+switching, including during rollback. Older binaries cannot recognise seven-decimal hashes.
+Strict comparisons read stored hashes directly, so use fresh fixtures for protocol proofs and
+reconcile historical digests separately. Do not rewrite existing keys during the NULL backfill.
+
 The backfill must call that function. It must not reimplement the hash in SQL:
 
 - The fingerprint is sha256 over a canonical form: IMEI, device time, fix time, latitude, longitude,

@@ -39,12 +39,22 @@ export function canonicalAttributes(attributes: Record<string, AttributeValue> |
 
 /** sha256 over the record's content, as hex. */
 export function positionFingerprint(identity: PositionIdentity): string {
+  // Codec 8E stores coordinates in units of 1e-7 degrees.
+  return hashPosition(identity, 7);
+}
+
+/** Read compatibility only. Also check stored coordinates before treating this as a match. */
+export function previousPositionFingerprint(identity: PositionIdentity): string {
+  return hashPosition(identity, 6);
+}
+
+function hashPosition(identity: PositionIdentity, digits: 6 | 7): string {
   const canonical = [
     identity.imei,
     identity.deviceTime.toISOString(),
     identity.fixTime.toISOString(),
-    identity.latitude.toFixed(6),
-    identity.longitude.toFixed(6),
+    identity.latitude.toFixed(digits),
+    identity.longitude.toFixed(digits),
     identity.speedKmh.toFixed(3),
     canonicalAttributes(identity.attributes),
   ].join('|');

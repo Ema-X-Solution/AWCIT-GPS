@@ -56,6 +56,7 @@ export interface ForwardRecord {
   traccarPositionId: bigint | null;
   /** Traccar's device id. Never used as our key: it changes when Traccar is reinstalled. */
   traccarDeviceId: number | null;
+  deviceTime?: Date;
   position: NormalizedPosition;
 }
 
@@ -129,6 +130,7 @@ export function toForwardRecord(
 
   return {
     imei,
+    deviceTime: new Date(deviceTime),
     // One identity for both ingest paths, defined in packages/core so the socket and the forwarder
     // cannot drift apart.
     fingerprint: positionFingerprint({

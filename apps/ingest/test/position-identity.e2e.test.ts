@@ -63,9 +63,17 @@ run('positions written through PositionWriter', () => {
     expect(rows[0].fingerprint).toHaveLength(64);
   });
 
-  // Phase 2 turns these on. On this branch the primary key is still (device, time), so two different
-  // records inside one millisecond collapse into one row: that is the limitation the key change
-  // removes, and asserting it here would fail for a reason phase 1 is not allowed to fix.
+  it('recognises a six-decimal resend and keeps an adjacent fix in the same millisecond', async () => {
+    // Frozen digest produced by the previous writer.
+    const fingerprint = '26f1812c89d1e1cabe4cc55360c0cfbefe1530b463067ac5d95ff9d1882ee9b2';
+    expect(await writer.save(device, [{ ...record(), fingerprint }])).toBe(1);
+    expect(await writer.save(device, [record()])).toBe(0);
+    const adjacent = record({ lat: 24.7139023 });
+    expect(await writer.save(device, [adjacent])).toBe(1);
+    expect(await writer.save(device, [adjacent, record()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
   it('stores two different records that share a timestamp, and counts neither as a duplicate', async () => {
     expect(await writer.save(device, [record()])).toBe(1);
     // The case the old key lost: same device, same millisecond, different record.
