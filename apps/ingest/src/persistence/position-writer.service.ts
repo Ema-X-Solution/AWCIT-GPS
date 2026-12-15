@@ -9,6 +9,8 @@ import {
   positionFingerprintV2,
   previousPositionFingerprint,
   unverifiedIdentityBody,
+  v1AttributeMap,
+  PRESERVED_ATTRIBUTES_KEY,
 } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
@@ -108,11 +110,7 @@ export class PositionWriter {
     // values would be lost, so the keys the row lacks are filled in, in the same transaction as the
     // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
     const enrichFrom = statements.length;
-    for (const e of enrich) {
-      statements.push(this.prisma.$executeRaw`
-        UPDATE positions SET attributes = ${JSON.stringify(e.attributes)}::jsonb || attributes
-         WHERE device_id = ${device.id}::uuid AND ts = ${e.ts} AND fingerprint = ${e.fingerprint}`);
-    }
+    for (const e of enrich) statements.push(this.mergeAttributes(device, e.ts, e.fingerprint, e.attributes));
     const results = await this.prisma.$transaction(statements);
     // A concurrent writer may be inserting the very row this merge targets, and a merge that ran
     // before that commit found nothing to update. The row is there now, so the same statement is run
@@ -121,9 +119,7 @@ export class PositionWriter {
     for (let i = 0; i < enrich.length; i++) {
       if ((results[enrichFrom + i] as number) > 0) continue;
       const e = enrich[i];
-      await this.prisma.$executeRaw`
-        UPDATE positions SET attributes = ${JSON.stringify(e.attributes)}::jsonb || attributes
-         WHERE device_id = ${device.id}::uuid AND ts = ${e.ts} AND fingerprint = ${e.fingerprint}`;
+      await this.mergeAttributes(device, e.ts, e.fingerprint, e.attributes);
     }
     const inserted = (results[0] as { count: number }).count;
     // Fewer rows than records means the conflict dropped some: another writer stored the same identity
@@ -131,12 +127,57 @@ export class PositionWriter {
     // so the same idempotent merge runs for every record of the batch. It fills only missing keys, so a
     // record whose row is already complete changes nothing.
     if (inserted < fresh.length) {
-      await this.prisma.$transaction(fresh.map((p) => this.prisma.$executeRaw`
-        UPDATE positions SET attributes = ${JSON.stringify(p.attributes)}::jsonb || attributes
-         WHERE device_id = ${device.id}::uuid AND ts = ${p.timestamp}
-           AND fingerprint = ${p.fingerprint ?? positionFingerprintV2(identity(device, p))}`));
+      for (const p of fresh) await this.upsertAndMerge(device, p);
     }
     return inserted;
+  }
+
+  /**
+   * Store the record, or merge it into the row another writer stored first, in one statement.
+   *
+   * This is the case a plain insert cannot finish: the conflict says another writer holds this identity,
+   * and a merge issued as a separate statement could run before that writer's insert commits, find no
+   * row, and lose the sensors for good. An upsert waits on the other transaction's lock and then merges
+   * the same row, so there is no window and no queue.
+   */
+  private upsertAndMerge(device: KnownDevice, p: IngestRecord): Prisma.PrismaPromise<number> {
+    const attributes = JSON.stringify(p.attributes);
+    return this.prisma.$executeRaw`
+      INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                             gps_valid, attributes, fingerprint, device_time, traccar_position_id)
+      VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
+              ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
+              ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identity(device, p))},
+              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null})
+      ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
+         SET attributes = EXCLUDED.attributes || positions.attributes
+                          || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, positions.attributes) END`;
+  }
+
+  /**
+   * Add the attribute keys a stored row lacks, and keep the map its own hash was built from.
+   *
+   * The stored side wins every key both carry, so a merge adds evidence and never rewrites it. The
+   * first merge also keeps the row's original map under `v1Attributes`, because a v1 hash was built
+   * over that map: without the copy the row could no longer prove its own identity and a resend would
+   * be stored a second time. The key is outside the identity's attribute list, so a v2 identity is
+   * unaffected, and the stored fingerprint is never rewritten.
+   */
+  private mergeAttributes(
+    device: KnownDevice,
+    ts: Date,
+    fingerprint: string,
+    attributes: Record<string, AttributeValue>,
+  ): Prisma.PrismaPromise<number> {
+    return this.prisma.$executeRaw`
+      UPDATE positions
+         SET attributes = ${JSON.stringify(attributes)}::jsonb || attributes
+                          || CASE WHEN attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, attributes) END
+       WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
   }
 
   /** One indexed batch lookup for both historical encodings. */
@@ -264,7 +305,9 @@ function v1HashesOfRow(
     latitude: row.lat,
     longitude: row.lon,
     speedKmh: row.speedKmh,
-    attributes: (row.attributes ?? {}) as Record<string, AttributeValue>,
+    // The map the row's hash was built from, which enrichment preserves: without it an enriched row
+    // could not reconstruct its own identity and a resend would be stored a second time.
+    attributes: v1AttributeMap((row.attributes ?? {}) as Record<string, AttributeValue>),
   };
   return [positionFingerprint(asStored), previousPositionFingerprint(asStored)];
 }

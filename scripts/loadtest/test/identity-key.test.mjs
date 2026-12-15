@@ -6,7 +6,7 @@
 // legs use, so it matched nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contentKey, rowKey, unverifiedKey } from '../identity-key.mjs';
+import { contentKey, rowKey, unverifiedKey, fixOfLine, fixOfTraccarPosition } from '../identity-key.mjs';
 
 const RECORD = {
   imei: '860000000000123',
@@ -44,4 +44,28 @@ test('an unverified row keeps the version prefix of the identity it carries', ()
   assert.equal(unverifiedKey(`unverified:v1:${bare}`), bare);
   assert.equal(unverifiedKey('legacy'), null);
   assert.equal(unverifiedKey(null), null);
+});
+
+test('an invalid record with a device speed keys like the row the writer stores', () => {
+  // The writer keeps no speed for a record without a usable fix; the key has to agree, or the record
+  // is reported as missing and extra at once.
+  const device = { ...RECORD, gpsValid: false, speedKmh: 55 };
+  const row = {
+    ts: RECORD.fixTime, deviceTime: RECORD.deviceTime, lat: RECORD.latitude, lon: RECORD.longitude,
+    speedKmh: 0, gpsValid: false, attributes: RECORD.attributes,
+  };
+  assert.equal(contentKey(device), rowKey(row, { imei: RECORD.imei }));
+});
+
+test('a reported count of zero is no fix even when the position says it is valid', () => {
+  const position = { valid: true, latitude: 24.7, longitude: 46.6, attributes: { sat: 0 } };
+  assert.equal(fixOfTraccarPosition(position), false);
+  assert.equal(fixOfTraccarPosition({ valid: true, latitude: 24.7, longitude: 46.6, attributes: { sat: 9 } }), true);
+  assert.equal(fixOfTraccarPosition({ valid: false, latitude: 24.7, longitude: 46.6, attributes: { sat: 9 } }), false);
+});
+
+test('a sample that does not report its fix is visible as a weaker run', () => {
+  assert.equal(fixOfLine({ sats: 9 }), true);
+  assert.equal(fixOfLine({ valid: false }), false);
+  assert.equal(fixOfLine({}), undefined);
 });

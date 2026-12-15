@@ -219,3 +219,28 @@ export function unverifiedIdentityBody(fingerprint: string | null | undefined): 
   if (!isUnverifiedFingerprint(fingerprint)) return null;
   return (fingerprint as string).slice(UNVERIFIED_IDENTITY_PREFIX.length);
 }
+
+/**
+ * The attribute map a v1 hash was built from.
+ *
+ * A v1 identity hashed every attribute, so a row's hash describes its content at the moment it was
+ * written. Enrichment adds keys a row lacked, which would leave the stored hash describing a map the
+ * row no longer holds, and then the row can neither prove itself nor be told from a different record.
+ * So the first enrichment keeps the original map under this key, and the reconstruction reads it.
+ *
+ * The key is outside `IDENTITY_ATTRIBUTES`, so it never enters a v2 identity, and the stored hash is
+ * never rewritten: what the row says about itself stays true.
+ */
+export const PRESERVED_ATTRIBUTES_KEY = 'v1Attributes';
+
+/** The attribute map a v1 hash was built from: the preserved copy when there is one. */
+export function v1AttributeMap(
+  attributes: Record<string, AttributeValue> | null | undefined,
+): Record<string, AttributeValue> {
+  const map = (attributes ?? {}) as Record<string, AttributeValue>;
+  const preserved = map[PRESERVED_ATTRIBUTES_KEY];
+  if (preserved && typeof preserved === 'object' && !Array.isArray(preserved)) {
+    return preserved as Record<string, AttributeValue>;
+  }
+  return map;
+}

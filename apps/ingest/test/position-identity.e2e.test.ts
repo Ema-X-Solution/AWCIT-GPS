@@ -1,4 +1,5 @@
 import { createPrisma, PrismaClient } from '@awcit/db';
+import type { AttributeValue } from '@awcit/core';
 import { positionFingerprint, positionFingerprintV2, unverifiedFingerprint } from '@awcit/core';
 import { PositionWriter } from '../src/persistence/position-writer.service';
 import { PrismaService } from '../src/persistence/prisma.service';
@@ -678,6 +679,57 @@ run('one record delivered by both paths', () => {
     expect(await writer.save(device, [forwardRecord({ id: 900012 })])).toBe(0);
     const [again] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect((again.attributes as Record<string, unknown>).io_68).toBe(120);
+  });
+
+  it('keeps a v1 row recognisable after a duplicate enriches it', async () => {
+    // A row written by the previous writer hashed its own attribute map, and enrichment changes that
+    // map. The first enrichment keeps the original map under v1Attributes, so the row's hash can still
+    // be rebuilt from the row itself; the stored hash is never rewritten.
+    for (const decimals of [6, 7]) {
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      const base = socketRecord();
+      const original = base.attributes as Record<string, AttributeValue>;
+      const lat = Number(base.latitude.toFixed(decimals));
+      const lon = Number(base.longitude.toFixed(decimals));
+      const at = new Date(TS);
+      const v1 = positionFingerprint({
+        imei: IMEI_FORWARD, deviceTime: at, fixTime: at, latitude: lat, longitude: lon,
+        speedKmh: base.speedKmh, attributes: original,
+      });
+      await prisma.position.create({
+        data: {
+          deviceId: device.id, vehicleId: device.vehicleId, ts: at, lat, lon,
+          speedKmh: base.speedKmh, heading: base.heading, altitude: base.altitude,
+          satellites: base.satellites, gpsValid: base.gpsValid, attributes: original,
+          fingerprint: v1, deviceTime: null,
+        },
+      });
+      // The same record, replayed with sensors the row does not hold: a duplicate that enriches it.
+      const enriched = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
+      const stored = await writer.save(device, [enriched]);
+      if (decimals === 7) {
+        // Seven places are enough to prove it is the same fix, so the row recognises its own content
+        // through the map the enrichment preserved, and the replay is a duplicate.
+        expect(stored).toBe(0);
+        const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+        const attributes = row.attributes as Record<string, unknown>;
+        expect(attributes.io_68).toBe(120);
+        expect(attributes.v1Attributes).toEqual(original);
+        // The stored hash is never rewritten, and the enriched record replayed again is still the row.
+        expect(row.fingerprint).toBe(v1);
+        expect(await writer.save(device, [enriched])).toBe(0);
+        expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+      } else {
+        // Six places cannot separate two fixes 0.0000001 degrees apart, so the row cannot prove the
+        // replay is its own content. It is stored as a second row: a duplicate costs one row, losing a
+        // distinct fix costs a position. The row keeps its hash either way.
+        expect(stored).toBe(1);
+        const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { receivedAt: 'asc' } });
+        expect(rows).toHaveLength(2);
+        expect(rows[0].fingerprint).toBe(v1);
+        expect((rows[0].attributes as Record<string, unknown>).v1Attributes).toBeUndefined();
+      }
+    }
   });
 
   it('does not let an invalid v1 row swallow a valid record at the same instant', async () => {

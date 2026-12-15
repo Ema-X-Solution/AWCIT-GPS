@@ -22,7 +22,7 @@ export function contentKey(record, { fixKnown = true } = {}) {
     fixTime: new Date(record.fixTime),
     latitude: Number(record.latitude),
     longitude: Number(record.longitude),
-    speedKmh: Number(record.speedKmh),
+    speedKmh: (fixKnown && record.gpsValid === false) ? 0 : Number(record.speedKmh),
     gpsValid: fixKnown ? record.gpsValid : undefined,
     attributes: record.attributes ?? {},
   });
@@ -68,7 +68,9 @@ export function fixOfLine(row) {
 
 /** The fix a Traccar position reports, by the same rule the forward path applies. */
 export function fixOfTraccarPosition(p) {
-  if (typeof p.valid === 'boolean' && p.valid === false) return false;
+  // The same rule the forward path applies: valid = false is final, a reported count of zero is no fix,
+  // an absent count is unknown, and the (0, 0) placeholder is never a position.
+  if (p.valid === false) return false;
   const sat = p.attributes && typeof p.attributes.sat === 'number' ? p.attributes.sat : undefined;
   if (sat !== undefined) return sat > 0 && !(p.latitude === 0 && p.longitude === 0);
   return !(p.latitude === 0 && p.longitude === 0);

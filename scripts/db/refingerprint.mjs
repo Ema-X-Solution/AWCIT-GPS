@@ -62,6 +62,7 @@ const {
   positionFingerprintV2,
   previousPositionFingerprint,
   canonicalAttributes,
+  v1AttributeMap,
   isUnverifiedFingerprint,
   unverifiedFingerprint,
   unverifiedIdentityBody,
@@ -260,7 +261,9 @@ const classify = (row, theirs) => {
     longitude: row.lon,
     speedKmh: row.speed_kmh,
     gpsValid: row.gps_valid,
-    attributes: row.attributes ?? {},
+    // A v1 hash was built over the attributes the row had when it was written; enrichment keeps that
+    // map under its own key, so the reconstruction uses it rather than the enriched one.
+    attributes: v1AttributeMap(row.attributes ?? {}),
   };
   // The target: the current rule, from the row's own content with one time.
   const target = positionFingerprintV2(single);

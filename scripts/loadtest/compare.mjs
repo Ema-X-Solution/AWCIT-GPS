@@ -87,13 +87,21 @@ let timestampLines = 0;
  * that does not record it would otherwise key one record two ways and report a false difference.
  */
 let fixKnown = true;
+/** True when the fix could not be part of the key, so the comparison is weaker than it claims. */
+let verificationIncomplete = false;
+let samplesWithoutFix = 0;
 if (samplesPath) {
   const sampleLines = readFileSync(samplesPath, 'utf8').split('\n').filter((l) => l.trim());
   // The fix is part of the key only when every leg can supply it. A log that does not record it would
   // otherwise key one record two ways and report a false difference.
   for (const line of sampleLines) {
-    if (line.startsWith('{') && fixOfLine(JSON.parse(line)) === undefined) fixKnown = false;
+    if (line.startsWith('{') && fixOfLine(JSON.parse(line)) === undefined) samplesWithoutFix++;
   }
+  // One sample that does not say whether it had a fix would key every leg two ways if it were used per
+  // record, so the run drops the fix from every key instead. That is a weaker comparison, and the
+  // report says so rather than letting it pass as a complete one.
+  fixKnown = samplesWithoutFix === 0;
+  verificationIncomplete = !fixKnown;
   for (const line of sampleLines) {
     if (line.startsWith('{')) {
       const row = JSON.parse(line);
@@ -401,6 +409,15 @@ const md = [
 
 writeFileSync(outPath, md);
 process.stdout.write(`${md}\n`);
+totals.fixCompared = fixKnown;
+totals.samplesWithoutFix = samplesWithoutFix;
+totals.verificationIncomplete = verificationIncomplete;
+if (verificationIncomplete) {
+  console.error(
+    `${samplesWithoutFix} sample(s) carry no fix information, so the fix is not part of the comparison ` +
+      'key for this run: a record whose fix differs on the other side will not be reported as a difference.',
+  );
+}
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
 if (totals.matchedOnlyAsUnverified > 0) {
   process.stdout.write(
