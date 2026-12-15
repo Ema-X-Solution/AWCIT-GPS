@@ -148,6 +148,7 @@ const totals = {
   duplicatedInTraccar: 0,
   missingMapping: 0,
   queryFailed: 0,
+  devicesWithMismatch: 0,
 };
 
 for (const device of devices) {
@@ -165,6 +166,7 @@ for (const device of devices) {
     duplicatedInTraccar: 0,
     missingMapping: 0,
     queryFailed: 0,
+    mismatch: 0,
     note: '',
   };
 
@@ -265,6 +267,9 @@ for (const device of devices) {
   totals.extraInUs += row.extraInUs;
   totals.duplicatedInUs += row.duplicatedInUs;
   totals.duplicatedInTraccar += row.duplicatedInTraccar;
+  // Per-device verdict: equal totals can hide one device short and another over.
+  row.mismatch = row.missingInUs + row.extraInUs + row.duplicatedInUs + row.missingMapping + row.queryFailed;
+  if (row.mismatch > 0) totals.devicesWithMismatch++;
   rows.push(row);
 }
 
@@ -299,3 +304,8 @@ const md = [
 writeFileSync(outPath, md);
 process.stdout.write(`${md}\n`);
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
+// A run is only clean when every device is clean: the exit code says so, so a script cannot read a
+// fleet-wide total as a per-device verification.
+if (totals.devicesWithMismatch > 0 || totals.missingInUs > 0 || totals.extraInUs > 0 || totals.duplicatedInUs > 0) {
+  process.exitCode = 5;
+}

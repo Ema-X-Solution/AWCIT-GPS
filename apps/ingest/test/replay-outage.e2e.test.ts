@@ -239,7 +239,11 @@ run('recovering an outage longer than one lookback', () => {
     };
     await prisma.$executeRawUnsafe('ALTER TABLE replay_rejections RENAME TO replay_rejections_hidden');
     try {
-      await expect(replay.run({ from, to, advanceCursor: true })).rejects.toBeTruthy();
+      // The device fails rather than the whole run, and its checkpoint stays where it was: the
+      // refused records and the checkpoint are one transaction, so neither lands without the other.
+      const summary = await replay.run({ from, to, advanceCursor: true });
+      expect(summary.failed).toBeGreaterThanOrEqual(1);
+      expect(summary.unaccounted).toBe(0);
     } finally {
       await prisma.$executeRawUnsafe('ALTER TABLE replay_rejections_hidden RENAME TO replay_rejections');
       client.positions = original;

@@ -4,6 +4,7 @@ import { Prisma } from '@awcit/db';
 import { PrismaService } from '../persistence/prisma.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { ForwardIngest } from './forward-ingest.service';
+import { tripFault } from './failpoint';
 import { TraccarClient } from './traccar-client';
 import { ForwardRecord, toForwardRecord } from './traccar-payload';
 
@@ -162,14 +163,32 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * progress; a historical recovery leaves it alone by default.
    */
   async run(
-    options: { from?: Date; to?: Date; advanceCursor?: boolean; progress?: 'replay' | 'backfill' } = {},
+    options: {
+      from?: Date;
+      to?: Date;
+      advanceCursor?: boolean;
+      /**
+       * replay   - the periodic job, continuing from each device's own cursor
+       * backfill - a historical window with its own resumable progress
+       * repair   - re-verify a range and fix what is missing, ignoring every saved position and
+       *            leaving the periodic cursor alone
+       */
+      progress?: 'replay' | 'backfill' | 'repair';
+    } = {},
   ): Promise<ReplaySummary> {
     const to = options.to ?? new Date();
     const explicit = options.from !== undefined;
     // A backfill carries its own per-device progress: it resumes a named window where it stopped,
     // without moving the steady-state cursor, and a device it has already finished is skipped.
+    const repair = options.progress === 'repair' && explicit;
     const backfill = options.progress === 'backfill' && explicit;
-    const saveProgress = explicit ? options.advanceCursor !== false || backfill : options.advanceCursor !== false;
+    // Repair writes no progress at all: it re-verifies a range, and its outcome is the rows it found
+    // missing, not a position to resume from.
+    const saveProgress = repair
+      ? false
+      : explicit
+        ? options.advanceCursor !== false || backfill
+        : options.advanceCursor !== false;
     const summary: ReplaySummary = {
       from: options.from?.toISOString() ?? '',
       to: to.toISOString(),
@@ -250,11 +269,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               backfillTo: null,
               backfillFrom: null,
             };
-            const start = backfill
-              ? this.backfillStart(state, options.from as Date)
-              : explicit
-                ? (options.from as Date)
-                : this.windowStart(state, earliest);
+            const start = repair
+              ? (options.from as Date)
+              : backfill
+                ? this.backfillStart(state, options.from as Date)
+                : explicit
+                  ? (options.from as Date)
+                  : this.windowStart(state, earliest);
             if (start >= to) {
               // Already caught up: nothing to read, and its progress stays where it is.
               summary.completed++;
@@ -263,7 +284,25 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             summary.attempted++;
             summary.attemptedIds.push(device.id);
             try {
-              const result = await this.replayDevice(device, start, to, budget, summary, rejections);
+              const result = await this.replayDevice(
+                device,
+                start,
+                to,
+                budget,
+                summary,
+                rejections,
+                // Records are committed by the ingest call before this runs: the checkpoint can only
+                // ever be behind the data, never ahead of it.
+                async (chunkTo, chunkRejections) => {
+                  if (repair) return;
+                  await this.saveCheckpoint(
+                    device.id,
+                    chunkTo,
+                    backfill ? (options.from as Date) : null,
+                    chunkRejections,
+                  );
+                },
+              );
               budget -= result.read;
               if (result.completedTo !== null) done.push({ deviceId: device.id, to: result.completedTo });
               if (!result.error && result.completedTo?.getTime() === to.getTime()) summary.completed++;
@@ -292,7 +331,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             }
           }),
         );
-        if (done.length + stuck.length >= 25) await flushProgress();
+        // Small batches: a device is the unit of progress, and a kill should cost only the few in
+        // flight. Five keeps the write overhead invisible next to the HTTP reads.
+        if (done.length + stuck.length >= 5) await flushProgress();
         if (budget <= 0) {
           summary.budgetExhausted = true;
           this.log.warn(
@@ -307,6 +348,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       // Pending is what did not finish, whatever the reason: budget, failure, or a window that never
       // started. Derived from the totals so no path can report a fleet as complete when it is not.
       summary.pending = summary.eligible - summary.completed;
+      tripFault('during-final-checkpoint');
       await flushProgress();
       this.log.log(
         `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
@@ -335,6 +377,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     budget: number,
     summary: ReplaySummary,
     rejections: Map<string, Rejection>,
+    checkpoint: (chunkTo: Date, rejections: Rejection[]) => Promise<void>,
   ): Promise<{ completedTo: Date | null; read: number; error?: string }> {
     let cursor = start;
     let completedTo: Date | null = null;
@@ -343,11 +386,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       if (budget - read <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
       const positions = await this.client.positions(device.traccarDeviceId, cursor, chunkTo);
+      tripFault('during-chunk');
       summary.chunks++;
       read += positions.length;
       summary.read += positions.length;
 
-      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, rejections);
+      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary);
       // The chunk balances against what Traccar returned, record by record: every position read is
       // either stored, already present, refused for good with a reason, or unreadable.
       const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable;
@@ -361,8 +405,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, unreadable ${outcome.unreadable})`,
         };
       }
+      tripFault('after-inserts-before-checkpoint');
+      // Commit first, then the checkpoint: a kill between the two re-reads a chunk and finds it
+      // already stored, which is harmless. The other order would skip records nobody wrote.
+      await checkpoint(chunkTo, outcome.rejections);
       completedTo = chunkTo;
       cursor = chunkTo;
+      tripFault('between-chunks');
     }
     return { completedTo, read };
   }
@@ -401,9 +450,16 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     from: Date,
     to: Date,
     summary: ReplaySummary,
-    rejections: Map<string, Rejection>,
-  ): Promise<{ submitted: number; stored: number; duplicate: number; rejected: number; unreadable: number }> {
+  ): Promise<{
+    submitted: number;
+    stored: number;
+    duplicate: number;
+    rejected: number;
+    unreadable: number;
+    rejections: Rejection[];
+  }> {
     const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0 };
+    const chunkRejections = new Map<string, Rejection>();
     let batch: ForwardRecord[] = [];
     const flush = async (): Promise<void> => {
       if (batch.length === 0) return;
@@ -416,9 +472,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         counts.rejected += rejected.records;
         // Written down with its reason before the device's progress may move past this window.
         const key = `${deviceId}|${rejected.reason}`;
-        const existing = rejections.get(key);
+        const existing = chunkRejections.get(key);
         if (existing) existing.records += rejected.records;
-        else rejections.set(key, { deviceId, reason: rejected.reason, records: rejected.records, from, to });
+        else chunkRejections.set(key, { deviceId, reason: rejected.reason, records: rejected.records, from, to });
       }
       batch = [];
     };
@@ -427,9 +483,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       if (typeof record === 'string') {
         counts.unreadable++;
         const key = `${deviceId}|unreadable:${record}`;
-        const existing = rejections.get(key);
+        const existing = chunkRejections.get(key);
         if (existing) existing.records++;
-        else rejections.set(key, { deviceId, reason: `unreadable:${record}`, records: 1, from, to });
+        else chunkRejections.set(key, { deviceId, reason: `unreadable:${record}`, records: 1, from, to });
         continue;
       }
       batch.push(record);
@@ -441,7 +497,57 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     summary.duplicate += counts.duplicate;
     summary.rejected += counts.rejected;
     summary.unreadable += counts.unreadable;
-    return counts;
+    return { ...counts, rejections: [...chunkRejections.values()] };
+  }
+
+  /**
+   * Writes one device's position, and nothing else.
+   *
+   * Called after every accounted chunk, never in the same statement as the inserts: the data is
+   * committed first, so a checkpoint can only lag behind what is stored.
+   */
+  private async saveCheckpoint(
+    deviceId: string,
+    at: Date,
+    backfillFrom: Date | null,
+    rejections: Rejection[],
+  ): Promise<void> {
+    // The refused records and the checkpoint land together: a checkpoint that moved without its
+    // rejections would walk past records nobody wrote down, which is the one thing it must not do.
+    await this.prisma.$transaction(async (tx) => {
+      if (rejections.length > 0) await this.writeRejections(tx, rejections);
+      await this.writeCheckpoint(tx, deviceId, at, backfillFrom);
+    });
+  }
+
+  private async writeCheckpoint(
+    tx: Prisma.TransactionClient,
+    deviceId: string,
+    at: Date,
+    backfillFrom: Date | null,
+  ): Promise<void> {
+    if (backfillFrom === null) {
+      await tx.$executeRaw`
+        INSERT INTO device_replay_state (device_id, last_to, updated_at)
+        VALUES (${deviceId}::uuid, ${at}::timestamptz, now())
+        ON CONFLICT (device_id) DO UPDATE
+          SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
+              pending_since = NULL,
+              last_error = NULL,
+              updated_at = now()`;
+      return;
+    }
+    await tx.$executeRaw`
+      INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
+      VALUES (${deviceId}::uuid, ${backfillFrom}::timestamptz, ${at}::timestamptz, now())
+      ON CONFLICT (device_id) DO UPDATE
+        SET backfill_to = CASE
+              WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
+                THEN GREATEST(COALESCE(device_replay_state.backfill_to, EXCLUDED.backfill_to), EXCLUDED.backfill_to)
+              ELSE EXCLUDED.backfill_to
+            END,
+            backfill_from = EXCLUDED.backfill_from,
+            updated_at = now()`;
   }
 
   private async readStates(): Promise<Map<string, DeviceState>> {
@@ -547,7 +653,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               updated_at = now()`;
     }
     if (rejections.size > 0) {
-      const rows = [...rejections.values()];
+      await this.writeRejections(tx, [...rejections.values()]);
+    }
+  }
+
+  /** The refused records, written with their reasons. Shared by the chunk checkpoint and the flush. */
+  private async writeRejections(tx: Prisma.TransactionClient, rows: Rejection[]): Promise<void> {
+    {
       const ids = rows.map((r) => r.deviceId);
       const reasons = rows.map((r) => r.reason);
       const counts = rows.map((r) => r.records);

@@ -51,6 +51,39 @@ position they are two records. The primary key of `positions` is (device, time, 
 database itself holds both of them and still stores a re-delivered record once (migration 0017, on
 its own branch). Traccar's position id is the second key on the replay path.
 
+## The three recovery operations
+
+They answer three different questions and must not be confused with each other. All three write
+through the same pipeline as the live forwarder, so the rules (trips, overspeed, geofence) run exactly
+once per record: a duplicate is recognised by the database and never re-runs them.
+
+**Replay** - automatic, every `REPLAY_INTERVAL_SECONDS`. Each device continues from its own cursor in
+`device_replay_state.last_to`, in chunks of `REPLAY_CHUNK_MINUTES`, bounded by what Traccar still
+holds (`REPLAY_RETENTION_HOURS`). A device that cannot be read keeps its own window open in
+`pending_since`; it never holds back the rest of the fleet.
+
+**Backfill** - `replay-backfill.js --from ... --to ...`. A historical window, with its own per-device
+progress in `backfill_from` / `backfill_to`, separate from the periodic cursor. It resumes where it
+stopped, skips devices it already finished, and starts again when asked for a different window.
+Progress is written after every accounted chunk and only after those records are committed, so a kill
+at any point costs at most one chunk of re-reading and never skips a record.
+
+**Repair** - `replay-backfill.js --repair --from ... --to ...`. Re-reads the whole range for every
+device and inserts whatever is missing, ignoring all saved progress and touching neither the periodic
+cursor nor the backfill's own. It exists because a checkpoint can only say where a previous run got
+to, never that the rows behind it are still there. Running it twice must insert nothing the second
+time; that is the test of it.
+
+Every one of them reports what it did per device: eligible, attempted, completed, pending, failed,
+plus stored, duplicate, rejected and unaccounted for records. A run that leaves work behind exits
+non-zero (2 for pending, 3 for a device with no Traccar id), and `scripts/loadtest/compare.mjs`
+verifies the result per device by record identity, not by a fleet-wide total.
+
+All of it assumes one timezone: Traccar runs on UTC (`TZ` and `-Duser.timezone=UTC` in the compose
+file), PostgreSQL stores UTC, and the ingest and API work in UTC. Window bounds passed to the backfill
+must carry `Z` or an offset; the command refuses them otherwise, because a bound read as local time
+would silently land hours away from the records it was meant to cover.
+
 ## Moving one device over
 
 1. Confirm the device is registered in AWCIT GPS (its IMEI is in Settings → devices) and enabled.

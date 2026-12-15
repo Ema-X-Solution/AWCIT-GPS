@@ -12,6 +12,12 @@
  *
  *   node apps/ingest/dist/forward/replay-backfill.js --from 2026-12-15T00:00:00Z --to 2026-12-15T01:00:00Z
  *
+ *   node apps/ingest/dist/forward/replay-backfill.js --repair --from ... --to ...
+ *
+ * --repair re-reads the whole range for every device and inserts whatever is missing, ignoring saved
+ * progress and leaving the periodic cursor alone. Use it when you suspect a window was marked done
+ * while rows behind it are absent; the default backfill mode resumes instead.
+ *
  * Environment: DATABASE_URL, TRACCAR_URL, TRACCAR_TOKEN, TRACCAR_DB_URL (for the device mapping).
  */
 // Static: this module has no side effects, and the window bounds are parsed before anything else runs.
@@ -45,9 +51,13 @@ async function main(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['log', 'warn', 'error'] });
   try {
     // Both loops live in ./backfill so the command's own orchestration is what the tests drive.
-    const { linkAll, replayAll } = await import('./backfill');
+    const { linkAll, replayAll, repairAll } = await import('./backfill');
     const link = arg('no-link') === undefined ? await linkAll(app.get(DeviceLinker)) : null;
-    const replay = await replayAll(app.get(ReplayService), from, to);
+    // Three operations, kept apart on purpose: --repair re-verifies a range and ignores saved
+    // progress; the default is a backfill that resumes. Neither touches the periodic cursor.
+    const replay = arg('repair') !== undefined
+      ? await repairAll(app.get(ReplayService), from, to)
+      : await replayAll(app.get(ReplayService), from, to);
     process.stdout.write(`${JSON.stringify({ link, replay }, null, 2)}\n`);
     // A command that leaves work behind says so with its exit code, so a script cannot read a partial
     // recovery as a finished one.

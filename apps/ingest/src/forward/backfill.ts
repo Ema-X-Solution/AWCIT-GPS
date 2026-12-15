@@ -111,3 +111,15 @@ export async function replayAll(
   }
   return totals;
 }
+
+/**
+ * Re-verifies a range and fixes what is missing, whatever any saved progress says.
+ *
+ * This is the third operation, and it exists because a checkpoint can only ever tell you where a
+ * previous run got to - never that the rows behind it are all still there. Repair reads the whole
+ * range for every device, writes what is absent, and touches neither the periodic cursor nor the
+ * backfill's own progress. Running it twice must insert nothing the second time.
+ */
+export async function repairAll(service: ReplayService, from: Date, to: Date): Promise<ReplaySummary> {
+  return service.run({ from, to, progress: 'repair' });
+}
