@@ -118,6 +118,7 @@ interface Rejection {
 export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(ReplayService.name);
   private readonly config: ForwardConfig = forwardConfig();
+  private firstRun?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
   private running = false;
 
@@ -138,7 +139,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     // The first run waits a moment: on a restart the forwarder may be reconnecting at the same time.
-    setTimeout(() => this.schedule(), 10_000).unref();
+    this.firstRun = setTimeout(() => this.schedule(), 10_000).unref();
     this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
     this.timer.unref();
     this.log.log(
@@ -148,6 +149,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   }
 
   onApplicationShutdown(): void {
+    if (this.firstRun) clearTimeout(this.firstRun);
     if (this.timer) clearInterval(this.timer);
   }
 

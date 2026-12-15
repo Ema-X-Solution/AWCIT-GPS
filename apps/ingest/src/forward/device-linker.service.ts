@@ -49,6 +49,7 @@ const BATCH = 100;
 export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(DeviceLinker.name);
   private readonly config: ForwardConfig = forwardConfig();
+  private firstRun?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
   private running = false;
 
@@ -69,13 +70,14 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
     }
     // Right away, then on a cadence: a device registered a moment ago must be linkable before its
     // first position arrives, not a minute later.
-    setTimeout(() => this.schedule(), 3_000).unref();
+    this.firstRun = setTimeout(() => this.schedule(), 3_000).unref();
     this.timer = setInterval(() => this.schedule(), this.config.linkIntervalMs);
     this.timer.unref();
     this.log.log(`Device linking every ${this.config.linkIntervalMs / 1000}s`);
   }
 
   onApplicationShutdown(): void {
+    if (this.firstRun) clearTimeout(this.firstRun);
     if (this.timer) clearInterval(this.timer);
   }
 
