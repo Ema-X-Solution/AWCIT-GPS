@@ -83,7 +83,9 @@ run('the Traccar forward endpoint', () => {
 
     const rows = await prisma.position.findMany({ where: { deviceId } });
     expect(rows).toHaveLength(1);
-    expect(rows[0].fingerprint).toHaveLength(64);
+    // v2 identity: "v2:" and 64 hex characters.
+    expect(rows[0].fingerprint).toHaveLength(67);
+    expect(rows[0].fingerprint.startsWith('v2:')).toBe(true);
     expect(rows[0].lat).toBeCloseTo(24.7139022, 6);
     expect(rows[0].speedKmh).toBeCloseTo(60, 1);
   });

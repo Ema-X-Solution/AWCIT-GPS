@@ -1,5 +1,10 @@
-// Unify the coordinate precision of stored fingerprints, with proof of the time source before any
-// rewrite. Dry run unless --apply.
+// Rewrite stored fingerprints to the current identity rule (v2), with proof of the time source before
+// any rewrite. Dry run unless --apply.
+//
+// The v2 identity hashes one set of attributes both ingest paths agree on, so one record has one
+// identity whichever path delivered it. Rows written before it hold a v1 hash: either the seven
+// decimal one or the six decimal one that preceded it. Both are recognised here, and a row is only
+// rewritten when its time source is proven, exactly as before.
 //
 // Three phases over a fixed work list:
 //   1. classify   every row is classified exactly once, and its target fingerprint computed.
@@ -9,17 +14,24 @@
 //                 transaction per batch, with a checkpoint after every completed batch.
 //
 // Classes, and what happens to each:
-//   sevenDecimal      stored value is what the current function produces from (ts, ts). No action.
-//   sixDecimal        it is what the previous function produces from (ts, ts). Convert to current.
-//   alreadyAtTarget   it already equals the value the content proof rebuilds. No action.
+//   atTarget          stored value is the v2 identity computed from (ts, ts). No action.
+//   alreadyAtTarget   it already equals the v2 value the content proof rebuilds. No action.
+//   v1SevenDecimal    it is the v1 seven-decimal function from (ts, ts). Convert to v2.
+//   v1SixDecimal      it is the v1 six-decimal function from (ts, ts). Convert to v2.
 //   null              fingerprint IS NULL. Convert only if its time source is proven.
 //   legacy            the constant 'legacy'. Convert only if its time source is proven.
-//   unverifiable      a hash that reconstructs from neither function from (ts, ts). Convert only
-//                     with content proof.
+//   unverifiable      a hash that reconstructs from no function from (ts, ts). Convert only with
+//                     content proof.
 //   proofDisagreement the stored value reconstructs from (ts, ts), but the content proof rebuilds a
-//                     different value, so the two proofs disagree about the time source. Stopped.
+//                     different v2 value, so the two proofs disagree about the record. Stopped.
 //   unexplained       content proof exists, but the stored hash is neither value it can rebuild.
 //                     Stopped.
+//   unverified        an unverified:v1 row. Upgraded only by a content proof, or left alone.
+//
+// Two v1 rows at one instant can share a v2 target, because v2 stops hashing the attributes only one
+// path produces. They are never merged here: the resolve phase marks every party to that collision as
+// a conflict and stops it, and the count and samples are reported so a person decides. Nothing is
+// deleted, and no row is rewritten to a target another row already holds.
 //
 // Proof of the time source, and there are only two kinds:
 //   by hash     the stored value already reconstructs from (ts, ts) under one of the two functions.
@@ -47,11 +59,12 @@ import { CONTENT_HASH, resolveVerdicts } from './lib/refingerprint-resolve.mjs';
 const require = createRequire(import.meta.url);
 const {
   positionFingerprint,
+  positionFingerprintV2,
   previousPositionFingerprint,
   canonicalAttributes,
   isUnverifiedFingerprint,
   unverifiedFingerprint,
-  unverifiedIdentityHash,
+  unverifiedIdentityBody,
 } = require('@awcit/core');
 const { toForwardRecord } = require('../../apps/ingest/dist/forward/traccar-payload.js');
 
@@ -247,49 +260,65 @@ const classify = (row, theirs) => {
     speedKmh: row.speed_kmh,
     attributes: row.attributes ?? {},
   };
-  const current = positionFingerprint(single);
-  const previous = previousPositionFingerprint(single);
+  // The target: the current rule, from the row's own content with one time.
+  const target = positionFingerprintV2(single);
+  // What an older row can be holding: the two v1 functions, at their two precisions.
+  const v1Seven = positionFingerprint(single);
+  const v1Six = previousPositionFingerprint(single);
   const proven = contentProof(row, theirs);
   const content = proven.ok ? proven : null;
-  const currentOfContent = content ? positionFingerprint(content) : null;
-  const previousOfContent = content ? previousPositionFingerprint(content) : null;
+  const targetOfContent = content ? positionFingerprintV2(content) : null;
+  const v1SevenOfContent = content ? positionFingerprint(content) : null;
+  const v1SixOfContent = content ? previousPositionFingerprint(content) : null;
   const stored = row.fingerprint;
   const deviceTime = content ? content.deviceTime : row.ts;
   const fixTime = content ? content.fixTime : row.ts;
 
   // A row whose identity is already marked unverified is upgraded only by a proof that supplies the
   // device time it never recorded. Its own hash cannot do that: the hash was built on the assumption
-  // the prefix exists to admit.
+  // the prefix exists to admit. The body is compared as a whole, version included.
   if (isUnverifiedFingerprint(stored)) {
+    const body = unverifiedIdentityBody(stored);
+    if (content && body === targetOfContent) {
+      return { cls: 'alreadyAtTarget', target: null, proof: 'content', deviceTime, fixTime };
+    }
     if (content) {
-      return { cls: 'unverified', target: currentOfContent, proof: 'content', deviceTime, fixTime, wasUnverified: true };
+      return { cls: 'unverified', target: targetOfContent, proof: 'content', deviceTime, fixTime, wasUnverified: true };
     }
     return { cls: 'unverified', target: null, proof: 'none', mismatch: proven.reason, wasUnverified: true };
   }
-  if (stored !== null && stored === current) return { cls: 'sevenDecimal', target: null, proof: 'hash' };
-  if (stored !== null && stored === previous) {
-    if (currentOfContent !== null && currentOfContent !== current) {
+  if (stored !== null && stored === target) return { cls: 'atTarget', target: null, proof: 'hash' };
+  if (stored !== null && content !== null && stored === targetOfContent) {
+    return { cls: 'alreadyAtTarget', target: null, proof: 'content', deviceTime, fixTime };
+  }
+  if (stored !== null && (stored === v1Seven || stored === v1Six)) {
+    if (targetOfContent !== null && targetOfContent !== target) {
       return { cls: 'proofDisagreement', target: null, proof: 'hash+content' };
     }
     // The stored value reconstructs from (ts, ts), so the record was hashed with one time: the device
     // time is the fix time, and 0026 can record it.
-    return { cls: 'sixDecimal', target: current, proof: 'hash', deviceTime: row.ts, fixTime: row.ts };
-  }
-  if (stored !== null && content !== null && stored === currentOfContent) {
-    return { cls: 'alreadyAtTarget', target: null, proof: 'content', deviceTime, fixTime };
+    return {
+      cls: stored === v1Seven ? 'v1SevenDecimal' : 'v1SixDecimal',
+      target,
+      proof: 'hash',
+      deviceTime: row.ts,
+      fixTime: row.ts,
+    };
   }
   if (stored === null) {
-    if (content) return { cls: 'null', target: currentOfContent, proof: 'content', deviceTime, fixTime };
+    if (content) return { cls: 'null', target: targetOfContent, proof: 'content', deviceTime, fixTime };
     // No proof, and 0025 refuses a NULL identity. The row keeps the hash its assumed time would give,
     // under the unverified prefix, and its device time stays NULL because it is genuinely unknown.
-    return { cls: 'null', target: unverifiedFingerprint(current), proof: 'assumed', mismatch: proven.reason };
+    return { cls: 'null', target: unverifiedFingerprint(target), proof: 'assumed', mismatch: proven.reason };
   }
   if (stored === 'legacy') {
-    if (content) return { cls: 'legacy', target: currentOfContent, proof: 'content', deviceTime, fixTime };
-    return { cls: 'legacy', target: unverifiedFingerprint(current), proof: 'assumed', mismatch: proven.reason };
+    if (content) return { cls: 'legacy', target: targetOfContent, proof: 'content', deviceTime, fixTime };
+    return { cls: 'legacy', target: unverifiedFingerprint(target), proof: 'assumed', mismatch: proven.reason };
   }
-  if (content && (stored === previousOfContent || stored === currentOfContent)) {
-    return { cls: 'unverifiable', target: currentOfContent, proof: 'content', deviceTime, fixTime };
+  // A v1 hash that only reconstructs from the content proof, because its device time and fix time
+  // differ, or because it was written at a precision neither single-time function reproduces.
+  if (content && (stored === v1SevenOfContent || stored === v1SixOfContent)) {
+    return { cls: 'unverifiable', target: targetOfContent, proof: 'content', deviceTime, fixTime };
   }
   if (content) return { cls: 'unexplained', target: null, proof: 'content', deviceTime, fixTime };
   // A real fingerprint that cannot be rebuilt is kept exactly as it is. Wrapping it in the unverified
@@ -512,7 +541,7 @@ if (apply) {
          JOIN positions p ON p.device_id = w.device_id AND p.ts = w.ts
                          AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
                          AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash
-        WHERE w.run_id = $1 AND w.class = 'sevenDecimal' AND p.device_time IS NULL
+        WHERE w.run_id = $1 AND w.class = 'atTarget' AND p.device_time IS NULL
         ORDER BY w.id LIMIT $2`,
       runId, batchSize,
     );
@@ -651,12 +680,12 @@ const report = {
     classesBalance: classSum === Number(scanned),
     // A convertible row is one the pass can rewrite; the conflict count must be a subset of it.
     convertibleFromClasses:
-      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable
-      + recovered.fromUnverified,
+      (classes.v1SevenDecimal ?? 0) + (classes.v1SixDecimal ?? 0) + recovered.fromNull
+      + recovered.fromLegacy + recovered.fromUnverifiable + recovered.fromUnverified,
     convertibleMatches:
       Number(convertible) ===
-      (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable
-      + recovered.fromUnverified,
+      (classes.v1SevenDecimal ?? 0) + (classes.v1SixDecimal ?? 0) + recovered.fromNull
+      + recovered.fromLegacy + recovered.fromUnverifiable + recovered.fromUnverified,
     // toWrite already excludes conflicts and rows refused at write time because their content moved.
     toWriteMatches: Number(toWrite) === Number(convertible) - Number(conflict) - Number(refusals.refused),
     conflictWithinConvertible: Number(conflict) <= Number(convertible),

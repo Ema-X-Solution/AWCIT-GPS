@@ -7,7 +7,8 @@ export interface NormalizedPosition {
   longitude: number;
   altitude: number;
   heading: number;
-  satellites: number;
+  /** Satellites in the fix. `null` when the protocol did not report a count. */
+  satellites: number | null;
   speedKmh: number;
   /** False when the device had no valid GPS fix for this record. */
   gpsValid: boolean;

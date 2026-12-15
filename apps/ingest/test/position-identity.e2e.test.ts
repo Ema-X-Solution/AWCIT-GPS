@@ -1,8 +1,11 @@
 import { createPrisma, PrismaClient } from '@awcit/db';
-import { positionFingerprint, unverifiedFingerprint } from '@awcit/core';
+import { positionFingerprint, positionFingerprintV2, unverifiedFingerprint } from '@awcit/core';
 import { PositionWriter } from '../src/persistence/position-writer.service';
 import { PrismaService } from '../src/persistence/prisma.service';
 import { KnownDevice } from '../src/persistence/device-repo.service';
+import { TeltonikaSession } from '../src/adapters/teltonika/teltonika.session';
+import { toForwardRecord } from '../src/forward/traccar-payload';
+import { buildPacket, loginPacket } from './helpers';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -60,7 +63,9 @@ run('positions written through PositionWriter', () => {
     expect(await writer.save(device, [record()])).toBe(1);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(1);
-    expect(rows[0].fingerprint).toHaveLength(64);
+    // v2 and its version prefix: 64 hex characters plus "v2:".
+    expect(rows[0].fingerprint).toHaveLength(67);
+    expect(rows[0].fingerprint.startsWith('v2:')).toBe(true);
   });
 
   it('recognises a six-decimal resend and keeps an adjacent fix in the same millisecond', async () => {
@@ -234,7 +239,8 @@ run('positions written through PositionWriter', () => {
   it('uses the same fingerprint the forward path computes', async () => {
     await writer.save(device, [record()]);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
-    const expected = positionFingerprint({
+    // Both paths compute the identity in packages/core; the writer only supplies the record.
+    const expected = positionFingerprintV2({
       imei: IMEI,
       deviceTime: TS,
       fixTime: TS,
@@ -244,5 +250,225 @@ run('positions written through PositionWriter', () => {
       attributes: { ignition: true, externalVoltageMv: 12400 },
     });
     expect(row.fingerprint).toBe(expected);
+  });
+});
+
+/**
+ * One record, two ingest paths.
+ *
+ * The device socket and the Traccar forward describe the same record with different attribute names:
+ * the socket keeps raw IO ids beside the readable ones, Traccar keeps the readable ones and adds a
+ * signal of its own. Both records here come out of the real decoders, so what is compared is what
+ * production compares.
+ */
+const IMEI_FORWARD = '860000000000778';
+run('one record delivered by both paths', () => {
+  const prisma: PrismaClient = createPrisma();
+  const service = new PrismaService();
+  const writer = new PositionWriter(service);
+  let device: KnownDevice;
+
+  const TS = Date.UTC(2026, 11, 15, 11, 0, 0, 250);
+  const LAT = 24.7139022;
+  const LON = 46.6756658;
+
+  beforeAll(async () => {
+    await service.$connect();
+    const existing = await prisma.device.findUnique({ where: { imei: IMEI_FORWARD } });
+    if (existing) await prisma.position.deleteMany({ where: { deviceId: existing.id } });
+    await prisma.device.deleteMany({ where: { imei: IMEI_FORWARD } });
+    await prisma.vehicle.deleteMany({ where: { name: 'Dual path truck' } });
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Dual path truck', plate: 'DUAL 01' } });
+    const row = await prisma.device.create({ data: { imei: IMEI_FORWARD, vehicleId: vehicle.id } });
+    device = { id: row.id, imei: IMEI_FORWARD, vehicleId: vehicle.id, enabled: true };
+  });
+
+  afterAll(async () => {
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+    await prisma.device.deleteMany({ where: { imei: IMEI_FORWARD } });
+    await prisma.vehicle.deleteMany({ where: { name: 'Dual path truck' } });
+    await service.$disconnect();
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.position.deleteMany({ where: { deviceId: device.id } });
+  });
+
+  /** The record as the device socket produces it: real Codec 8E bytes, real parser. */
+  const socketRecord = (options: { io1?: Array<[number, number]>; io2?: Array<[number, number]>; sats?: number; speed?: number; ignition?: boolean } = {}) => {
+    const io1 = options.io1 ?? [[239, options.ignition === false ? 0 : 1], [240, 1], [113, 85]];
+    const io2 = options.io2 ?? [[66, 12400], [67, 4100]];
+    const packet = buildPacket(0x8e, [{
+      ts: TS, lat: LAT, lon: LON, speed: options.speed ?? 90, sats: options.sats ?? 9, io1, io2,
+    }]);
+    const session = new TeltonikaSession();
+    session.push(loginPacket(IMEI_FORWARD));
+    const frame = session.push(packet).find((f) => f.kind === 'records');
+    if (!frame || frame.kind !== 'records') throw new Error('the packet did not parse');
+    return frame.records[0];
+  };
+
+  /** The same record as Traccar forwards it: translated names, a signal of its own, no raw IO ids. */
+  const forwardRecord = (options: { ignition?: boolean; rssi?: number | null; onlyIgnition?: boolean; sat?: number | null; valid?: boolean } = {}) => {
+    const attributes: Record<string, unknown> = options.onlyIgnition
+      ? { ignition: options.ignition ?? true }
+      : {
+        ignition: options.ignition ?? true,
+        motion: true,
+        power: 12.4,
+        battery: 4.1,
+        io113: 85,
+      };
+    // A protocol that reports no satellite count sends no `sat` key at all.
+    if (options.sat !== null) attributes.sat = options.sat ?? 9;
+    if (options.rssi !== null && !options.onlyIgnition) attributes.rssi = options.rssi ?? 4;
+    const record = toForwardRecord(
+      {
+        id: 0,
+        deviceId: 3,
+        deviceTime: new Date(TS).toISOString(),
+        fixTime: new Date(TS).toISOString(),
+        // `undefined` is a payload with no validity flag at all.
+        valid: options.valid ?? true,
+        latitude: LAT,
+        longitude: LON,
+        altitude: 10,
+        speed: 90 / 1.852,
+        course: 90,
+        attributes,
+      },
+      { id: 3, uniqueId: IMEI_FORWARD },
+    );
+    if (typeof record === 'string') throw new Error(`the forward payload was rejected: ${record}`);
+    // The same mapping the forward ingest service hands the writer.
+    return {
+      ...record.position,
+      fingerprint: record.fingerprint,
+      deviceTime: record.deviceTime,
+      traccarPositionId: record.traccarPositionId,
+      serverTime: record.serverTime ?? null,
+    };
+  };
+
+  it('stores one row when the socket record arrives first', async () => {
+    expect(await writer.save(device, [socketRecord()])).toBe(1);
+    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores one row when the forwarded record arrives first', async () => {
+    expect(await writer.save(device, [forwardRecord()])).toBe(1);
+    expect(await writer.save(device, [socketRecord()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores one row when the record carries only the ignition IO', async () => {
+    // IO 239 on its own: the socket stores io_239 and ignition, Traccar forwards ignition only.
+    expect(await writer.save(device, [socketRecord({ io1: [[239, 1]], io2: [] })])).toBe(1);
+    expect(await writer.save(device, [forwardRecord({ onlyIgnition: true })])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores one row when a signal only Traccar reports differs or is absent', async () => {
+    expect(await writer.save(device, [socketRecord()])).toBe(1);
+    expect(await writer.save(device, [forwardRecord({ rssi: 0 })])).toBe(0);
+    expect(await writer.save(device, [forwardRecord({ rssi: null })])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores one row when a sensor only the socket translates is present', async () => {
+    // IO 68 (battery current) and IO 16 (odometer) have no name on the forward path.
+    expect(await writer.save(device, [socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] })])).toBe(1);
+    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('keeps two genuinely different records that share one millisecond', async () => {
+    // Same instant, same position, same speed: only the ignition state separates them, and it is in
+    // the identity, so the second record is stored rather than swallowed.
+    expect(await writer.save(device, [socketRecord({ ignition: true })])).toBe(1);
+    expect(await writer.save(device, [forwardRecord({ ignition: false })])).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
+  });
+
+  it('stores one row through retries and replays', async () => {
+    expect(await writer.save(device, [forwardRecord()])).toBe(1);
+    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores one row when ten writers race on the same record', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => writer.save(device, [forwardRecord()])),
+    );
+    expect(results.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('does not duplicate a row written before v2 by the other path', async () => {
+    // A socket row from before the change: v1 hashed every attribute, including the raw IO ids.
+    const asSocket = socketRecord();
+    const v1 = positionFingerprint({
+      imei: IMEI_FORWARD,
+      deviceTime: asSocket.timestamp,
+      fixTime: asSocket.timestamp,
+      latitude: asSocket.latitude,
+      longitude: asSocket.longitude,
+      speedKmh: asSocket.speedKmh,
+      attributes: asSocket.attributes,
+    });
+    await prisma.position.create({
+      data: {
+        deviceId: device.id,
+        vehicleId: device.vehicleId,
+        ts: asSocket.timestamp,
+        lat: asSocket.latitude,
+        lon: asSocket.longitude,
+        speedKmh: asSocket.speedKmh,
+        heading: asSocket.heading,
+        altitude: asSocket.altitude,
+        satellites: asSocket.satellites,
+        gpsValid: asSocket.gpsValid,
+        attributes: asSocket.attributes,
+        fingerprint: v1,
+        deviceTime: asSocket.timestamp,
+      },
+    });
+    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+  });
+
+  it('stores an unreported satellite count as unknown, and keeps the fix', async () => {
+    // The row can say "the protocol did not tell us" instead of inventing a zero.
+    expect(await writer.save(device, [forwardRecord({ sat: null })])).toBe(1);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(row.satellites).toBeNull();
+    expect(row.gpsValid).toBe(true);
+    expect(row.speedKmh).toBeCloseTo(90, 1);
+  });
+
+  it('stores a reported count of zero as no fix, with no speed', async () => {
+    expect(await writer.save(device, [forwardRecord({ sat: 0 })])).toBe(1);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(row.satellites).toBe(0);
+    expect(row.gpsValid).toBe(false);
+    expect(row.speedKmh).toBe(0);
+  });
+
+  it('stores valid = false as no fix even with satellites', async () => {
+    expect(await writer.save(device, [forwardRecord({ valid: false })])).toBe(1);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(row.satellites).toBe(9);
+    expect(row.gpsValid).toBe(false);
+    expect(row.speedKmh).toBe(0);
+  });
+
+  it('writes the v2 identity, and one row for one record', async () => {
+    expect(await writer.save(device, [socketRecord()])).toBe(1);
+    const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
+    expect(row.fingerprint.startsWith('v2:')).toBe(true);
+    expect(row.fingerprint).toHaveLength(67);
   });
 });

@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import {
   AttributeValue,
   NormalizedPosition,
-  canonicalAttributes,
+  identityAttributes,
   isUnverifiedFingerprint,
+  isV2Fingerprint,
   positionFingerprint,
+  positionFingerprintV2,
   previousPositionFingerprint,
-  unverifiedIdentityHash,
+  unverifiedIdentityBody,
 } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
@@ -74,7 +76,7 @@ export class PositionWriter {
         satellites: p.satellites,
         gpsValid: p.gpsValid,
         attributes: p.attributes as Prisma.InputJsonObject,
-        fingerprint: p.fingerprint ?? positionFingerprint(identity(device, p)),
+        fingerprint: p.fingerprint ?? positionFingerprintV2(identity(device, p)),
         // Both times, as the identity hashed them. The device time was hashed but never stored before
         // 0026, which is why a row with two different times could not be explained later.
         deviceTime: p.deviceTime ?? p.timestamp,
@@ -102,7 +104,7 @@ export class PositionWriter {
   private async withoutLegacyDuplicates(device: KnownDevice, records: IngestRecord[]): Promise<IngestRecord[]> {
     const legacy = await this.prisma.position.findMany({
       where: { deviceId: device.id, ts: { in: records.map((r) => r.timestamp) } },
-      select: { fingerprint: true, ts: true, lat: true, lon: true, speedKmh: true, attributes: true },
+      select: { fingerprint: true, ts: true, deviceTime: true, lat: true, lon: true, speedKmh: true, attributes: true },
     });
     if (legacy.length === 0) return records;
     const byTime = new Map<number, typeof legacy>();
@@ -115,28 +117,45 @@ export class PositionWriter {
     return records.filter((record) => {
       const group = byTime.get(record.timestamp.getTime());
       if (!group) return true;
-      let previous: string | undefined;
-      let verified: string | undefined;
+      let arrivingV2: string | undefined;
+      let arrivingV1Seven: string | undefined;
+      let arrivingV1Six: string | undefined;
+      const v2 = () => (arrivingV2 ??= positionFingerprintV2(identity(device, record)));
+      const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
+      const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
       return !group.some((row) => {
         // A six-place digest alone cannot distinguish adjacent fixes.
         if (!sameContent(row, record)) return false;
         if (row.fingerprint === 'legacy') return true;
+        // A row that already holds a v2 identity is compared with the rule that wrote it.
+        if (isV2Fingerprint(row.fingerprint)) return row.fingerprint === v2();
         // An unverified row assumed a device time it never recorded. A record that arrives with the
         // same content may carry a different one, and the two cannot be told apart from what is
         // stored, so the record is kept: the row is only a duplicate when the arriving record proves
-        // the assumption the row made, which is when its own verified hash equals the row's body.
+        // the assumption the row made, which is when its own identity equals the row's body. The body
+        // may be a v1 hash (written before v2) or a v2 one, so both are checked.
         if (isUnverifiedFingerprint(row.fingerprint)) {
-          verified ??= positionFingerprint(identity(device, record));
-          return unverifiedIdentityHash(row.fingerprint) === verified;
+          const body = unverifiedIdentityBody(row.fingerprint);
+          return body === v2() || body === v1Seven();
         }
-        previous ??= previousPositionFingerprint(identity(device, record));
-        return row.fingerprint === previous;
+        // A row written before v2, by either path. Two ways to prove it is this record: its own
+        // content reconstructs its own hash (a v1 row of exactly this content, whichever attributes
+        // that path used), or the arriving record reconstructs it (same path, same attribute set).
+        if (v1HashesOfRow(device, row).includes(row.fingerprint)) return true;
+        return row.fingerprint === v1Seven() || row.fingerprint === v1Six();
       });
     });
   }
 }
 
-/** True when a stored row and an incoming record describe the same moment of the same vehicle. */
+/**
+ * True when a stored row and an incoming record describe the same moment of the same vehicle.
+ *
+ * Only the attributes the identity itself uses are compared. Comparing every attribute made a row
+ * written by the device socket (raw `io_*` keys, `eventIoId`) look different from the same record
+ * forwarded by Traccar (readable names, `gsmSignal`), so the duplicate check missed exactly the
+ * duplicate the fingerprint check was already missing.
+ */
 function sameContent(
   row: { lat: number; lon: number; speedKmh: number; attributes: unknown },
   record: IngestRecord,
@@ -144,8 +163,8 @@ function sameContent(
   if (row.lat.toFixed(7) !== record.latitude.toFixed(7)) return false;
   if (row.lon.toFixed(7) !== record.longitude.toFixed(7)) return false;
   if (row.speedKmh.toFixed(3) !== record.speedKmh.toFixed(3)) return false;
-  const stored = canonicalAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
-  return stored === canonicalAttributes(record.attributes);
+  const stored = identityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
+  return stored === identityAttributes(record.attributes);
 }
 
 function identity(device: KnownDevice, record: IngestRecord) {
@@ -158,4 +177,27 @@ function identity(device: KnownDevice, record: IngestRecord) {
     speedKmh: record.speedKmh,
     attributes: record.attributes,
   };
+}
+
+/**
+ * The v1 hashes a stored row would carry, rebuilt from the row's own content.
+ *
+ * A row written before v2 hashed every attribute, and the two ingest paths did not use the same
+ * attribute names. Rebuilding from the row's own attributes is therefore the only way to recognise a
+ * v1 row from the other path: the arriving record cannot reproduce that hash, but the row can.
+ */
+function v1HashesOfRow(
+  device: KnownDevice,
+  row: { ts: Date; deviceTime: Date | null; lat: number; lon: number; speedKmh: number; attributes: unknown },
+): string[] {
+  const asStored = {
+    imei: device.imei,
+    deviceTime: row.deviceTime ?? row.ts,
+    fixTime: row.ts,
+    latitude: row.lat,
+    longitude: row.lon,
+    speedKmh: row.speedKmh,
+    attributes: (row.attributes ?? {}) as Record<string, AttributeValue>,
+  };
+  return [positionFingerprint(asStored), previousPositionFingerprint(asStored)];
 }

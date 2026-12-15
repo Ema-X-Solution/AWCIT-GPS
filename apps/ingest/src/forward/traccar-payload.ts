@@ -1,4 +1,4 @@
-import { AttributeValue, NormalizedPosition, positionFingerprint } from '@awcit/core';
+import { AttributeValue, NormalizedPosition, positionFingerprintV2, resolveFix } from '@awcit/core';
 
 /**
  * One position as Traccar sends it.
@@ -108,10 +108,15 @@ export function toForwardRecord(
   if (speedKnots < 0 || speedKnots > 1000) return 'bad-speed';
 
   const raw = position.attributes ?? {};
-  const satellites = num(raw.sat) ?? 0;
-  const valid = bool(position.valid) ?? true;
-  // Same rule as the device socket: no fix means no marker. A zero coordinate is "no fix" too.
-  const gpsValid = valid && satellites > 0 && !(latitude === 0 && longitude === 0);
+  // A protocol that does not report a satellite count forwards no `sat` at all. That is an unknown,
+  // not a zero: reading it as zero threw away every record from such a protocol.
+  const satellites = num(raw.sat) ?? null;
+  // A missing `valid` is not a claim either way. It used to be read as `true`, which hid the case
+  // where Traccar forwards neither flag nor count.
+  const valid = bool(position.valid);
+  // The same rule the device socket applies, from packages/core: a zero count is no fix, an unknown
+  // count is not a zero, (0, 0) is never a position, and speed is only kept for a usable fix.
+  const fix = resolveFix({ latitude, longitude, speedKmh: speedKnots * KNOTS_TO_KMH, satellites, valid });
 
   const attributes: Record<string, AttributeValue> = {};
   const ignition = bool(raw.ignition);
@@ -135,13 +140,15 @@ export function toForwardRecord(
     deviceTime: new Date(deviceTime),
     // One identity for both ingest paths, defined in packages/core so the socket and the forwarder
     // cannot drift apart.
-    fingerprint: positionFingerprint({
+    // The v2 identity hashes the same speed the row stores, and only the attributes both paths agree
+    // on, so the socket and the forwarder key one record the same way.
+    fingerprint: positionFingerprintV2({
       imei,
       deviceTime: new Date(deviceTime),
       fixTime: new Date(fixTime),
       latitude,
       longitude,
-      speedKmh: speedKnots * KNOTS_TO_KMH,
+      speedKmh: fix.speedKmh,
       attributes,
     }),
     // 0 means Traccar had not stored the row yet when it forwarded it.
@@ -154,9 +161,9 @@ export function toForwardRecord(
       longitude,
       altitude: num(position.altitude) ?? 0,
       heading: Math.round(num(position.course) ?? 0) % 360,
-      satellites,
-      speedKmh: speedKnots * KNOTS_TO_KMH,
-      gpsValid,
+      satellites: fix.satellites,
+      speedKmh: fix.speedKmh,
+      gpsValid: fix.gpsValid,
       attributes,
     },
   };
