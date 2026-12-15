@@ -1,4 +1,4 @@
-import { NormalizedPosition } from '@awcit/core';
+import { NormalizedPosition, resolveFix } from '@awcit/core';
 import { mapIo } from './io-map';
 
 export const CODEC_8 = 0x08;
@@ -61,11 +61,15 @@ export function parseRecords(codec: number, body: Buffer, count: number): Normal
       }
     }
 
-    const gpsValid = satellites > 0 && !(latitude === 0 && longitude === 0);
+    // One rule for both ingest paths, in packages/core: a zero count is no fix, speed is only kept
+    // for a usable fix, and the placeholder (0, 0) is never a position.
+    const fix = resolveFix({ latitude, longitude, speedKmh, satellites });
     records.push({
-      timestamp, latitude, longitude, altitude, heading, satellites,
-      speedKmh: gpsValid ? speedKmh : 0,
-      gpsValid, attributes,
+      timestamp, latitude, longitude, altitude, heading,
+      satellites: fix.satellites,
+      speedKmh: fix.speedKmh,
+      gpsValid: fix.gpsValid,
+      attributes,
     });
   }
   return records;

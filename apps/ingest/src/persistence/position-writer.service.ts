@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import {
   AttributeValue,
   NormalizedPosition,
-  canonicalAttributes,
+  identityAttributes,
   isUnverifiedFingerprint,
+  isV2Fingerprint,
   positionFingerprint,
+  positionFingerprintV2,
   previousPositionFingerprint,
-  unverifiedIdentityHash,
+  unverifiedIdentityBody,
+  v1AttributeMap,
+  PRESERVED_ATTRIBUTES_KEY,
 } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
@@ -54,13 +58,21 @@ export class PositionWriter {
         );
       }
     }
-    const fresh = await this.withoutLegacyDuplicates(device, records);
+    const { fresh: deduped, enrich } = await this.withoutLegacyDuplicates(device, records);
+    // Two records in one batch that share an identity are one row. The second is dropped by the
+    // conflict, so its sensors are merged into the first here, before the insert: a same-batch pair
+    // never depends on a row that is not in the database yet.
+    const fresh = mergeBatchAttributes(device, deduped);
     const proven = records.filter((r) => r.traccarPositionId !== null && r.traccarPositionId !== undefined);
     // The rows and their receipts go in one transaction, and the receipt is never written on its own.
     // A receipt says "we hold this Traccar position" and it is what authorises Traccar's retention to
     // delete its copy: written before the insert, or after an insert that failed, it would authorise the
     // deletion of the only copy there is.
-    const statements: Prisma.PrismaPromise<{ count: number }>[] = [this.prisma.position.createMany({
+    // One transaction for the rows, their receipts and the attribute merges. The merge is not a
+    // follow-up: a crash between an insert and a merge would leave a row that lost its sensors with
+    // nothing left to notice it, so both commit together or neither does.
+    type Tx = Prisma.TransactionClient;
+    const statements: Array<(tx: Tx) => Prisma.PrismaPromise<unknown>> = [(tx) => tx.position.createMany({
       skipDuplicates: true,
       data: fresh.map((p) => ({
         deviceId: device.id,
@@ -74,7 +86,7 @@ export class PositionWriter {
         satellites: p.satellites,
         gpsValid: p.gpsValid,
         attributes: p.attributes as Prisma.InputJsonObject,
-        fingerprint: p.fingerprint ?? positionFingerprint(identity(device, p)),
+        fingerprint: p.fingerprint ?? positionFingerprintV2(identity(device, p)),
         // Both times, as the identity hashed them. The device time was hashed but never stored before
         // 0026, which is why a row with two different times could not be explained later.
         deviceTime: p.deviceTime ?? p.timestamp,
@@ -84,7 +96,7 @@ export class PositionWriter {
     if (proven.length > 0) {
       // A duplicate is exactly the case the replay cursor cannot prove, so the ones this batch found
       // already stored are receipted as well: they are in this database, which is the claim.
-      statements.push(this.prisma.traccarReceipt.createMany({
+      statements.push((tx) => tx.traccarReceipt.createMany({
         skipDuplicates: true,
         data: proven.map((r) => ({
           deviceId: device.id,
@@ -94,17 +106,104 @@ export class PositionWriter {
         })),
       }));
     }
-    const [inserted] = await this.prisma.$transaction(statements);
-    return inserted.count;
+    // A record the socket delivered carries sensors the forward path never sees (odometer, battery
+    // current, a digital input). When that record is a duplicate of a row already stored, its own
+    // values would be lost, so the keys the row lacks are filled in, in the same transaction as the
+    // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
+    const enrichFrom = statements.length;
+    for (const e of enrich) statements.push((tx) => this.mergeAttributes(tx, device, e.ts, e.fingerprint, e.attributes));
+    // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
+    // rows another writer stored first. The last one used to run after the commit, which left a window:
+    // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
+    // of the same transaction, so either the row and its sensors commit together or neither does.
+    const inserted = await this.prisma.$transaction(async (tx) => {
+      const results: unknown[] = [];
+      for (const statement of statements) results.push(await statement(tx));
+      // Every record of the batch is merged into its row by an upsert in this same transaction. For a
+      // row this batch just inserted the statement changes nothing (the attributes are already there);
+      // for a row another writer holds it waits on that writer's lock and then fills the keys the row
+      // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
+      for (const p of fresh) await this.upsertAndMerge(tx, device, p);
+      return (results[0] as { count: number }).count;
+    }, { timeout: 30000 });
+    return inserted;
+  }
+
+  /**
+   * Store the record, or merge it into the row another writer stored first, in one statement.
+   *
+   * This is the case a plain insert cannot finish: the conflict says another writer holds this identity,
+   * and a merge issued as a separate statement could run before that writer's insert commits, find no
+   * row, and lose the sensors for good. An upsert waits on the other transaction's lock and then merges
+   * the same row, so there is no window and no queue.
+   */
+  private upsertAndMerge(
+    tx: Prisma.TransactionClient,
+    device: KnownDevice,
+    p: IngestRecord,
+  ): Prisma.PrismaPromise<number> {
+    const attributes = JSON.stringify(p.attributes);
+    return tx.$executeRaw`
+      INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                             gps_valid, attributes, fingerprint, device_time, traccar_position_id)
+      VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
+              ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
+              ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identity(device, p))},
+              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null})
+      ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
+         SET attributes = EXCLUDED.attributes || positions.attributes
+                          || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  WHEN positions.fingerprint LIKE 'v2:%'
+                                    OR positions.fingerprint LIKE 'unverified:%'
+                                  THEN '{}'::jsonb
+                                  ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, positions.attributes) END`;
+  }
+
+  /**
+   * Add the attribute keys a stored row lacks, and keep the map its own hash was built from.
+   *
+   * The stored side wins every key both carry, so a merge adds evidence and never rewrites it. The
+   * first merge also keeps the row's original map under `v1Attributes`, because a v1 hash was built
+   * over that map: without the copy the row could no longer prove its own identity and a resend would
+   * be stored a second time. The key is outside the identity's attribute list, so a v2 identity is
+   * unaffected, and the stored fingerprint is never rewritten.
+   */
+  private mergeAttributes(
+    db: Prisma.TransactionClient | PrismaService,
+    device: KnownDevice,
+    ts: Date,
+    fingerprint: string,
+    attributes: Record<string, AttributeValue>,
+  ): Prisma.PrismaPromise<number> {
+    return db.$executeRaw`
+      UPDATE positions
+         SET attributes = ${JSON.stringify(attributes)}::jsonb || attributes
+                          || CASE WHEN attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                  THEN '{}'::jsonb
+                                  WHEN fingerprint LIKE 'v2:%' OR fingerprint LIKE 'unverified:%'
+                                  THEN '{}'::jsonb
+                                  ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, attributes) END
+       WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
   }
 
   /** One indexed batch lookup for both historical encodings. */
-  private async withoutLegacyDuplicates(device: KnownDevice, records: IngestRecord[]): Promise<IngestRecord[]> {
+  private async withoutLegacyDuplicates(
+    device: KnownDevice,
+    records: IngestRecord[],
+  ): Promise<{
+    fresh: IngestRecord[];
+    enrich: Array<{ ts: Date; fingerprint: string; attributes: Record<string, AttributeValue> }>;
+  }> {
     const legacy = await this.prisma.position.findMany({
       where: { deviceId: device.id, ts: { in: records.map((r) => r.timestamp) } },
-      select: { fingerprint: true, ts: true, lat: true, lon: true, speedKmh: true, attributes: true },
+      select: {
+        fingerprint: true, ts: true, deviceTime: true, lat: true, lon: true, speedKmh: true,
+        gpsValid: true, attributes: true,
+      },
     });
-    if (legacy.length === 0) return records;
+    const enrich: Array<{ ts: Date; fingerprint: string; attributes: Record<string, AttributeValue> }> = [];
+    if (legacy.length === 0) return { fresh: records, enrich };
     const byTime = new Map<number, typeof legacy>();
     for (const row of legacy) {
       const time = row.ts.getTime();
@@ -112,40 +211,74 @@ export class PositionWriter {
       if (group) group.push(row);
       else byTime.set(time, [row]);
     }
-    return records.filter((record) => {
+    const fresh = records.filter((record) => {
       const group = byTime.get(record.timestamp.getTime());
       if (!group) return true;
-      let previous: string | undefined;
-      let verified: string | undefined;
-      return !group.some((row) => {
+      let arrivingV2: string | undefined;
+      let arrivingV1Seven: string | undefined;
+      let arrivingV1Six: string | undefined;
+      const v2 = () => (arrivingV2 ??= positionFingerprintV2(identity(device, record)));
+      const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
+      const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
+      const matched = group.find((row) => {
         // A six-place digest alone cannot distinguish adjacent fixes.
         if (!sameContent(row, record)) return false;
         if (row.fingerprint === 'legacy') return true;
+        // A row that already holds a v2 identity is compared with the rule that wrote it.
+        if (isV2Fingerprint(row.fingerprint)) return row.fingerprint === v2();
         // An unverified row assumed a device time it never recorded. A record that arrives with the
         // same content may carry a different one, and the two cannot be told apart from what is
         // stored, so the record is kept: the row is only a duplicate when the arriving record proves
-        // the assumption the row made, which is when its own verified hash equals the row's body.
+        // the assumption the row made, which is when its own identity equals the row's body. The body
+        // may be a v1 hash (written before v2) or a v2 one, so both are checked.
         if (isUnverifiedFingerprint(row.fingerprint)) {
-          verified ??= positionFingerprint(identity(device, record));
-          return unverifiedIdentityHash(row.fingerprint) === verified;
+          const body = unverifiedIdentityBody(row.fingerprint);
+          return body === v2() || body === v1Seven();
         }
-        previous ??= previousPositionFingerprint(identity(device, record));
-        return row.fingerprint === previous;
+        // A row written before v2, by either path. Two ways to prove it is this record: its own
+        // content reconstructs its own hash (a v1 row of exactly this content, whichever attributes
+        // that path used), or the arriving record reconstructs it (same path, same attribute set).
+        //
+        // The self-rebuild proves what the row is, not what arrived: the row's hash was built from the
+        // row's own device time, so a record that carries a different one is a different record even
+        // when everything else matches. Without this guard a v1 row swallowed a record whose device
+        // time had moved, and the receipt written for the excluded record told retention it could
+        // delete Traccar's copy of a record we do not hold.
+        if (v1HashesOfRow(device, row).includes(row.fingerprint)) {
+          return (row.deviceTime ?? row.ts).getTime() === (record.deviceTime ?? record.timestamp).getTime();
+        }
+        return row.fingerprint === v1Seven() || row.fingerprint === v1Six();
       });
+      if (!matched) return true;
+      const extra = missingAttributes(matched.attributes, record.attributes);
+      if (extra) enrich.push({ ts: matched.ts, fingerprint: matched.fingerprint, attributes: extra });
+      return false;
     });
+    return { fresh, enrich };
   }
 }
 
-/** True when a stored row and an incoming record describe the same moment of the same vehicle. */
+/**
+ * True when a stored row and an incoming record describe the same moment of the same vehicle.
+ *
+ * Only the attributes the identity itself uses are compared. Comparing every attribute made a row
+ * written by the device socket (raw `io_*` keys, `eventIoId`) look different from the same record
+ * forwarded by Traccar (readable names, `gsmSignal`), so the duplicate check missed exactly the
+ * duplicate the fingerprint check was already missing.
+ */
 function sameContent(
-  row: { lat: number; lon: number; speedKmh: number; attributes: unknown },
+  row: { lat: number; lon: number; speedKmh: number; gpsValid: boolean; attributes: unknown },
   record: IngestRecord,
 ): boolean {
   if (row.lat.toFixed(7) !== record.latitude.toFixed(7)) return false;
   if (row.lon.toFixed(7) !== record.longitude.toFixed(7)) return false;
   if (row.speedKmh.toFixed(3) !== record.speedKmh.toFixed(3)) return false;
-  const stored = canonicalAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
-  return stored === canonicalAttributes(record.attributes);
+  // A v1 hash never carried the fix, so a row written before v2 cannot prove it either. Comparing it
+  // here is what stops a valid record being swallowed by an invalid row at the same instant, which is
+  // the case a v1 row could not tell apart on its own.
+  if (row.gpsValid !== record.gpsValid) return false;
+  const stored = identityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
+  return stored === identityAttributes(record.attributes);
 }
 
 function identity(device: KnownDevice, record: IngestRecord) {
@@ -156,6 +289,74 @@ function identity(device: KnownDevice, record: IngestRecord) {
     latitude: record.latitude,
     longitude: record.longitude,
     speedKmh: record.speedKmh,
+    gpsValid: record.gpsValid,
     attributes: record.attributes,
   };
+}
+
+/**
+ * The v1 hashes a stored row would carry, rebuilt from the row's own content.
+ *
+ * A row written before v2 hashed every attribute, and the two ingest paths did not use the same
+ * attribute names. Rebuilding from the row's own attributes is therefore the only way to recognise a
+ * v1 row from the other path: the arriving record cannot reproduce that hash, but the row can.
+ */
+function v1HashesOfRow(
+  device: KnownDevice,
+  row: { ts: Date; deviceTime: Date | null; lat: number; lon: number; speedKmh: number; attributes: unknown },
+): string[] {
+  const asStored = {
+    imei: device.imei,
+    deviceTime: row.deviceTime ?? row.ts,
+    fixTime: row.ts,
+    latitude: row.lat,
+    longitude: row.lon,
+    speedKmh: row.speedKmh,
+    // The map the row's hash was built from, which enrichment preserves: without it an enriched row
+    // could not reconstruct its own identity and a resend would be stored a second time.
+    attributes: v1AttributeMap((row.attributes ?? {}) as Record<string, AttributeValue>),
+  };
+  return [positionFingerprint(asStored), previousPositionFingerprint(asStored)];
+}
+
+/**
+ * The attribute keys the arriving record has and the stored row does not.
+ *
+ * Only the missing ones: a key both carry keeps the value the row already holds, so a merge can add
+ * evidence but never rewrite it. Returns null when there is nothing to add.
+ */
+function missingAttributes(
+  stored: unknown,
+  incoming: Record<string, AttributeValue> | undefined,
+): Record<string, AttributeValue> | null {
+  if (!incoming) return null;
+  const have = (stored ?? {}) as Record<string, AttributeValue>;
+  const extra: Record<string, AttributeValue> = {};
+  for (const [key, value] of Object.entries(incoming)) {
+    if (!(key in have) && value !== null && value !== undefined) extra[key] = value;
+  }
+  return Object.keys(extra).length > 0 ? extra : null;
+}
+
+/**
+ * Merge the sensors of same-batch records that share one identity.
+ *
+ * The insert keeps the first and the conflict drops the rest, so a second record's own attribute keys
+ * are copied into the first when it lacks them. Values the first already holds are kept.
+ */
+function mergeBatchAttributes(device: KnownDevice, records: IngestRecord[]): IngestRecord[] {
+  const out: IngestRecord[] = [];
+  const at = new Map<string, number>();
+  for (const record of records) {
+    const key = `${record.timestamp.getTime()}|${record.fingerprint ?? positionFingerprintV2(identity(device, record))}`;
+    const seen = at.get(key);
+    if (seen === undefined) {
+      at.set(key, out.length);
+      out.push(record);
+      continue;
+    }
+    const extra = missingAttributes(out[seen].attributes, record.attributes);
+    if (extra) out[seen] = { ...out[seen], attributes: { ...out[seen].attributes, ...extra } };
+  }
+  return out;
 }

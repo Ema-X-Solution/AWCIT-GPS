@@ -1,4 +1,4 @@
-import { positionFingerprint } from '@awcit/core';
+import { positionFingerprint, positionFingerprintV2 } from '@awcit/core';
 import { parseForwardBody, toForwardRecord, TraccarForwardBody } from '../src/forward/traccar-payload';
 
 /** Exactly what Traccar 6.18.1 posts with forward.type=json, captured from a simulated FMB920. */
@@ -138,5 +138,114 @@ describe('the dedupe fingerprint', () => {
     const a = positionFingerprint(base);
     const b = positionFingerprint({ ...base, latitude: 24.72, longitude: 46.68 });
     expect(a).not.toBe(b);
+  });
+});
+
+/**
+ * The validity matrix, on the path that had the defect. Each case is a body Traccar really sends for a
+ * protocol that does or does not report satellites.
+ */
+describe('validity on the forward path', () => {
+  const position = (patch: Record<string, unknown>) => ({
+    ...captured,
+    position: { ...captured.position, ...patch } as NonNullable<TraccarForwardBody['position']>,
+  });
+  const attributesWithout = (...keys: string[]) => {
+    const attributes = { ...captured.position?.attributes };
+    for (const key of keys) delete attributes[key];
+    return attributes;
+  };
+
+  it('keeps a record whose protocol sends no satellite count', () => {
+    const { records, rejected } = parseForwardBody(position({ attributes: attributesWithout('sat') }));
+    expect(rejected).toEqual([]);
+    expect(records[0].position.gpsValid).toBe(true);
+    expect(records[0].position.satellites).toBeNull();
+    // Same speed the device reported: a valid fix keeps its speed.
+    expect(records[0].position.speedKmh).toBeCloseTo(60, 1);
+  });
+
+  it('keeps a record that sends neither a satellite count nor a validity flag', () => {
+    const { records } = parseForwardBody(position({
+      attributes: attributesWithout('sat'),
+      valid: undefined,
+    }));
+    expect(records[0].position.gpsValid).toBe(true);
+    expect(records[0].position.satellites).toBeNull();
+  });
+
+  it('treats a reported count of zero as no fix, and keeps no speed for it', () => {
+    const { records } = parseForwardBody(position({ attributes: { ...captured.position?.attributes, sat: 0 } }));
+    expect(records[0].position.gpsValid).toBe(false);
+    expect(records[0].position.satellites).toBe(0);
+    expect(records[0].position.speedKmh).toBe(0);
+  });
+
+  it('treats valid = false as no fix even with satellites', () => {
+    const { records } = parseForwardBody(position({ valid: false }));
+    expect(records[0].position.gpsValid).toBe(false);
+    expect(records[0].position.satellites).toBe(9);
+    expect(records[0].position.speedKmh).toBe(0);
+  });
+
+  it('does not accept the (0, 0) placeholder as a position', () => {
+    const { records } = parseForwardBody(position({ latitude: 0, longitude: 0 }));
+    expect(records[0].position.gpsValid).toBe(false);
+    expect(records[0].position.speedKmh).toBe(0);
+  });
+
+  it('rejects a coordinate that is not on earth before any of this', () => {
+    // The adapter is the first gate: an out-of-range record never reaches resolveFix, and the caller
+    // gets a reason it can count.
+    for (const patch of [{ longitude: -190 }, { latitude: 91 }, { latitude: -90.5 }]) {
+      const { records, rejected } = parseForwardBody(position(patch));
+      expect(records).toEqual([]);
+      expect(rejected[0].reason).toBe('bad-coordinates');
+    }
+  });
+
+  it('rejects a coordinate that is not a number at all', () => {
+    // JSON cannot carry NaN or Infinity, so what a payload really carries is a string or null.
+    for (const patch of [{ latitude: 'NaN' }, { longitude: null }, { latitude: '24.7' }]) {
+      const { records, rejected } = parseForwardBody(position(patch));
+      expect(records).toEqual([]);
+      expect(rejected[0].reason).toBe('bad-coordinates');
+    }
+  });
+});
+
+describe('the v2 identity on the forward path', () => {
+  it('hashes only the attributes both paths agree on', () => {
+    const forwarded = parseForwardBody(captured).records[0];
+    const identity = {
+      imei: forwarded.imei,
+      deviceTime: forwarded.deviceTime as Date,
+      fixTime: forwarded.position.timestamp,
+      latitude: forwarded.position.latitude,
+      longitude: forwarded.position.longitude,
+      speedKmh: forwarded.position.speedKmh,
+      attributes: forwarded.position.attributes,
+    };
+    expect(forwarded.fingerprint).toBe(positionFingerprintV2(identity));
+    // The same record as the device socket would describe it: raw IO ids, no gsmSignal.
+    const asSocket = {
+      ...identity,
+      attributes: {
+        eventIoId: 239,
+        io_113: 85,
+        io_239: 1,
+        io_240: 1,
+        io_66: 12400,
+        io_67: 4100,
+        batteryLevelPct: 85,
+        batteryVoltageMv: 4100,
+        externalVoltageMv: 12400,
+        ignition: true,
+        movement: true,
+      },
+    };
+    expect(forwarded.fingerprint).toBe(positionFingerprintV2(asSocket));
+    // And the v1 value it would have had, which is what a pre-v2 row still holds.
+    expect(forwarded.fingerprint).not.toBe(positionFingerprint(identity));
   });
 });

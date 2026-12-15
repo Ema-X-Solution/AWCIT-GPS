@@ -37,6 +37,9 @@ const samplesPath = arg('samples', null);
 const startLat = Number(arg('lat', 24.7136));
 const startLon = Number(arg('lon', 46.6753));
 const speedKmh = Number(arg('speed', 60));
+// The satellite count the packet carries. Defined once so the samples cannot claim a different fix
+// from the one the device actually put on the wire.
+const SATS = 9;
 
 function crc16(buf) {
   let crc = 0;
@@ -74,7 +77,7 @@ function buildPacket(records) {
       c(rec.lat),
       w(10, 2),
       w(rec.heading ?? 45, 2),
-      Buffer.from([9]),
+      Buffer.from([SATS]),
       w(Math.round(rec.speed), 2),
       w(0, 2),
       w(2, 2),
@@ -144,7 +147,7 @@ function startDevice(index) {
         const now = Date.now();
         for (let t = now - bufferedS * 1000; t < now; t += intervalS * 1000) {
           pending.push({ ts: t, lat, lon, speed: speedKmh, heading });
-          samples.write(`${JSON.stringify({ imei, ts: t, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, attrs: SENT_ATTRS })}\n`);
+          samples.write(`${JSON.stringify({ imei, ts: t, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, sats: SATS, attrs: SENT_ATTRS })}\n`);
           stats.sent++;
         }
         sendPending();
@@ -156,12 +159,20 @@ function startDevice(index) {
         lon += (step * Math.sin((heading * Math.PI) / 180)) / (111320 * Math.cos((lat * Math.PI) / 180));
         const now = Date.now();
         pending.push({ ts: now, lat, lon, speed: speedKmh, heading });
-        samples.write(`${JSON.stringify({ imei, ts: now, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, attrs: SENT_ATTRS })}\n`);
+        samples.write(`${JSON.stringify({ imei, ts: now, lat: Number(lat.toFixed(7)), lon: Number(lon.toFixed(7)), kmh: speedKmh, heading, sats: SATS, attrs: SENT_ATTRS })}\n`);
         stats.sent++;
         sendPending();
       }, intervalS * 1000);
     }
-    stats.acked++;
+    // A Teltonika acknowledgement is a four-byte frame, three zero bytes and the number of records
+    // acknowledged. The login answer is a single byte. Counting TCP data events counted both, and
+    // counted a reconnect handshake as an acknowledged record.
+    for (let i = 0; i + 3 < d.length; i++) {
+      if (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 0) {
+        stats.acked += d[i + 3];
+        i += 3;
+      }
+    }
   });
   socket.on('close', () => {
     sockets.delete(socket);

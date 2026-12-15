@@ -21,6 +21,12 @@ export interface PositionIdentity {
   longitude: number;
   /** Device speed in km/h. */
   speedKmh: number;
+  /**
+   * Whether the record has a usable fix. Part of the identity because the rule that decides it is the
+   * same on both paths, and because two records at one instant with the same zero speed but different
+   * fixes (no satellites against nine) are different records: one has a position and one does not.
+   */
+  gpsValid?: boolean;
   attributes?: Record<string, AttributeValue>;
 }
 
@@ -37,7 +43,111 @@ export function canonicalAttributes(attributes: Record<string, AttributeValue> |
   return entries.map(([key, value]) => `${key}=${String(value)}`).join(',');
 }
 
-/** sha256 over the record's content, as hex. */
+/**
+ * The attributes both ingest paths derive from the same device bytes, and therefore the only ones an
+ * identity may hash.
+ *
+ * The two paths do not describe one record the same way. The device socket keeps every IO element
+ * under its raw id (`io_239`) next to the readable name, and adds `eventIoId`. The Traccar forward
+ * keeps only the readable names, and adds `gsmSignal`, which it takes from a field of its own decoder
+ * (`rssi`) that the socket never sees. Hashing every attribute therefore splits one record into two
+ * identities, which is the duplicate the v2 identity exists to stop.
+ *
+ * This list is the intersection: each name is produced by both paths, from the same IO element, in the
+ * same unit. Everything else (a raw `io_*` key, `eventIoId`, `gsmSignal`, a sensor only one decoder
+ * translates) stays in the stored attributes for analysis and stays out of the identity.
+ *
+ * `movement` was in this list and is not any more. Measured against Traccar 6.18.1 on a Codec 8E packet
+ * with no IO elements at all: Traccar stores `"motion": true` from its own motion detection, so the
+ * forward path reported a value the device never sent and the socket path did not, and one record became
+ * two rows again. A field a server can synthesise is not evidence of what the device said.
+ *
+ * A record that differs only outside this list is the same record: same device, same instant, same
+ * position, same speed, and every IO value both paths agree on. A record that differs in any field
+ * inside it is a different record, and so is one that differs in position, speed or time.
+ *
+ * Presence is part of the value. A key one path reports and the other does not is a difference, not an
+ * absence to skip: `ignition=true` and no `ignition` at all hash differently. That is deliberate, and
+ * it is the safe direction. Both decoders derive these five keys from the same IO elements, so they
+ * agree on presence whenever the device sent the element. If they ever disagree, the record is stored
+ * twice, which is visible and repairable; treating the missing key as equal would instead merge two
+ * records and lose one without a trace.
+ *
+ * What the identity does not cover, and where it lives instead: `eventIoId` and the raw `io_*` keys
+ * are diagnostics only the device socket can see, because Traccar forwards neither. Two records that
+ * agree on device, times, position, speed and these five values are one record even if their event ids
+ * differ. Nothing is lost when that happens: the socket writes every packet's bytes to `raw_packets`
+ * before any record is stored (apps/ingest/src/processing/frame-handler.service.ts), so the event id
+ * and the raw IO of a record that was treated as a duplicate are still on file, and the row that is
+ * kept carries the richer of the two attribute maps.
+ */
+export const IDENTITY_ATTRIBUTES = [
+  'batteryLevelPct',
+  'batteryVoltageMv',
+  'externalVoltageMv',
+  'ignition',
+] as const;
+
+/**
+ * The identity-relevant part of an attribute map, in the same canonical form as `canonicalAttributes`.
+ *
+ * Only the keys in `IDENTITY_ATTRIBUTES` are read. An absent key is not the same as a key with a
+ * value: absence is a state of its own and hashes differently, which is what keeps two different
+ * records apart when one of them simply did not report the value.
+ */
+export function identityAttributes(attributes: Record<string, AttributeValue> | undefined): string {
+  if (!attributes) return '';
+  const kept: Record<string, AttributeValue> = {};
+  for (const key of IDENTITY_ATTRIBUTES) {
+    const value = attributes[key];
+    if (value !== null && value !== undefined) kept[key] = value;
+  }
+  return canonicalAttributes(kept);
+}
+
+/**
+ * Version prefix of the content identity the ingest writes today.
+ *
+ * The prefix is part of the stored value, so a row says which rule produced its identity without a
+ * second column, and a v1 row is never mistaken for a v2 one. Rows written before v2 keep their bare
+ * hex value and are still recognised: see `previousPositionFingerprint` and the legacy duplicate
+ * check in the writer.
+ */
+export const FINGERPRINT_V2_PREFIX = 'v2:';
+
+/**
+ * The content identity, v2: one value for one record whichever path delivered it.
+ *
+ * Same inputs as v1 (device, both times, position, speed) with one difference that matters: it hashes
+ * `identityAttributes`, not every attribute. The device time is part of it, so a record resent with a
+ * different device time is a different record rather than a silent overwrite.
+ */
+export function positionFingerprintV2(identity: PositionIdentity): string {
+  const canonical = [
+    identity.imei,
+    identity.deviceTime.toISOString(),
+    identity.fixTime.toISOString(),
+    identity.latitude.toFixed(7),
+    identity.longitude.toFixed(7),
+    identity.speedKmh.toFixed(3),
+    identity.gpsValid === false ? 'invalid' : 'valid',
+    identityAttributes(identity.attributes),
+  ].join('|');
+  return `${FINGERPRINT_V2_PREFIX}${createHash('sha256').update(canonical).digest('hex')}`;
+}
+
+export function isV2Fingerprint(fingerprint: string | null | undefined): boolean {
+  return typeof fingerprint === 'string' && fingerprint.startsWith(FINGERPRINT_V2_PREFIX);
+}
+
+/** The hex body of a v2 identity, or null when the value is not one. */
+export function v2FingerprintHash(fingerprint: string | null | undefined): string | null {
+  if (!isV2Fingerprint(fingerprint)) return null;
+  const hash = (fingerprint as string).slice(FINGERPRINT_V2_PREFIX.length);
+  return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
+}
+
+/** sha256 over the record's content, as hex. Read compatibility: v1 rows are still recognised. */
 export function positionFingerprint(identity: PositionIdentity): string {
   // Codec 8E stores coordinates in units of 1e-7 degrees.
   return hashPosition(identity, 7);
@@ -92,7 +202,45 @@ export function isUnverifiedFingerprint(fingerprint: string | null | undefined):
  * turns an assumption into a proof.
  */
 export function unverifiedIdentityHash(fingerprint: string | null | undefined): string | null {
-  if (!isUnverifiedFingerprint(fingerprint)) return null;
-  const hash = (fingerprint as string).slice(UNVERIFIED_IDENTITY_PREFIX.length);
+  const body = unverifiedIdentityBody(fingerprint);
+  if (body === null) return null;
+  const hash = isV2Fingerprint(body) ? body.slice(FINGERPRINT_V2_PREFIX.length) : body;
   return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
+}
+
+/**
+ * The identity an unverified row assumed, as the full body: a bare v1 hash, or `v2:` and a hash.
+ *
+ * The body is what an arriving record is compared against, version included: a row that assumed a v1
+ * identity and a record that now arrives as v2 are only the same record if the rule that produced
+ * each says so, which is a question for the writer, not for a string compare on the hash alone.
+ */
+export function unverifiedIdentityBody(fingerprint: string | null | undefined): string | null {
+  if (!isUnverifiedFingerprint(fingerprint)) return null;
+  return (fingerprint as string).slice(UNVERIFIED_IDENTITY_PREFIX.length);
+}
+
+/**
+ * The attribute map a v1 hash was built from.
+ *
+ * A v1 identity hashed every attribute, so a row's hash describes its content at the moment it was
+ * written. Enrichment adds keys a row lacked, which would leave the stored hash describing a map the
+ * row no longer holds, and then the row can neither prove itself nor be told from a different record.
+ * So the first enrichment keeps the original map under this key, and the reconstruction reads it.
+ *
+ * The key is outside `IDENTITY_ATTRIBUTES`, so it never enters a v2 identity, and the stored hash is
+ * never rewritten: what the row says about itself stays true.
+ */
+export const PRESERVED_ATTRIBUTES_KEY = 'v1Attributes';
+
+/** The attribute map a v1 hash was built from: the preserved copy when there is one. */
+export function v1AttributeMap(
+  attributes: Record<string, AttributeValue> | null | undefined,
+): Record<string, AttributeValue> {
+  const map = (attributes ?? {}) as Record<string, AttributeValue>;
+  const preserved = map[PRESERVED_ATTRIBUTES_KEY];
+  if (preserved && typeof preserved === 'object' && !Array.isArray(preserved)) {
+    return preserved as Record<string, AttributeValue>;
+  }
+  return map;
 }

@@ -8,10 +8,11 @@
   "scripts": {
     "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db",
     "build": "npm run build:libs && npm run build -w @awcit/ingest && npm run build -w @awcit/api",
-    "test": "npm run build:libs && npm test -ws --if-present",
+    "test": "npm run build:libs && npm run check:scripts && npm test -ws --if-present",
     "db:generate": "npm run generate -w @awcit/db",
     "db:migrate": "npm run migrate:deploy -w @awcit/db",
-    "check:architecture": "node scripts/check-architecture.mjs"
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:scripts": "node scripts/check-scripts.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "^19.0.0-beta.20"

@@ -141,7 +141,9 @@ model Position {
   speedKmh   Float    @map("speed_kmh")
   heading    Int
   altitude   Float
-  satellites Int
+  // Satellites in the fix. NULL means the protocol did not report a count, which is a different
+  // statement from a count of zero (no fix), and the two used to be stored as the same value.
+  satellites Int?
   gpsValid   Boolean  @map("gps_valid")
   attributes Json
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
