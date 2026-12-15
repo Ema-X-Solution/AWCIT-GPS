@@ -59,6 +59,9 @@ const apply = process.argv.includes('--apply');
 const batchSize = Number(arg('batch', 500));
 const limit = Number(arg('limit', 0));
 const resume = arg('resume', null);
+// Test hook: hold the run between resolving and writing, so a test can change a queued row in that
+// window and watch the write phase refuse it.
+const pauseBeforeWrite = Number(arg('pause-before-write', 0));
 
 process.env.DATABASE_URL = databaseUrl;
 const { createPrisma } = require('@awcit/db');
@@ -66,6 +69,56 @@ const prisma = createPrisma();
 
 const runId = resume ?? `refp-${Date.now()}`;
 const started = Date.now();
+
+// Rollback mode: put every archived original back, exactly as it was, including a NULL original. The
+// archive is the only record of what a row held before this pass touched it, so the rollback reads
+// nothing else.
+const rollbackRun = arg('rollback', null);
+if (rollbackRun) {
+  const [{ exists }] = await prisma.$queryRawUnsafe(
+    `SELECT count(*)::int AS exists FROM information_schema.tables
+      WHERE table_name = 'position_fingerprint_archive'`,
+  );
+  if (Number(exists) === 0) throw new Error('no position_fingerprint_archive table: nothing to roll back');
+  const [{ archived }] = await prisma.$queryRawUnsafe(
+    `SELECT count(*)::int AS archived FROM position_fingerprint_archive WHERE run_id = $1`, rollbackRun,
+  );
+  if (Number(archived) === 0) throw new Error(`no archived rows for run ${rollbackRun}`);
+  let restored = 0;
+  let unmatched = 0;
+  const batch = 500;
+  // One statement per archived row, in one transaction per batch of archive ids.
+  const ids = await prisma.$queryRawUnsafe(
+    `SELECT id FROM position_fingerprint_archive WHERE run_id = $1 ORDER BY id`, rollbackRun,
+  );
+  for (let i = 0; i < ids.length; i += batch) {
+    const slice = ids.slice(i, i + batch).map((r) => Number(r.id));
+    restored += await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe(
+        `SELECT device_id, ts, fingerprint, new_fingerprint FROM position_fingerprint_archive WHERE id = ANY($1::bigint[])`,
+        slice,
+      );
+      let n = 0;
+      for (const row of rows) {
+        const touched = await tx.$executeRawUnsafe(
+          `UPDATE positions SET fingerprint = $1
+            WHERE device_id = $2 AND ts = $3 AND fingerprint IS NOT DISTINCT FROM $4`,
+          row.fingerprint, row.device_id, row.ts, row.new_fingerprint,
+        );
+        if (touched === 0) unmatched++;
+        n += touched;
+      }
+      return n;
+    });
+  }
+  const [{ nulls }] = await prisma.$queryRawUnsafe(
+    `SELECT count(*)::int AS nulls FROM position_fingerprint_archive WHERE run_id = $1 AND fingerprint IS NULL`, rollbackRun,
+  );
+  await prisma.$disconnect();
+  process.stdout.write(`${JSON.stringify({ rolledBack: rollbackRun, archived: Number(archived), restored, unmatched, nullOriginalsRestored: Number(nulls) }, null, 2)}\n`);
+  if (unmatched > 0) process.exitCode = 3;
+  process.exit(0);
+}
 
 /** Traccar's own copy of a position, in the shape the ingest normalises. */
 const traccarPositions = (ids) => {
@@ -203,6 +256,7 @@ const workDdl = (name) => [
   `CREATE TABLE IF NOT EXISTS ${name} (
      run_id text NOT NULL, id bigserial PRIMARY KEY, device_id uuid NOT NULL, ts timestamptz(3) NOT NULL,
      fingerprint text, class text, target text, verdict text, proof text, mismatch text,
+     content_hash text, visits integer NOT NULL DEFAULT 0,
      device_time timestamptz(3), fix_time timestamptz(3))`,
 ];
 const upgrade = (name) => [
@@ -211,11 +265,21 @@ const upgrade = (name) => [
   `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS verdict text`,
   `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS proof text`,
   `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS mismatch text`,
+  `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS content_hash text`,
+  `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS visits integer NOT NULL DEFAULT 0`,
   `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS device_time timestamptz(3)`,
   `ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS fix_time timestamptz(3)`,
 ];
 
 const WORK = 'position_refingerprint_work';
+
+/**
+ * The row's content, as a value the pass can compare later. The write phase refuses a row whose
+ * content changed after the snapshot: its fingerprint would no longer describe what is stored.
+ */
+const CONTENT_HASH = (alias) =>
+  `md5(${alias}.lat::text || '|' || ${alias}.lon::text || '|' || ${alias}.speed_kmh::text
+       || '|' || coalesce(${alias}.attributes::text, ''))`;
 const PROGRESS = 'position_refingerprint_progress';
 const ARCHIVE = 'position_fingerprint_archive';
 
@@ -228,7 +292,9 @@ if (apply) {
   await prisma.$executeRawUnsafe(`ALTER TABLE ${PROGRESS} ADD COLUMN IF NOT EXISTS phase text NOT NULL DEFAULT 'classify'`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${ARCHIVE} (
     id bigserial PRIMARY KEY, run_id text NOT NULL, device_id uuid NOT NULL, ts timestamptz(3) NOT NULL,
-    fingerprint text, reason text NOT NULL, archived_at timestamptz(3) NOT NULL DEFAULT now())`);
+    fingerprint text, new_fingerprint text, reason text NOT NULL,
+    archived_at timestamptz(3) NOT NULL DEFAULT now())`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS new_fingerprint text`);
 } else {
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS ${WORK}`);
   for (const sql of workDdl(WORK)) await prisma.$executeRawUnsafe(sql.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE'));
@@ -240,8 +306,8 @@ const [{ queued }] = await prisma.$queryRawUnsafe(
 );
 if (Number(queued) === 0) {
   await prisma.$executeRawUnsafe(
-    `INSERT INTO ${WORK} (run_id, device_id, ts, fingerprint)
-     SELECT $1, p.device_id, p.ts, p.fingerprint FROM positions p
+    `INSERT INTO ${WORK} (run_id, device_id, ts, fingerprint, content_hash)
+     SELECT $1, p.device_id, p.ts, p.fingerprint, ${CONTENT_HASH('p')} FROM positions p
       ORDER BY p.ts, p.device_id, coalesce(p.fingerprint, '')`, runId,
   );
 }
@@ -306,7 +372,8 @@ if (phase === 'classify') {
       for (const { id, c } of results) {
         await tx.$executeRawUnsafe(
           `UPDATE ${WORK} SET class = $1, target = $2, proof = $3, mismatch = $4,
-                  device_time = $5::timestamptz, fix_time = $6::timestamptz WHERE id = $7`,
+                  device_time = $5::timestamptz, fix_time = $6::timestamptz,
+                  visits = visits + 1 WHERE id = $7`,
           c.cls, c.target, c.proof, c.mismatch ?? null,
           c.deviceTime ? new Date(c.deviceTime) : null,
           c.fixTime ? new Date(c.fixTime) : null,
@@ -323,9 +390,28 @@ if (phase === 'classify') {
   if (apply) await prisma.$transaction((tx) => saveCheckpoint(tx, 'resolve', lastWorkId));
 }
 
-// Phase 2: resolve conflicts across the whole run. Every party stops, whichever batch it is in.
+// Phase 2: resolve. A row that changed under the snapshot is never written over, whatever it says.
 await prisma.$executeRawUnsafe(
   `UPDATE ${WORK} SET verdict = CASE WHEN target IS NULL THEN 'none' ELSE 'convert' END WHERE run_id = $1`, runId,
+);
+// A row whose stored value is no longer the snapshot this run took has already been written by an
+// earlier segment of this run. It is done, not a conflict with itself.
+await prisma.$executeRawUnsafe(
+  `UPDATE ${WORK} w SET verdict = 'done'
+    WHERE w.run_id = $1 AND w.verdict = 'convert'
+      AND NOT EXISTS (SELECT 1 FROM positions p
+                       WHERE p.device_id = w.device_id AND p.ts = w.ts
+                         AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint)`,
+  runId,
+);
+await prisma.$executeRawUnsafe(
+  `UPDATE ${WORK} w SET verdict = 'changed'
+    WHERE w.run_id = $1 AND w.verdict = 'convert'
+      AND NOT EXISTS (SELECT 1 FROM positions p
+                       WHERE p.device_id = w.device_id AND p.ts = w.ts
+                         AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
+                         AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash)`,
+  runId,
 );
 await prisma.$executeRawUnsafe(
   `UPDATE ${WORK} w SET verdict = 'conflict'
@@ -354,28 +440,36 @@ if (apply) {
     lastWorkId = Number(row.last_work_id);
   }
 }
+if (pauseBeforeWrite > 0) await new Promise((r) => setTimeout(r, pauseBeforeWrite));
+let writeComplete = false;
 for (;;) {
   const batch = await prisma.$queryRawUnsafe(
     `SELECT w.id, w.device_id, w.ts, w.fingerprint, w.target
        FROM ${WORK} w
+       JOIN positions p ON p.device_id = w.device_id AND p.ts = w.ts
+                       AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
+                       AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash
       WHERE w.run_id = $1 AND w.id > $2 AND w.verdict = 'convert'
       ORDER BY w.id LIMIT $3`,
     runId, lastWorkId, batchSize,
   );
-  if (batch.length === 0) break;
-  if (!apply) break;
+  if (batch.length === 0) { writeComplete = true; break; }
+  if (!apply) { writeComplete = true; break; }
   writeBatches++;
   await prisma.$transaction(async (tx) => {
     let affected = 0;
     for (const row of batch) {
       lastWorkId = Number(row.id);
       await tx.$executeRawUnsafe(
-        `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, reason) VALUES ($1, $2, $3, $4, 'precision-unification')`,
-        runId, row.device_id, row.ts, row.fingerprint,
+        `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, new_fingerprint, reason)
+         VALUES ($1, $2, $3, $4, $5, 'precision-unification')`,
+        runId, row.device_id, row.ts, row.fingerprint, row.target,
       );
       affected += await tx.$executeRawUnsafe(
-        `UPDATE positions SET fingerprint = $1 WHERE device_id = $2 AND ts = $3 AND fingerprint IS NOT DISTINCT FROM $4`,
-        row.target, row.device_id, row.ts, row.fingerprint,
+        `UPDATE positions p SET fingerprint = $1
+          WHERE p.device_id = $2 AND p.ts = $3 AND p.fingerprint IS NOT DISTINCT FROM $4
+            AND ${CONTENT_HASH('p')} = (SELECT w.content_hash FROM ${WORK} w WHERE w.id = $5)`,
+        row.target, row.device_id, row.ts, row.fingerprint, row.id,
       );
     }
     if (affected !== batch.length) throw new Error(`batch wrote ${affected} row(s) for ${batch.length} candidate(s); aborting`);
@@ -396,9 +490,22 @@ const [{ convertible }] = await prisma.$queryRawUnsafe(
 const [{ conflict }] = await prisma.$queryRawUnsafe(
   `SELECT count(*)::int AS conflict FROM ${WORK} WHERE run_id = $1 AND verdict = 'conflict'`, runId,
 );
-const [{ toWrite }] = await prisma.$queryRawUnsafe(
-  `SELECT count(*)::int AS "toWrite" FROM ${WORK} WHERE run_id = $1 AND verdict = 'convert'`, runId,
+// A row whose content moved after the snapshot is refused at write time, which is not a failure but
+// must be counted. A row that still looks untouched and was not written is a failure.
+const [refusals] = await prisma.$queryRawUnsafe(
+  `SELECT count(*)::int AS refused,
+          count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM positions p
+             WHERE p.device_id = w.device_id AND p.ts = w.ts
+               AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
+               AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash))::int AS unexplained
+     FROM ${WORK} w
+    WHERE w.run_id = $1 AND w.verdict = 'convert'
+      AND NOT EXISTS (SELECT 1 FROM ${ARCHIVE} a
+                       WHERE a.run_id = w.run_id AND a.device_id = w.device_id AND a.ts = w.ts)`,
+  runId,
 );
+const toWrite = Number(convertible) - Number(conflict) - Number(refusals.refused);
 const recoveredBy = async (cls) =>
   Number((await prisma.$queryRawUnsafe(
     `SELECT count(*)::int AS n FROM ${WORK} WHERE run_id = $1 AND class = $2 AND target IS NOT NULL`,
@@ -412,6 +519,16 @@ const recovered = {
 const [{ dualTime }] = await prisma.$queryRawUnsafe(
   `SELECT count(*)::int AS "dualTime" FROM ${WORK}
     WHERE run_id = $1 AND target IS NOT NULL AND device_time IS DISTINCT FROM fix_time`, runId,
+);
+const [acceptance] = await prisma.$queryRawUnsafe(
+  `SELECT count(*)::int AS "workList",
+          count(*) FILTER (WHERE class IS NOT NULL)::int AS "uniqueProcessed",
+          count(*) FILTER (WHERE class IS NULL)::int AS missing,
+          count(*) FILTER (WHERE visits > 1)::int AS "visitedTwice",
+          coalesce(max(visits), 0)::int AS "maxVisits",
+          count(*) FILTER (WHERE verdict = 'changed')::int AS changed,
+          count(*) FILTER (WHERE verdict = 'done')::int AS "alreadyDone"
+     FROM ${WORK} WHERE run_id = $1`, runId,
 );
 // Why a proof was refused, for the rows that have no target. This is the evidence a person needs to
 // decide what happens to rows whose time source can never be proven.
@@ -441,12 +558,28 @@ const report = {
   classes,
   recovered,
   recoveredWithDifferingDeviceAndFixTime: Number(dualTime),
+  acceptance: {
+    workList: Number(acceptance.workList),
+    uniqueProcessed: Number(acceptance.uniqueProcessed),
+    missing: Number(acceptance.missing),
+    visitedTwice: Number(acceptance.visitedTwice),
+    maxVisits: Number(acceptance.maxVisits),
+    changedUnderSnapshot: Number(acceptance.changed),
+    alreadyDone: Number(acceptance.alreadyDone),
+    reconciles:
+      Number(acceptance.uniqueProcessed) === Number(acceptance.workList)
+      && Number(acceptance.missing) === 0
+      && Number(acceptance.visitedTwice) === 0,
+  },
   proofRefusals,
   convertible: Number(convertible),
   conflict: Number(conflict),
-  toWrite: Number(toWrite),
+  toWrite,
   written: Number(written),
   accounting: {
+    // Classes describe the snapshot this run took. A resumed segment reuses the classification its
+    // earlier segments made, which is the state those rows were in when the run started.
+    complete: writeComplete,
     classSum,
     // Every row falls in exactly one class, so the classes must add up to the rows scanned.
     classesBalance: classSum === Number(scanned),
@@ -456,15 +589,21 @@ const report = {
     convertibleMatches:
       Number(convertible) ===
       (classes.sixDecimal ?? 0) + recovered.fromNull + recovered.fromLegacy + recovered.fromUnverifiable,
-    toWriteMatches: Number(toWrite) === Number(convertible) - Number(conflict),
+    // toWrite already excludes conflicts and rows refused at write time because their content moved.
+    toWriteMatches: Number(toWrite) === Number(convertible) - Number(conflict) - Number(refusals.refused),
     conflictWithinConvertible: Number(conflict) <= Number(convertible),
     writeMatches: apply ? Number(written) === Number(toWrite) : Number(written) === 0,
+    toWrite,
+    refusedAtWrite: Number(refusals.refused),
+    unexplainedRefusals: Number(refusals.unexplained),
   },
   batchSize,
   samples,
 };
 await prisma.$disconnect();
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-if (!report.accounting.classesBalance || !report.accounting.convertibleMatches
+if (report.accounting.complete && !report.accounting.classesBalance || !report.accounting.convertibleMatches
   || !report.accounting.toWriteMatches || !report.accounting.conflictWithinConvertible
-  || !report.accounting.writeMatches) process.exitCode = 3;
+  || (report.accounting.complete && !report.accounting.writeMatches)
+  || (report.accounting.complete && !report.acceptance.reconciles)
+  || (report.accounting.complete && report.accounting.unexplainedRefusals > 0)) process.exitCode = 3;
