@@ -11,7 +11,8 @@ import { Rules, rules as defaultRules } from './rules.config';
 const CACHE_MS = 30_000;
 
 interface VehicleConfig {
-  speedLimitKmh: number;
+  /** The vehicle's own limit, or null for a vehicle that has none: the overspeed rule is skipped. */
+  speedLimitKmh: number | null;
   /** Accuracy tab: the speed above which the vehicle counts as moving, for this vehicle. */
   minMoveSpeedKmh: number;
   /** Accuracy tab: 'gps' decides movement by speed, 'ignition' by the ignition bit. */
@@ -93,11 +94,17 @@ export class VehicleProcessor {
       const isLive = Date.now() - ts < 10 * 60_000 && (!lastPoint || ts > lastPoint.ts);
       if (!isLive) continue;
 
-      const o = checkOverspeed(over, ts, r.speedKmh, config.speedLimitKmh);
-      over = o.state;
-      if (o.alert) {
-        await this.alerts.publish({ type: 'overspeed', vehicleId, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude,
-          data: { speedKmh: r.speedKmh, limitKmh: config.speedLimitKmh } });
+      // No limit means no overspeed rule at all: the comparison below reads null as "every speed is
+      // over the limit", so the episode is cleared instead of raising an alert for a limit nobody set.
+      if (config.speedLimitKmh === null) {
+        over = emptyOverspeedState();
+      } else {
+        const o = checkOverspeed(over, ts, r.speedKmh, config.speedLimitKmh);
+        over = o.state;
+        if (o.alert) {
+          await this.alerts.publish({ type: 'overspeed', vehicleId, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude,
+            data: { speedKmh: r.speedKmh, limitKmh: config.speedLimitKmh } });
+        }
       }
       for (const f of config.fences) {
         const g = detectGeofence(f, f.inside, r.latitude, r.longitude);

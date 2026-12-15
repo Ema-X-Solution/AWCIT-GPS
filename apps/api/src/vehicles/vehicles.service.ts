@@ -224,7 +224,7 @@ export class VehiclesService {
     return { ...this.view(v), attributes: v.lastAttributes };
   }
 
-  async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number }) {
+  async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null }) {
     return this.view(await this.prisma.vehicle.create({ data }));
   }
 

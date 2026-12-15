@@ -12,7 +12,8 @@ class CreateVehicleDto {
   @IsString() @MinLength(1) @Matches(/\S/) name!: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
-  @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;
+  /** Omitted or null means no limit: the overspeed rule does not run for this vehicle. */
+  @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number | null;
 }
 
 /**
@@ -23,7 +24,11 @@ class UpdateVehicleDto {
   @IsOptional() @IsString() @MinLength(1) @Matches(/\S/) name?: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
-  @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number;
+  /**
+   * A number sets the limit, null clears it, and leaving it out keeps the current value. The column is
+   * nullable since 0028: before that a null here reached the database and came back as a 500.
+   */
+  @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number | null;
 
   // Group: an id to join one, null to leave the current one.
   @IsOptional() @IsUUID() groupId?: string | null;
