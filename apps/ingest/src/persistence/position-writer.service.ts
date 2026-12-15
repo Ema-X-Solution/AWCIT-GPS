@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { AttributeValue, NormalizedPosition, canonicalAttributes, positionFingerprint, previousPositionFingerprint } from '@awcit/core';
+import {
+  AttributeValue,
+  NormalizedPosition,
+  canonicalAttributes,
+  isUnverifiedFingerprint,
+  positionFingerprint,
+  previousPositionFingerprint,
+  unverifiedIdentityHash,
+} from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
@@ -29,9 +37,21 @@ export class PositionWriter {
    * NOTHING`, which is what makes two replays of the same record race safely. A forwarded
    * record also carries Traccar's position id, unique together with its time. The caller can tell how
    * many of its records were already known from `records.length - returned`.
+   *
+   * This path never writes an `unverified:v1` identity: that value says a historical row's time source
+   * is unknown, and a record arriving now always knows its own times. A caller that hands one in is
+   * refused rather than stored, because a write path that can produce one has stopped telling a proof
+   * from an assumption.
    */
   async save(device: KnownDevice, records: IngestRecord[]): Promise<number> {
     if (records.length === 0) return 0;
+    for (const record of records) {
+      if (isUnverifiedFingerprint(record.fingerprint)) {
+        throw new Error(
+          `refusing to store an unverified identity from a write path (${record.fingerprint}); unverified identities are created only by the restore pass`,
+        );
+      }
+    }
     const fresh = await this.withoutLegacyDuplicates(device, records);
     if (fresh.length === 0) return 0;
     const result = await this.prisma.position.createMany({
@@ -49,6 +69,9 @@ export class PositionWriter {
         gpsValid: p.gpsValid,
         attributes: p.attributes as Prisma.InputJsonObject,
         fingerprint: p.fingerprint ?? positionFingerprint(identity(device, p)),
+        // Both times, as the identity hashed them. The device time was hashed but never stored before
+        // 0026, which is why a row with two different times could not be explained later.
+        deviceTime: p.deviceTime ?? p.timestamp,
         traccarPositionId: p.traccarPositionId ?? null,
       })),
     });
@@ -73,10 +96,19 @@ export class PositionWriter {
       const group = byTime.get(record.timestamp.getTime());
       if (!group) return true;
       let previous: string | undefined;
+      let verified: string | undefined;
       return !group.some((row) => {
         // A six-place digest alone cannot distinguish adjacent fixes.
         if (!sameContent(row, record)) return false;
         if (row.fingerprint === 'legacy') return true;
+        // An unverified row assumed a device time it never recorded. A record that arrives with the
+        // same content may carry a different one, and the two cannot be told apart from what is
+        // stored, so the record is kept: the row is only a duplicate when the arriving record proves
+        // the assumption the row made, which is when its own verified hash equals the row's body.
+        if (isUnverifiedFingerprint(row.fingerprint)) {
+          verified ??= positionFingerprint(identity(device, record));
+          return unverifiedIdentityHash(row.fingerprint) === verified;
+        }
         previous ??= previousPositionFingerprint(identity(device, record));
         return row.fingerprint === previous;
       });

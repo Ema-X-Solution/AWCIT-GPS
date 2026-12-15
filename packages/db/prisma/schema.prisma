@@ -150,6 +150,9 @@ model Position {
   // The position id Traccar stored, used by the replay service as a second key so a replayed record
   // is recognised even when its content changed slightly (Traccar recomputes attributes on read).
   traccarPositionId BigInt? @map("traccar_position_id")
+  /// The device time the record carried, as the identity hashed it. NULL when the row's time source is
+  /// not proven: an unverified:v1 identity, or a historical fingerprint that cannot be rebuilt.
+  deviceTime DateTime? @map("device_time") @db.Timestamptz(3)
 
   @@id([deviceId, ts, fingerprint])
   @@unique([traccarPositionId, ts])

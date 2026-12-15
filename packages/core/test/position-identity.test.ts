@@ -1,4 +1,10 @@
-import { positionFingerprint } from '@awcit/core';
+import {
+  UNVERIFIED_IDENTITY_PREFIX,
+  isUnverifiedFingerprint,
+  positionFingerprint,
+  unverifiedFingerprint,
+  unverifiedIdentityHash,
+} from '@awcit/core';
 
 /**
  * The rule the schema now enforces, at the level of the identity itself: two records a device sends
@@ -40,5 +46,36 @@ describe('position identity', () => {
   it('ignores float noise below coordinate and speed precision', () => {
     expect(positionFingerprint({ ...base, latitude: base.latitude + 1e-9 })).toBe(positionFingerprint(base));
     expect(positionFingerprint({ ...base, speedKmh: base.speedKmh + 1e-7 })).toBe(positionFingerprint(base));
+  });
+});
+
+describe('unverified identities', () => {
+  const hash = positionFingerprint({
+    imei: '860000000000123',
+    deviceTime: new Date('2026-12-15T10:00:00.250Z'),
+    fixTime: new Date('2026-12-15T10:00:00.250Z'),
+    latitude: 24.7139022,
+    longitude: 46.6756658,
+    speedKmh: 60,
+    attributes: { ignition: true },
+  });
+
+  it('wraps a hash under a versioned prefix and reads it back', () => {
+    const unverified = unverifiedFingerprint(hash);
+    expect(unverified).toBe(`${UNVERIFIED_IDENTITY_PREFIX}${hash}`);
+    expect(isUnverifiedFingerprint(unverified)).toBe(true);
+    expect(unverifiedIdentityHash(unverified)).toBe(hash);
+    expect(unverifiedFingerprint(unverified)).toBe(unverified);
+  });
+
+  it('never mistakes a verified identity for an unverified one', () => {
+    expect(isUnverifiedFingerprint(hash)).toBe(false);
+    expect(unverifiedIdentityHash(hash)).toBeNull();
+    expect(isUnverifiedFingerprint(null)).toBe(false);
+    expect(isUnverifiedFingerprint('legacy')).toBe(false);
+  });
+
+  it('refuses a prefixed value that is not a hash', () => {
+    expect(unverifiedIdentityHash(`${UNVERIFIED_IDENTITY_PREFIX}not-a-hash`)).toBeNull();
   });
 });

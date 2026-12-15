@@ -60,3 +60,39 @@ function hashPosition(identity: PositionIdentity, digits: 6 | 7): string {
   ].join('|');
   return createHash('sha256').update(canonical).digest('hex');
 }
+
+/**
+ * A historical identity whose time source is not proven.
+ *
+ * A row written before the identity recorded both times may only carry a fix time, and its device time
+ * may be unknowable. Rather than invent one, the row keeps the hash it would have had under the
+ * assumed time, under a versioned prefix that says the assumption is not evidence. The prefix is part
+ * of the stored value, so a reader can never mistake it for a verified identity, and the hash inside
+ * it is the same value a verified row would carry.
+ *
+ * Only the restore pass creates one, and only for rows that already exist. No write path may produce
+ * one, and nothing may fall back to it when a write fails.
+ */
+export const UNVERIFIED_IDENTITY_PREFIX = 'unverified:v1:';
+
+/** Wrap a hash as an unverified identity. Idempotent. */
+export function unverifiedFingerprint(hash: string): string {
+  return hash.startsWith(UNVERIFIED_IDENTITY_PREFIX) ? hash : `${UNVERIFIED_IDENTITY_PREFIX}${hash}`;
+}
+
+export function isUnverifiedFingerprint(fingerprint: string | null | undefined): boolean {
+  return typeof fingerprint === 'string' && fingerprint.startsWith(UNVERIFIED_IDENTITY_PREFIX);
+}
+
+/**
+ * The hash inside an unverified identity, or null when the value is not one.
+ *
+ * The body is what an arriving record can be compared against: if a record's own verified hash equals
+ * it, that record is the same identity the unverified row assumed, which is the only evidence that
+ * turns an assumption into a proof.
+ */
+export function unverifiedIdentityHash(fingerprint: string | null | undefined): string | null {
+  if (!isUnverifiedFingerprint(fingerprint)) return null;
+  const hash = (fingerprint as string).slice(UNVERIFIED_IDENTITY_PREFIX.length);
+  return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
+}

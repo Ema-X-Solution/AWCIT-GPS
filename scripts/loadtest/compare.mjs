@@ -11,6 +11,10 @@
 //   missingInUs      held by Traccar, not stored by us
 //   queryFailed      Traccar could not be asked, so that device's row is unknown rather than lost
 //
+// An unverified:v1 row is a category of its own. It is not a content match: the row says its own time
+// source is unknown, so a record that lines up with one is reported as "matched only as unverified"
+// rather than as verified delivery, and a strict run does not certify it.
+//
 // Duplicates are counted per leg, and content mismatches are reported separately: the same identity
 // stored by both sides with a different fingerprint is a decoding bug, not a missing record.
 //
@@ -22,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
-const { positionFingerprint } = require('../../packages/core/dist/index.js');
+const { positionFingerprint, isUnverifiedFingerprint, unverifiedIdentityHash } = require('../../packages/core/dist/index.js');
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -181,6 +185,8 @@ const totals = {
   unregistered: 0,
   devicesWithMismatch: 0,
   duplicatedInSent: 0,
+  unverifiedStored: 0,
+  matchedOnlyAsUnverified: 0,
 };
 
 for (const device of devices) {
@@ -199,6 +205,8 @@ for (const device of devices) {
     missingMapping: 0,
     queryFailed: 0,
     unregistered: 0,
+    unverified: 0,
+    matchedOnlyAsUnverified: 0,
     mismatch: 0,
     note: '',
   };
@@ -247,8 +255,12 @@ for (const device of devices) {
     }
   }
 
-  // Leg three: what we stored, by the same identity, with the fingerprint to compare content.
+  // Leg three: what we stored, by the same identity, with the fingerprint to compare content. An
+  // unverified:v1 row is not a content match: it says the row's own time source is unknown, so it is
+  // counted in its own category and compared by the hash it carries, never merged into the verified
+  // identities above.
   const ours = new Map();
+  const oursUnverified = new Map();
   for (const line of psql(
     `SELECT p.ts, p.fingerprint FROM positions p JOIN devices d ON d.id = p.device_id ` +
       `WHERE d.imei = '${device.imei}' AND p.ts >= '${from}' AND p.ts <= '${to}'`,
@@ -257,6 +269,11 @@ for (const device of devices) {
     .filter(Boolean)) {
     const [ts, fingerprint] = line.split(',');
     if (!fingerprint) continue;
+    if (isUnverifiedFingerprint(fingerprint)) {
+      const body = unverifiedIdentityHash(fingerprint);
+      if (body) oursUnverified.set(body, (oursUnverified.get(body) ?? 0) + 1);
+      continue;
+    }
     const k = useContent ? fingerprint : key(device.imei, new Date(ts).getTime());
     ours.set(k, (ours.get(k) ?? 0) + 1);
   }
@@ -268,6 +285,7 @@ for (const device of devices) {
   row.sent = [...sentForDevice.values()].reduce((a, b) => a + b, 0);
   row.inTraccar = [...theirs.values()].reduce((a, b) => a + b, 0);
   row.inUs = [...ours.values()].reduce((a, b) => a + b, 0);
+  row.unverified = [...oursUnverified.values()].reduce((a, b) => a + b, 0);
 
   if (asked) {
     // Sent but not held by Traccar. Only meaningful when Traccar actually answered.
@@ -287,6 +305,18 @@ for (const device of devices) {
     const held = theirs.get(k) ?? 0;
     if (held < n) row.extraInUs += n - held;
   }
+  // A record whose identity we hold only as an unverified row is not a verified content match. It is
+  // counted here, taken out of "missing in us" because the row does exist, and it is reported as its
+  // own category so a strict run cannot read it as proof.
+  for (const [k, n] of sentForDevice) {
+    if ((ours.get(k) ?? 0) > 0) continue;
+    const held = oursUnverified.get(k) ?? 0;
+    if (held === 0) continue;
+    const matched = Math.min(n, held);
+    row.matchedOnlyAsUnverified += matched;
+    row.missingInUs = Math.max(0, row.missingInUs - matched);
+  }
+
   // Present on all three legs.
   for (const [k, n] of sentForDevice) {
     const held = theirs.get(k) ?? 0;
@@ -308,6 +338,8 @@ for (const device of devices) {
   totals.extraInUs += row.extraInUs;
   totals.duplicatedInUs += row.duplicatedInUs;
   totals.duplicatedInTraccar += row.duplicatedInTraccar;
+  totals.unverifiedStored += row.unverified;
+  totals.matchedOnlyAsUnverified += row.matchedOnlyAsUnverified;
   // Per-device verdict: equal totals can hide one device short and another over.
   row.mismatch =
     row.missingInUs + row.extraInUs + row.duplicatedInUs + row.missingMapping + row.queryFailed + row.unregistered;
@@ -346,6 +378,12 @@ const md = [
 writeFileSync(outPath, md);
 process.stdout.write(`${md}\n`);
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
+if (totals.matchedOnlyAsUnverified > 0) {
+  process.stdout.write(
+    `${totals.matchedOnlyAsUnverified} record(s) matched only by an unverified:v1 identity: the row exists, ` +
+      'but its own time source is unproven, so this is not a content match and a strict run does not certify it.\n',
+  );
+}
 // A run is only clean when every device is clean: the exit code says so, so a script cannot read a
 // fleet-wide total as a per-device verification.
 totals.duplicatedInSent = duplicatedInSent;
@@ -356,7 +394,8 @@ if (
   totals.extraInUs > 0 ||
   totals.duplicatedInUs > 0 ||
   totals.duplicatedInSent > 0 ||
-  totals.unregistered > 0
+  totals.unregistered > 0 ||
+  (strict && totals.matchedOnlyAsUnverified > 0)
 ) {
   process.exitCode = 5;
 }

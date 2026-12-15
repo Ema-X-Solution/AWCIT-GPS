@@ -42,9 +42,17 @@
 //                                     [--batch 500] [--limit N] [--resume <run-id>] [--apply]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { CONTENT_HASH, resolveVerdicts } from './lib/refingerprint-resolve.mjs';
 
 const require = createRequire(import.meta.url);
-const { positionFingerprint, previousPositionFingerprint, canonicalAttributes } = require('@awcit/core');
+const {
+  positionFingerprint,
+  previousPositionFingerprint,
+  canonicalAttributes,
+  isUnverifiedFingerprint,
+  unverifiedFingerprint,
+  unverifiedIdentityHash,
+} = require('@awcit/core');
 const { toForwardRecord } = require('../../apps/ingest/dist/forward/traccar-payload.js');
 
 const arg = (name, fallback) => {
@@ -86,6 +94,7 @@ if (rollbackRun) {
   if (Number(archived) === 0) throw new Error(`no archived rows for run ${rollbackRun}`);
   let restored = 0;
   let unmatched = 0;
+  let nullsRestored = 0;
   const batch = 500;
   // One statement per archived row, in one transaction per batch of archive ids.
   const ids = await prisma.$queryRawUnsafe(
@@ -95,29 +104,36 @@ if (rollbackRun) {
     const slice = ids.slice(i, i + batch).map((r) => Number(r.id));
     restored += await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe(
-        `SELECT device_id, ts, fingerprint, new_fingerprint FROM position_fingerprint_archive WHERE id = ANY($1::bigint[])`,
+        `SELECT device_id, ts, fingerprint, new_fingerprint, row_version FROM position_fingerprint_archive
+          WHERE id = ANY($1::bigint[])`,
         slice,
       );
       let n = 0;
       for (const row of rows) {
+        // The row is only ours to put back if it still holds the value this session wrote AND has not
+        // been modified since: a newer session that changed it and changed it back leaves the value
+        // equal but the row version different, and that row is left alone.
         const touched = await tx.$executeRawUnsafe(
           `UPDATE positions SET fingerprint = $1
-            WHERE device_id = $2 AND ts = $3 AND fingerprint IS NOT DISTINCT FROM $4`,
-          row.fingerprint, row.device_id, row.ts, row.new_fingerprint,
+            WHERE device_id = $2 AND ts = $3 AND fingerprint IS NOT DISTINCT FROM $4
+              AND ($5::text IS NULL OR xmin::text = $5::text)`,
+          row.fingerprint, row.device_id, row.ts, row.new_fingerprint, row.row_version,
         );
         if (touched === 0) unmatched++;
-        n += touched;
+        else {
+          n += touched;
+          if (row.fingerprint === null) nullsRestored++;
+        }
       }
       return n;
     });
   }
-  const [{ nulls }] = await prisma.$queryRawUnsafe(
-    `SELECT count(*)::int AS nulls FROM position_fingerprint_archive WHERE run_id = $1 AND fingerprint IS NULL`, rollbackRun,
-  );
   await prisma.$disconnect();
-  process.stdout.write(`${JSON.stringify({ rolledBack: rollbackRun, archived: Number(archived), restored, unmatched, nullOriginalsRestored: Number(nulls) }, null, 2)}\n`);
-  if (unmatched > 0) process.exitCode = 3;
-  process.exit(0);
+  process.stdout.write(`${JSON.stringify({
+    rolledBack: rollbackRun, archived: Number(archived), restored, unmatched, nullOriginalsRestored: nullsRestored,
+  }, null, 2)}\n`);
+  // The process exits with the rollback's own result: a partial rollback must not read as a clean one.
+  process.exit(unmatched > 0 ? 3 : 0);
 }
 
 /** Traccar's own copy of a position, in the shape the ingest normalises. */
@@ -186,9 +202,13 @@ const contentProof = (row, theirs) => {
   if (p.longitude.toFixed(7) !== Number(row.lon).toFixed(7)) return { ok: false, reason: 'longitude' };
   if (p.speedKmh.toFixed(3) !== Number(row.speed_kmh).toFixed(3)) return { ok: false, reason: 'speed' };
   const rowAttributes = row.attributes ?? {};
+  // Symmetric on purpose: a mapped attribute that only one side carries is a difference, not an
+  // absence to skip. Otherwise a row could lose a sensor value and still be "proven" by the rest.
   for (const key of MATCHED_ATTRIBUTES) {
-    if (!(key in p.attributes)) continue;
-    if (JSON.stringify(p.attributes[key]) !== JSON.stringify(rowAttributes[key])) {
+    const inRow = Object.prototype.hasOwnProperty.call(rowAttributes, key);
+    const inRebuilt = Object.prototype.hasOwnProperty.call(p.attributes, key);
+    if (inRow !== inRebuilt) return { ok: false, reason: `attribute:${key}:presence` };
+    if (inRow && JSON.stringify(p.attributes[key]) !== JSON.stringify(rowAttributes[key])) {
       return { ok: false, reason: `attribute:${key}` };
     }
   }
@@ -227,29 +247,45 @@ const classify = (row, theirs) => {
   const deviceTime = content ? content.deviceTime : row.ts;
   const fixTime = content ? content.fixTime : row.ts;
 
+  // A row whose identity is already marked unverified is upgraded only by a proof that supplies the
+  // device time it never recorded. Its own hash cannot do that: the hash was built on the assumption
+  // the prefix exists to admit.
+  if (isUnverifiedFingerprint(stored)) {
+    if (content) {
+      return { cls: 'unverified', target: currentOfContent, proof: 'content', deviceTime, fixTime, wasUnverified: true };
+    }
+    return { cls: 'unverified', target: null, proof: 'none', mismatch: proven.reason, wasUnverified: true };
+  }
   if (stored !== null && stored === current) return { cls: 'sevenDecimal', target: null, proof: 'hash' };
   if (stored !== null && stored === previous) {
     if (currentOfContent !== null && currentOfContent !== current) {
       return { cls: 'proofDisagreement', target: null, proof: 'hash+content' };
     }
-    return { cls: 'sixDecimal', target: current, proof: 'hash' };
+    // The stored value reconstructs from (ts, ts), so the record was hashed with one time: the device
+    // time is the fix time, and 0026 can record it.
+    return { cls: 'sixDecimal', target: current, proof: 'hash', deviceTime: row.ts, fixTime: row.ts };
   }
   if (stored !== null && content !== null && stored === currentOfContent) {
     return { cls: 'alreadyAtTarget', target: null, proof: 'content', deviceTime, fixTime };
   }
   if (stored === null) {
     if (content) return { cls: 'null', target: currentOfContent, proof: 'content', deviceTime, fixTime };
-    return { cls: 'null', target: null, proof: 'none', mismatch: proven.reason };
+    // No proof, and 0025 refuses a NULL identity. The row keeps the hash its assumed time would give,
+    // under the unverified prefix, and its device time stays NULL because it is genuinely unknown.
+    return { cls: 'null', target: unverifiedFingerprint(current), proof: 'assumed', mismatch: proven.reason };
   }
   if (stored === 'legacy') {
     if (content) return { cls: 'legacy', target: currentOfContent, proof: 'content', deviceTime, fixTime };
-    return { cls: 'legacy', target: null, proof: 'none', mismatch: proven.reason };
+    return { cls: 'legacy', target: unverifiedFingerprint(current), proof: 'assumed', mismatch: proven.reason };
   }
   if (content && (stored === previousOfContent || stored === currentOfContent)) {
     return { cls: 'unverifiable', target: currentOfContent, proof: 'content', deviceTime, fixTime };
   }
   if (content) return { cls: 'unexplained', target: null, proof: 'content', deviceTime, fixTime };
-  return { cls: 'unverifiable', target: null, proof: 'none', mismatch: proven.reason };
+  // A real fingerprint that cannot be rebuilt is kept exactly as it is. Wrapping it in the unverified
+  // prefix would claim it was built on an assumed time, which is a different statement, and rewriting
+  // it would throw away the only record of what the row's identity actually was.
+  return { cls: 'unverifiable', target: null, proof: 'none', mismatch: proven.reason, kept: true };
 };
 
 const workDdl = (name) => [
@@ -273,13 +309,6 @@ const upgrade = (name) => [
 
 const WORK = 'position_refingerprint_work';
 
-/**
- * The row's content, as a value the pass can compare later. The write phase refuses a row whose
- * content changed after the snapshot: its fingerprint would no longer describe what is stored.
- */
-const CONTENT_HASH = (alias) =>
-  `md5(${alias}.lat::text || '|' || ${alias}.lon::text || '|' || ${alias}.speed_kmh::text
-       || '|' || coalesce(${alias}.attributes::text, ''))`;
 const PROGRESS = 'position_refingerprint_progress';
 const ARCHIVE = 'position_fingerprint_archive';
 
@@ -292,12 +321,18 @@ if (apply) {
   await prisma.$executeRawUnsafe(`ALTER TABLE ${PROGRESS} ADD COLUMN IF NOT EXISTS phase text NOT NULL DEFAULT 'classify'`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${ARCHIVE} (
     id bigserial PRIMARY KEY, run_id text NOT NULL, device_id uuid NOT NULL, ts timestamptz(3) NOT NULL,
-    fingerprint text, new_fingerprint text, reason text NOT NULL,
+    fingerprint text, new_fingerprint text, row_version text, reason text NOT NULL,
     archived_at timestamptz(3) NOT NULL DEFAULT now())`);
   await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS new_fingerprint text`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE ${ARCHIVE} ADD COLUMN IF NOT EXISTS row_version text`);
 } else {
-  await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS ${WORK}`);
-  for (const sql of workDdl(WORK)) await prisma.$executeRawUnsafe(sql.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE'));
+  // A dry run works in a session-local temp table that shadows the permanent one by name, and never
+  // drops anything: a dry run started while an apply session is paused must not be able to destroy
+  // that session's work list. The temp table lives and dies with this process.
+  for (const sql of workDdl(WORK)) {
+    await prisma.$executeRawUnsafe(sql.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE IF NOT EXISTS'));
+  }
+  for (const sql of upgrade(WORK)) await prisma.$executeRawUnsafe(sql);
 }
 
 // Snapshot the work list once. The order is fixed here and never depends on a column the pass writes.
@@ -391,44 +426,11 @@ if (phase === 'classify') {
 }
 
 // Phase 2: resolve. A row that changed under the snapshot is never written over, whatever it says.
-await prisma.$executeRawUnsafe(
-  `UPDATE ${WORK} SET verdict = CASE WHEN target IS NULL THEN 'none' ELSE 'convert' END WHERE run_id = $1`, runId,
-);
-// A row whose stored value is no longer the snapshot this run took has already been written by an
-// earlier segment of this run. It is done, not a conflict with itself.
-await prisma.$executeRawUnsafe(
-  `UPDATE ${WORK} w SET verdict = 'done'
-    WHERE w.run_id = $1 AND w.verdict = 'convert'
-      AND NOT EXISTS (SELECT 1 FROM positions p
-                       WHERE p.device_id = w.device_id AND p.ts = w.ts
-                         AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint)`,
-  runId,
-);
-await prisma.$executeRawUnsafe(
-  `UPDATE ${WORK} w SET verdict = 'changed'
-    WHERE w.run_id = $1 AND w.verdict = 'convert'
-      AND NOT EXISTS (SELECT 1 FROM positions p
-                       WHERE p.device_id = w.device_id AND p.ts = w.ts
-                         AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
-                         AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash)`,
-  runId,
-);
-await prisma.$executeRawUnsafe(
-  `UPDATE ${WORK} w SET verdict = 'conflict'
-    WHERE w.run_id = $1 AND w.target IS NOT NULL AND (
-      EXISTS (SELECT 1 FROM ${WORK} o
-               WHERE o.run_id = w.run_id AND o.id <> w.id AND o.device_id = w.device_id
-                 AND o.ts = w.ts AND o.target = w.target)
-      OR EXISTS (SELECT 1 FROM positions p
-                  WHERE p.device_id = w.device_id AND p.ts = w.ts AND p.fingerprint = w.target
-                    AND p.fingerprint IS DISTINCT FROM w.fingerprint))`,
-  runId,
-);
-for (const row of await prisma.$queryRawUnsafe(
-  `SELECT device_id, ts, target, count(*)::int AS parties FROM ${WORK}
-    WHERE run_id = $1 AND verdict = 'conflict' GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 5`, runId,
-)) {
-  addSample('conflict', { device: row.device_id, ts: row.ts, target: row.target, parties: row.parties });
+// The statements live in lib/refingerprint-resolve.mjs so a test can run them against a work table it
+// built by hand, including the case real data cannot construct: two candidates claiming one target.
+const conflicts = await resolveVerdicts(prisma, WORK, runId, CONTENT_HASH);
+for (const row of conflicts.slice(0, 5)) {
+  addSample('conflict', { device: row.deviceId, ts: row.ts, target: row.target, parties: row.parties });
 }
 
 // Phase 3: write.
@@ -460,21 +462,57 @@ for (;;) {
     let affected = 0;
     for (const row of batch) {
       lastWorkId = Number(row.id);
-      await tx.$executeRawUnsafe(
-        `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, new_fingerprint, reason)
-         VALUES ($1, $2, $3, $4, $5, 'precision-unification')`,
-        runId, row.device_id, row.ts, row.fingerprint, row.target,
-      );
-      affected += await tx.$executeRawUnsafe(
-        `UPDATE positions p SET fingerprint = $1
+      const updated = await tx.$queryRawUnsafe(
+        `UPDATE positions p SET fingerprint = $1,
+                device_time = (SELECT w.device_time FROM ${WORK} w WHERE w.id = $5)
           WHERE p.device_id = $2 AND p.ts = $3 AND p.fingerprint IS NOT DISTINCT FROM $4
-            AND ${CONTENT_HASH('p')} = (SELECT w.content_hash FROM ${WORK} w WHERE w.id = $5)`,
+            AND ${CONTENT_HASH('p')} = (SELECT w.content_hash FROM ${WORK} w WHERE w.id = $5)
+          RETURNING xmin::text AS version`,
         row.target, row.device_id, row.ts, row.fingerprint, row.id,
       );
+      affected += updated.length;
+      if (updated.length > 0) {
+        // The version this write produced, so a rollback can tell "still exactly as this session left
+        // it" from "changed since, even if the value came back".
+        await tx.$executeRawUnsafe(
+          `INSERT INTO ${ARCHIVE} (run_id, device_id, ts, fingerprint, new_fingerprint, row_version, reason)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          runId, row.device_id, row.ts, row.fingerprint, row.target, updated[0].version,
+          isUnverifiedFingerprint(row.target) ? 'identity-unverified' : 'identity-verified',
+        );
+      }
     }
     if (affected !== batch.length) throw new Error(`batch wrote ${affected} row(s) for ${batch.length} candidate(s); aborting`);
     await saveCheckpoint(tx, 'write', lastWorkId);
   });
+}
+
+// Phase 3b: a row whose stored identity reconstructs from (ts, ts) has proven its own device time, so
+// 0026 can record it. This changes no identity, so it is not archived; it is counted on its own.
+let deviceTimeFilled = 0;
+if (apply) {
+  for (;;) {
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT w.id, w.device_id, w.ts FROM ${WORK} w
+         JOIN positions p ON p.device_id = w.device_id AND p.ts = w.ts
+                         AND p.fingerprint IS NOT DISTINCT FROM w.fingerprint
+                         AND ${CONTENT_HASH('p')} IS NOT DISTINCT FROM w.content_hash
+        WHERE w.run_id = $1 AND w.class = 'sevenDecimal' AND p.device_time IS NULL
+        ORDER BY w.id LIMIT $2`,
+      runId, batchSize,
+    );
+    if (rows.length === 0) break;
+    await prisma.$transaction(async (tx) => {
+      for (const row of rows) {
+        deviceTimeFilled += await tx.$executeRawUnsafe(
+          `UPDATE positions p SET device_time = p.ts
+            WHERE p.device_id = $1 AND p.ts = $2 AND p.fingerprint = (SELECT w.fingerprint FROM ${WORK} w WHERE w.id = $3)
+              AND p.device_time IS NULL`,
+          row.device_id, row.ts, row.id,
+        );
+      }
+    });
+  }
 }
 
 // The report is read back from the work table, so a resumed run reports the whole run.
@@ -516,6 +554,14 @@ const recovered = {
   fromLegacy: await recoveredBy('legacy'),
   fromUnverifiable: await recoveredBy('unverifiable'),
 };
+const [{ createdUnverified }] = await prisma.$queryRawUnsafe(
+  `SELECT count(*)::int AS "createdUnverified" FROM ${WORK}
+    WHERE run_id = $1 AND target LIKE 'unverified:v1:%'`, runId,
+);
+const [{ stillUnverified }] = await prisma.$queryRawUnsafe(
+  `SELECT count(*)::int AS "stillUnverified" FROM ${WORK}
+    WHERE run_id = $1 AND class = 'unverified' AND target IS NULL`, runId,
+);
 const [{ dualTime }] = await prisma.$queryRawUnsafe(
   `SELECT count(*)::int AS "dualTime" FROM ${WORK}
     WHERE run_id = $1 AND target IS NOT NULL AND device_time IS DISTINCT FROM fix_time`, runId,
@@ -558,6 +604,9 @@ const report = {
   classes,
   recovered,
   recoveredWithDifferingDeviceAndFixTime: Number(dualTime),
+  identitiesCreatedUnverified: Number(createdUnverified),
+  deviceTimeFilled,
+  unverifiedRowsLeftUnproven: Number(stillUnverified),
   acceptance: {
     workList: Number(acceptance.workList),
     uniqueProcessed: Number(acceptance.uniqueProcessed),
