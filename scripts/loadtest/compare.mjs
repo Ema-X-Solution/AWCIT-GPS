@@ -136,6 +136,16 @@ if (strict && contentLines > 0 && timestampLines > 0) {
   process.exit(4);
 }
 
+// A samples file that parsed to nothing is not a clean run, it is no run at all: every leg would be
+// empty and the report would say the three agreed. Refuse rather than certify nothing.
+if (samplesPath && sent.size === 0) {
+  console.error(
+    `Nothing to reconcile: --samples ${samplesPath} contained no readable records. ` +
+      'An empty device log cannot certify a delivery.',
+  );
+  process.exit(4);
+}
+
 const useContent = sentKeyedByContent && sent.size > 0;
 const reconciliationMode = useContent ? 'CONTENT_FINGERPRINT' : 'TIMESTAMP_FALLBACK';
 

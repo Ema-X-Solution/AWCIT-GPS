@@ -20,7 +20,7 @@ const arg = (name, fallback) => {
 const base = process.env.PG_BASE_URL ?? 'postgresql://awcit:awcit@localhost:5433';
 const database = 'awcit_expandapp_test';
 const release = arg('release', 'c5089f1');
-const worktree = '/tmp/awcit-expand-release';
+let worktree = '/tmp/awcit-expand-release';
 const port = 15041;
 const secret = 'expand-release-proof';
 const imei = '868000000000001';
@@ -65,10 +65,18 @@ psql(`INSERT INTO devices (imei, vehicle_id, enabled) VALUES ('${imei}', '${vehi
 
 // The older release, built in its own worktree. Dependencies are shared with the main checkout; the
 // application code being tested is the older one.
-if (existsSync(worktree)) rmSync(worktree, { recursive: true, force: true });
-execFileSync('git', ['worktree', 'add', '--detach', worktree, release], { stdio: 'pipe' });
-symlinkSync(process.cwd() + '/node_modules', `${worktree}/node_modules`);
-execFileSync('npx', ['tsc', '-p', 'apps/ingest/tsconfig.json'], { cwd: worktree, stdio: 'pipe' });
+// --prebuilt points at a worktree that was installed and built on its own: its own npm dependencies,
+// its own workspace builds, its own generated Prisma Client. Sharing HEAD's node_modules would leave
+// the proof depending on the very client it is meant to be independent of.
+const prebuilt = arg('prebuilt', null);
+if (!prebuilt) {
+  if (existsSync(worktree)) rmSync(worktree, { recursive: true, force: true });
+  execFileSync('git', ['worktree', 'add', '--detach', worktree, release], { stdio: 'pipe' });
+  symlinkSync(process.cwd() + '/node_modules', `${worktree}/node_modules`);
+  execFileSync('npx', ['tsc', '-p', 'apps/ingest/tsconfig.json'], { cwd: worktree, stdio: 'pipe' });
+} else {
+  worktree = prebuilt;
+}
 const releaseCommit = execFileSync('git', ['-C', worktree, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
 const releaseHasContract = execFileSync('git', ['-C', worktree, 'ls-files', 'packages/db/prisma/migrations'], { encoding: 'utf8' })
   .split('\n')
@@ -152,7 +160,7 @@ const bothContents = Number(psql(`SELECT count(DISTINCT (lat, lon)) FROM positio
 
 app.kill('SIGTERM');
 await new Promise((r) => setTimeout(r, 500));
-execFileSync('git', ['worktree', 'remove', '--force', worktree], { stdio: 'pipe' });
+if (!prebuilt) execFileSync('git', ['worktree', 'remove', '--force', worktree], { stdio: 'pipe' });
 
 const checks = {
   databaseHasContractKey: key === 'device_id,ts,fingerprint',
