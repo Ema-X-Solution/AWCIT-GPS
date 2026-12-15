@@ -123,7 +123,11 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
   the trips and alerts untouched. Traccar still holds its own copy of those rows; a replay would
   re-import them, and replay is off.
 
+- Teltonika while Traccar is fully stopped: proven on the isolated environment. Nothing listening on
+  Traccar's ports, replay and linking off, 6 records sent on the direct listener, 6 acknowledged, 6
+  rows stored with 6 distinct fingerprints.
+- Each flag on its own: `flags.test.ts`, 7 tests, all passing.
+
 Still not run, and therefore still not claimed: pre-registration with Traccar failing and returning,
-two conflicting identifiers with a double registration in parallel, each flag switched off and on
-independently, Teltonika continuing while Traccar is fully stopped, and the branch with both protocols
+two conflicting identifiers with a double registration in parallel, and the branch with both protocols
 reporting against one real Traccar at the same time.
