@@ -33,6 +33,10 @@ services:
     <<: *app
     command: ["node", "apps/ingest/dist/main.js"]
     ports: ["5027:5027"] # devices connect straight to this port (TCP, not HTTP)
+    # The Traccar credentials belong to this process alone: it is the only one that registers devices
+    # and reads positions back. They live in their own file so the api and the web never receive them,
+    # and so a `docker inspect` of those containers cannot show them.
+    env_file: [.env, .env.ingest]
     depends_on: { db: { condition: service_healthy } }
 
   # Two slots each, so a deploy can start the idle one and let nginx switch only once it answers.

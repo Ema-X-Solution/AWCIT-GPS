@@ -26,6 +26,8 @@ export interface LinkTotals {
   created: number;
   mappingUnresolved: number;
   failed: number;
+  /** Devices left alone because Traccar's device table could not be read; a subset of `failed`. */
+  directoryUnavailable: number;
 }
 
 /**
@@ -45,6 +47,7 @@ export async function linkAll(linker: DeviceLinker, maxPasses = MAX_LINK_PASSES)
     created: 0,
     mappingUnresolved: 0,
     failed: 0,
+    directoryUnavailable: 0,
   };
   let attemptedSinceLink = 0;
   for (let pass = 0; pass < maxPasses; pass++) {
@@ -56,6 +59,7 @@ export async function linkAll(linker: DeviceLinker, maxPasses = MAX_LINK_PASSES)
     totals.created += summary.created;
     totals.mappingUnresolved += summary.mappingUnresolved;
     totals.failed += summary.failed;
+    totals.directoryUnavailable += summary.directoryUnavailable;
     for (const id of summary.attemptedIds) attempted.add(id);
     totals.attempted = attempted.size;
 

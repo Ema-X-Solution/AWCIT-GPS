@@ -11,6 +11,10 @@ import { forwardConfig, ForwardConfig } from './forward.config';
  *
  * Read-only, and only ever for the mapping. Traccar's positions stay Traccar's business; our own
  * tables stay the source of truth for everything the client sees.
+ *
+ * An unreadable table is not an answer. `findIds` throws when the connection is missing or the query
+ * fails, because an empty map would be indistinguishable from "Traccar holds none of these", and that
+ * is exactly the reading that turns a broken directory into blind creates in another system.
  */
 @Injectable()
 export class TraccarDirectory implements OnModuleInit, OnApplicationShutdown {
@@ -20,7 +24,10 @@ export class TraccarDirectory implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit(): void {
     if (!this.config.traccarDbUrl) {
-      this.log.log('Traccar directory off: TRACCAR_DB_URL is not set, device ids come from the API only');
+      this.log.log(
+        'Device directory off: TRACCAR_DB_URL is not set. Linking will not create devices without it, ' +
+          'because the table is what says whether Traccar already holds a device.',
+      );
       return;
     }
     this.pool = new Pool({ connectionString: this.config.traccarDbUrl, max: 2, application_name: 'awcit-device-linker' });
@@ -38,10 +45,17 @@ export class TraccarDirectory implements OnModuleInit, OnApplicationShutdown {
     return this.pool !== undefined;
   }
 
-  /** Traccar's id for each IMEI it knows, for the IMEIs asked about. */
+  /**
+   * Traccar's id for each IMEI it knows, for the IMEIs asked about.
+   *
+   * Throws when the table cannot be read. The caller must treat that as "unknown", never as "absent".
+   */
   async findIds(imeis: string[]): Promise<Map<string, number>> {
     const found = new Map<string, number>();
-    if (!this.pool || imeis.length === 0) return found;
+    if (imeis.length === 0) return found;
+    if (!this.pool) {
+      throw new Error('TRACCAR_DB_URL is not set, so Traccar\'s device table cannot be read');
+    }
     const result = await this.pool.query<{ id: number; uniqueid: string }>(
       'SELECT id, uniqueid FROM tc_devices WHERE uniqueid = ANY($1::text[])',
       [imeis],

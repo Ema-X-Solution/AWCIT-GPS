@@ -5,3 +5,5 @@ apps/web/.next
 .git
 .local
 .env
+.env.*
+!.env.example

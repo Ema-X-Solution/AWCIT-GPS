@@ -125,6 +125,40 @@ branch's own retention script (`scripts/db/traccar-retention.mjs`) decided what 
 3. Only then `--apply`, and only then `ROUTE_ENFORCEMENT=1`.
 4. `LINKING_ENABLED=1` and `REPLAY_ENABLED=1` are separate decisions, each reversible on its own.
 
+### Credentials the linker needs, and where they live
+
+`TRACCAR_TOKEN` and `TRACCAR_DB_URL` go in `/opt/awcit-gps/.env.ingest`, not `.env`. That file is read
+by the `ingest` service only (`env_file: [.env, .env.ingest]` in `docker-compose.yml`), so the api and
+the web never receive the Traccar credentials and `docker inspect` on those containers cannot show
+them. The file must exist before a deploy runs, even if it is empty, or compose refuses to start the
+service.
+
+- `TRACCAR_TOKEN`: a token for a dedicated Traccar account (`ingest@<domain>`), minted with
+  `POST /api/session/token` with an explicit expiry. Not `web.serviceAccountToken`, which the Traccar
+  documentation describes as a virtual administrator.
+- `TRACCAR_DB_URL`: a Postgres role on Traccar's own database with `CONNECT`, `USAGE` on `public` and
+  `SELECT` on `tc_devices` only, and `default_transaction_read_only = on`. The linker reads
+  `SELECT id, uniqueid FROM tc_devices` and nothing else.
+- `TRACCAR_DEVICE_LIMIT`: the device allowance set on that Traccar account, so the client can tell an
+  exhausted allowance from a missing permission (Traccar reports both as "write access denied").
+- `TRACCAR_URL`: `http://traccar:8082`. Traccar's API listens on 8082 inside the compose network and
+  is not published on the host (the only published Traccar port is 5023). The code's default,
+  `127.0.0.1:8082`, is the ingest container itself, so this has to be set here or every call fails to
+  connect.
+
+Without `TRACCAR_DB_URL` the linker does nothing: a table it cannot read is not a table with no rows,
+and creating on that reading writes devices into Traccar on a guess. The run reports
+`directoryUnavailable`, creates nothing, and retries on the next tick.
+
+### The account's device allowance
+
+Traccar denies a non-admin's device creation when the account's `deviceLimit` is 0 - it means "no
+allowance", not "unlimited" (`PermissionsService.checkEdit`). The ingest account is set to 100, which
+is also a ceiling: the linker can create at most 100 devices for it, and the 101st fails with
+`device-limit` rather than silently. Before the gateway fleet approaches that number, raise the
+allowance on the account (Traccar UI, or `PUT /api/users/<id>` with `deviceLimit`) and set
+`TRACCAR_DEVICE_LIMIT` to the same number, in the same change, so the classification stays accurate.
+
 
 ## Measured after this document was first written
 
