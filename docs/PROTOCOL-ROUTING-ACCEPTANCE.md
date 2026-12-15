@@ -38,11 +38,15 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Text identifiers accepted end to end | tested: a device registered as `SN-000123` receives a forwarded position |
 | Leading zeros preserved, `000123` ≠ `123` | tested: two devices, each looked up and each receiving only its own record; unit test pins that `Number('000123')` is not the key |
 | API validation no longer assumes 15 digits | tested: `SN-000900` → 201, `not a valid id` → 400, unknown protocol → 400 |
-| Registration form accepts a serial | implemented (input pattern and help text); **not tested** in a browser |
+| Registration form sends the protocol it was given | tested in a real browser: the dialog now offers the protocols from the registry and posts the chosen one; Teltonika lands as `direct`, GT06 as `gateway`. Before this the form sent no protocol at all, so every device was registered as Teltonika |
+| Registration form, leading zeros and text identifiers | tested in a browser: `000123` keeps its zeros; `SN-000456` is stored as typed. Both protocols name devices by IMEI, so the uniqueness key is the digits of the value: `XX000456` collides with `SN-000456` and is refused |
+| Registration form, duplicate and unsupported protocol | tested in a browser: the same identifier twice shows the error and creates nothing; an unsupported protocol answers 400 and creates nothing |
+| Registration form, edit keeps the identity, and the values survive a refresh | tested in a browser: changing the model and the vehicle leaves `imei`, `protocol`, `route` and the Traccar binding as they were, and the row still shows both after a reload |
+| `PATCH /devices/:id` cannot change identity, protocol, route or the Traccar binding | tested: `devices-identity.e2e.test.ts`, 6 tests. The update DTO declares model, enabled and vehicle only, and the global pipe strips the rest even when the body carries `imei`, `protocol`, `route`, `traccarDeviceId` or `traccarUniqueId` |
 | Every identifier a device answers to is looked up, retired ones excluded | tested: lookup by `device_identifiers`, case-insensitive on the normalized key |
 | Collisions between two devices | tested: unique index on `(type, normalized)` where not retired; unique on `traccar_device_id`; unique on `traccar_unique_id` (migration 0032). A conflicting pairing is refused with `traccar-conflict`, never overwritten |
-| Historical record identity preserved when an identifier is corrected | **not implemented**: `DeviceIdentifier.retiredAt` exists in the schema and nothing writes it; `DevicesService.update` changes the device row only, and there is no endpoint that corrects an identifier. The rows a device produced are keyed by `device_id`, so they would survive a correction, but no path performs one |
-| Resend after a correction | **not implemented**: follows from the row above, since there is no correction to resend after |
+| Historical record identity preserved when an identifier is corrected | **not implemented, deferred to a separate pull request**: `DeviceIdentifier.retiredAt` exists in the schema and nothing writes it; `DevicesService.update` changes the device row only, and there is no endpoint that corrects an identifier. The rows a device produced are keyed by `device_id`, so they would survive a correction, but no path performs one |
+| Resend after a correction | **not implemented, deferred with the row above**: follows from the row above, since there is no correction to resend after |
 
 ## 4. Strict bidirectional routing
 
@@ -82,7 +86,8 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Closing a flag must not restart linking or replay on direct devices | tested for linking (direct devices are never in the work list); replay's work list is gateway-only by the same filter |
 | Both Traccar-facing jobs off unless asked | implemented: `REPLAY_ENABLED` and `LINKING_ENABLED` must be `1`. This is a behaviour change: the old code enabled replay whenever a token was present |
 | Test on PostgreSQL 16 | tested: PostgreSQL 16.9, migrations through 0033, ingest 177 tests in 21 suites and api 77 in 9 suites |
-| Test with real Traccar, Teltonika and GT06 concurrently | tested on this branch: Teltonika 14 sent, 14 acked, 14 in Traccar, 14 stored; GT06 15 sent, 15 acked (p50 3 ms), 15 in Traccar, 15 stored, both at the same time through one Traccar 6.18.1 |
+| Teltonika on our own listener and GT06 through Traccar, at the same time | tested on this branch, in the required shape: Teltonika 14 sent to the direct listener, 14 acked, 14 stored, **0 in Traccar**; GT06 15 sent to Traccar 6.18.1, 15 acked (p50 3 ms), 15 in Traccar, 15 stored |
+| Both protocols through one real Traccar | tested earlier the same way, but that run put the Teltonika device inside Traccar too, which is not the architecture; the row above is the one that counts |
 
 ## 7. Duplicate fixes, receipts and retention
 
@@ -104,6 +109,8 @@ branch's own retention script (`scripts/db/traccar-retention.mjs`) decided what 
 
 - `npm test -w @awcit/core`: 46 passed, 6 suites.
 - `npm test -w @awcit/ingest`: 192 passed, 24 suites (including the two new receipt suites).
+- `npm test -w @awcit/api`: 87 passed, 11 suites (including `devices-identity` and `write-origin`).
+- `npm run test:e2e` (Playwright, real Chrome): 8 passed, from the dialog to the database.
 - `npm test -w @awcit/api`: 77 passed, 9 suites.
 - `npm test -w @awcit/web`: 60 passed, 8 suites.
 - `node scripts/check-architecture.mjs`: 250 source files, no violation.
@@ -147,6 +154,10 @@ branch's own retention script (`scripts/db/traccar-retention.mjs`) decided what 
 - Duplicate fixes and receipts against the real Traccar: 27 positions -> 26 records -> 27 receipts;
   164 positions -> 104 records -> 164 receipts; retention then deleted exactly the receipted positions
   and held nothing else (section 7).
+
+The one row that needs the live server is the GT06 device reporting through both paths after the
+migration. That is a **post-deployment verification**, not a branch acceptance test: it is measured
+after the branch is deployed, on the server, with the owner's word.
 
 Still not run, and therefore still not claimed: nothing on this list. What was on it is measured in
 section 8.

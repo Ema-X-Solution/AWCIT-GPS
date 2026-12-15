@@ -50,6 +50,9 @@ export interface Device {
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
 }
 
+/** One entry of the server's protocol registry, as the registration dialog needs it. */
+export interface ProtocolOption { id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway' }
+
 export interface Trip {
   id: string; vehicleId: string; startedAt: string; endedAt: string | null; lastMovingAt: string | null;
   startLat: number; startLon: number; endLat: number | null; endLon: number | null; distanceM: number; maxSpeedKmh: number;

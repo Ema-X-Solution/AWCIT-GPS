@@ -138,7 +138,7 @@ export const hi: Strings = {
     title: 'सेटिंग्स', vehicles: 'वाहन', devices: 'डिवाइस', add: 'जोड़ें', name: 'नाम', plate: 'नंबर प्लेट', limit: 'गति सीमा (किमी/घं)',
     imeiOptional: 'वैकल्पिक: GPS डिवाइस को इस वाहन से जोड़ें',
     imei: 'IMEI (15 अंक)', vehicle: 'वाहन', unassigned: 'कोई वाहन नहीं', save: 'सहेजें', adminOnly: 'केवल एडमिन',
-  addDevice: 'डिवाइस जोड़ें', model: 'मॉडल', lastSeen: 'अंतिम कनेक्शन', noDevices: 'अभी कोई डिवाइस नहीं',
+  addDevice: 'डिवाइस जोड़ें', model: 'मॉडल', protocol: 'प्रोटोकॉल', protocolPick: 'वह प्रोटोकॉल चुनें जो डिवाइस बोलता है', lastSeen: 'अंतिम कनेक्शन', noDevices: 'अभी कोई डिवाइस नहीं',
     edit: 'डिवाइस संपादित करें', remove: 'डिवाइस हटाएं', delete: 'हटाएं', deleteTitle: 'डिवाइस हटाएं', deviceMenu: 'डिवाइस विकल्प',
     deleteBody: (imei: string) => `डिवाइस ${imei} स्थायी रूप से हटा दिया जाएगा। जारी रखें?`,
   },
