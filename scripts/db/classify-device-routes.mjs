@@ -23,14 +23,43 @@ import path from 'node:path';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(repoRoot, 'package.json'));
-const { protocolById, normalizeIdentifier } = require('@awcit/protocols');
 const { createPrisma } = require('@awcit/db');
 
-const args = process.argv.slice(2);
-const apply = args.includes('--apply');
-const dbArg = args[args.indexOf('--db') + 1];
-const traccarArg = args[args.indexOf('--traccar-db') + 1];
-if (dbArg) process.env.DATABASE_URL = dbArg;
+// Arguments are read by name, and a missing value is a missing value: `argv[indexOf('--db') + 1]`
+// silently picked up the next flag when --db was not passed at all, which is how a dry run ends up
+// pointing DATABASE_URL at "--apply".
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const value = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i === -1) return undefined;
+  const next = argv[i + 1];
+  return next === undefined || next.startsWith('--') ? undefined : next;
+};
+
+const apply = flag('apply');
+const applyBindings = flag('apply-bindings');
+const dbArg = value('db');
+const traccarArg = value('traccar-db');
+
+if (dbArg === undefined && !process.env.DATABASE_URL) {
+  console.error('--db <url> is required (or set DATABASE_URL)');
+  process.exit(2);
+}
+if (dbArg !== undefined) process.env.DATABASE_URL = dbArg;
+if (apply && traccarArg === undefined) {
+  // Without Traccar's table a gateway device cannot be told apart from a direct one, and a direct
+  // verdict clears the stored binding. Refusing here is the difference between a classification and
+  // a guess.
+  console.error('--apply needs --traccar-db: a route is decided against Traccar, never without it');
+  process.exit(2);
+}
+if (applyBindings && !apply) {
+  console.error('--apply-bindings only means something with --apply');
+  process.exit(2);
+}
+
+const { classify, applyVerdicts } = await import('./lib/classify-plan.mjs');
 
 /** Traccar's device table, read only, purely to answer "does Traccar know this identifier". */
 async function traccarDevices(url) {
@@ -46,60 +75,6 @@ async function traccarDevices(url) {
   }
 }
 
-function classify(device, traccar) {
-  const entry = protocolById(device.protocol);
-  if (!entry) {
-    return { route: null, verdict: 'undecided', reason: `protocol "${device.protocol}" is not in the registry` };
-  }
-  const normalized = normalizeIdentifier(device.protocol, device.imei);
-  const traccarId = traccar ? traccar.get(normalized) ?? null : null;
-  const storedId = device.traccarDeviceId ?? null;
-
-  if (entry.decoder === 'awcit-ingest') {
-    if (traccarId !== null) {
-      return {
-        route: null,
-        verdict: 'undecided',
-        reason: `protocol ${entry.id} is ours to decode, but Traccar holds device ${traccarId} with this identifier`,
-      };
-    }
-    return {
-      route: 'direct',
-      verdict: 'direct',
-      reason: `protocol ${entry.id} is decoded by our own listener on ${entry.listener.port}`,
-      clearTraccarId: storedId !== null ? storedId : null,
-    };
-  }
-
-  if (traccar === null) {
-    return {
-      route: null,
-      verdict: 'undecided',
-      reason: `protocol ${entry.id} is a gateway protocol; pass --traccar-db to check Traccar's device table`,
-    };
-  }
-  if (traccarId === null) {
-    return {
-      route: null,
-      verdict: 'undecided',
-      reason: `protocol ${entry.id} is a gateway protocol, but Traccar holds no device with this identifier`,
-    };
-  }
-  if (storedId !== null && storedId !== traccarId) {
-    return {
-      route: null,
-      verdict: 'undecided',
-      reason: `stored traccar_device_id ${storedId} disagrees with Traccar's ${traccarId} for this identifier`,
-    };
-  }
-  return {
-    route: 'gateway',
-    verdict: 'gateway',
-    reason: `protocol ${entry.id} is decoded by Traccar, and Traccar holds device ${traccarId} with this identifier`,
-    setTraccarId: traccarId,
-    setTraccarUniqueId: normalized,
-  };
-}
 
 const prisma = createPrisma();
 const traccar = await traccarDevices(traccarArg);
@@ -110,6 +85,7 @@ try {
   for (const d of devices) {
     const verdict = classify(d, traccar);
     rows.push({
+      id: d.id,
       imei: d.imei,
       protocol: d.protocol,
       enabled: d.enabled,
@@ -119,18 +95,13 @@ try {
     });
   }
 
-  if (apply) {
-    for (const r of rows) {
-      if (!r.route) continue;
-      const device = devices.find((d) => d.imei === r.imei);
-      const data = { route: r.route };
-      if (r.setTraccarId !== undefined) {
-        data.traccarDeviceId = r.setTraccarId;
-        data.traccarUniqueId = r.setTraccarUniqueId;
-      }
-      await prisma.device.update({ where: { id: device.id }, data });
-    }
-  }
+  // Applying a route and moving a Traccar binding are two decisions, so they are two flags. A route
+  // alone is what this script was written to do; a binding is a pairing with another system, and it
+  // only moves when --apply-bindings says so.
+  const outcome = apply
+    ? await applyVerdicts(prisma, rows, { bindings: applyBindings })
+    : { applied: 0, bindingsApplied: 0, skipped: [] };
+  const skipped = outcome.skipped;
 
   const counts = rows.reduce((acc, r) => ({ ...acc, [r.verdict]: (acc[r.verdict] ?? 0) + 1 }), {});
   console.log(
@@ -140,22 +111,25 @@ try {
         traccarChecked: traccar !== null,
         devices: rows.length,
         verdicts: counts,
-        // A stored Traccar id that the verdict would clear is a correction, and it is only proposed.
-        proposedCorrections: rows.filter((r) => r.clearTraccarId).map((r) => ({ imei: r.imei, clearTraccarDeviceId: r.clearTraccarId })),
-        rows,
+        // A stored Traccar id that the verdict would clear, or one it would set, is a correction, and
+        // it is only proposed: --apply writes routes, --apply-bindings is what moves a pairing.
+        proposedCorrections: rows
+          .filter((r) => r.clearTraccarId || r.setTraccarId !== undefined)
+          .map((r) => ({
+            imei: r.imei,
+            ...(r.clearTraccarId ? { clearTraccarDeviceId: r.clearTraccarId } : {}),
+            ...(r.setTraccarId !== undefined ? { setTraccarDeviceId: r.setTraccarId } : {}),
+          })),
+        applied: outcome.applied,
+        bindingsApplied: outcome.bindingsApplied,
+        skipped,
+        rows: rows.map(({ id, ...rest }) => rest),
       },
       null,
       2,
     ),
   );
-  if (apply) {
-    const cleared = rows.filter((r) => r.clearTraccarId);
-    for (const c of cleared) {
-      const device = devices.find((d) => d.imei === c.imei);
-      await prisma.device.update({ where: { id: device.id }, data: { traccarDeviceId: null, traccarUniqueId: null } });
-    }
-    if (cleared.length > 0) console.error(`cleared ${cleared.length} stale Traccar mapping(s)`);
-  }
+  if (skipped.length > 0) console.error(`skipped ${skipped.length} device(s) that changed since the check`);
 } finally {
   await prisma.$disconnect();
 }

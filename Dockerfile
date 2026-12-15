@@ -5,6 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
+COPY packages/protocols/package.json packages/protocols/
 COPY apps/ingest/package.json apps/ingest/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/

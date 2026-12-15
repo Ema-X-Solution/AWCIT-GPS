@@ -83,14 +83,24 @@ export class DeviceRepo {
    * Traccar id or identifier is refused by the database rather than silently overwriting the pairing
    * that is already there. That is reported as `conflict` and the caller refuses the records: it is a
    * contradiction between two devices, and the one thing it must not do is pick a winner.
+   *
+   * A binding that already exists is never replaced here, not even by an id no other device holds.
+   * Traccar's ids are not ours: a reinstalled Traccar hands out fresh ones, and a record carrying a
+   * different id for a device we already bound is evidence of a change nobody has reconciled. It is
+   * reported as `binding-changed` and the caller refuses the records; moving the binding is a
+   * decision with an operator behind it, not a side effect of the next packet that arrives.
    */
   async rememberTraccarId(
     device: KnownDevice,
     traccarDeviceId: number | null,
     traccarUniqueId?: string | null,
-  ): Promise<'ok' | 'conflict'> {
+  ): Promise<'ok' | 'conflict' | 'binding-changed'> {
     const id = traccarDeviceId ?? null;
     const unique = traccarUniqueId ?? null;
+    // `?? null` matters: a work-list row built before the column existed carries undefined, and
+    // undefined !== null would read as "already bound".
+    const bound = device.traccarDeviceId ?? null;
+    if (id !== null && bound !== null && id !== bound) return 'binding-changed';
     const idChanged = id !== null && id !== device.traccarDeviceId;
     const uniqueChanged = unique !== null && unique !== device.traccarUniqueId;
     if (!idChanged && !uniqueChanged) return 'ok';

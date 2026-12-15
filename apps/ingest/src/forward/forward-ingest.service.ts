@@ -28,7 +28,15 @@ export interface ForwardOutcome {
    */
   rejected: Array<{
     identifier: string;
-    reason: 'unregistered' | 'disabled' | 'invalid' | 'wrong-route' | 'identifier-mismatch' | 'traccar-conflict';
+    reason:
+      | 'unregistered'
+      | 'disabled'
+      | 'invalid'
+      | 'wrong-route'
+      | 'identifier-mismatch'
+      | 'traccar-conflict'
+      | 'traccar-id-varies'
+      | 'binding-changed';
     records: number;
   }>;
   /**
@@ -118,7 +126,18 @@ export class ForwardIngest {
       // Traccar's id for this device comes with every forwarded record; keeping it, next to the
       // identifier it arrived with, is what lets the replay job ask for this device's positions later
       // and what makes the mapping checkable afterwards.
-      const before = device.traccarDeviceId ?? null;
+      //
+      // Every record in the batch has to agree on that id. Taking the first one's would store a batch
+      // under a pairing half of it contradicts, which is exactly the kind of silent mismatch this
+      // check exists to stop.
+      const ids = new Set(sane.map((r) => r.traccarDeviceId ?? null));
+      if (ids.size > 1) {
+        this.log.error(
+          `Refused ${sane.length} forwarded record(s) from ${identifier}: the batch carries ${ids.size} different Traccar ids (${[...ids].join(', ')})`,
+        );
+        outcome.rejected.push({ identifier, reason: 'traccar-id-varies', records: sane.length });
+        continue;
+      }
       const pairing = await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId, identifier);
       if (pairing === 'conflict') {
         // Another device already claims this Traccar id or identifier. Two devices, one pairing: the
@@ -130,10 +149,15 @@ export class ForwardIngest {
         outcome.rejected.push({ identifier, reason: 'traccar-conflict', records: sane.length });
         continue;
       }
-      if (before !== null && device.traccarDeviceId !== before) {
-        outcome.traccarIdChanged++;
-        this.totals.traccarIdChanged++;
-        this.log.warn(`Traccar id for ${identifier} changed from ${before} to ${device.traccarDeviceId}; the forwarder is authoritative for the identifier that matched`);
+      if (pairing === 'binding-changed') {
+        // The device is bound to one Traccar id and this batch names another. Traccar's ids are not
+        // ours to follow: a reinstall hands out new ones, and moving the binding without an operator
+        // would silently re-point a vehicle's history. Refused, and nothing is written.
+        this.log.error(
+          `Refused ${sane.length} forwarded record(s) from ${identifier}: bound to Traccar id ${device.traccarDeviceId}, this batch names ${sane[0].traccarDeviceId ?? 'none'}`,
+        );
+        outcome.rejected.push({ identifier, reason: 'binding-changed', records: sane.length });
+        continue;
       }
 
       const kept = sane.map((r) => r.position);
