@@ -82,7 +82,7 @@ Not tested: nothing runs the sync automatically at deploy; it is a command someo
 | Closing a flag must not restart linking or replay on direct devices | tested for linking (direct devices are never in the work list); replay's work list is gateway-only by the same filter |
 | Both Traccar-facing jobs off unless asked | implemented: `REPLAY_ENABLED` and `LINKING_ENABLED` must be `1`. This is a behaviour change: the old code enabled replay whenever a token was present |
 | Test on PostgreSQL 16 | tested: PostgreSQL 16.9, migrations through 0033, ingest 177 tests in 21 suites and api 77 in 9 suites |
-| Test with real Traccar, Teltonika and GT06 concurrently | partly: GT06 through a real Traccar 6.18.1 on PostgreSQL 16 end to end (4 sent, 4 acked, 4 in Traccar, 4 stored); the two protocols together ran only against the deployed version, not against the branch |
+| Test with real Traccar, Teltonika and GT06 concurrently | tested on this branch: Teltonika 14 sent, 14 acked, 14 in Traccar, 14 stored; GT06 15 sent, 15 acked (p50 3 ms), 15 in Traccar, 15 stored, both at the same time through one Traccar 6.18.1 |
 
 ## 7. Duplicate fixes, receipts and retention
 
@@ -148,6 +148,19 @@ branch's own retention script (`scripts/db/traccar-retention.mjs`) decided what 
   164 positions -> 104 records -> 164 receipts; retention then deleted exactly the receipted positions
   and held nothing else (section 7).
 
-Still not run, and therefore still not claimed: pre-registration with Traccar failing and returning,
-two conflicting identifiers with a double registration in parallel, and the branch with both protocols
-reporting against one real Traccar at the same time.
+Still not run, and therefore still not claimed: nothing on this list. What was on it is measured in
+section 8.
+
+## 8. Linking against a real Traccar
+
+Measured on the isolated environment's Traccar 6.18.1 with the branch's own linker (the `linkAll`
+pass in `replay-backfill.js`, `LINKING_ENABLED=1`, the device mapping read from Traccar's own
+table).
+
+| Item | Status |
+| --- | --- |
+| Pre-registration with Traccar unreachable | tested: with Traccar stopped, attempted 1, linked 0, failed 1; the device kept `traccar_device_id` NULL, `link_attempted_at` was set, and the run exited cleanly |
+| ... and once Traccar is back | tested: the same device linked on the next run (created 1, Traccar id 36) and exactly one Traccar device exists for that IMEI |
+| Nothing to do is left alone | tested: a second run after linking reports queue 0, created 0, linked 0; still exactly one Traccar device per IMEI |
+| Two registrations of one device at the same time | tested: two linker runs in parallel -> one created it, the other found it in Traccar's table (`foundInDirectory` 1, `created` 0); exactly one Traccar device (id 37), one id stored |
+| Two conflicting identifiers | tested: a forwarded record claiming Traccar id 4 for a device paired with 5 was refused (`rejected` 1, `stored` 0, logged as "Traccar id 4 or the identifier is already paired with another device"); the same record under its own id 5 was stored |
