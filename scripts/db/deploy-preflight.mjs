@@ -41,9 +41,12 @@ try {
 try {
   const out = psql(`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`, true);
   applied = new Set(out.split('\n').filter(Boolean));
-} catch {
-  // No ledger yet: this is a database no release has touched.
-  hasLedger = false;
+} catch (e) {
+  // Only a missing ledger means "no release has touched this database". Any other failure - a bad
+  // credential, a dropped connection, a timeout - is a check that did not run, and treating it as a
+  // fresh database would wave a contract migration through with the slots still serving.
+  if (/does not exist/.test(String(e.stderr ?? e.message ?? ''))) hasLedger = false;
+  else fail(1, `the migration ledger could not be read: ${String(e.message || e).split('\n')[0]}`);
 }
 
 const all = readdirSync(MIGRATIONS, { withFileTypes: true })

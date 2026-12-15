@@ -139,8 +139,26 @@ case "$PREFLIGHT_CODE" in
     # (it writes positions), then the live api slot, so the site answers nothing it cannot serve.
     log "preflight: this release needs the write window; stopping ingest and api-$ACTIVE"
     WINDOW_OPENED=1
-    "${COMPOSE[@]}" stop ingest >/dev/null 2>&1 || true
-    if [ -n "$ACTIVE" ]; then "${COMPOSE[@]}" stop "api-$ACTIVE" >/dev/null 2>&1 || true; fi
+    if ! "${COMPOSE[@]}" stop ingest >/dev/null 2>&1; then
+      log "could not stop ingest for the write window; nothing was migrated"
+      exit 1
+    fi
+    if [ -n "$ACTIVE" ] && ! "${COMPOSE[@]}" stop "api-$ACTIVE" >/dev/null 2>&1; then
+      log "could not stop api-$ACTIVE for the write window; restarting ingest and stopping"
+      "${COMPOSE[@]}" start ingest >/dev/null 2>&1 || true
+      exit 1
+    fi
+    # The stops reported success; confirm nothing is still running against the database before a contract
+    # migration swaps the key, because a writer that survived the stop is the failure this window prevents.
+    for svc in ingest api-$ACTIVE; do
+      if [ -z "$svc" ] || [ "$svc" = "api-" ]; then continue; fi
+      if "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx "$svc"; then
+        log "$svc is still running; the write window is not open, nothing was migrated"
+        "${COMPOSE[@]}" start ingest >/dev/null 2>&1 || true
+        if [ -n "$ACTIVE" ]; then "${COMPOSE[@]}" start "api-$ACTIVE" >/dev/null 2>&1 || true; fi
+        exit 1
+      fi
+    done
     PREFLIGHT_CODE="$(preflight --window || true)"
     if [ "$PREFLIGHT_CODE" != "0" ]; then
       log "preflight still refuses with the window open ($PREFLIGHT_CODE); restarting what was stopped"
