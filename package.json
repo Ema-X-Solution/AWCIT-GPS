@@ -8,7 +8,8 @@
   "scripts": {
     "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db",
     "build": "npm run build:libs && npm run build -w @awcit/ingest && npm run build -w @awcit/api",
-    "test": "npm run build:libs && npm run check:scripts && npm test -ws --if-present",
+    "test": "npm run build:libs && npm run check:scripts && npm run test:scripts && npm test -ws --if-present",
+    "test:scripts": "node --test --test-timeout=30000 scripts/loadtest/test/*.test.mjs scripts/db/test/refingerprint-v2.test.mjs",
     "db:generate": "npm run generate -w @awcit/db",
     "db:migrate": "npm run migrate:deploy -w @awcit/db",
     "check:architecture": "node scripts/check-architecture.mjs",

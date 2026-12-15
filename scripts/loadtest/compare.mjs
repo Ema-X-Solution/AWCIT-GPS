@@ -504,6 +504,9 @@ if (verificationIncomplete) {
       'The run is incomplete because the fix of those samples could not be verified.',
   );
 }
+// Every counter is final before anything is printed: duplicatedInSent used to be assigned after this
+// line, so the JSON said 0 for a run that had already found duplicates.
+totals.duplicatedInSent = duplicatedInSent;
 process.stdout.write(`${JSON.stringify({ ...totals, reconciliationMode }, null, 2)}\n`);
 if (totals.matchedOnlyAsUnverified > 0) {
   process.stdout.write(
@@ -513,7 +516,6 @@ if (totals.matchedOnlyAsUnverified > 0) {
 }
 // A run is only clean when every device is clean: the exit code says so, so a script cannot read a
 // fleet-wide total as a per-device verification.
-totals.duplicatedInSent = duplicatedInSent;
 if (strict && verificationIncomplete) {
   console.error(
     `Strict run failed: ${samplesWithoutFix} sample(s) carry no fix information, so their fix could not ` +
