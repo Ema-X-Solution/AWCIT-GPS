@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db",
+    "build:libs": "npm run build -w @awcit/core && npm run build -w @awcit/db && npm run build -w @awcit/protocols",
     "build": "npm run build:libs && npm run build -w @awcit/ingest && npm run build -w @awcit/api",
     "test": "npm run build:libs && npm run check:scripts && npm run test:scripts && npm test -ws --if-present",
     "test:e2e": "playwright test -c apps/web/e2e/playwright.config.ts",
