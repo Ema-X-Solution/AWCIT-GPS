@@ -30,6 +30,18 @@ A rollback target has to be a build that contains all of:
 
 Any commit from `fa76aba` onward satisfies 1-3. That is the rollback target; c5089f1 is not.
 
+The build named as the rollback target is **3edcaea**: its own worktree, its own `npm ci` (722 packages),
+its own generated Prisma client, built from a clean checkout of that commit. Measured with that build
+against a database holding an unverified row:
+
+| Case | Expand key | Contract key |
+| --- | --- | --- |
+| exact resend, same device time | not stored again (correct: it is the same record) | not stored again (correct) |
+| device time differs by 5 s, rest identical | not stored: the key cannot hold two rows at one instant | stored, two rows at the instant (correct) |
+
+So on the contract key the rollback build recognises an unverified row instead of losing or duplicating
+it. On the expand key it behaves exactly like the old release, because the limitation is the key.
+
 ## The expand key cannot hold two identities at one instant, in any release
 
 Measured with this branch's own build against the expand key: a record whose device time differs from
