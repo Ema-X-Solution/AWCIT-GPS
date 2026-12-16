@@ -79,17 +79,36 @@ run('protocol activation', () => {
     viewer = await login(VIEWER);
   });
 
+  /**
+   * Refuses to delete anything unless the connection really is a disposable test database.
+   *
+   * The suites share a database and clean rows between tests, so the one mistake that cannot be taken
+   * back is a cleanup running against the application's own database. `scripts/check-test-db.cjs`
+   * already refuses to start a suite on anything else; this is the second lock, on the delete itself.
+   */
+  const assertDisposable = (): void => {
+    const url = process.env.DATABASE_URL ?? '';
+    const pathname = url ? new URL(url).pathname : '';
+    if (!/_test$/.test(pathname) || /[?&]/.test(url)) {
+      throw new Error(`refusing to delete rows: ${pathname || '(no database)'} is not a disposable test database`);
+    }
+  };
+
+  /** Device rows this suite created, so cleanup names them instead of sweeping a whole protocol. */
+  const createdDevices: string[] = [];
+
   beforeEach(async () => {
-    // The count this suite asserts on is "devices of this protocol", so every device of the protocols
-    // under test is removed first. The suites share one database and run one at a time, so nothing
-    // else uses these rows while this runs - and a device another file forgot to delete can no longer
-    // turn a refusal that names one device into one that names two.
-    await prisma.device.deleteMany({ where: { protocol: { in: PROTOCOLS } } });
-    await prisma.device.deleteMany({ where: { imei: DEVICE_IMEI } });
+    assertDisposable();
+    // Only this suite's own rows: another file's devices are its fixtures, not ours to delete.
+    if (createdDevices.length > 0) {
+      await prisma.device.deleteMany({ where: { id: { in: createdDevices.splice(0) } } });
+    }
+    await prisma.device.deleteMany({ where: { imei: { in: [DEVICE_IMEI] } } });
     await resetProtocols();
   });
 
   afterAll(async () => {
+    await prisma.device.deleteMany({ where: { id: { in: createdDevices } } });
     await prisma.device.deleteMany({ where: { imei: DEVICE_IMEI } });
     await resetProtocols();
     await prisma.user.deleteMany({ where: { email: { in: [ADMIN, VIEWER] } } });
@@ -130,7 +149,8 @@ run('protocol activation', () => {
   });
 
   it('needs an explicit confirmation to suspend a protocol that has devices, then records who did it', async () => {
-    await prisma.device.create({ data: { imei: DEVICE_IMEI, route: 'gateway', protocol: 'gt06' } });
+    const fixture = await prisma.device.create({ data: { imei: DEVICE_IMEI, route: 'gateway', protocol: 'gt06' } });
+    createdDevices.push(fixture.id);
     // Checked before the assertion, so a wrong count names the rows that caused it instead of only
     // reporting the number.
     const gt06Devices = await prisma.device.findMany({ where: { protocol: 'gt06' }, select: { imei: true } });
