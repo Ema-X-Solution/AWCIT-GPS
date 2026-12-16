@@ -40,7 +40,9 @@ run('registering a device from the device catalog', () => {
     gt06RowId = rows.find((r) => r.protocolId === 'gt06')!.id;
     expect(gt02RowId).not.toBe(gt06RowId);
 
-    await prisma.position.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
+    // Positions are keyed by device id, not through a relation, so the ids come first.
+    const ids = (await prisma.device.findMany({ where: { imei: { in: IMEIS } }, select: { id: true } })).map((d) => d.id);
+    await prisma.position.deleteMany({ where: { deviceId: { in: ids } } });
     await prisma.deviceIdentifier.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
@@ -57,7 +59,9 @@ run('registering a device from the device catalog', () => {
   }, 240000);
 
   afterAll(async () => {
-    await prisma.position.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
+    // Positions are keyed by device id, not through a relation, so the ids come first.
+    const ids = (await prisma.device.findMany({ where: { imei: { in: IMEIS } }, select: { id: true } })).map((d) => d.id);
+    await prisma.position.deleteMany({ where: { deviceId: { in: ids } } });
     await prisma.deviceIdentifier.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
