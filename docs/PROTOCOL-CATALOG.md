@@ -68,6 +68,11 @@ node scripts/db/import-traccar-catalog.mjs --source /tmp/traccar-src --check   #
 both files. The script refuses a tree whose shape it does not understand rather than writing an empty
 catalog, which is the failure mode that would look like success.
 
+The version label is read from the tree's `build.gradle` and nothing else. `--version` may confirm it;
+it may not replace it. A tree whose version cannot be read is refused (`--version cannot supply it`),
+because a label chosen by whoever ran the command is a claim about another release with no source
+behind it.
+
 ## 3. Ports: an inventory, not a reserved block
 
 There is no reserved range. Traccar assigns one default port per protocol (5001 to 5269) and the
@@ -91,11 +96,27 @@ For Teltonika the catalog says tcp **and** udp, and we accept **tcp only**: `app
 server, so a device pointed at udp would send into a port that never answers it. A single `transports`
 field would have said "udp works here", which is false.
 
-`scripts/db/check-ports.mjs` (`npm run check:ports`, run in CI) reads `docker-compose.yml` and holds it
-against the inventory: every port we own is published, nothing else is, and Traccar's 5023 is not
-published by our compose. It reads files only. The Traccar side carries `portSource: 'traccar-config'`
-because Traccar's port is declared in Traccar's own config on the server, which this repository does
-not read: that half is labelled, not checked. The teltonika conflict with Traccar's own
+`scripts/db/check-ports.mjs` (`npm run check:ports`, and part of `npm test` after `build:libs`) reads
+**both** compose files this repository holds and holds them against the inventory:
+
+| File | Whose ports it may publish |
+| --- | --- |
+| `docker-compose.yml` | ours: 5027, the ingest listener |
+| `deploy/traccar/docker-compose.traccar.yml` | Traccar's: 5023, GT06 |
+
+For each published mapping it checks the whole thing, not just the host number: the container port
+has to be the port the protocol listens on (`5027:9999` is a mapping nothing can reach), the transport
+has to be one we accept (`5027:5027/udp` is not), and neither file may publish a port that belongs to
+the other. Both the inline list form and the block form are read, because the Traccar file uses the
+block form with a transport suffix.
+
+Correction: an earlier version of this section said the Traccar port was "declared in Traccar's own
+config on the server, which this repository does not read". That was wrong about this repository:
+`deploy/traccar/docker-compose.traccar.yml` is in it, and it publishes `"5023:5023/tcp"`. The check now
+reads it.
+
+What the check still does not do: read the server's live configuration. It says so in its own output
+(`[scope] repo files only ...`), because a file in the repository is not proof of what is running. The teltonika conflict with Traccar's own
 default 5027 is resolved the way it has to be: Traccar's `teltonika` row is `DISABLED`.
 
 A protocol whose only transport is `outbound` cannot be enabled at all (`validateRegistry` refuses

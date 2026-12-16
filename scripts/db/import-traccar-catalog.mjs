@@ -53,17 +53,22 @@ function versionOfTree() {
     const m = readFileSync(build, 'utf8').match(/^\s*version\s*=\s*'([^']+)'/m);
     if (m) fromTree = m[1];
   }
-  // The tree is the authority. `--version` may only confirm it: a catalog regenerated from one tag
-  // and labelled with another is a fact about the wrong release, and every row it ships inherits the
-  // mistake. A tree with no build.gradle still needs the flag, and says so.
-  if (fromTree && explicit && explicit !== fromTree) {
+  // The tree is the authority, and it is the only authority. `--version` may confirm it and nothing
+  // else: a catalog regenerated from one tag and labelled with another is a fact about the wrong
+  // release, and every row it ships inherits the mistake. A tree whose version cannot be read is not
+  // a tree whose version may be supplied by hand - that is the same mistake with the label chosen by
+  // whoever ran the command - so the flag cannot stand in for a missing build.gradle either.
+  if (!fromTree) {
+    console.error(
+      `could not read the version from ${path.join(source, 'build.gradle')}; the tree has to declare it, --version cannot supply it`,
+    );
+    process.exit(2);
+  }
+  if (explicit && explicit !== fromTree) {
     console.error(`--version ${explicit} does not match the source tree, which is ${fromTree}`);
     process.exit(2);
   }
-  if (fromTree) return fromTree;
-  if (explicit) return explicit;
-  console.error('could not read the version from build.gradle; pass --version');
-  process.exit(2);
+  return fromTree;
 }
 
 /** Traccar's command constants, so the catalog names a type the way its API does ("engineStop"). */

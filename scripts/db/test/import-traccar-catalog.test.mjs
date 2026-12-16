@@ -71,6 +71,7 @@ function fakeTree() {
       }
     }`,
   );
+  writeFileSync(path.join(root, 'build.gradle'), "version = '9.9.9'\n");
   return root;
 }
 
@@ -164,6 +165,32 @@ test('refuses a version label that the source tree does not carry', () => {
     assert.ok(err, 'expected the run to fail');
     assert.equal(err.status, 2);
     assert.match(String(err.stderr), /does not match the source tree, which is 6\.18\.1/);
+    assert.equal(existsSync(path.join(out, 'p.tsv')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('refuses a tree with no version of its own, whatever --version says', () => {
+  // Without build.gradle there is nothing to confirm the label against, so the label would be a
+  // person's word about another system. That is the mistake --version is here to prevent.
+  const root = fakeTree();
+  rmSync(path.join(root, 'build.gradle'), { force: true });
+  const out = mkdtempSync(path.join(tmpdir(), 'catalog-'));
+  try {
+    let err;
+    try {
+      execFileSync(process.execPath, [script, '--source', root, '--version', '9.9.9', '--out', path.join(out, 'p.tsv')], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (e) {
+      err = e;
+    }
+    assert.ok(err, 'expected the run to fail');
+    assert.equal(err.status, 2);
+    assert.match(String(err.stderr), /--version cannot supply it/);
     assert.equal(existsSync(path.join(out, 'p.tsv')), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
