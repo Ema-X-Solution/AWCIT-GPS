@@ -81,6 +81,19 @@ run('reconciliation window resumes past the page cap', () => {
   const positions = new FakePositions();
   const now = new Date();
 
+  /** A second service over the same stubs, with its own page size and allowance. */
+  const serviceWith = (pageSize: number, allowance: number): ReplayService => {
+    process.env.REPLAY_PAGE_SIZE = String(pageSize);
+    process.env.REPLAY_SWEEP_MAX_PER_DEVICE = String(allowance);
+    const devices = {
+      listForReplay: async () => [{ id: deviceId, imei: IMEI, traccarDeviceId: TRACCAR_ID }],
+    } as unknown as DeviceRepo;
+    const built = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never);
+    process.env.REPLAY_PAGE_SIZE = String(PAGE_ROWS);
+    process.env.REPLAY_SWEEP_MAX_PER_DEVICE = '1000000';
+    return built;
+  };
+
   const row = (id: number, at: Date) => ({
     id,
     deviceId: TRACCAR_ID,
@@ -193,4 +206,70 @@ run('reconciliation window resumes past the page cap', () => {
     });
     expect(receipt).not.toBeNull();
   }, 120_000);
+
+  it('an earlier pass cannot clear or reopen the row a later pass owns', async () => {
+    // A later pass finished this window and owns the row. An earlier pass, still walking its own older
+    // window, must be refused at the row: it cannot write a position into it, clear its point, or claim
+    // the window complete.
+    await prisma.traccarReceipt.deleteMany({ where: { deviceId } });
+    await prisma.deviceSweepState.deleteMany({ where: { deviceId } });
+
+    const earlier = new Date(now.getTime() - 120_000);
+    const ownedFrom = new Date(now.getTime() - 24 * HOUR_MS);
+    await prisma.deviceSweepState.create({
+      data: {
+        deviceId,
+        window: 'reconcile',
+        afterServerTime: null,
+        afterPositionId: null,
+        windowFrom: ownedFrom,
+        windowTo: now, // the later pass's marker
+        completedAt: now,
+      },
+    });
+
+    const older = serviceWith(PAGE_ROWS, FIRST_PAGE_ROWS);
+    const pass = await older.sweepReceipts(earlier);
+    expect(pass.receiptsWritten).toBeGreaterThan(0); // it did walk and store
+
+    const row = await prisma.deviceSweepState.findUnique({
+      where: { deviceId_window: { deviceId, window: 'reconcile' } },
+    });
+    expect(row?.afterPositionId).toBeNull();
+    expect(row?.completedAt?.toISOString()).toBe(now.toISOString());
+    expect(row?.windowTo?.toISOString()).toBe(now.toISOString());
+  }, 180_000);
+
+  it('says the walk did not finish when the allowance ends exactly at a page boundary', async () => {
+    await prisma.traccarReceipt.deleteMany({ where: { deviceId } });
+    await prisma.deviceSweepState.deleteMany({ where: { deviceId } });
+
+    // Two pages of five rows fit in the allowance; the window holds far more, so the next page is
+    // refused before it is read: nothing is cut inside a page and nothing is left behind in one.
+    const tight = serviceWith(PAGE_ROWS, 2 * PAGE_ROWS);
+    const pass = await tight.sweepReceipts(new Date(now.getTime() + 4_000));
+
+    expect(pass.receiptsWritten).toBe(2 * PAGE_ROWS);
+    expect(pass.remainingKnown).toBe(0);
+    expect(pass.capReached).toBe(0);
+    expect(pass.allowanceStopped).toBeGreaterThan(0);
+  }, 180_000);
+
+  it('counts a row it cannot convert instead of dropping it, and writes it no receipt', async () => {
+    await prisma.traccarReceipt.deleteMany({ where: { deviceId } });
+    await prisma.deviceSweepState.deleteMany({ where: { deviceId } });
+
+    const badId = 7_000;
+    positions.rows = [
+      { ...row(badId, new Date(now.getTime() - 12 * HOUR_MS - 120_000)), speed: 5_000 }, // knots, impossible
+      ...positions.rows.filter((r) => r.id !== badId),
+    ];
+
+    const pass = await service.sweepReceipts(new Date(now.getTime() + 5_000));
+    expect(pass.rejected).toBeGreaterThanOrEqual(1);
+    const receipt = await prisma.traccarReceipt.findUnique({
+      where: { deviceId_traccarPositionId: { deviceId, traccarPositionId: BigInt(badId) } },
+    });
+    expect(receipt).toBeNull();
+  }, 180_000);
 });

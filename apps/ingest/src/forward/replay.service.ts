@@ -128,6 +128,10 @@ interface SweepResult {
   receiptsWritten: number;
   remainingKnown: number;
   capReached: number;
+  /** Slices that stopped because the per-device allowance ran out, cap or not. */
+  allowanceStopped: number;
+  /** Rows the sweep could not turn into a record, so they can never be proven by a receipt. */
+  rejected: number;
 }
 
 /** Pages one sweep window may walk before it gives up for this pass. */
@@ -577,6 +581,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       receiptsWritten: 0,
       remainingKnown: 0,
       capReached: 0,
+      allowanceStopped: 0,
+      rejected: 0,
     };
 
     if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
@@ -653,6 +659,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 where: {
                   deviceId: device.id,
                   window,
+                  // The row carries the pass that wrote it, in windowTo: a pass that started earlier
+                  // cannot touch a row a later pass owns, so it can neither move the position back nor
+                  // reopen a walk that later pass has finished.
+                  windowTo: { lte: winTo },
                   OR: [
                     { afterServerTime: null },
                     { afterServerTime: { lt: after.serverTime } },
@@ -677,6 +687,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               where: {
                 deviceId: device.id,
                 window,
+                // Only this pass's own row: a later pass owns the row now, and an earlier pass finishing
+                // must not clear its point or claim the window complete.
+                windowTo: winTo,
                 afterServerTime: { gte: winFrom, lte: winTo },
               },
               data: {
@@ -759,12 +772,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           `(${result.late} late), stored ${result.stored}, duplicate ${result.duplicate}, ` +
           `receipts written ${result.receiptsWritten}, remaining known ${result.remainingKnown}, ` +
           `pages ${result.pages}, windows ${result.windows}, ` +
-          `cap reached ${result.capReached}, rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
+          `cap reached ${result.capReached}, allowance stopped ${result.allowanceStopped}, rejected ${result.rejected}, ` +
+          `rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
           // The counts are what this pass could see. A walk that stopped on the page cap or on the
           // allowance has not looked at the rest of its window, so "missing 0" here says nothing about
           // rows this pass never read - say so in the same line, not only in the per-device warning.
-          (result.capReached > 0 || result.remainingKnown > 0
+          (result.capReached > 0 || result.remainingKnown > 0 || result.allowanceStopped > 0
             ? `; sweep incomplete: ${result.capReached} window(s) stopped at the page cap, ` +
+              `${result.allowanceStopped} stopped on the allowance, ` +
               `${result.remainingKnown} row(s) left behind the point - missing is not proof the window is clean`
             : ''),
       );
@@ -805,7 +820,12 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     // point from another slice would either skip rows or re-read them.
     let after = progress?.resume && inside(progress.resume) ? progress.resume : undefined;
     for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
-      if (budget.left <= 0) return { completed: false };
+      if (budget.left <= 0) {
+        // The allowance ended at a page boundary with more to read: the walk did not finish, and the
+        // summary has to say so even though no page was cut and nothing was left behind inside one.
+        result.allowanceStopped++;
+        return { completed: false };
+      }
       const rows = await this.reader().positions(device.traccarDeviceId, from, to, {
         limit: paged ? pageSize : undefined,
         after: paged ? after : undefined,
@@ -841,9 +861,21 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           const take = missing.slice(0, Math.max(0, budget.left));
           budget.left -= take.length;
           const records: ForwardRecord[] = [];
+          const refused = new Map<string, number>();
           for (const position of take) {
             const record = toForwardRecord(position, undefined, device.imei);
-            if (typeof record !== 'string') records.push(record);
+            if (typeof record === 'string') {
+              // A row the converter refuses can never be proven by a receipt: count it with its reason
+              // instead of dropping it, so the window is not reported as merely "missing".
+              result.rejected++;
+              refused.set(record, (refused.get(record) ?? 0) + 1);
+            } else {
+              records.push(record);
+            }
+          }
+          if (refused.size > 0) {
+            const reasons = [...refused.entries()].map(([reason, n]) => `${reason} ${n}`).join(', ');
+            this.log.warn(`${device.imei}: ${[...refused.values()].reduce((a, b) => a + b, 0)} row(s) the sweep cannot store (${reasons})`);
           }
           if (records.length > 0) {
             const outcome = await this.ingest.ingest(records);
