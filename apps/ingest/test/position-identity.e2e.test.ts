@@ -755,14 +755,14 @@ run('one record delivered by both paths', () => {
       });
       // The same record, replayed with sensors the row does not hold: a duplicate that enriches it.
       const enriched = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
-      expect([name, await writer.save(device, [enriched])]).toEqual([name, 0]);
+      expect([name, (await writer.save(device, [enriched])).inserted]).toEqual([name, 0]);
       let [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
       let attributes = row.attributes as Record<string, unknown>;
       expect(attributes.io_68).toBe(120);
       expect(attributes.v1Attributes).toEqual(original);
       // The stored hash is never rewritten, and the enriched record replayed again is still the row.
       expect(row.fingerprint).toBe(v1);
-      expect([name, await writer.save(device, [enriched])]).toEqual([name, 0]);
+      expect([name, (await writer.save(device, [enriched])).inserted]).toEqual([name, 0]);
       [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
       attributes = row.attributes as Record<string, unknown>;
       expect(row.fingerprint).toBe(v1);
@@ -772,7 +772,7 @@ run('one record delivered by both paths', () => {
       // seven-decimal comparison is not weakened to make the duplicate check pass.
       const adjacent = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
       (adjacent as { latitude: number }).latitude = Number((base.latitude + 1e-7).toFixed(7));
-      expect([name, await writer.save(device, [adjacent])]).toEqual([name, 1]);
+      expect([name, (await writer.save(device, [adjacent])).inserted]).toEqual([name, 1]);
       expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
     }
   });
