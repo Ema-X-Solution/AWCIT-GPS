@@ -14,46 +14,44 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const RETENTION_HOURS = 168; // seven days, the deployment's setting
 const SUSPENSION_DAYS = 30;
-const ROWS = 10;
 
 /**
- * A month switched off, with the deployment's retention at seven days.
+ * A month switched off, read with `to` at now and the deployment's retention at seven days.
  *
- * The rows of that month are still in Traccar and still have no receipt. The retention floor is the
- * window this service is willing to read for a device it has never seen; applying it to a device that
- * has a cursor would walk past everything older than a week and call it caught up - data lost because
- * somebody pressed suspend. This proves the cursor wins, and that the recovery is still bounded and
- * resumable: several passes, a restart in the middle, and every row stored exactly once.
+ * This is the case a retention floor gets wrong. The floor exists for a device the service has never
+ * seen: a year of history for a new device is a stampede, not a recovery. A device that has a cursor
+ * is different - its cursor is where its last proven row is, and after a month switched off the rows
+ * of that month are still in Traccar with no receipt. The rows here are spread across the whole gap,
+ * and four of the six sit **outside** the retention window measured from `to`. If the floor were
+ * applied to the cursor, `windowStart` would begin at `to - retention` and walk past those four for
+ * good: the device would look caught up and the data would be gone.
+ *
+ * The gap is 30 days, the retention is 7, and `to` is now: the floor is 23 days after the cursor, so
+ * nothing about the fixture lets a floor-clamped start reach the rows it must not miss.
+ *
+ * The recovery is still bounded and resumable: a small allowance, several passes, a fresh service
+ * between passes, every row stored exactly once.
  */
-run('a long suspension is recovered, not skipped', () => {
+run('a long suspension is recovered from the cursor, not from the retention floor', () => {
   const prisma: PrismaClient = createTestPrisma();
   let deviceId = '';
-  const cursorAt = new Date(Date.now() - SUSPENSION_DAYS * DAY_MS);
-  const rows = Array.from({ length: ROWS }, (_, i) => ({
-    id: 9000 + i,
-    deviceId: TRACCAR_ID,
-    serverTime: new Date(cursorAt.getTime() + (i + 1) * HOUR_MS).toISOString(),
-    fixTime: new Date(cursorAt.getTime() + (i + 1) * HOUR_MS).toISOString(),
-    deviceTime: new Date(cursorAt.getTime() + (i + 1) * HOUR_MS).toISOString(),
-    valid: true,
-    latitude: 31.4 + i / 1000,
-    longitude: 29.7 + i / 1000,
-    altitude: 10,
-    speed: 30,
-    course: 90,
-    attributes: {},
-    protocol: 'gt06',
-    deviceUniqueId: IMEI,
-  }));
+  let cursorAt = new Date();
+  let to = new Date();
+  /** Hours after the cursor: four rows outside a seven-day floor measured from `to`, two inside it. */
+  const ROW_HOURS = [5, 100, 300, 500, 620, 700];
+  const ROWS = ROW_HOURS.length;
+  const rows: Array<Record<string, unknown>> = [];
 
   class FakePositions {
     readonly paginates = true;
+    calls = 0;
     async positions(
       _deviceId: number,
       from: Date,
       to: Date,
       opts: { limit?: number; after?: { serverTime: Date; id: number } } = {},
     ): Promise<Array<Record<string, unknown>>> {
+      this.calls++;
       const inWindow = rows.filter((r) => {
         const at = new Date(r.serverTime as string).getTime();
         return at >= from.getTime() && at <= to.getTime() && (!opts.after || (r.id as number) > opts.after.id);
@@ -80,7 +78,13 @@ run('a long suspension is recovered, not skipped', () => {
           skipDuplicates: true,
         });
       }
-      return { received: records.length, stored: fresh.length, duplicate: ids.length - fresh.length, receipts: fresh.length, rejected: [] };
+      return {
+        received: records.length,
+        stored: fresh.length,
+        duplicate: ids.length - fresh.length,
+        receipts: fresh.length,
+        rejected: [],
+      };
     },
   } as unknown as ForwardIngest;
 
@@ -94,8 +98,11 @@ run('a long suspension is recovered, not skipped', () => {
     process.env.REPLAY_RETENTION_HOURS = String(RETENTION_HOURS);
     process.env.REPLAY_PAGE_SIZE = '2';
     process.env.REPLAY_CHUNK_MINUTES = '240';
-    // A small allowance: the month arrives over several passes instead of one.
-    process.env.REPLAY_SWEEP_MAX_PER_DEVICE = '4';
+    // Two positions per pass: the month arrives over several bounded passes, not one.
+    process.env.REPLAY_MAX_POSITIONS = '2';
+    // The periodic pass is what this test measures. The sweep is off, so a row can only be stored by
+    // the cursor walk, which is the path the retention floor decides.
+    process.env.REPLAY_SWEEP_ENABLED = '0';
     return new ReplayService(
       ingest,
       {} as never,
@@ -109,6 +116,28 @@ run('a long suspension is recovered, not skipped', () => {
   const receipts = () => prisma.traccarReceipt.count({ where: { deviceId } });
 
   beforeAll(async () => {
+    cursorAt = new Date(Date.now() - SUSPENSION_DAYS * DAY_MS);
+    to = new Date();
+    for (const [i, hours] of ROW_HOURS.entries()) {
+      const at = new Date(cursorAt.getTime() + hours * HOUR_MS);
+      rows.push({
+        id: 9_000 + i,
+        deviceId: TRACCAR_ID,
+        serverTime: at.toISOString(),
+        fixTime: at.toISOString(),
+        deviceTime: at.toISOString(),
+        valid: true,
+        latitude: 31.4 + i / 1000,
+        longitude: 29.7 + i / 1000,
+        altitude: 10,
+        speed: 30,
+        course: 90,
+        attributes: {},
+        protocol: 'gt06',
+        deviceUniqueId: IMEI,
+      });
+    }
+
     const existing = await prisma.device.findUnique({ where: { imei: IMEI } });
     if (existing) {
       await prisma.position.deleteMany({ where: { deviceId: existing.id } });
@@ -116,12 +145,14 @@ run('a long suspension is recovered, not skipped', () => {
       await prisma.deviceReplayState.deleteMany({ where: { deviceId: existing.id } });
       await prisma.device.delete({ where: { imei: IMEI } });
     }
-    const device = await prisma.device.create({ data: { imei: IMEI, route: 'gateway', protocol: 'gt06', traccarDeviceId: TRACCAR_ID } });
+    const device = await prisma.device.create({
+      data: { imei: IMEI, route: 'gateway', protocol: 'gt06', traccarDeviceId: TRACCAR_ID },
+    });
     deviceId = device.id;
     await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'active', statusReason: null } });
     // The position this device reached before it was switched off, a month ago.
     await prisma.deviceReplayState.create({
-      data: { deviceId, cursorServerTime: cursorAt, cursorPositionId: 8999, lastTo: cursorAt },
+      data: { deviceId, cursorServerTime: cursorAt, cursorPositionId: 8_999, lastTo: cursorAt },
     });
   });
 
@@ -132,21 +163,28 @@ run('a long suspension is recovered, not skipped', () => {
     await prisma.$disconnect();
   });
 
-  it('reads past the retention floor from the cursor, in bounded passes, across a restart', async () => {
-    const to = new Date(cursorAt.getTime() + (ROWS + 2) * HOUR_MS);
+  it('starts at the cursor, not at to minus the retention, and finishes the month in bounded passes', async () => {
+    // The floor a clamped start would use, measured the way the service measures it: from `to`.
+    const floor = new Date(to.getTime() - RETENTION_HOURS * HOUR_MS);
+    const outsideFloor = rows.filter((r) => new Date(r.serverTime as string) < floor);
+    expect(outsideFloor).toHaveLength(4);
 
-    // Pass 1 covers only the first hours of the month: a bounded window, and a fresh service for pass 2,
-    // because a restart between passes is the normal case.
-    const partial = new Date(cursorAt.getTime() + 4 * HOUR_MS);
-    await build().run({ to: partial, advanceCursor: true });
-    const afterFirst = stored.size;
-    await build().run({ to, advanceCursor: true });
+    let passes = 0;
+    // A fresh service each pass: a restart between passes is the normal case, not a special one.
+    while (stored.size < ROWS && passes < ROWS + 2) {
+      await build().run({ to, advanceCursor: true });
+      passes++;
+    }
 
-    // Everything the retention floor would have hidden is recovered, and nothing is stored twice.
+    expect(passes).toBeGreaterThan(1);
+    // Every row recovered, including the four the retention floor would have hidden for good.
     expect(stored.size).toBe(ROWS);
     expect(await receipts()).toBe(ROWS);
-    // The passes really were bounded: the first one did not swallow the whole month at once.
-    expect(afterFirst).toBeGreaterThan(0);
-    expect(afterFirst).toBeLessThan(ROWS);
-  }, 60_000);
+
+    // The walk really started at the cursor: the oldest row, five hours after it, was read.
+    expect(stored.has(9_000)).toBe(true);
+    // And it moved: the saved cursor is the last row, not the one it started from.
+    const state = await prisma.deviceReplayState.findUnique({ where: { deviceId } });
+    expect(state?.cursorPositionId?.toString()).toBe('9005');
+  }, 120_000);
 });

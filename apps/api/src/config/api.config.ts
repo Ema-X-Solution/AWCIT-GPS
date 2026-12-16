@@ -37,6 +37,15 @@ export const apiConfig = {
    * Never taken from a request: an operator cannot make the API connect somewhere by asking it to.
    */
   deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=ingest,gt06=traccar').trim(),
+  /**
+   * The device ports this deployment actually publishes to the outside, comma separated.
+   *
+   * A fact about the host, not about a manifest: `manifest.public` says a protocol's port is meant to
+   * be public, and this says this deployment publishes it. An internal TCP connect proves neither -
+   * a port reachable between containers on a private network can still be closed to the internet -
+   * so publication is named here explicitly, and an empty value means "nothing is published".
+   */
+  publishedDevicePorts: (process.env.DEVICE_PUBLISHED_PORTS ?? '').trim(),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };

@@ -9,8 +9,10 @@
 #   - its own network, marked internal: nothing in it can reach the internet, and nothing outside can
 #     reach in;
 #   - its own database volume, and no port published for it;
-#   - no published ports at all. The API is reached with `docker compose exec`, from inside the
-#     network, which is exactly how the probe reaches `ingest:5027` and `traccar:5023`.
+#   - the only published ports are the two device ports, both bound to 127.0.0.1: they exist so the
+#     lab can say truthfully which ports it publishes, and nothing off this host can reach them. The
+#     API is reached with `docker compose exec`, from inside the network, which is exactly how the
+#     probe reaches `ingest:5027` and `traccar:5023`.
 #
 # Usage:
 #   IMAGE=awcit-lab:local docker compose -f deploy/lab/docker-compose.lab.yml -p awcit-lab up -d
@@ -28,6 +30,9 @@ x-app: &app
     # Where the API reaches each protocol's device port. `ingest` and `traccar` are the compose
     # services that own those ports, which is the only address that means anything inside a network.
     DEVICE_PROBE_HOSTS: teltonika=ingest,gt06=traccar
+    # Which device ports this deployment publishes. The lab maps both of them on loopback only, below,
+    # so this is the truth about the lab rather than a copy of a manifest flag.
+    DEVICE_PUBLISHED_PORTS: "5027,5023"
     DEVICE_ENDPOINT_HOST: ""
 
 services:
@@ -70,6 +75,8 @@ services:
   ingest:
     <<: *app
     command: ["node", "apps/ingest/dist/main.js"]
+    # Loopback only: reachable from the host for a check, never from another machine.
+    ports: ["127.0.0.1:5027:5027"]
     environment:
       <<: *app-env
       INGEST_PORT: "5027"
@@ -96,6 +103,8 @@ services:
     image: alpine/socat:latest
     restart: "no"
     command: ["TCP-LISTEN:5023,fork,reuseaddr", "SYSTEM:echo gt06"]
+    # Loopback only, for the same reason as the ingest port above.
+    ports: ["127.0.0.1:5023:5023"]
     networks: [lab]
 
 networks:

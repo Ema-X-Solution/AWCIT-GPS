@@ -16,7 +16,7 @@ without touching it.
 
 Its own compose project (`awcit-lab`), its own network (`awcit-lab-net`, `internal: true`, so it has no
 route to the internet or to any other network on the host), its own database volume (`awcit-lab-db`),
-and no published ports. The production stack, its ports (5027, 5023), its volumes and its slots are not
+and the two device ports published on loopback only. The production stack, its ports (5027, 5023), its volumes and its slots are not
 referenced anywhere in this file.
 
 ## Run

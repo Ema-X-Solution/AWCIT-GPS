@@ -10,7 +10,8 @@ import { createTestPrisma } from './support/test-database';
 import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
-process.env.PUBLISHED_DEVICE_PORTS = '5027,5023';
+process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest,gt06=traccar';
+process.env.DEVICE_PUBLISHED_PORTS = '5027,5023';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const repoRoot = path.resolve(__dirname, '../../..');
 

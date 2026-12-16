@@ -39,9 +39,15 @@ export interface ActivationView {
     /** infrastructureReady && the operator's switch is on && the build can decode it. */
     receivable: boolean;
   };
-  /** Whether this deployment could actually receive a device of this protocol right now. */
+  /**
+   * Whether a device of this protocol could actually report right now. This is the same answer as
+   * `readiness.receivable` - one number, computed once - so a screen can never show "receivable: true"
+   * next to "readiness.receivable: false".
+   */
   receivable: boolean;
-  /** Why not, when it cannot. Shown instead of an activation switch that would do nothing. */
+  /** Whether the deployment could carry it at all: the condition for switching it on. */
+  canActivate: boolean;
+  /** Why it cannot receive, when it cannot. Shown instead of a switch that would do nothing. */
   notReceivableReason: string | null;
   models: number;
   devices: number;
@@ -68,6 +74,16 @@ export class ProtocolActivationService {
     private readonly probe: ListenerProbe,
   ) {}
 
+  /** The ports this deployment publishes to the outside, from configuration. */
+  private publishedPorts(): Set<number> {
+    return new Set(
+      apiConfig.publishedDevicePorts
+        .split(',')
+        .map((p) => Number(p.trim()))
+        .filter((p) => Number.isInteger(p) && p > 0),
+    );
+  }
+
   /** Where this deployment reaches a protocol's device port, by protocol id. */
   private probeHosts(): Map<string, string> {
     const hosts = new Map<string, string>();
@@ -89,7 +105,8 @@ export class ProtocolActivationService {
     const entry = protocolById(protocolId);
     const host = this.probeHosts().get(protocolId);
     const configured = Boolean(host);
-    const published = entry?.listener.public === true;
+    // Publication is a deployment fact, not the manifest's intention and not an internal TCP connect.
+    const published = Boolean(entry) && this.publishedPorts().has(entry!.listener.port);
     const listenerHealthy = configured ? await this.probe.probe(entry!.listener.port, host!) : false;
     const row = await this.prisma.protocol.findUnique({
       where: { id: protocolId },
@@ -115,34 +132,36 @@ export class ProtocolActivationService {
    * A list request asks this once per protocol, so the probe is made once and the answer is used for
    * both the facts and the switch that depends on them.
    */
-  async evaluate(protocolId: string): Promise<{ readiness: ActivationView['readiness']; ok: boolean; reason: string | null }> {
+  async evaluate(protocolId: string): Promise<{
+    readiness: ActivationView['readiness'];
+    /** The infrastructure can carry it: the condition for an activation request to be allowed. */
+    canActivate: boolean;
+    /** It can receive right now: `canActivate` and the operator's switch is on. */
+    receivable: boolean;
+    reason: string | null;
+  }> {
     const readiness = await this.readiness(protocolId);
     const entry = protocolById(protocolId);
-    if (!entry) return { readiness, ok: false, reason: 'this build has no manifest for the protocol' };
-    if (!entry.enabled) {
-      return { readiness, ok: false, reason: `its lifecycle is "${entry.lifecycle}"; nothing may be registered against it` };
-    }
+    const no = (reason: string) => ({ readiness, canActivate: false, receivable: false, reason });
+    if (!entry) return no('this build has no manifest for the protocol');
+    if (!entry.enabled) return no(`its lifecycle is "${entry.lifecycle}"; nothing may be registered against it`);
     const host = this.probeHosts().get(protocolId);
     if (!host) {
-      return {
-        readiness,
-        ok: false,
-        reason: 'this deployment does not say where to reach this protocol (DEVICE_PROBE_HOSTS has no entry for it)',
-      };
+      return no('this deployment does not say where to reach this protocol (DEVICE_PROBE_HOSTS has no entry for it)');
     }
-    if (entry.listener.public !== true) {
-      return { readiness, ok: false, reason: `port ${entry.listener.port} is not published by this deployment` };
+    if (!this.publishedPorts().has(entry.listener.port)) {
+      return no(`port ${entry.listener.port} is not published by this deployment`);
     }
     if (!readiness.listenerHealthy) {
-      return { readiness, ok: false, reason: `nothing answers on ${host}:${entry.listener.port}, so a device of it could not report` };
+      return no(`nothing answers on ${host}:${entry.listener.port}, so a device of it could not report`);
     }
-    return { readiness, ok: true, reason: null };
+    return { readiness, canActivate: true, receivable: readiness.receivable, reason: null };
   }
 
   /** Whether a device of this protocol could reach us right now, and the reason when it could not. */
   async receivable(protocolId: string): Promise<{ ok: boolean; reason: string | null }> {
-    const { ok, reason } = await this.evaluate(protocolId);
-    return { ok, reason };
+    const { canActivate, reason } = await this.evaluate(protocolId);
+    return { ok: canActivate, reason };
   }
 
 
@@ -172,7 +191,7 @@ export class ProtocolActivationService {
 
     return Promise.all(
       rows.map(async (row) => {
-        const { readiness, ok: receivable, reason: notReceivableReason } = await this.evaluate(row.id);
+        const { readiness, canActivate, receivable, reason: notReceivableReason } = await this.evaluate(row.id);
         return {
           id: row.id,
           name: row.name,
@@ -186,6 +205,7 @@ export class ProtocolActivationService {
           listenerPublic: row.listenerPublic,
           readiness,
           receivable,
+          canActivate,
           notReceivableReason,
           models: modelsByProtocol.get(row.id) ?? 0,
           devices: devicesByProtocol.get(row.id) ?? 0,

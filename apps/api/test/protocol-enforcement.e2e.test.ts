@@ -11,6 +11,7 @@ import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest,gt06=traccar';
+process.env.DEVICE_PUBLISHED_PORTS = '5027,5023';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const repoRoot = path.resolve(__dirname, '../../..');
 
@@ -29,6 +30,8 @@ run('protocol operational enforcement', () => {
   const ADMIN = 'enforcement-admin@awcit.test';
   const IMEI = '869300000000960';
   const createdDevices: string[] = [];
+  /** The listener probe, controllable: these tests are about what the service does with its answer. */
+  const probe = { probe: async (_port?: number, _host?: string): Promise<boolean> => true };
 
   const assertDisposable = (): void => {
     const url = process.env.DATABASE_URL ?? '';
@@ -52,7 +55,7 @@ run('protocol operational enforcement', () => {
       // the port a protocol is published on is not open in a test. It is stubbed here and tested on
       // its own, against a real socket, in listener-probe.test.ts.
       .overrideProvider(ListenerProbe)
-      .useValue({ probe: async () => true })
+      .useValue(probe)
       .compile();
     app = mod.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -154,4 +157,45 @@ run('protocol operational enforcement', () => {
       receivable: true,
     });
   });
-})
+
+  it('reports one receivable value, in every combination of switch and listener', async () => {
+    type Row = { id: string; receivable: boolean; canActivate: boolean; notReceivableReason: string | null;
+      readiness: { listenerHealthy: boolean; infrastructureReady: boolean; operationalStatus: string; receivable: boolean } };
+    const read = async () => ((await request(app.getHttpServer()).get('/protocol-activation').set(admin).expect(200)).body as Row[])
+      .find((r) => r.id === 'gt06')!;
+
+    const setHealthy = (healthy: boolean) => probe.probe = async () => healthy;
+    const setSwitch = async (status: 'active' | 'suspended') => {
+      await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: status } });
+    };
+
+    // active + healthy: receivable, and it can be activated.
+    setHealthy(true);
+    await setSwitch('active');
+    let row = await read();
+    expect(row).toMatchObject({ receivable: true, canActivate: true, notReceivableReason: null });
+    expect(row.readiness.receivable).toBe(row.receivable);
+
+    // active + unhealthy: the switch is on but nothing answers, so it is not receiving.
+    setHealthy(false);
+    row = await read();
+    expect(row).toMatchObject({ receivable: false, canActivate: false });
+    expect(String(row.notReceivableReason)).toContain('nothing answers');
+    expect(row.readiness.receivable).toBe(row.receivable);
+
+    // suspended + healthy: the infrastructure is fine, the operator has it off.
+    setHealthy(true);
+    await setSwitch('suspended');
+    row = await read();
+    expect(row).toMatchObject({ receivable: false, canActivate: true });
+    expect(row.readiness.receivable).toBe(row.receivable);
+    // Nothing is wrong with the deployment, so there is no reason to show against the infrastructure.
+    expect(row.notReceivableReason).toBeNull();
+
+    // suspended + unhealthy: both, and the infrastructure reason wins because it is the fixable one.
+    setHealthy(false);
+    row = await read();
+    expect(row).toMatchObject({ receivable: false, canActivate: false });
+    expect(row.readiness.receivable).toBe(row.receivable);
+  });
+});

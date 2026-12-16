@@ -67,6 +67,7 @@ run('reconciliation window resumes past the page cap', () => {
       stored: number;
       duplicate: number;
       receipts: number;
+      rejected: Array<{ identifier: string; reason: string; records: number }>;
     }> {
       const ids = records.map((r) => Number(r.traccarPositionId)).filter((id) => Number.isFinite(id) && id > 0);
       if (ids.length > 0) {
@@ -75,7 +76,7 @@ run('reconciliation window resumes past the page cap', () => {
           skipDuplicates: true,
         });
       }
-      return { stored: ids.length, duplicate: 0, receipts: ids.length };
+      return { stored: ids.length, duplicate: 0, receipts: ids.length, rejected: [] };
     },
   } as unknown as ForwardIngest;
 

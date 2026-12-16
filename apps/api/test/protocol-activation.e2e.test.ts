@@ -13,6 +13,7 @@ process.env.JWT_SECRET = 'test-secret-test-secret';
 // This deployment says where to reach Teltonika only: activating a protocol it does not name has to be
 // refused, and this is how that is measured.
 process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest';
+process.env.DEVICE_PUBLISHED_PORTS = '5027';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const repoRoot = path.resolve(__dirname, '../../..');
 
