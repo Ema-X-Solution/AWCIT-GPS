@@ -87,7 +87,7 @@ export class PositionWriter {
         satellites: p.satellites,
         gpsValid: p.gpsValid,
         attributes: p.attributes as Prisma.InputJsonObject,
-        fingerprint: p.fingerprint ?? positionFingerprintV2(identity(device, p)),
+        fingerprint: p.fingerprint ?? positionFingerprintV2(identityV2(device, p)),
         // Both times, as the identity hashed them. The device time was hashed but never stored before
         // 0026, which is why a row with two different times could not be explained later.
         deviceTime: p.deviceTime ?? p.timestamp,
@@ -155,7 +155,7 @@ export class PositionWriter {
                              gps_valid, attributes, fingerprint, device_time, traccar_position_id)
       VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
               ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
-              ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identity(device, p))},
+              ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
               ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null})
       ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
          SET attributes = EXCLUDED.attributes || positions.attributes
@@ -229,9 +229,12 @@ export class PositionWriter {
       // identity (the socket path, older callers) is keyed from its own content.
       const v2 = () =>
         (arrivingV2 ??=
-          isV2Fingerprint(record.fingerprint) ? record.fingerprint! : positionFingerprintV2(identity(device, record)));
-      const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
-      const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
+          isV2Fingerprint(record.fingerprint) ? record.fingerprint! : positionFingerprintV2(identityV2(device, record)));
+      // v1 hashed every attribute the record carried, so it is rebuilt from the full map - not from the
+      // identity projection. Passing the projection here would compute a hash no v1 row was ever
+      // written with, and every old row would stop recognising the record it holds.
+      const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identityV1(device, record)));
+      const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identityV1(device, record)));
       const matched = group.find((row) => {
         // A v2 row is decided by its own identity alone. That hash already covers the times, the
         // position, the speed, the fix and the identity attributes, so comparing the two hashes is the
@@ -245,7 +248,12 @@ export class PositionWriter {
         // may be a v1 hash (written before v2) or a v2 one, so both are checked.
         if (isUnverifiedFingerprint(row.fingerprint)) {
           const body = unverifiedIdentityBody(row.fingerprint);
-          return body === v2() || body === v1Seven();
+          if (body === v2()) return true;
+          // A v1 body does not cover the fix: the same position can be stored as valid by one record and
+          // invalid by another, and a v1 hash cannot tell them apart. The record is only the row when the
+          // fix agrees, so an invalid record is not swallowed by a valid row (or the reverse).
+          if (body === v1Seven()) return row.gpsValid === record.gpsValid;
+          return false;
         }
         // A six-place digest alone cannot distinguish adjacent fixes, so the older rows are compared on
         // content before their hash is trusted.
@@ -300,7 +308,7 @@ function sameContent(
   return stored === identityAttributes(storedIdentityAttributes(record.attributes));
 }
 
-function identity(device: KnownDevice, record: IngestRecord) {
+function identityFields(device: KnownDevice, record: IngestRecord) {
   return {
     imei: device.imei,
     deviceTime: record.deviceTime ?? record.timestamp,
@@ -309,9 +317,17 @@ function identity(device: KnownDevice, record: IngestRecord) {
     longitude: record.longitude,
     speedKmh: record.speedKmh,
     gpsValid: record.gpsValid,
-    // One projection for both sides of the comparison: the identity inputs, never the whole map.
-    attributes: storedIdentityAttributes(record.attributes),
   };
+}
+
+/** The v2 identity inputs: the attributes the identity hashes, never the whole map. */
+function identityV2(device: KnownDevice, record: IngestRecord) {
+  return { ...identityFields(device, record), attributes: storedIdentityAttributes(record.attributes) };
+}
+
+/** The v1 identity inputs: every attribute the record carried, which is what v1 hashed. */
+function identityV1(device: KnownDevice, record: IngestRecord) {
+  return { ...identityFields(device, record), attributes: record.attributes };
 }
 
 /**
@@ -368,7 +384,7 @@ function mergeBatchAttributes(device: KnownDevice, records: IngestRecord[]): Ing
   const out: IngestRecord[] = [];
   const at = new Map<string, number>();
   for (const record of records) {
-    const key = `${record.timestamp.getTime()}|${record.fingerprint ?? positionFingerprintV2(identity(device, record))}`;
+    const key = `${record.timestamp.getTime()}|${record.fingerprint ?? positionFingerprintV2(identityV2(device, record))}`;
     const seen = at.get(key);
     if (seen === undefined) {
       at.set(key, out.length);

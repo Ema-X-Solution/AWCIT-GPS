@@ -4,7 +4,13 @@ import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ForwardListener } from '../src/forward/forward-listener.service';
 import { parseForwardBody } from '../src/forward/traccar-payload';
-import { AttributeValue, positionFingerprintV2, storedIdentityAttributes, unverifiedFingerprint } from '@awcit/core';
+import {
+  AttributeValue,
+  positionFingerprint,
+  positionFingerprintV2,
+  storedIdentityAttributes,
+  unverifiedFingerprint,
+} from '@awcit/core';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -311,6 +317,108 @@ run('the Traccar forward endpoint', () => {
     expect(positionFingerprintV2(base(fromStandard!, storedIdentityAttributes(attrs)))).toBe(fromStandard!.fingerprint);
     // The flat map is not: it carries the standard battery level the identity never covered.
     expect(positionFingerprintV2(base(fromStandard!, attrs))).not.toBe(fromStandard!.fingerprint);
+  });
+
+  it('treats a re-send as the same record as an unverified row whose body is a v1 hash', async () => {
+    // A v1 body hashed every attribute the record carried, including ones the v2 identity ignores. The
+    // arriving record must be keyed with the same full map, or the row it is compared with is a hash no
+    // row was written with.
+    const ts = new Date('2026-12-14T09:40:00.000Z');
+    const imei = '860000000000905';
+    const vehicle = await prisma.vehicle.create({ data: { name: 'V1 truck', plate: 'V1T 001' } });
+    const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
+    try {
+      const body = forwarded({ id: 7301, ts: '2026-12-14T09:40:00.000+00:00', lat: 24.709, speed: 0 });
+      (body.position as { attributes?: Record<string, unknown> }).attributes = {
+        sat: 9, ignition: true, battery: 4.1, power: 12.4, batteryLevel: 78, rssi: 19, odometer: 4321, fuelLevel: 33,
+      };
+      body.device = { id: 905, uniqueId: imei, name: imei };
+      (body.position as { deviceId?: number }).deviceId = 905;
+      const parsed = parseForwardBody(body);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      const record = parsed.records[0];
+
+      const fields = {
+        imei,
+        deviceTime: record.deviceTime!,
+        fixTime: record.position.timestamp,
+        latitude: record.position.latitude,
+        longitude: record.position.longitude,
+        speedKmh: record.position.speedKmh,
+        gpsValid: record.position.gpsValid,
+      };
+      // v1 hashed the whole map, which is what the row's body records.
+      const v1 = positionFingerprint({ ...fields, attributes: record.position.attributes });
+      const unverified = unverifiedFingerprint(v1);
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.709, ${record.position.longitude}, 0, 0, 0, 9, true,
+                ${JSON.stringify(record.position.attributes)}::jsonb, ${unverified}, NULL)`;
+
+      const res = await post(body);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+      expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7301n } })).toBe(1);
+    } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.device.deleteMany({ where: { id: device.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
+  });
+
+  it('does not swallow an invalid record with an unverified v1 row of the same position', async () => {
+    // A v1 hash does not cover the fix, so two records that differ only in gpsValid hash the same. The
+    // row is the valid one; the invalid record is a different record and must be stored, not absorbed.
+    const ts = new Date('2026-12-14T09:45:00.000Z');
+    const imei = '860000000000906';
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Fix truck', plate: 'FIX 001' } });
+    const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
+    try {
+      const valid = forwarded({ id: 7401, ts: '2026-12-14T09:45:00.000+00:00', lat: 24.71, speed: 0 });
+      valid.device = { id: 906, uniqueId: imei, name: imei };
+      (valid.position as { deviceId?: number }).deviceId = 906;
+      const parsed = parseForwardBody(valid);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      const record = parsed.records[0];
+      const fields = {
+        imei,
+        deviceTime: record.deviceTime!,
+        fixTime: record.position.timestamp,
+        latitude: record.position.latitude,
+        longitude: record.position.longitude,
+        speedKmh: record.position.speedKmh,
+        gpsValid: true,
+      };
+      const v1Valid = positionFingerprint({ ...fields, attributes: record.position.attributes });
+      const unverified = unverifiedFingerprint(v1Valid);
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.71, ${record.position.longitude}, 0, 0, 0, 9, true,
+                ${JSON.stringify(record.position.attributes)}::jsonb, ${unverified}, NULL)`;
+
+      // The same position, invalid, and with a speed of zero so the v1 hash still matches.
+      const invalid = forwarded({ id: 7402, ts: '2026-12-14T09:45:00.000+00:00', lat: 24.71, speed: 0 });
+      invalid.device = { id: 906, uniqueId: imei, name: imei };
+      (invalid.position as { deviceId?: number }).deviceId = 906;
+      (invalid.position as { valid?: boolean }).valid = false;
+      const res = await post(invalid);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 1 });
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { ts: 'asc' } });
+      expect(rows).toHaveLength(2);
+      expect(rows.map((r) => r.gpsValid).sort()).toEqual([false, true]);
+      // Two rows, two receipts: one per Traccar position, neither absorbed by the other.
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(2);
+    } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.device.deleteMany({ where: { id: device.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
   });
 
   it('takes a batch in one request', async () => {
