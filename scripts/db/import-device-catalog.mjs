@@ -168,6 +168,25 @@ export function buildCatalogRows({ devices, manufacturers, knownProtocols, sourc
 }
 
 /**
+ * The row's columns, and nothing else.
+ *
+ * The computed row also carries facts the import needs to report and the table does not store
+ * (`publishedProtocol`, `lifecycle`, `registrable`). Handing the whole object to Prisma made it
+ * refuse the write for an unknown argument, so the columns are named here once.
+ */
+export function columnsOf(row) {
+  return {
+    displayName: row.displayName,
+    manufacturer: row.manufacturer,
+    model: row.model,
+    protocolId: row.protocolId,
+    source: row.source,
+    sourceUrl: row.sourceUrl,
+    catalogKey: row.catalogKey,
+  };
+}
+
+/**
  * Whether the database still disagrees with the published list.
  *
  * A report that prints a difference and exits 0 is a report a deploy reads as success: the step would
@@ -186,7 +205,7 @@ export function hasDrift(summary) {
  * facts the published list adds (a display name, a source url) are filled in.
  */
 export function planRow(row, existing) {
-  if (!existing) return { action: 'insert', data: row };
+  if (!existing) return { action: 'insert', data: columnsOf(row) };
   if (existing.source === 'overlay') {
     const data = {};
     if (!existing.displayName) data.displayName = row.displayName;

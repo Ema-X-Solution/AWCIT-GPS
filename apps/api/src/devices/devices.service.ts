@@ -3,7 +3,7 @@ import {
   identifierProblem,
   normalizeDeviceIdentifier,
 } from '@awcit/core';
-import { protocolForRegistration } from '@awcit/protocols';
+import { protocolForRegistration, resolveModel } from '@awcit/protocols';
 import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
@@ -127,6 +127,26 @@ export class DevicesService {
    */
   private async modelIdFor(protocol: string, model?: string): Promise<string | null> {
     if (!model?.trim()) return null;
+    // The registry first: it is compiled in, it always knows the models written down per protocol, and
+    // a check that depends on a table being populated is a check that silently stops working on a
+    // database where the import has not run.
+    const known = resolveModel(protocol, model);
+    if (known.status === 'belongs-to-another-protocol') {
+      throw new BadRequestException(`model "${model}" is a ${known.protocol} model, not a ${protocol} one`);
+    }
+    if (known.status === 'known') {
+      const row = await this.prisma.deviceModelCatalog.findUnique({
+        where: {
+          protocolId_manufacturer_model: {
+            protocolId: protocol,
+            manufacturer: known.model.manufacturer,
+            model: known.model.model,
+          },
+        },
+      });
+      return row?.id ?? null;
+    }
+    // Then the published catalog, which knows the names the device list prints with their brand on.
     const rows = await this.publishedModels();
     const resolution = resolveTypedModel(protocol, model, rows);
     if (resolution.status === 'other-protocol') {
