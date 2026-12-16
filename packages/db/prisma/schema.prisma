@@ -175,6 +175,8 @@ model Protocol {
 
   models DeviceModelCatalog[]
 
+  /// The lifecycle index lives in migration 0035; declared here so a migrate diff sees no drift.
+  @@index([lifecycle])
   @@map("protocols")
 }
 
