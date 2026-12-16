@@ -10,7 +10,7 @@ import { createTestPrisma } from './support/test-database';
 import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
-process.env.PUBLISHED_DEVICE_PORTS = '5027,5023';
+process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest,gt06=traccar';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const repoRoot = path.resolve(__dirname, '../../..');
 
@@ -132,7 +132,14 @@ run('protocol operational enforcement', () => {
   it('reports the five readiness facts separately instead of one switch', async () => {
     type Row = {
       id: string;
-      readiness: { configured: boolean; published: boolean; listenerHealthy: boolean; operationalStatus: string; receivable: boolean };
+      readiness: {
+        configured: boolean;
+        published: boolean;
+        listenerHealthy: boolean;
+        infrastructureReady: boolean;
+        operationalStatus: string;
+        receivable: boolean;
+      };
     };
     const rows = (await request(app.getHttpServer()).get('/protocol-activation').set(admin).expect(200)).body as Row[];
     const gt06 = rows.find((r) => r.id === 'gt06')!;
@@ -142,6 +149,7 @@ run('protocol operational enforcement', () => {
       configured: true,
       published: true,
       listenerHealthy: true,
+      infrastructureReady: true,
       operationalStatus: 'active',
       receivable: true,
     });

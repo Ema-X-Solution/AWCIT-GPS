@@ -26,12 +26,17 @@ export const apiConfig = {
    */
   deviceEndpointHost: (process.env.DEVICE_ENDPOINT_HOST ?? '').trim(),
   /**
-   * The device ports this deployment actually publishes, comma separated.
+   * Where the API reaches each protocol's device port from inside the deployment.
    *
-   * Read from configuration, never from the database: whether a port is open is a fact about the host,
-   * and a protocol may not be activated on the strength of a row that says it is.
+   * The API runs in its own container, so `127.0.0.1` is the API container, not the host and not the
+   * listener: a readiness check against it would measure nothing. This names the address that really
+   * answers - the compose service that owns the port (`ingest` for Teltonika, `traccar` for GT06) -
+   * as `protocol=host` pairs. A protocol with no entry here is not configured, and readiness refuses
+   * it rather than probing a default nobody chose.
+   *
+   * Never taken from a request: an operator cannot make the API connect somewhere by asking it to.
    */
-  publishedDevicePorts: (process.env.PUBLISHED_DEVICE_PORTS ?? '5023,5027').trim(),
+  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=ingest,gt06=traccar').trim(),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };

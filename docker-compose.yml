@@ -45,6 +45,11 @@ services:
   api-blue:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      # Where the API reaches each protocol's device port from inside the deployment. `127.0.0.1` here
+      # is the API container, not the listener, so readiness would measure nothing: these are the
+      # services that own the ports. A protocol with no entry is refused as unconfigured.
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: &api-health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -54,6 +59,8 @@ services:
   api-green:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: *api-health
 

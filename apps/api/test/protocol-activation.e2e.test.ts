@@ -10,9 +10,9 @@ import { createTestPrisma } from './support/test-database';
 import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
-// The deployment in this test publishes only the Teltonika port: activating a protocol whose port is
-// not published has to be refused, and this is how that is measured.
-process.env.PUBLISHED_DEVICE_PORTS = '5027';
+// This deployment says where to reach Teltonika only: activating a protocol it does not name has to be
+// refused, and this is how that is measured.
+process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const repoRoot = path.resolve(__dirname, '../../..');
 
@@ -135,11 +135,11 @@ run('protocol activation', () => {
     expect(teltonika).toMatchObject({
       decoder: 'awcit-ingest', route: 'direct', listenerPort: 5027, operationalStatus: 'active', receivable: true,
     });
-    // gt06 is on 5023, which this deployment does not publish: the screen must say so rather than
-    // offering a switch that would report success and leave the port closed.
+    // This deployment does not say where to reach gt06, so it cannot be switched on: the screen must
+    // say that rather than offering a switch that would report success and leave the port closed.
     const gt06 = rows.find((r) => r.id === 'gt06')!;
     expect(gt06.receivable).toBe(false);
-    expect(String(gt06.notReceivableReason)).toContain('5023');
+    expect(String(gt06.notReceivableReason)).toContain('DEVICE_PROBE_HOSTS');
   });
 
   it('refuses a viewer', async () => {
@@ -151,7 +151,7 @@ run('protocol activation', () => {
     await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'suspended' } });
     const refused = await request(app.getHttpServer()).patch('/protocol-activation/gt06').set(admin)
       .send({ status: 'active' }).expect(400);
-    expect(refused.body.message).toContain('5023');
+    expect(refused.body.message).toContain('does not say where to reach this protocol');
     const row = await prisma.protocol.findUniqueOrThrow({ where: { id: 'gt06' } });
     expect(row.operationalStatus).toBe('suspended');
   });
