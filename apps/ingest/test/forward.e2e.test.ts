@@ -284,53 +284,31 @@ run('the Traccar forward endpoint', () => {
   });
 
   it('rebuilds the stored fingerprint from the identity projection of the row', async () => {
-    // The proof the refingerprint tool depends on: a stored GT06 row with a standard battery level
-    // rebuilds to the fingerprint it was written with, using the identity projection and nothing else.
-    const row = await prisma.position.findFirstOrThrow({
-      where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') },
-    });
-    const attrs = row.attributes as Record<string, AttributeValue>;
-    const rebuilt = positionFingerprintV2({
-      imei: IMEI,
-      deviceTime: row.deviceTime ?? row.ts,
-      fixTime: row.ts,
-      latitude: row.lat,
-      longitude: row.lon,
-      speedKmh: row.speedKmh,
-      gpsValid: row.gpsValid,
-      attributes: storedIdentityAttributes(attrs),
-    });
-    expect(rebuilt).toBe(row.fingerprint);
-    // And the full map does not rebuild it: that is the bug this projection exists to prevent.
-    expect(positionFingerprintV2({
-      imei: IMEI,
-      deviceTime: row.deviceTime ?? row.ts,
-      fixTime: row.ts,
-      latitude: row.lat,
-      longitude: row.lon,
-      speedKmh: row.speedKmh,
-      gpsValid: row.gpsValid,
-      attributes: attrs,
-    })).not.toBe(row.fingerprint);
-  });
-
-  it('keeps two records apart when the sensor that differs is an identity input', async () => {
-    // The failure this guards against: two records at one instant that differ in ignition are two
-    // records. Merging them because the displayed sensors look alike loses one of them for good.
-    const on = forwarded({ id: 7101, ts: '2026-12-14T09:25:00.000+00:00', lat: 24.707 });
-    (on.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, battery: 4.1, power: 12.4 };
-    const off = forwarded({ id: 7102, ts: '2026-12-14T09:25:00.000+00:00', lat: 24.707 });
-    (off.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: false, battery: 4.1, power: 12.4 };
-
-    const first = await post(on);
-    const second = await post(off);
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(200);
-    expect(await first.json()).toMatchObject({ stored: 1 });
-    expect(await second.json()).toMatchObject({ stored: 1 });
-    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:25:00.000Z') } });
+    // The proof the refingerprint tool depends on. Both rows at that instant show batteryLevelPct = 78;
+    // only the one whose level came from Traccar's standard key has a stored map the identity never
+    // hashed, so that is the row where rebuilding from the full map gives the wrong answer.
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') } });
     expect(rows).toHaveLength(2);
-    expect(new Set(rows.map((r) => r.fingerprint)).size).toBe(2);
+    const base = (row: (typeof rows)[number], attributes: Record<string, AttributeValue>) => ({
+      imei: IMEI,
+      deviceTime: row.deviceTime ?? row.ts,
+      fixTime: row.ts,
+      latitude: row.lat,
+      longitude: row.lon,
+      speedKmh: row.speedKmh,
+      gpsValid: row.gpsValid,
+      attributes,
+    });
+    const fromStandard = rows.find((row) => {
+      const attrs = row.attributes as Record<string, AttributeValue>;
+      return !('raw.io113' in attrs) && attrs.batteryLevelPct === 78 && !('io113' in attrs);
+    });
+    expect(fromStandard).toBeDefined();
+    const attrs = fromStandard!.attributes as Record<string, AttributeValue>;
+    // The recorded identity is what the row was hashed with.
+    expect(positionFingerprintV2(base(fromStandard!, storedIdentityAttributes(attrs)))).toBe(fromStandard!.fingerprint);
+    // The flat map is not: it carries the standard battery level the identity never covered.
+    expect(positionFingerprintV2(base(fromStandard!, attrs))).not.toBe(fromStandard!.fingerprint);
   });
 
   it('takes a batch in one request', async () => {

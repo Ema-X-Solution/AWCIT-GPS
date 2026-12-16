@@ -233,10 +233,10 @@ export class PositionWriter {
       const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
       const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
       const matched = group.find((row) => {
-        // A six-place digest alone cannot distinguish adjacent fixes.
-        if (!sameContent(row, record)) return false;
-        if (row.fingerprint === 'legacy') return true;
-        // A row that already holds a v2 identity is compared with the rule that wrote it.
+        // A v2 row is decided by its own identity alone. That hash already covers the times, the
+        // position, the speed, the fix and the identity attributes, so comparing the two hashes is the
+        // whole comparison - and it is the only one that can read a row written before the identity
+        // inputs were recorded, where the stored map holds a battery level the identity never had.
         if (isV2Fingerprint(row.fingerprint)) return row.fingerprint === v2();
         // An unverified row assumed a device time it never recorded. A record that arrives with the
         // same content may carry a different one, and the two cannot be told apart from what is
@@ -247,6 +247,10 @@ export class PositionWriter {
           const body = unverifiedIdentityBody(row.fingerprint);
           return body === v2() || body === v1Seven();
         }
+        // A six-place digest alone cannot distinguish adjacent fixes, so the older rows are compared on
+        // content before their hash is trusted.
+        if (!sameContent(row, record)) return false;
+        if (row.fingerprint === 'legacy') return true;
         // A row written before v2, by either path. Two ways to prove it is this record: its own
         // content reconstructs its own hash (a v1 row of exactly this content, whichever attributes
         // that path used), or the arriving record reconstructs it (same path, same attribute set).
