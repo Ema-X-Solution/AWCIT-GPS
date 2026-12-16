@@ -168,6 +168,17 @@ export function buildCatalogRows({ devices, manufacturers, knownProtocols, sourc
 }
 
 /**
+ * Whether the database still disagrees with the published list.
+ *
+ * A report that prints a difference and exits 0 is a report a deploy reads as success: the step would
+ * pass while the catalog was missing rows, and the screen would ship with six models in it. `--check`
+ * exits non-zero when this is true, and nothing in that mode writes.
+ */
+export function hasDrift(summary) {
+  return summary.toInsert + summary.toUpdate + summary.toAdopt > 0;
+}
+
+/**
  * What to do with one computed row, given the row the database already holds under the same key.
  *
  * `overlay` rows are the models a person wrote down in packages/protocols. When the published list
@@ -256,6 +267,7 @@ async function main() {
     }
 
     console.log(JSON.stringify(summary, null, 2));
+    if (check && hasDrift(summary)) process.exitCode = 1;
   } finally {
     await prisma.$disconnect();
   }

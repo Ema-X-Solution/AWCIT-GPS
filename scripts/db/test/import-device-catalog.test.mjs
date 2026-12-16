@@ -7,6 +7,7 @@ import {
   DEVICE_FILE,
   MANUFACTURER_FILE,
   buildCatalogRows,
+  hasDrift,
   catalogKey,
   parseManufacturers,
   parseTsv,
@@ -121,4 +122,13 @@ test('the import is idempotent over the real list: the second pass finds every r
 test('the two files this script reads are the ones the repository ships', () => {
   assert.ok(DEVICE_FILE.endsWith('docs/protocols/traccar-devices.tsv'));
   assert.ok(MANUFACTURER_FILE.endsWith('docs/protocols/device-manufacturers.tsv'));
+});
+
+test('drift is a failure, not a report: --check exits non-zero when anything is left to write', () => {
+  // A deploy that runs the check reads the exit code, not the JSON. Printing a difference and exiting
+  // 0 is how a release calls a half-written catalog a success.
+  assert.equal(hasDrift({ toInsert: 0, toUpdate: 0, toAdopt: 0 }), false);
+  assert.equal(hasDrift({ toInsert: 1, toUpdate: 0, toAdopt: 0 }), true);
+  assert.equal(hasDrift({ toInsert: 0, toUpdate: 2, toAdopt: 0 }), true);
+  assert.equal(hasDrift({ toInsert: 0, toUpdate: 0, toAdopt: 6 }), true);
 });

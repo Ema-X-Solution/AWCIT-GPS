@@ -91,6 +91,34 @@ run('the device catalog import', () => {
     expect(Number(registrable[0].count)).toBe(200);
   }, 120000);
 
+  it('survives an interrupted import: a rerun writes only what is missing', async () => {
+    // An import that stops half way leaves the database with part of the list. The rerun has to find
+    // the rest and write nothing twice, which is what makes the deploy step safe to run again.
+    const removed = await prisma.$executeRaw`
+      DELETE FROM device_models WHERE id IN (
+        SELECT id FROM device_models WHERE source = 'traccar-devices' ORDER BY catalog_key LIMIT 100
+      )`;
+    expect(Number(removed)).toBe(100);
+
+    // The check reports the gap as a failure, so a release cannot pass on a partial catalog.
+    let checkStatus = 0;
+    try {
+      runImport(['--check']);
+    } catch (error) {
+      checkStatus = (error as { status?: number }).status ?? 0;
+    }
+    expect(checkStatus).not.toBe(0);
+
+    const rerun = runImport(['--apply']);
+    expect(rerun.toInsert).toBe(100);
+    expect(rerun.unchanged).toBe(2092);
+    expect(await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices' } })).toBe(2192);
+
+    // And now the check is clean, which is what the deploy step requires before the slot switch.
+    const clean = runImport(['--check']);
+    expect(clean.toInsert + clean.toUpdate + clean.toAdopt).toBe(0);
+  }, 180000);
+
   it('keeps the curated row, its notes and its source', async () => {
     const row = await prisma.deviceModelCatalog.findUnique({ where: { catalogKey: 'teltonika fmb920|teltonika' } });
     expect(row).toMatchObject({ source: 'overlay', notes: 'seen on a client device', protocolId: 'teltonika' });
