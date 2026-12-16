@@ -42,6 +42,7 @@ run('a device reporting ten days late', () => {
     process.env.INGEST_PORT = '0';
     process.env.FORWARD_PORT = '0';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.LINKING_ENABLED = '0';
     process.env.TRACCAR_TOKEN = 'late-ten-days-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';
@@ -108,7 +109,7 @@ run('a device reporting ten days late', () => {
     // Suites share one process: the settings this one changed would otherwise be inherited by the
     // next suite, which is a real way for a passing suite to fail one it never touched.
     for (const key of [
-      'REPLAY_ENABLED', 'LINKING_ENABLED', 'TRACCAR_TOKEN', 'REPLAY_RETENTION_HOURS',
+      'REPLAY_ENABLED', 'REPLAY_READER', 'LINKING_ENABLED', 'TRACCAR_TOKEN', 'REPLAY_RETENTION_HOURS',
       'REPLAY_CHUNK_MINUTES', 'REPLAY_OVERLAP_MINUTES', 'REPLAY_SWEEP_ENABLED',
       'REPLAY_INTERVAL_SECONDS', 'LINK_INTERVAL_SECONDS',
     ]) delete process.env[key];

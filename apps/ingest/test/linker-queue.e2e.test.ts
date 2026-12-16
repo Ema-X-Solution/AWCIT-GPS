@@ -37,6 +37,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'linker-queue-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.LINKING_ENABLED = '1';
     process.env.TRACCAR_TOKEN = 'linker-queue-token';
     process.env.LINK_INTERVAL_SECONDS = '3600';

@@ -21,11 +21,12 @@ export interface TraccarPositionJson {
   altitude?: number;
   speed?: number;
   course?: number;
+  attributes?: Record<string, unknown>;
   /**
-   * Traccar's attribute blob. The API sends an object; the table reader sends the raw string when the
-   * blob does not parse, so the record is refused instead of stored with its content missing.
+   * The raw attribute blob when it could not be parsed. Set only by the table reader; the record
+   * builder refuses such a row with `bad-attributes` rather than storing it with its content missing.
    */
-  attributes?: Record<string, unknown> | string;
+  rawAttributes?: string;
   address?: string | null;
   accuracy?: number;
   network?: unknown;
@@ -122,6 +123,7 @@ export function toForwardRecord(
   // An attributes blob that is present but not an object is a row we could not read, not a row with
   // no attributes: storing it as a clean record would lose the ignition, supply and satellite data
   // silently. The row is refused with its reason instead, and the reason is written down.
+  if (position.rawAttributes !== undefined) return 'bad-attributes';
   if (position.attributes !== undefined && (position.attributes === null || typeof position.attributes !== 'object')) {
     return 'bad-attributes';
   }

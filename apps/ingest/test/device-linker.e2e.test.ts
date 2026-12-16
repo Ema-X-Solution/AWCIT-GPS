@@ -32,6 +32,7 @@ run('linking devices to Traccar at registration', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'link-test-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.LINKING_ENABLED = '1';
     process.env.TRACCAR_TOKEN = 'link-test-token';
     process.env.LINK_INTERVAL_SECONDS = '3600';

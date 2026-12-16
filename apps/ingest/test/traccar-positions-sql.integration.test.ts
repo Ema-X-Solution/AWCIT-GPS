@@ -147,7 +147,8 @@ run('TraccarPositionsSql against PostgreSQL 16', () => {
     const rows = await sql.positions(77, T('2026-12-16T00:10:00Z'), T('2026-12-16T00:10:00Z'));
     expect(rows.map((r) => r.id)).toEqual([6]);
     // The raw blob is handed over, not dropped.
-    expect(typeof rows[0].attributes).toBe('string');
+    expect(rows[0].attributes).toBeUndefined();
+    expect(typeof rows[0].rawAttributes).toBe('string');
     const record = toForwardRecord(rows[0], undefined, '869000000000901');
     expect(record).toBe('bad-attributes');
     await sql.onApplicationShutdown();

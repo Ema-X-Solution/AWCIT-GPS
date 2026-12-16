@@ -174,7 +174,7 @@ function toPositionJson(row: Record<string, unknown>): TraccarPositionJson {
     altitude: asNumber(row.altitude),
     speed: asNumber(row.speed),
     course: asNumber(row.course),
-    attributes: parseAttributes(row.attributes),
+    ...attributeFields(row.attributes),
   };
 }
 
@@ -195,18 +195,20 @@ const asIso = (v: unknown): string | undefined => {
 /**
  * Traccar keeps attributes as a JSON string in this column.
  *
- * A blob that does not parse is returned as the raw string, not as `undefined`: the record builder
- * refuses it with `bad-attributes`, and the refusal is written to `replay_rejections`. Dropping the
+ * A blob that does not parse is handed over as `rawAttributes`, not dropped: the record builder
+ * refuses it with `bad-attributes` and the refusal is written to `replay_rejections`. Dropping the
  * blob here would store a clean-looking record with no ignition, no supply voltage and no satellite
  * count - the silent loss this reader exists to prevent.
  */
-function parseAttributes(v: unknown): Record<string, unknown> | string | undefined {
-  if (v && typeof v === 'object') return v as Record<string, unknown>;
-  if (typeof v !== 'string' || v.trim() === '') return undefined;
+function attributeFields(v: unknown): { attributes?: Record<string, unknown>; rawAttributes?: string } {
+  if (v === null || v === undefined) return {};
+  if (typeof v === 'object') return { attributes: v as Record<string, unknown> };
+  if (typeof v !== 'string' || v.trim() === '') return {};
   try {
     const parsed = JSON.parse(v);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : v;
+    if (parsed && typeof parsed === 'object') return { attributes: parsed as Record<string, unknown> };
+    return { rawAttributes: v };
   } catch {
-    return v;
+    return { rawAttributes: v };
   }
 }

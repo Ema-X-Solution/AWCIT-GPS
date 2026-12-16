@@ -72,6 +72,7 @@ run('recovering an outage longer than one lookback', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'outage-test-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     // This suite asserts the shape of the recovery reads: every window is one bounded chunk and the
     // last one ends where the outage ends. The receipt sweep makes one wider read behind the cursor on
     // purpose, so it is off here and covered by receipt-sweep.e2e.test.ts instead.
