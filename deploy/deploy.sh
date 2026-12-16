@@ -176,6 +176,13 @@ esac
 log "running migrations with $NEW"
 IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
 
+# The protocol catalog is a projection of the registry the image carries, so the release writes it.
+# The logic lives in deploy/lib/catalog-sync.sh so its failure path can be tested without a server.
+. "$(dirname "$0")/lib/catalog-sync.sh"
+if ! run_catalog_sync_or_fail; then
+  exit 1
+fi
+
 # Close the window as soon as the schema is in place: the old slot comes back on its own image (docker
 # start, not compose up, so it is not recreated on the new tag), and ingest follows at step 6.
 if [ "${PREFLIGHT_CODE:-0}" = "0" ] && [ "${WINDOW_OPENED:-0}" = "1" ] && [ -n "$ACTIVE" ]; then
