@@ -604,8 +604,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           // history in a single pass, which is not a cap at all.
           const budget = { left: maxPerDevice };
           // The sweep's own position, kept in its own table so it can never be mistaken for the replay
-          // cursor. Reconciliation is deliberately stateless: it re-walks its whole window, which is how
-          // a row that arrived behind the recent window's position is still found.
+          // cursor. Each kind of window has its own row: the recent window resumes from where its last
+          // slice stopped, and the reconciliation window keeps a point only inside one walk - it is
+          // cleared when that walk finishes, so every cadence still re-reads its whole window and a row
+          // that arrived behind the point is found. Without that point a window longer than the page cap
+          // could only ever read its first MAX_SWEEP_PAGES pages and would never reach the rest.
           const stored = await this.prisma.deviceSweepState.findUnique({
             where: { deviceId_window: { deviceId: device.id, window: 'recent' } },
           });
@@ -613,7 +616,17 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             stored?.afterServerTime && stored.afterPositionId !== null
               ? { serverTime: stored.afterServerTime, id: Number(stored.afterPositionId) }
               : undefined;
-          const persist = async (after: { serverTime: Date; id: number } | null, completed: boolean): Promise<void> => {
+          const storedReconcile = reconcile
+            ? await this.prisma.deviceSweepState.findUnique({
+                where: { deviceId_window: { deviceId: device.id, window: 'reconcile' } },
+              })
+            : null;
+          const resumeReconcile =
+            storedReconcile?.afterServerTime && storedReconcile.afterPositionId !== null
+              ? { serverTime: storedReconcile.afterServerTime, id: Number(storedReconcile.afterPositionId) }
+              : undefined;
+          const persistFor = (window: 'recent' | 'reconcile', winFrom: Date, winTo: Date) =>
+            async (after: { serverTime: Date; id: number } | null, completed: boolean): Promise<void> => {
             const at = new Date();
             // A first row for this device and window, and nothing else: an existing position is only ever
             // moved forward by the guarded update below, never overwritten by whoever wrote last.
@@ -621,11 +634,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               data: [
                 {
                   deviceId: device.id,
-                  window: 'recent',
+                  window,
                   afterServerTime: after?.serverTime ?? null,
                   afterPositionId: after ? BigInt(after.id) : null,
-                  windowFrom: from,
-                  windowTo: now,
+                  windowFrom: winFrom,
+                  windowTo: winTo,
                   // No completion here: this row is created by whichever slice reaches the database first,
                   // and one empty slice finishing says nothing about the window the others are walking.
                   completedAt: null,
@@ -639,7 +652,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               await this.prisma.deviceSweepState.updateMany({
                 where: {
                   deviceId: device.id,
-                  window: 'recent',
+                  window,
                   OR: [
                     { afterServerTime: null },
                     { afterServerTime: { lt: after.serverTime } },
@@ -649,8 +662,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 data: {
                   afterServerTime: after.serverTime,
                   afterPositionId: BigInt(after.id),
-                  windowFrom: from,
-                  windowTo: now,
+                  windowFrom: winFrom,
+                  windowTo: winTo,
                   updatedAt: at,
                   completedAt: null,
                 },
@@ -663,19 +676,21 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             await this.prisma.deviceSweepState.updateMany({
               where: {
                 deviceId: device.id,
-                window: 'recent',
-                afterServerTime: { gte: from, lte: now },
+                window,
+                afterServerTime: { gte: winFrom, lte: winTo },
               },
               data: {
                 afterServerTime: null,
                 afterPositionId: null,
-                windowFrom: from,
-                windowTo: now,
+                windowFrom: winFrom,
+                windowTo: winTo,
                 updatedAt: at,
                 completedAt: at,
               },
             });
           };
+          const persist = persistFor('recent', from, now);
+          const persistReconcile = persistFor('reconcile', reconcileFrom, now);
           try {
             // Both windows are walked in slices of one chunk: a device with a hundred thousand rows in
             // the window would otherwise be collected into memory whole, which is exactly what paging
@@ -693,13 +708,22 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               let reconciled = true;
               for (let sliceFrom = reconcileFrom; sliceFrom < from; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
                 const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, from.getTime()));
-                const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, true);
+                const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, true, {
+                  resume: resumeReconcile,
+                  persist: persistReconcile,
+                });
                 reconciled = reconciled && step.completed;
               }
               // Only a reconciliation that walked its whole window counts as done: one that stopped on
               // the allowance or the page cap has seen part of it, and marking it complete would put the
               // rest out of reach until the next cadence.
-              if (reconciled) this.reconciledAt.set(device.id, now.getTime());
+              if (reconciled) {
+                this.reconciledAt.set(device.id, now.getTime());
+                // The walk finished: drop the point, so the next cadence re-reads the whole window and a
+                // row that arrived behind where this walk had stopped is still found. Until then the
+                // point is what keeps a window longer than the page cap reachable at all.
+                await persistReconcile(null, true);
+              }
             }
             if (complete) await persist(null, true);
             if (!complete) {
