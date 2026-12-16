@@ -89,10 +89,12 @@ run('the device catalog import', () => {
       WHERE m.source = 'traccar-devices' AND m.protocol_id IS NOT NULL AND p.id IS NULL`;
     expect(Number(dangling[0].count)).toBe(0);
 
+    // Every row, whatever wrote it: the six adopted ones are the same six published devices, and the
+    // count the screen shows is about models that can be registered, not about who wrote the row.
     const registrable = await prisma.$queryRaw<{ count: bigint }[]>`
       SELECT count(*)::bigint AS count FROM device_models m
       JOIN protocols p ON p.id = m.protocol_id
-      WHERE m.source = 'traccar-devices' AND p.lifecycle IN ('enabled', 'tested', 'verified')`;
+      WHERE p.lifecycle IN ('enabled', 'tested', 'verified')`;
     expect(Number(registrable[0].count)).toBe(200);
   }, 120000);
 
