@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { positionFingerprintV2, unverifiedIdentityBody } = require('../../packages/core/dist/index.js');
+const { positionFingerprintV2, storedIdentityAttributes, unverifiedIdentityBody } = require('../../packages/core/dist/index.js');
 
 /**
  * The content key of one record.
@@ -43,7 +43,12 @@ export function rowKey(row, { imei, fixKnown = true } = {}) {
     longitude: row.lon,
     speedKmh: row.speedKmh,
     gpsValid: row.gpsValid === true || row.gpsValid === 't',
-    attributes: typeof row.attributes === 'string' ? JSON.parse(row.attributes || '{}') : (row.attributes ?? {}),
+    // The identity inputs the row recorded, not every attribute it stores: a row carries more than its
+    // fingerprint hashed (a standard battery level next to a Teltonika IO element, the bounded raw bag),
+    // and hashing those too would report a content mismatch on a record that is perfectly correct.
+    attributes: storedIdentityAttributes(
+      typeof row.attributes === 'string' ? JSON.parse(row.attributes || '{}') : (row.attributes ?? {}),
+    ),
   }, { fixKnown });
 }
 

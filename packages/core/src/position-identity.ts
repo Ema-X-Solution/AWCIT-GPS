@@ -81,6 +81,21 @@ export function canonicalAttributes(attributes: Record<string, AttributeValue> |
  * and the raw IO of a record that was treated as a duplicate are still on file, and the row that is
  * kept carries the richer of the two attribute maps.
  */
+/**
+ * The reserved key that records which attribute map the stored fingerprint was computed from.
+ *
+ * The row has to carry its own identity inputs. Without them, rebuilding a row's key means reading the
+ * stored attribute map and hoping the identity keys are the ones the writer hashed - and for a battery
+ * level that can arrive from two sources (a Teltonika IO element, or Traccar's own `batteryLevel`),
+ * that hope is wrong: the value is stored but was not part of the identity.
+ *
+ * The key is written by this system and read by this system. A device cannot set it: the payload
+ * builder derives every attribute from named source keys, and a device-supplied key of this name can
+ * only ever land inside the bounded raw bag as `raw.<key>`. On a re-send it is not rewritten, because
+ * a record that already has one is the same record.
+ */
+export const V2_IDENTITY_ATTRIBUTES_KEY = 'v2IdentityAttributes';
+
 export const IDENTITY_ATTRIBUTES = [
   'batteryLevelPct',
   'batteryVoltageMv',
@@ -95,6 +110,35 @@ export const IDENTITY_ATTRIBUTES = [
  * value: absence is a state of its own and hashes differently, which is what keeps two different
  * records apart when one of them simply did not report the value.
  */
+/**
+ * The identity inputs of a stored row.
+ *
+ * A row written after this change carries them under the reserved key, and those are the exact values
+ * its fingerprint was computed from. A row written before it does not, so the identity keys are read
+ * from the flat map - which is what those rows were hashed with, because the split did not exist yet.
+ */
+export function storedIdentityAttributes(
+  attributes: Record<string, AttributeValue> | undefined,
+): Record<string, AttributeValue> {
+  if (!attributes) return {};
+  // Stored as the canonical string the identity itself hashes: a scalar in the attribute map, and the
+  // exact text the fingerprint was computed from.
+  const recorded = attributes[V2_IDENTITY_ATTRIBUTES_KEY];
+  if (typeof recorded === 'string' && recorded.startsWith('{')) {
+    try {
+      return JSON.parse(recorded) as Record<string, AttributeValue>;
+    } catch {
+      // A malformed record falls through to the flat map rather than throwing inside a rebuild.
+    }
+  }
+  const kept: Record<string, AttributeValue> = {};
+  for (const key of IDENTITY_ATTRIBUTES) {
+    const value = attributes[key];
+    if (value !== null && value !== undefined) kept[key] = value;
+  }
+  return kept;
+}
+
 export function identityAttributes(attributes: Record<string, AttributeValue> | undefined): string {
   if (!attributes) return '';
   const kept: Record<string, AttributeValue> = {};
@@ -241,6 +285,13 @@ export function v1AttributeMap(
   const preserved = map[PRESERVED_ATTRIBUTES_KEY];
   if (preserved && typeof preserved === 'object' && !Array.isArray(preserved)) {
     return preserved as Record<string, AttributeValue>;
+  }
+  // The reserved keys are ours, not the device's: a v1 hash was built before either of them existed,
+  // so neither may leak into a v1 rebuild and make an old row unrecognisable to itself.
+  if (V2_IDENTITY_ATTRIBUTES_KEY in map) {
+    const withoutReserved: Record<string, AttributeValue> = { ...map };
+    delete withoutReserved[V2_IDENTITY_ATTRIBUTES_KEY];
+    return withoutReserved;
   }
   return map;
 }

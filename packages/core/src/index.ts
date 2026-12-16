@@ -1,4 +1,5 @@
 export * from './position';
+export * from './attributes';
 export * from './fix';
 export * from './position-identity';
 export * from './power';

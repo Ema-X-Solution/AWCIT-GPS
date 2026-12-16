@@ -63,6 +63,7 @@ const {
   previousPositionFingerprint,
   canonicalAttributes,
   v1AttributeMap,
+  storedIdentityAttributes,
   isUnverifiedFingerprint,
   unverifiedFingerprint,
   unverifiedIdentityBody,
@@ -220,7 +221,9 @@ const contentProof = (row, theirs) => {
   const record = toForwardRecord(theirs.position, undefined, theirs.uniqueid);
   if (typeof record === 'string') return { ok: false, reason: `rejected:${record}` };
   const p = record.position;
-  if (record.imei !== row.imei) return { ok: false, reason: 'imei' };
+  // A ForwardRecord names the device as `identifier`, not `imei`: reading the wrong field made every
+  // proof fail with reason "imei", so no row was ever proven from content.
+  if (record.identifier !== row.imei) return { ok: false, reason: 'imei' };
   if (p.timestamp.getTime() !== new Date(row.ts).getTime()) return { ok: false, reason: 'instant' };
   if (p.latitude.toFixed(7) !== Number(row.lat).toFixed(7)) return { ok: false, reason: 'latitude' };
   if (p.longitude.toFixed(7) !== Number(row.lon).toFixed(7)) return { ok: false, reason: 'longitude' };
@@ -247,13 +250,17 @@ const contentProof = (row, theirs) => {
     longitude: Number(row.lon),
     speedKmh: Number(row.speed_kmh),
     gpsValid: p.gpsValid,
+    // Two projections, because two hashes are being proven: v1 hashed every attribute the row held,
+    // v2 hashed the identity inputs. Handing one map to both is what made a standard battery level
+    // enter a v2 hash it never belonged to.
     attributes: rowAttributes,
+    identityAttributes: storedIdentityAttributes(p.attributes ?? {}),
   };
 };
 
 /** Classify one row and compute its target, or stop it. */
 const classify = (row, theirs) => {
-  const single = {
+  const base = {
     imei: row.imei,
     deviceTime: row.ts,
     fixTime: row.ts,
@@ -261,18 +268,21 @@ const classify = (row, theirs) => {
     longitude: row.lon,
     speedKmh: row.speed_kmh,
     gpsValid: row.gps_valid,
-    // A v1 hash was built over the attributes the row had when it was written; enrichment keeps that
-    // map under its own key, so the reconstruction uses it rather than the enriched one.
-    attributes: v1AttributeMap(row.attributes ?? {}),
   };
-  // The target: the current rule, from the row's own content with one time.
-  const target = positionFingerprintV2(single);
+  // A v1 hash was built over the attributes the row had when it was written; enrichment keeps that
+  // map under its own key, so the v1 reconstruction uses it rather than the enriched one.
+  const single = { ...base, attributes: v1AttributeMap(row.attributes ?? {}) };
+  // The v2 target is a different question: it hashes the identity inputs, which the row records. Using
+  // the v1 map here would hash a stored battery level the identity never covered.
+  const target = positionFingerprintV2({ ...base, attributes: storedIdentityAttributes(row.attributes ?? {}) });
   // What an older row can be holding: the two v1 functions, at their two precisions.
   const v1Seven = positionFingerprint(single);
   const v1Six = previousPositionFingerprint(single);
   const proven = contentProof(row, theirs);
   const content = proven.ok ? proven : null;
-  const targetOfContent = content ? positionFingerprintV2(content) : null;
+  const targetOfContent = content
+    ? positionFingerprintV2({ ...content, attributes: content.identityAttributes })
+    : null;
   const v1SevenOfContent = content ? positionFingerprint(content) : null;
   const v1SixOfContent = content ? previousPositionFingerprint(content) : null;
   const stored = row.fingerprint;

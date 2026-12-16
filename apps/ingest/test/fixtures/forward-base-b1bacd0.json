@@ -1,0 +1,101 @@
+{
+  "note": "Output of the parser at base commit b1bacd0, before the identity record and the Phase 1 sensor map existed.",
+  "valid": {
+    "payload": {
+      "position": {
+        "id": 7301,
+        "attributes": {
+          "sat": 9,
+          "ignition": true,
+          "battery": 4.1,
+          "power": 12.4,
+          "batteryLevel": 78,
+          "rssi": 19,
+          "odometer": 4321,
+          "fuelLevel": 33
+        },
+        "deviceId": 905,
+        "protocol": "gt06",
+        "serverTime": "2026-12-14T09:40:00.000+00:00",
+        "deviceTime": "2026-12-14T09:40:00.000+00:00",
+        "fixTime": "2026-12-14T09:40:00.000+00:00",
+        "valid": true,
+        "latitude": 24.709,
+        "longitude": 46.6756658,
+        "altitude": 0,
+        "speed": 0,
+        "course": 0
+      },
+      "device": {
+        "id": 905,
+        "uniqueId": "860000000000905",
+        "name": "860000000000905"
+      }
+    },
+    "record": {
+      "identifier": "860000000000905",
+      "deviceTime": "2026-12-14T09:40:00.000Z",
+      "timestamp": "2026-12-14T09:40:00.000Z",
+      "latitude": 24.709,
+      "longitude": 46.6756658,
+      "speedKmh": 0,
+      "gpsValid": true,
+      "attributes": {
+        "ignition": true,
+        "externalVoltageMv": 12400,
+        "batteryVoltageMv": 4100,
+        "gsmSignal": 19
+      },
+      "fingerprint": "v2:c3f7f29868c6bdc8d178b0750db711330527dec596c9264b377c278374491de0"
+    }
+  },
+  "invalid": {
+    "payload": {
+      "position": {
+        "id": 7402,
+        "attributes": {
+          "sat": 9,
+          "ignition": true,
+          "battery": 4.1,
+          "power": 12.4,
+          "batteryLevel": 78,
+          "rssi": 19,
+          "odometer": 4321,
+          "fuelLevel": 33
+        },
+        "deviceId": 905,
+        "protocol": "gt06",
+        "serverTime": "2026-12-14T09:40:00.000+00:00",
+        "deviceTime": "2026-12-14T09:40:00.000+00:00",
+        "fixTime": "2026-12-14T09:40:00.000+00:00",
+        "valid": false,
+        "latitude": 24.709,
+        "longitude": 46.6756658,
+        "altitude": 0,
+        "speed": 0,
+        "course": 0
+      },
+      "device": {
+        "id": 905,
+        "uniqueId": "860000000000905",
+        "name": "860000000000905"
+      }
+    },
+    "record": {
+      "identifier": "860000000000905",
+      "deviceTime": "2026-12-14T09:40:00.000Z",
+      "timestamp": "2026-12-14T09:40:00.000Z",
+      "latitude": 24.709,
+      "longitude": 46.6756658,
+      "speedKmh": 0,
+      "gpsValid": false,
+      "attributes": {
+        "ignition": true,
+        "externalVoltageMv": 12400,
+        "batteryVoltageMv": 4100,
+        "gsmSignal": 19
+      },
+      "fingerprint": "v2:cea82eea27e0aef0bc27506f42bd0ea052c9f97d504edc9a2e7362e21b967724"
+    }
+  }
+}

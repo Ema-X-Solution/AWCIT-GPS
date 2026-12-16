@@ -3,11 +3,22 @@ import { INestApplicationContext } from '@nestjs/common';
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ForwardListener } from '../src/forward/forward-listener.service';
+import { parseForwardBody } from '../src/forward/traccar-payload';
+import {
+  AttributeValue,
+  positionFingerprint,
+  positionFingerprintV2,
+  storedIdentityAttributes,
+  unverifiedFingerprint,
+} from '@awcit/core';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 const SECRET = 'test-forward-secret';
+// Parser output captured from base commit b1bacd0 (see the fixture's own note): the row shape and the
+// identity a deployment of that commit writes, which is what this branch has to keep recognising.
+const baseFixture = require('./fixtures/forward-base-b1bacd0.json');
 const IMEI = '860000000000901';
 
 /** One record in the shape Traccar's forwarder posts. */
@@ -88,6 +99,305 @@ run('the Traccar forward endpoint', () => {
     expect(rows[0].fingerprint.startsWith('v2:')).toBe(true);
     expect(rows[0].lat).toBeCloseTo(24.7139022, 6);
     expect(rows[0].speedKmh).toBeCloseTo(60, 1);
+  });
+
+  it('stores a re-sent record once and merges the attributes the second copy adds', async () => {
+    // Through the real endpoint and the real PositionWriter, because the question is what the writer
+    // does with a record it has already stored: a manual INSERT proves the SQL statement, not this.
+    const thin = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
+    (thin.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, battery: 4.1, power: 12.4 };
+    const first = await post(thin);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ received: 1, stored: 1, duplicate: 0 });
+
+    const before = await prisma.position.findFirstOrThrow({ where: { deviceId, ts: new Date('2026-12-14T09:00:00.000Z') } });
+    const receiptsBefore = await prisma.traccarReceipt.count({ where: { deviceId } });
+
+    // The same record again, with two attributes the first copy did not carry. The identity does not
+    // use them, so it is the same record: one row, enriched, and no second receipt.
+    const richer = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
+    (richer.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, battery: 4.1, power: 12.4, rssi: 71, odometer: 15200 };
+    const second = await post(richer);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:00:00.000Z') } });
+    expect(rows).toHaveLength(1);
+    const attrs = rows[0].attributes as Record<string, unknown>;
+    // The values it was written with are still there, and the new ones were merged in.
+    expect(attrs.gsmSignal).toBe(71);
+    expect(attrs.odometerM).toBe(15200);
+    expect(attrs.ignition).toBe(true);
+    expect(attrs.batteryVoltageMv).toBe(4100); // from the first copy, not overwritten by the second
+    expect(rows[0].fingerprint).toBe(before.fingerprint);
+    expect(await prisma.traccarReceipt.count({ where: { deviceId } })).toBe(receiptsBefore);
+  });
+
+  it('writes exactly one receipt for a re-sent record that carries a Traccar id', async () => {
+    // A receipt is only written for a record with a Traccar position id (the writer filters on it), so
+    // a test with id 0 proves nothing about duplicates. This one uses a real, positive id: the record
+    // is sent twice and the receipts table must hold one row for that id, not two.
+    const id = 5001;
+    const first = await post(forwarded({ id, ts: '2026-12-14T09:30:00.000+00:00', lat: 24.702 }));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ received: 1, stored: 1, duplicate: 0 });
+
+    const again = await post(forwarded({ id, ts: '2026-12-14T09:30:00.000+00:00', lat: 24.702 }));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+
+    const receipts = await prisma.traccarReceipt.findMany({ where: { deviceId, traccarPositionId: BigInt(id) } });
+    expect(receipts).toHaveLength(1);
+    expect(Number(receipts[0].traccarPositionId)).toBe(id);
+    // And the position itself is one row, not two.
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:30:00.000Z') } });
+    expect(rows).toHaveLength(1);
+  });
+
+  it('treats a GT06 re-send as the same record as a row written before the identity was recorded', async () => {
+    // The historical row: written the old way, its fingerprint built from the identity keys only, and
+    // its stored map carrying a battery level that came from Traccar's own `batteryLevel` - a value the
+    // identity never hashed. Re-sending that record must not store it a second time.
+    const ts = new Date('2026-12-14T09:15:00.000Z');
+    const gt06Imei = '860000000000903';
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Historical truck', plate: 'HIS 001' } });
+    const gt06 = await prisma.device.create({
+      data: { imei: gt06Imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' },
+    });
+    try {
+      const body = forwarded({ id: 7001, ts: '2026-12-14T09:15:00.000+00:00', lat: 24.705 });
+      (body.position as { attributes?: Record<string, unknown> }).attributes = {
+        sat: 8, ignition: true, battery: 4.1, power: 12.4, batteryLevel: 78, rssi: 19,
+      };
+      body.device = { id: 903, uniqueId: gt06Imei, name: gt06Imei };
+      (body.position as { deviceId?: number }).deviceId = 903;
+      const parsed = parseForwardBody(body);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      const record = parsed.records[0];
+
+      // The identity the writer hashes for this record, and the row a previous version would have left.
+      const historicalFingerprint = positionFingerprintV2({
+        imei: gt06Imei,
+        deviceTime: record.deviceTime!,
+        fixTime: record.position.timestamp,
+        latitude: record.position.latitude,
+        longitude: record.position.longitude,
+        speedKmh: record.position.speedKmh,
+        gpsValid: record.position.gpsValid,
+        attributes: { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 },
+      });
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${gt06.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.705, ${record.position.longitude},
+                ${record.position.speedKmh}, 0, 0, 8, true,
+                ${JSON.stringify({ ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 78, gsmSignal: 19 })}::jsonb,
+                ${historicalFingerprint}, ${record.deviceTime})`;
+
+      const res = await post(body);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+      const rows = await prisma.position.findMany({ where: { deviceId: gt06.id } });
+      expect(rows).toHaveLength(1);
+      // The row keeps the identity it was written with: nothing was rewritten.
+      expect(rows[0].fingerprint).toBe(historicalFingerprint);
+    } finally {
+      await prisma.position.deleteMany({ where: { deviceId: gt06.id } });
+      await prisma.device.deleteMany({ where: { id: gt06.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
+  });
+
+  it('treats a GT06 re-send as the same record as an unverified row, with the battery from Traccar only', async () => {
+    // The case the reserved key exists for: no io113 at all, so the battery level arrives as Traccar's
+    // own `batteryLevel`, is stored, and is NOT part of the identity. The unverified row's body must be
+    // the hash of that same projection, or the re-send looks like a new record.
+    const ts = new Date('2026-12-14T09:20:00.000Z');
+    const imei = '860000000000904';
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Unverified truck', plate: 'UNV 001' } });
+    const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
+    try {
+      const body = forwarded({ id: 7002, ts: '2026-12-14T09:20:00.000+00:00', lat: 24.706 });
+      (body.position as { attributes?: Record<string, unknown> }).attributes = {
+        sat: 9, ignition: true, battery: 4.1, power: 12.4, batteryLevel: 78, rssi: 19,
+      };
+      body.device = { id: 904, uniqueId: imei, name: imei };
+      (body.position as { deviceId?: number }).deviceId = 904;
+      const parsed = parseForwardBody(body);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      const record = parsed.records[0];
+
+      // The identity projection the writer uses: the identity inputs, and batteryLevelPct is not one of
+      // them because it came from the standard key rather than io113.
+      const identityMap = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 };
+      const v2 = positionFingerprintV2({
+        imei,
+        deviceTime: record.deviceTime!,
+        fixTime: record.position.timestamp,
+        latitude: record.position.latitude,
+        longitude: record.position.longitude,
+        speedKmh: record.position.speedKmh,
+        gpsValid: record.position.gpsValid,
+        attributes: identityMap,
+      });
+      // The record's own fingerprint is that projection - the proof that the two paths agree.
+      expect(record.fingerprint).toBe(v2);
+
+      const unverified = unverifiedFingerprint(v2);
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.706, ${record.position.longitude},
+                ${record.position.speedKmh}, 0, 0, 9, true,
+                ${JSON.stringify({ ...identityMap, batteryLevelPct: 78, gsmSignal: 19 })}::jsonb,
+                ${unverified}, NULL)`;
+
+      const res = await post(body);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].fingerprint).toBe(unverified);
+      // The record carries Traccar's id, so the claim "we hold it" is written once - not twice.
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7002n } })).toBe(1);
+    } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.device.deleteMany({ where: { id: device.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
+  });
+
+  it('keeps two records apart when the battery arrives from different sources', async () => {
+    // Same instant, same position, and the same number 78 on the card - but one record reports it as a
+    // Teltonika IO element (an identity input) and the other as Traccar's standard level (not one).
+    // They are two records, and the displayed value matching must not merge them.
+    const ts = '2026-12-14T09:27:00.000+00:00';
+    const fromIo = forwarded({ id: 7201, ts, lat: 24.708 });
+    (fromIo.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, io113: 78 };
+    const fromStandard = forwarded({ id: 7202, ts, lat: 24.708 });
+    (fromStandard.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, batteryLevel: 78 };
+
+    const a = await post(fromIo);
+    const b = await post(fromStandard);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(await a.json()).toMatchObject({ stored: 1 });
+    expect(await b.json()).toMatchObject({ stored: 1 });
+
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') } });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.fingerprint)).size).toBe(2);
+    // Both rows say batteryLevelPct = 78, which is exactly why the identity cannot be read off the card.
+    for (const row of rows) expect((row.attributes as Record<string, unknown>).batteryLevelPct).toBe(78);
+  });
+
+  it('rebuilds the stored fingerprint from the identity projection of the row', async () => {
+    // The proof the refingerprint tool depends on. Both rows at that instant show batteryLevelPct = 78;
+    // only the one whose level came from Traccar's standard key has a stored map the identity never
+    // hashed, so that is the row where rebuilding from the full map gives the wrong answer.
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') } });
+    expect(rows).toHaveLength(2);
+    const base = (row: (typeof rows)[number], attributes: Record<string, AttributeValue>) => ({
+      imei: IMEI,
+      deviceTime: row.deviceTime ?? row.ts,
+      fixTime: row.ts,
+      latitude: row.lat,
+      longitude: row.lon,
+      speedKmh: row.speedKmh,
+      gpsValid: row.gpsValid,
+      attributes,
+    });
+    const fromStandard = rows.find((row) => {
+      const attrs = row.attributes as Record<string, AttributeValue>;
+      // The row whose displayed battery level is NOT an identity input: that is the one whose flat map
+      // and recorded identity disagree, and the one this test is about.
+      return attrs.batteryLevelPct === 78 && !('batteryLevelPct' in storedIdentityAttributes(attrs));
+    });
+    expect(fromStandard).toBeDefined();
+    const attrs = fromStandard!.attributes as Record<string, AttributeValue>;
+    // The recorded identity is what the row was hashed with.
+    expect(positionFingerprintV2(base(fromStandard!, storedIdentityAttributes(attrs)))).toBe(fromStandard!.fingerprint);
+    // The flat map is not: it carries the standard battery level the identity never covered.
+    expect(positionFingerprintV2(base(fromStandard!, attrs))).not.toBe(fromStandard!.fingerprint);
+  });
+
+  it('recognises a row written by the base commit, from that commit\'s own parser output', async () => {
+    // The fixture is the output of the parser at b1bacd0 - before the identity record existed and before
+    // the Phase 1 sensor map: four attributes, and a v2 fingerprint. A record re-sent by this branch must
+    // find that row, keep its fingerprint, and write one receipt.
+    const fixture = baseFixture.valid;
+    const ts = new Date(fixture.record.timestamp);
+    const imei = fixture.record.identifier;
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Base truck', plate: 'BAS 001' } });
+    const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
+    try {
+      // The identity this branch computes for the same payload is the one the base commit computed:
+      // Phase 1 added stored attributes, not identity inputs.
+      const parsed = parseForwardBody(fixture.payload);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      expect(parsed.records[0].fingerprint).toBe(fixture.record.fingerprint);
+      // The map grew, which is the point: the row below has the base commit's map, not this one.
+      expect(Object.keys(parsed.records[0].position.attributes).sort()).not.toEqual(
+        Object.keys(fixture.record.attributes).sort(),
+      );
+
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, ${fixture.record.latitude}, ${fixture.record.longitude},
+                ${fixture.record.speedKmh}, 0, 0, 9, ${fixture.record.gpsValid},
+                ${JSON.stringify(fixture.record.attributes)}::jsonb, ${fixture.record.fingerprint}, ${new Date(fixture.record.deviceTime)})`;
+
+      const res = await post(fixture.payload);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
+      expect(rows).toHaveLength(1);
+      // The historical fingerprint is preserved: nothing was rewritten.
+      expect(rows[0].fingerprint).toBe(fixture.record.fingerprint);
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7301n } })).toBe(1);
+    } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.device.deleteMany({ where: { id: device.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
+  });
+
+  it('does not swallow the invalid twin of a base-commit row', async () => {
+    // The same position from the same fixture, with the fix invalid. The base commit's fingerprint for it
+    // is a different hash, so the row is not the same record: it is stored, and receipted separately.
+    const valid = baseFixture.valid;
+    const invalid = baseFixture.invalid;
+    const ts = new Date(valid.record.timestamp);
+    const imei = valid.record.identifier;
+    expect(invalid.record.fingerprint).not.toBe(valid.record.fingerprint);
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Fix truck', plate: 'FIX 001' } });
+    const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
+    try {
+      await prisma.$executeRaw`
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time)
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, ${valid.record.latitude}, ${valid.record.longitude},
+                ${valid.record.speedKmh}, 0, 0, 9, ${valid.record.gpsValid},
+                ${JSON.stringify(valid.record.attributes)}::jsonb, ${valid.record.fingerprint}, ${new Date(valid.record.deviceTime)})`;
+
+      const res = await post(invalid.payload);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ received: 1, stored: 1 });
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { gpsValid: 'asc' } });
+      expect(rows).toHaveLength(2);
+      expect(rows.map((r) => r.gpsValid).sort()).toEqual([false, true]);
+      // The invalid record has its own receipt; the row inserted above was written directly and has none.
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7402n } })).toBe(1);
+    } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
+      await prisma.position.deleteMany({ where: { deviceId: device.id } });
+      await prisma.device.deleteMany({ where: { id: device.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
   });
 
   it('takes a batch in one request', async () => {
