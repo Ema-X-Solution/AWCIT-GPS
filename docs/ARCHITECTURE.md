@@ -55,6 +55,32 @@ With both database variables unset, database suites are skipped. Record that lim
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
 
+### 2026-12-16 — Position attributes: the standard map, and a frozen identity (approved by the owner)
+
+- **Decision (owner, 2026-12-16):** a forwarded record is read through Traccar's standard attribute
+  keys (`batteryLevel`, `odometer`, `fuelLevel`, `fuel`, `rssi`, `driverUniqueId`, `vin`) with
+  Teltonika's `io113` kept as the first source for the battery percentage, everything unmapped kept
+  under `raw.` within stated bounds, and zero kept apart from absent. The record's identity continues
+  to be hashed from the five values both ingest paths agreed on, computed from the same source keys as
+  before, so a richer card never turns a stored record into two. Phase 1 of
+  `docs/PROTOCOL-SUPPORT-PLAN.md`, described in `docs/POSITION-ATTRIBUTES.md`.
+- **Affected workspaces:** `packages/core` (the attribute contract, the bounds, the reported-value
+  rules), `apps/ingest` (`traccar-payload.ts`). No schema change, no API change, no Traccar change.
+- **Alternatives considered:** adding `batteryLevel` to `batteryLevelPct` inside the identity (the
+  first replay would duplicate every stored record, because the identity is in the primary key);
+  bumping the identity to a v3 (same duplicate on every replayed row, plus a second namespace to keep
+  reading); dropping the raw bag entirely (the data a future family needs, thrown away today);
+  stringifying non-scalar values into `raw.` (a nested object is not a sensor reading).
+- **Migration:** none. Rows already stored keep the attributes they were written with; the map applies
+  to records that arrive from now on.
+- **Verification:** `packages/core/test/attributes.test.ts` (zero vs absent, the four bounds, media
+  never stored), `apps/ingest/test/forward-attributes.test.ts` (three families against pinned
+  pre-change fingerprints, precedence, bounds through the payload, identity unaffected by a new
+  sensor), `apps/ingest/test/forward-attributes.e2e.test.ts` (an old row stays one row when the same
+  position is ingested again).
+- **Rollback:** revert the branch. Nothing in the database depends on the new attributes, and the
+  identity was never changed, so a revert leaves every row recognisable.
+
 ### 2026-12-16 — The protocol catalog, and what "supported" means (approved by the owner)
 
 - **Decision (owner, 2026-12-16):** the registry holds every protocol Traccar can decode, generated

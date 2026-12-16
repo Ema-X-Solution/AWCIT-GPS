@@ -1,4 +1,14 @@
-import { AttributeValue, NormalizedPosition, isDeviceIdentifier, positionFingerprintV2, resolveFix } from '@awcit/core';
+import {
+  AttributeValue,
+  NormalizedPosition,
+  boundedRawAttributes,
+  isDeviceIdentifier,
+  positionFingerprintV2,
+  reportedBoolean,
+  reportedNumber,
+  reportedString,
+  resolveFix,
+} from '@awcit/core';
 
 /**
  * One position as Traccar sends it.
@@ -144,20 +154,53 @@ export function toForwardRecord(
   // count is not a zero, (0, 0) is never a position, and speed is only kept for a usable fix.
   const fix = resolveFix({ latitude, longitude, speedKmh: speedKnots * KNOTS_TO_KMH, satellites, valid });
 
-  const attributes: Record<string, AttributeValue> = {};
-  const ignition = bool(raw.ignition);
-  if (ignition !== undefined) attributes.ignition = ignition;
-  const motion = bool(raw.motion);
-  if (motion !== undefined) attributes.movement = motion;
-  const power = num(raw.power);
+  // The five values both ingest paths derive from the same device bytes. They are the record's
+  // identity (see IDENTITY_ATTRIBUTES in @awcit/core), and they are computed from the same source keys
+  // as they always were. Freezing that here is deliberate: the identity is in the primary key of
+  // `positions`, so a value that starts arriving from a new source key must be able to appear on the
+  // card without changing which row an already-stored record is.
+  const identity: Record<string, AttributeValue> = {};
+  const ignition = reportedBoolean(raw.ignition);
+  if (ignition !== undefined) identity.ignition = ignition;
+  const power = reportedNumber(raw.power);
   // Traccar reports the vehicle supply and the back-up cell in volts; our own decode stores mV.
-  if (power !== undefined) attributes.externalVoltageMv = Math.round(power * 1000);
-  const battery = num(raw.battery);
-  if (battery !== undefined) attributes.batteryVoltageMv = Math.round(battery * 1000);
-  const level = num(raw.io113);
-  if (level !== undefined) attributes.batteryLevelPct = level;
-  const gsm = num(raw.rssi);
+  if (power !== undefined) identity.externalVoltageMv = Math.round(power * 1000);
+  const battery = reportedNumber(raw.battery);
+  if (battery !== undefined) identity.batteryVoltageMv = Math.round(battery * 1000);
+  const teltonikaLevel = reportedNumber(raw.io113);
+  if (teltonikaLevel !== undefined) identity.batteryLevelPct = teltonikaLevel;
+
+  // Everything a dashboard, a report or a maintenance rule reads. A key that is present is a value
+  // even when it is zero; a key that is absent stays absent.
+  const attributes: Record<string, AttributeValue> = { ...identity };
+  const motion = reportedBoolean(raw.motion);
+  if (motion !== undefined) attributes.movement = motion;
+  const gsm = reportedNumber(raw.rssi);
   if (gsm !== undefined) attributes.gsmSignal = gsm;
+  // Teltonika reports the battery percentage as an IO element; every other family reports Traccar's
+  // own `batteryLevel`. Reading only the first is why a GT06, Ruptela or Suntech device used to arrive
+  // with no battery at all. io113 stays first so a Teltonika device reads exactly as it did.
+  const standardLevel = reportedNumber(raw.batteryLevel);
+  if (standardLevel !== undefined) attributes.batteryLevelPct = teltonikaLevel ?? standardLevel;
+  const odometer = reportedNumber(raw.odometer);
+  if (odometer !== undefined) attributes.odometerM = odometer;
+  const fuelLevel = reportedNumber(raw.fuelLevel);
+  if (fuelLevel !== undefined) attributes.fuelLevelPct = fuelLevel;
+  const fuel = reportedNumber(raw.fuel);
+  if (fuel !== undefined) attributes.fuelLitres = fuel;
+  const driverId = reportedString(raw.driverUniqueId);
+  if (driverId !== undefined) attributes.driverId = driverId;
+  const vin = reportedString(raw.vin);
+  if (vin !== undefined) attributes.vin = vin;
+
+  // The rest, under bounds: a family we onboard later is mapped from data we already hold, and one
+  // pathological packet cannot turn a position row into a megabyte.
+  const consumed = [
+    'sat', 'ignition', 'motion', 'power', 'battery', 'io113', 'batteryLevel', 'rssi',
+    'odometer', 'fuelLevel', 'fuel', 'driverUniqueId', 'vin',
+  ];
+  const extra = boundedRawAttributes(raw, consumed);
+  Object.assign(attributes, extra.values);
 
   const traccarId = num(position.id);
 
@@ -176,7 +219,8 @@ export function toForwardRecord(
       longitude,
       speedKmh: fix.speedKmh,
       gpsValid: fix.gpsValid,
-      attributes,
+      // The identity projection, not the stored map: see the block above.
+      attributes: identity,
     }),
     // 0 means Traccar had not stored the row yet when it forwarded it.
     traccarPositionId: traccarId !== undefined && traccarId > 0 ? BigInt(traccarId) : null,
