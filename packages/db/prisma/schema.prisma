@@ -140,8 +140,6 @@ model Device {
   /// api and never logged; NULL means no password is set. Migration 0037.
   apnPasswordCipher  String? @map("apn_password_cipher")
 
-  // One device per vehicle at a time, enforced by the partial unique index in migration 0038 (Prisma
-  // cannot express a partial index in the datamodel, so it lives in the migration only).
   vehicle          Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   modelEntry       DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   identifiers      DeviceIdentifier[]
