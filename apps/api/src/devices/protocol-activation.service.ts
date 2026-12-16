@@ -76,11 +76,14 @@ export class ProtocolActivationService {
       _count: { _all: true },
     });
     const devicesByProtocol = new Map(counts.map((c) => [c.protocol, c._count._all]));
-    const lastReceived = await this.prisma.$queryRaw<Array<{ protocol: string; last: Date | null }>>`
-      SELECT d.protocol, max(p.received_at) AS last
-        FROM devices d LEFT JOIN positions p ON p.device_id = d.id
-       GROUP BY d.protocol`;
-    const lastByProtocol = new Map(lastReceived.map((r) => [r.protocol, r.last]));
+    // Last contact is the device's own live mark, not `max(positions.received_at)`.
+    //
+    // The position table holds replayed history and rows whose origin is unknown, so a maximum over it
+    // says when a row was last written - including a backfill of last week's data - and it scans every
+    // position in the deployment to answer a question about a protocol. `devices.last_seen_at` is
+    // written only when a live socket delivered a record, which is what "last contact" means here.
+    const lastSeen = await this.prisma.device.groupBy({ by: ['protocol'], _max: { lastSeenAt: true } });
+    const lastByProtocol = new Map(lastSeen.map((r) => [r.protocol, r._max.lastSeenAt]));
     const models = await this.prisma.deviceModelCatalog.groupBy({ by: ['protocolId'], _count: { _all: true } });
     const modelsByProtocol = new Map(models.map((m) => [m.protocolId, m._count._all]));
 
@@ -146,8 +149,18 @@ export class ProtocolActivationService {
     }
 
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.protocol.update({
+    // One transaction, and the row is locked before its state is read again.
+    //
+    // Two admins pressing "suspend" at the same moment used to both read `active`, both decide the
+    // change was needed, and write two audit rows that each claimed to come from `active` - the second
+    // one a lie about the state it replaced. `FOR UPDATE` makes the second request wait, re-read
+    // `suspended`, and become the idempotent no-op it always was.
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ operational_status: string }>>`
+        SELECT operational_status FROM protocols WHERE id = ${protocolId} FOR UPDATE`;
+      const from = (locked[0]?.operational_status ?? row.operationalStatus) as OperationalStatus;
+      if (from === status) return;
+      await tx.protocol.update({
         where: { id: protocolId },
         data: {
           operationalStatus: status,
@@ -155,18 +168,18 @@ export class ProtocolActivationService {
           statusChangedAt: now,
           statusChangedBy: actor.id,
         },
-      }),
-      this.prisma.protocolStatusAudit.create({
+      });
+      await tx.protocolStatusAudit.create({
         data: {
           protocolId,
-          fromStatus: row.operationalStatus,
+          fromStatus: from,
           toStatus: status,
           reason: options.reason ?? null,
           actorId: actor.id,
           actorEmail: actor.email ?? null,
         },
-      }),
-    ]);
+      });
+    });
     const [view] = (await this.list()).filter((v) => v.id === protocolId);
     return view;
   }

@@ -5,7 +5,10 @@
 -- `active` means devices of this protocol may register and report today, `suspended` means they may
 -- not, whoever asks. A release must never overwrite it, and an operator must never be able to change
 -- the decoder, the route or the port with it.
-ALTER TABLE protocols ADD COLUMN IF NOT EXISTS operational_status text NOT NULL DEFAULT 'active';
+-- The default is `suspended`: a protocol that arrives with a release is a definition, not a decision,
+-- and nothing may start receiving devices because a row was inserted. The two protocols this
+-- deployment already runs are switched on explicitly below, so an upgrade changes nothing for them.
+ALTER TABLE protocols ADD COLUMN IF NOT EXISTS operational_status text NOT NULL DEFAULT 'suspended';
 ALTER TABLE protocols DROP CONSTRAINT IF EXISTS protocols_operational_status_check;
 ALTER TABLE protocols ADD CONSTRAINT protocols_operational_status_check
   CHECK (operational_status IN ('active', 'suspended'));
@@ -26,3 +29,11 @@ CREATE TABLE IF NOT EXISTS protocol_status_audit (
   created_at   timestamptz(3) NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS protocol_status_audit_protocol_id_created_at_idx ON protocol_status_audit (protocol_id, created_at);
+
+-- The protocols that were live before this column existed. Named one by one rather than "everything
+-- currently registered", so a database that already holds a hundred catalogued rows does not switch
+-- them all on with this migration.
+UPDATE protocols SET operational_status = 'active', status_changed_at = now()
+ WHERE id IN ('teltonika', 'gt06')
+   AND operational_status = 'suspended'
+   AND status_changed_at IS NULL;

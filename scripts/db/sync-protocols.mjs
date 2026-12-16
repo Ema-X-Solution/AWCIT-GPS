@@ -69,6 +69,17 @@ const hashFields = (f) =>
  * operational status was changed by hand is not reported as drift either.
  */
 /** The registry entry as the table stores it. */
+/**
+ * The protocols that are switched on when the row is first created.
+ *
+ * Named one by one, not derived from a lifecycle: a protocol that arrives with a release is a
+ * definition, and the column's default (`suspended`) is what it gets. These two were live in the
+ * deployment before operational status existed, so a fresh install has to end up in the same state
+ * the upgrade produces - and no other protocol is ever switched on by a deploy.
+ */
+const PROVISIONED_ACTIVE = new Set(['teltonika', 'gt06']);
+
+/** The registry entry as the table stores it. */
 const wantOf = (p) => ({
   name: p.name,
   manufacturer: p.manufacturer,
@@ -120,7 +131,15 @@ try {
     if (!row) {
       drift.push({ kind: 'missing-protocol', id: p.id, detail: 'not in the table' });
       if (apply) {
-        await prisma.protocol.create({ data: { id: p.id, ...want, registryHash: hashFields(want) } });
+        await prisma.protocol.create({
+          data: {
+            id: p.id,
+            ...want,
+            registryHash: hashFields(want),
+            // Insert only: an existing row keeps whatever an operator decided.
+            ...(PROVISIONED_ACTIVE.has(p.id) ? { operationalStatus: 'active' } : {}),
+          },
+        });
         written++;
       }
     } else if (hashFields(haveOf(row)) !== hashFields(want)) {

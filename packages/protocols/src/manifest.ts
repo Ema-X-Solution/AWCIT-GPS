@@ -18,6 +18,22 @@ import { IdentifierType, Lifecycle, Route } from './types';
 export const DECODER_MODULES = { teltonika: 'TeltonikaAdapter' } as const;
 export type DecoderModuleKey = keyof typeof DECODER_MODULES;
 
+/**
+ * What proves a protocol is `verified`, in fields rather than in prose.
+ *
+ * `notes` is where a person explains a decision; it is not evidence, because a sentence can claim
+ * anything. A real device reporting through this deployment leaves a reference to the device, the
+ * date it happened and the result that was observed, and those three are checked here.
+ */
+export interface ManifestEvidence {
+  /** The device that reported: an IMEI, a serial, or the identifier the record carried. */
+  deviceRef: string;
+  /** When it happened, `YYYY-MM-DD`. */
+  testedAt: string;
+  /** What was observed, in one line ("273 positions decoded and acknowledged"). */
+  result: string;
+}
+
 export interface ProtocolManifest {
   id: string;
   name: string;
@@ -30,6 +46,8 @@ export interface ProtocolManifest {
   public: boolean;
   identifierType: IdentifierType;
   lifecycle: Lifecycle;
+  /** Required for `verified`: the device, the date and the result. `notes` alone is not evidence. */
+  evidence?: ManifestEvidence;
   models?: Array<{ manufacturer: string; model: string; notes?: string }>;
   notes?: string;
 }
@@ -48,20 +66,32 @@ const IDENTIFIERS: IdentifierType[] = ['imei', 'serial', 'iccid'];
 export function validateManifest(manifest: Partial<ProtocolManifest> & { id?: string }): string[] {
   const problems: string[] = [];
   const id = manifest.id ?? '<no id>';
-  if (!manifest.id) problems.push(`${id}: id is required`);
-  if (!manifest.name) problems.push(`${id}: name is required`);
-  if (!manifest.manufacturer) problems.push(`${id}: manufacturer is required`);
+  // Required text is checked after trimming: a field of spaces is a missing field that looks present.
+  const filled = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+  if (!filled(manifest.id)) problems.push(`${id}: id is required`);
+  if (!filled(manifest.name)) problems.push(`${id}: name is required`);
+  if (!filled(manifest.manufacturer)) problems.push(`${id}: manufacturer is required`);
   if (!manifest.decoder || !['awcit-ingest', 'traccar'].includes(manifest.decoder)) {
     problems.push(`${id}: decoder must be awcit-ingest or traccar`);
   }
   if (manifest.decoder === 'awcit-ingest') {
     const key = manifest.decoderModule;
     if (!key) problems.push(`${id}: a protocol we decode must name decoderModule`);
-    else if (!(key in DECODER_MODULES)) {
+    // Own keys only: `constructor` and `toString` exist on every object and are not decoders, and an
+    // `in` check would have accepted them.
+    else if (!Object.hasOwn(DECODER_MODULES, key)) {
       problems.push(`${id}: decoderModule "${key}" is not one of ${Object.keys(DECODER_MODULES).join(', ')}`);
     }
-  } else if (manifest.decoderModule) {
-    problems.push(`${id}: decoderModule is for protocols we decode; Traccar decodes this one`);
+    // Our decoder reads the socket itself, so the device must reach us directly. A gateway route would
+    // mean Traccar decodes it and this decoder never sees the bytes it claims to understand.
+    if (manifest.route !== 'direct') {
+      problems.push(`${id}: a protocol we decode must use the direct route, not "${manifest.route ?? 'none'}"`);
+    }
+  } else if (manifest.decoder === 'traccar') {
+    if (manifest.decoderModule) problems.push(`${id}: decoderModule is for protocols we decode; Traccar decodes this one`);
+    if (manifest.route !== 'gateway') {
+      problems.push(`${id}: a protocol Traccar decodes must use the gateway route, not "${manifest.route ?? 'none'}"`);
+    }
   }
   if (!manifest.route || !ROUTES.includes(manifest.route)) problems.push(`${id}: route must be direct or gateway`);
   if (!Number.isInteger(manifest.listenerPort) || (manifest.listenerPort ?? 0) < 1 || (manifest.listenerPort ?? 0) > 65535) {
@@ -73,10 +103,24 @@ export function validateManifest(manifest: Partial<ProtocolManifest> & { id?: st
   }
   if (!manifest.lifecycle || !LIFECYCLES.includes(manifest.lifecycle)) {
     problems.push(`${id}: lifecycle must be one of ${LIFECYCLES.join(', ')}`);
-  } else if (manifest.lifecycle !== 'catalogued' && !manifest.notes) {
+  } else if (manifest.lifecycle !== 'catalogued' && !filled(manifest.notes)) {
     // The rule the overlay has always had: leaving `catalogued` is a claim, and a claim needs its
     // evidence written next to it.
     problems.push(`${id}: lifecycle "${manifest.lifecycle}" needs notes saying what is proven`);
+  }
+  if (manifest.lifecycle === 'verified') {
+    const evidence = manifest.evidence;
+    if (!evidence) {
+      problems.push(`${id}: lifecycle "verified" needs structured evidence (deviceRef, testedAt, result)`);
+    } else {
+      if (!filled(evidence.deviceRef)) problems.push(`${id}: evidence.deviceRef is required`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(evidence.testedAt ?? '')) {
+        problems.push(`${id}: evidence.testedAt must be a YYYY-MM-DD date`);
+      } else if (Number.isNaN(Date.parse(`${evidence.testedAt}T00:00:00Z`))) {
+        problems.push(`${id}: evidence.testedAt "${evidence.testedAt}" is not a real date`);
+      }
+      if (!filled(evidence.result)) problems.push(`${id}: evidence.result is required`);
+    }
   }
   return problems;
 }

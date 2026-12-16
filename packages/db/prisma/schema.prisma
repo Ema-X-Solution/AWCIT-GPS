@@ -184,7 +184,7 @@ model Protocol {
   /// True when a person has written down this protocol's facts; a row without one stays catalogued.
   hasOverlay     Boolean  @default(false) @map("has_overlay")
   /// active | suspended. The operational decision, which the release never writes: see migration 0040.
-  operationalStatus String @default("active") @map("operational_status")
+  operationalStatus String @default("suspended") @map("operational_status")
   statusReason      String? @map("status_reason")
   statusChangedAt   DateTime? @map("status_changed_at") @db.Timestamptz(3)
   statusChangedBy   String?  @map("status_changed_by") @db.Uuid
