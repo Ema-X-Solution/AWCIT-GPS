@@ -54,7 +54,9 @@ services:
       # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
       # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
       # deployment opened it, and a protocol whose port is not published cannot receive a device.
-      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS:-5027,5023}
+      # `${VAR-default}`, not `${VAR:-default}`: a value set to nothing on purpose means nothing is
+      # published, and every activation is then refused with that reason.
+      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: &api-health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -70,7 +72,7 @@ services:
       # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
       # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
       # deployment opened it, and a protocol whose port is not published cannot receive a device.
-      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS:-5027,5023}
+      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: *api-health
 

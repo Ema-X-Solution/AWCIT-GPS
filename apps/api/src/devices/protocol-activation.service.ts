@@ -76,12 +76,7 @@ export class ProtocolActivationService {
 
   /** The ports this deployment publishes to the outside, from configuration. */
   private publishedPorts(): Set<number> {
-    return new Set(
-      apiConfig.publishedDevicePorts
-        .split(',')
-        .map((p) => Number(p.trim()))
-        .filter((p) => Number.isInteger(p) && p > 0),
-    );
+    return new Set(apiConfig.publishedDevicePorts);
   }
 
   /** Where this deployment reaches a protocol's device port, by protocol id. */

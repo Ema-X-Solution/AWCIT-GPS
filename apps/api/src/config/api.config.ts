@@ -1,3 +1,19 @@
+/**
+ * The device ports a deployment declares as published, from a comma separated list.
+ *
+ * An empty value - including one set to nothing on purpose - is an empty list: the deployment
+ * publishes no device port, and every activation is refused until it says otherwise. That is why the
+ * compose files use `${VAR-default}` and not `${VAR:-default}`: with the colon, an operator who
+ * deliberately sets the variable to nothing would silently get the default back, and a deployment
+ * that publishes nothing would claim it publishes 5027 and 5023.
+ */
+export function parsePublishedPorts(raw: string | undefined): number[] {
+  return (raw ?? '')
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((port) => Number.isInteger(port) && port > 0);
+}
+
 export const apiConfig = {
   port: Number(process.env.API_PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? '',
@@ -45,7 +61,7 @@ export const apiConfig = {
    * a port reachable between containers on a private network can still be closed to the internet -
    * so publication is named here explicitly, and an empty value means "nothing is published".
    */
-  publishedDevicePorts: (process.env.DEVICE_PUBLISHED_PORTS ?? '').trim(),
+  publishedDevicePorts: parsePublishedPorts(process.env.DEVICE_PUBLISHED_PORTS),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };
