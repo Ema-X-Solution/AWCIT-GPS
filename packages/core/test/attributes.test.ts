@@ -70,6 +70,45 @@ describe('the raw attribute bag', () => {
     expect(bounded.dropped).toBeGreaterThan(0);
   });
 
+  it('measures the bounds in UTF-8 bytes, not in string length', () => {
+    // Arabic is two bytes per letter and Chinese three, so `length` undercounts both: a bag that
+    // passes a length-based check can be three times the size it was supposed to be. The value bound
+    // is 128 bytes, so 64 Arabic letters fit and 65 do not.
+    expect(Buffer.byteLength('م'.repeat(64), 'utf8')).toBe(128);
+    const fits = boundedRawAttributes({ note: 'م'.repeat(64) });
+    expect(fits.values['raw.note']).toBe('م'.repeat(64));
+    expect(fits.truncated).toBe(false);
+
+    const over = boundedRawAttributes({ note: 'م'.repeat(65) }); // 130 bytes
+    expect(Buffer.byteLength(over.values['raw.note'] as string, 'utf8')).toBeLessThanOrEqual(128);
+    expect(over.values['raw.note']).toBe('م'.repeat(64));
+    expect(over.truncated).toBe(true);
+
+    const chinese = boundedRawAttributes({ note: '车'.repeat(43) }); // 129 bytes
+    expect(Buffer.byteLength(chinese.values['raw.note'] as string, 'utf8')).toBeLessThanOrEqual(128);
+    expect(chinese.values['raw.note']).toBe('车'.repeat(42)); // 126 bytes
+
+    // A key is measured the same way: 32 Arabic letters are 64 bytes, which fits; 33 are 66 and do not.
+    expect(boundedRawAttributes({ ['م'.repeat(32)]: 1 }).values).toEqual({ ['raw.' + 'م'.repeat(32)]: 1 });
+    expect(boundedRawAttributes({ ['م'.repeat(33)]: 1 }).values).toEqual({});
+
+    // The whole bag, measured in bytes.
+    const wide = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`k${i}`, 'م'.repeat(40)])); // ~5 KB of Arabic
+    const bounded = boundedRawAttributes(wide);
+    expect(Buffer.byteLength(JSON.stringify(bounded.values), 'utf8')).toBeLessThanOrEqual(RAW_ATTRIBUTE_LIMITS.maxBytes);
+    expect(bounded.dropped).toBeGreaterThan(0);
+  });
+
+  it('never leaves half a character when it truncates', () => {
+    // An emoji is two UTF-16 code units and four bytes; slice() can split it into a lone surrogate.
+    const emoji = '🚚'.repeat(40); // 160 bytes, over the 128-byte bound
+    const { values } = boundedRawAttributes({ note: emoji });
+    const stored = values['raw.note'] as string;
+    expect(Buffer.byteLength(stored, 'utf8')).toBeLessThanOrEqual(RAW_ATTRIBUTE_LIMITS.maxValueLength);
+    expect(stored).toBe('🚚'.repeat(32)); // 128 bytes exactly
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(stored)).toBe(false);
+  });
+
   it('drops values that are not scalars instead of stringifying them', () => {
     const { values, dropped } = boundedRawAttributes({ nested: { a: 1 }, list: [1, 2], ok: true });
     expect(values).toEqual({ 'raw.ok': true });

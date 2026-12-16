@@ -90,6 +90,38 @@ run('the Traccar forward endpoint', () => {
     expect(rows[0].speedKmh).toBeCloseTo(60, 1);
   });
 
+  it('stores a re-sent record once and merges the attributes the second copy adds', async () => {
+    // Through the real endpoint and the real PositionWriter, because the question is what the writer
+    // does with a record it has already stored: a manual INSERT proves the SQL statement, not this.
+    const thin = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
+    thin.position.attributes = { sat: 8, ignition: true };
+    const first = await post(thin);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ received: 1, stored: 1, duplicate: 0 });
+
+    const before = await prisma.position.findFirstOrThrow({ where: { deviceId, ts: new Date('2026-12-14T09:00:00.000Z') } });
+    const receiptsBefore = await prisma.traccarReceipt.count({ where: { deviceId } });
+
+    // The same record again, with two attributes the first copy did not carry. The identity does not
+    // use them, so it is the same record: one row, enriched, and no second receipt.
+    const richer = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
+    richer.position.attributes = { sat: 8, ignition: true, rssi: 71, odometer: 15200 };
+    const second = await post(richer);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:00:00.000Z') } });
+    expect(rows).toHaveLength(1);
+    const attrs = rows[0].attributes as Record<string, unknown>;
+    // The values it was written with are still there, and the new ones were merged in.
+    expect(attrs.gsmSignal).toBe(71);
+    expect(attrs.odometerM).toBe(15200);
+    expect(attrs.ignition).toBe(true);
+    expect(attrs.batteryVoltageMv).toBe(4100); // from the first copy, not overwritten by the second
+    expect(rows[0].fingerprint).toBe(before.fingerprint);
+    expect(await prisma.traccarReceipt.count({ where: { deviceId } })).toBe(receiptsBefore);
+  });
+
   it('takes a batch in one request', async () => {
     const body = [
       forwarded({ ts: '2026-12-14T10:00:30.000+00:00', lat: 24.714 }),

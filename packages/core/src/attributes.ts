@@ -56,6 +56,30 @@ export const RAW_ATTRIBUTE_LIMITS = {
   maxBytes: 4096,
 } as const;
 
+
+/** The size a value actually takes: UTF-8 bytes, which is what the column and the wire carry. */
+function utf8Bytes(value: string): number {
+  return Buffer.byteLength(value, 'utf8');
+}
+
+/**
+ * Cut a string to at most `maxBytes` of UTF-8 without splitting a character.
+ *
+ * `slice()` counts UTF-16 code units, so it can cut an emoji in half and leave a lone surrogate in
+ * the database. This walks code points and stops before the byte budget would be exceeded.
+ */
+function truncateToBytes(value: string, maxBytes: number): string {
+  let used = 0;
+  let out = '';
+  for (const ch of value) {
+    const size = utf8Bytes(ch);
+    if (used + size > maxBytes) break;
+    used += size;
+    out += ch;
+  }
+  return out;
+}
+
 /**
  * Keys that are never stored raw, whatever their size: media and thumbnails arrive as base64 inside
  * the position and belong in object storage, not in a row the dashboard reads on every map move.
@@ -94,18 +118,22 @@ export function boundedRawAttributes(
   for (const [key, value] of Object.entries(source)) {
     if (skip.has(key)) continue;
     if (NEVER_RAW.test(key)) { dropped++; continue; }
-    if (key.length === 0 || key.length > RAW_ATTRIBUTE_LIMITS.maxKeyLength) { dropped++; continue; }
+    // Every bound below is in UTF-8 bytes, not string length: `length` counts UTF-16 code units, so an
+    // Arabic key is half the size it looks and an emoji is two, and a "4 KB" bag written with
+    // `length` can be 12 KB in the column. What the database and the wire carry is bytes.
+    if (key.length === 0 || utf8Bytes(key) > RAW_ATTRIBUTE_LIMITS.maxKeyLength) { dropped++; continue; }
     if (!isScalar(value)) { dropped++; continue; }
     if (Object.keys(values).length >= RAW_ATTRIBUTE_LIMITS.maxKeys) { dropped++; truncated = true; continue; }
 
     let stored: AttributeValue = value;
-    if (typeof value === 'string' && value.length > RAW_ATTRIBUTE_LIMITS.maxValueLength) {
-      // Truncated, not dropped: the beginning of a long string is still a fact worth keeping.
-      stored = value.slice(0, RAW_ATTRIBUTE_LIMITS.maxValueLength);
+    if (typeof value === 'string' && utf8Bytes(value) > RAW_ATTRIBUTE_LIMITS.maxValueLength) {
+      // Truncated, not dropped: the beginning of a long string is still a fact worth keeping. The cut
+      // lands on a character boundary, so a truncated value is never half a character.
+      stored = truncateToBytes(value, RAW_ATTRIBUTE_LIMITS.maxValueLength);
       truncated = true;
     }
     const name = `raw.${key}`;
-    const cost = JSON.stringify(name).length + JSON.stringify(stored).length + 2;
+    const cost = utf8Bytes(JSON.stringify(name)) + utf8Bytes(JSON.stringify(stored)) + 2;
     if (bytes + cost > RAW_ATTRIBUTE_LIMITS.maxBytes) { dropped++; truncated = true; continue; }
     bytes += cost;
     values[name] = stored;

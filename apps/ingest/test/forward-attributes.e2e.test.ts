@@ -79,26 +79,7 @@ run('a record stored before the sensor map changed', () => {
     expect(parseForwardBody(body).records[0].fingerprint).toBe(OLD_FINGERPRINT);
   });
 
-  it('stays one row, and keeps the values it was written with', async () => {
-    const before = await prisma.position.count({ where: { deviceId } });
-    expect(before).toBe(1);
+  // The re-send is proven through the real forward endpoint in forward.e2e.test.ts: a manual
+  // INSERT ... ON CONFLICT DO NOTHING only ever proved the statement, never the writer.
 
-    // The same position arriving again, as a replay or a retry would deliver it.
-    const { records } = parseForwardBody(body);
-    const inserted = await prisma.$executeRaw`
-      INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
-                             gps_valid, attributes, fingerprint, device_time)
-      VALUES (${deviceId}::uuid, NULL, ${records[0].position.timestamp}, ${records[0].position.latitude},
-              ${records[0].position.longitude}, ${records[0].position.speedKmh}, ${records[0].position.heading},
-              ${records[0].position.altitude}, ${records[0].position.satellites}, ${records[0].position.gpsValid},
-              ${JSON.stringify(records[0].position.attributes)}::jsonb, ${records[0].fingerprint},
-              ${records[0].deviceTime ?? null})
-      ON CONFLICT (device_id, ts, fingerprint) DO NOTHING`;
-    expect(inserted).toBe(0);
-    expect(await prisma.position.count({ where: { deviceId } })).toBe(1);
-
-    // And the stored row was not rewritten behind our back: history keeps what it was written with.
-    const row = await prisma.position.findFirstOrThrow({ where: { deviceId } });
-    expect(row.attributes).toEqual(OLD_ATTRIBUTES);
-  });
 });

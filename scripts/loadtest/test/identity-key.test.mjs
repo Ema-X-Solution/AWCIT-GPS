@@ -7,6 +7,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentKey, rowKey, unverifiedKey, fixOfLine, fixOfTraccarPosition } from '../identity-key.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { positionFingerprintV2 } = require('../../../packages/core/dist/index.js');
 
 const RECORD = {
   imei: '860000000000123',
@@ -80,4 +83,51 @@ test('a sample that does not report its fix is visible as a weaker run', () => {
   assert.equal(fixOfLine({ sats: 9 }), true);
   assert.equal(fixOfLine({ valid: false }), false);
   assert.equal(fixOfLine({}), undefined);
+});
+
+// --- identity attributes versus stored attributes (Phase 1) -------------------------------------
+//
+// Phase 1 stores more than the identity hashes: the identity keys stay at the top level of the row's
+// attributes, and everything else (standard keys, the bounded raw bag) is stored beside them. The
+// comparison rebuilds a row's key from the row, so it has to hash exactly what the writer hashed.
+const WRITE = (identityAttrs) =>
+  positionFingerprintV2({
+    imei: RECORD.imei,
+    deviceTime: RECORD.deviceTime,
+    fixTime: RECORD.fixTime,
+    latitude: RECORD.latitude,
+    longitude: RECORD.longitude,
+    speedKmh: RECORD.speedKmh,
+    gpsValid: true,
+    attributes: identityAttrs,
+  });
+
+const ROW_OF = (storedAttrs) => ({
+  ts: RECORD.fixTime,
+  deviceTime: RECORD.deviceTime,
+  lat: RECORD.latitude,
+  lon: RECORD.longitude,
+  speedKmh: RECORD.speedKmh,
+  gpsValid: true,
+  attributes: storedAttrs,
+});
+
+test('a Teltonika row keeps its identity when the extra attributes are stored beside it', () => {
+  // io113 is the identity source, so batteryLevelPct is in the identity and the rebuild sees it.
+  const identity = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 85 };
+  const stored = { ...identity, gsmSignal: 71, odometerM: 15200, 'raw.io113': 85, 'raw.rssi': 71 };
+  const written = WRITE(identity);
+  assert.equal(rowKey(ROW_OF(stored), { imei: RECORD.imei }), written);
+  assert.equal(contentKey({ ...RECORD, attributes: identity }), written);
+});
+
+test('a GT06 row whose battery level came from Traccar keys differently after the fact', () => {
+  // The gap this test exists to keep visible: Traccar reports `batteryLevel` for families that have no
+  // io113, and the payload puts that value in the stored map as batteryLevelPct without putting it in
+  // the identity. Rebuilding the key from the row then hashes a value the writer never hashed, so the
+  // comparison reports a content mismatch on a record that is perfectly correct.
+  const identity = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 }; // no io113
+  const stored = { ...identity, batteryLevelPct: 85, gsmSignal: 71 };
+  const written = WRITE(identity);
+  assert.notEqual(rowKey(ROW_OF(stored), { imei: RECORD.imei }), written);
 });
