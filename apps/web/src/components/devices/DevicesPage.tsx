@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { applyDeviceSeen } from '@/lib/device-updates';
+import { applyDeviceSeen, reconcileDevices } from '@/lib/device-updates';
 import { useRealtime } from '@/lib/realtime';
 import { tokenRole } from '@/lib/auth';
 import { formatTime } from '@/lib/format';
@@ -38,7 +38,12 @@ export function DevicesPage() {
     try {
       setVehicles(await api<Vehicle[]>('/vehicles'));
       setProtocols(await api<ProtocolOption[]>('/protocols'));
-      if (isAdmin) setDevices(await api<Device[]>('/devices'));
+      // Reconciled, not replaced: a push that arrived while the request was in flight is newer than the
+      // answer, and must not be overwritten by it.
+      if (isAdmin) {
+        const fetched = await api<Device[]>('/devices');
+        setDevices((rows) => reconcileDevices(rows, fetched));
+      }
     } finally { setLoading(false); }
   }, [isAdmin]);
 
@@ -48,7 +53,10 @@ export function DevicesPage() {
   // so whatever arrived while the socket was down has to be read back once.
   const refreshDevices = useCallback(async () => {
     if (!isAdmin) return;
-    try { setDevices(await api<Device[]>('/devices')); } catch { /* the socket will retry */ }
+    try {
+      const fetched = await api<Device[]>('/devices');
+      setDevices((rows) => reconcileDevices(rows, fetched));
+    } catch { /* the socket will retry */ }
   }, [isAdmin]);
   useRealtime((m) => { if (m.type === 'device') setDevices((rows) => applyDeviceSeen(rows, m.devices)); }, refreshDevices);
 

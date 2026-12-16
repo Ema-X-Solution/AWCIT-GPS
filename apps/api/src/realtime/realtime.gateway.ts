@@ -33,9 +33,9 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     // polling. The ingest already collects the marks into one message per second, so this handler is
     // not on the packet path.
     this.listener.on('device_updated', async (payload: string) => {
-      let devices: Array<{ id: string; lastSeenAt: string }>;
+      let devices: Array<{ id: string; lastSeenAt: string; validFix?: boolean }>;
       try {
-        const parsed = JSON.parse(payload) as { devices?: Array<{ id: string; lastSeenAt: string }> };
+        const parsed = JSON.parse(payload) as { devices?: Array<{ id: string; lastSeenAt: string; validFix?: boolean }> };
         devices = Array.isArray(parsed.devices) ? parsed.devices : [];
       } catch {
         return;

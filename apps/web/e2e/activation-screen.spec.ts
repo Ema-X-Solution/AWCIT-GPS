@@ -81,7 +81,7 @@ const firstContact = () => ({
  * One tracker on the devices screen, registered and not yet connected. The row is what the push below
  * updates.
  */
-const DEVICES = [{
+let deviceRows = [{
   id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
   vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
 }];
@@ -103,7 +103,7 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
     }
     if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact());
     if (path === '/auth/ws-ticket') return json({ ticket: 'stub-ticket' });
-    if (path === '/devices') return json(DEVICES);
+    if (path === '/devices') return json(deviceRows);
     return json({});
   });
   return created;
@@ -314,6 +314,52 @@ test('a device that reports updates its last-contact row without a reload', asyn
   // The server pushes the moment a live connection delivered a record: the cell fills in place.
   socket!.send(JSON.stringify({ type: 'device', devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString() }] }));
   await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+});
+
+test('a reconnect refetches, so an update missed while the socket was down is not lost', async ({ page }) => {
+  await stubApi(page);
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: null, hasValidFix: false }];
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/ws/, (ws) => { sockets.push(ws); });
+  await page.goto('/devices');
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toContainText(/مسجّل، لم يتصل|registered and has not connected/);
+
+  // While the socket is down the device connects: the server records it, and no push can arrive.
+  const at = new Date().toISOString();
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: at, hasValidFix: true }];
+  // Every socket the page opened, not just the first: a development render can open and abandon one
+  // before the screen settles, and closing the abandoned one would simulate nothing.
+  for (const socket of sockets) await socket.close();
+
+  // The client reconnects on its own and refetches on open, which is what fills the gap.
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 20_000 });
+});
+
+test('the resume action disappears when a live fix arrives', async ({ page }) => {
+  await stubApi(page);
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: null, hasValidFix: false }];
+  let socket: WebSocketRoute | undefined;
+  const opened = new Promise<void>((resolve) => {
+    void page.routeWebSocket(/\/ws/, (ws) => { socket = ws; resolve(); });
+  });
+  await page.goto('/devices');
+  await opened;
+
+  const row = page.getByTestId('device-row-869300000000999');
+  // A registered device with no fix yet can be resumed from the menu.
+  await row.getByRole('button').last().click();
+  await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The device connects and delivers a valid fix: the action is no longer offered.
+  socket!.send(JSON.stringify({
+    type: 'device',
+    devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString(), validFix: true }],
+  }));
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+  await row.getByRole('button').last().click();
+  await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toHaveCount(0);
 });
 
 test('a replayed record is not reported as a live connection', async ({ page }) => {

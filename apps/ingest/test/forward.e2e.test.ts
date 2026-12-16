@@ -466,13 +466,21 @@ run('the Traccar forward endpoint', () => {
     expect(device?.vehicle?.ignition).toBe(true);
   });
 
-  it('does not mark a device online from a record that is hours old', async () => {
-    // A replay of yesterday's positions must not make an offline device look online.
+  it('marks a device online from a live connection whatever age the positions it uploads are', async () => {
+    // A GT06 that calls now and sends its buffer is connected now. The age of the fix is a fact about
+    // the device's clock and its backlog, not about whether it is on the network - which is why the
+    // path decides this and not the gap between the fix time and now.
     await prisma.device.update({ where: { imei: IMEI }, data: { lastSeenAt: null } });
     const old = forwarded({ ts: '2026-12-13T08:00:00.000+00:00' });
+    const before = Date.now();
     expect(await (await post(old)).json()).toMatchObject({ stored: 1 });
     const device = await prisma.device.findUnique({ where: { imei: IMEI } });
-    expect(device?.lastSeenAt).toBeNull();
+    expect(device?.lastSeenAt).not.toBeNull();
+    expect(device!.lastSeenAt!.getTime()).toBeGreaterThanOrEqual(before);
+    // The vehicle's own last state is a different question: a historical fix must not move it.
+    const device2 = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { vehicleId: true } });
+    const vehicle = await prisma.vehicle.findUniqueOrThrow({ where: { id: device2.vehicleId! } });
+    expect(vehicle.lastPositionAt?.getTime() ?? 0).toBeLessThan(before);
   });
 
   it('answers 401 and writes nothing when the secret is wrong', async () => {

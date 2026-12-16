@@ -1,4 +1,4 @@
-import { applyDeviceSeen } from '../src/lib/device-updates';
+import { applyDeviceSeen, reconcileDevices } from '../src/lib/device-updates';
 import { Device } from '../src/lib/types';
 
 const device = (id: string, lastSeenAt: string | null): Device => ({
@@ -32,6 +32,41 @@ describe('applying pushed last-contact updates', () => {
     const rows = [device('a', at)];
     expect(applyDeviceSeen(rows, [{ id: 'a', lastSeenAt: at }])).toBe(rows);
     expect(applyDeviceSeen(rows, [])).toBe(rows);
+  });
+
+  it('never moves last contact backwards when messages arrive out of order', () => {
+    const rows = [device('a', '2026-12-16T17:10:00.000Z')];
+    // A later message carrying an earlier moment: the column only moves forward.
+    const next = applyDeviceSeen(rows, [{ id: 'a', lastSeenAt: '2026-12-16T17:08:00.000Z' }]);
+    expect(next).toBe(rows);
+    expect(next[0].lastSeenAt).toBe('2026-12-16T17:10:00.000Z');
+  });
+
+  it('records a valid fix once a live connection delivers one, and never clears it', () => {
+    const rows = [device('a', '2026-12-16T17:10:00.000Z')];
+    const withFix = applyDeviceSeen(rows, [{ id: 'a', lastSeenAt: '2026-12-16T17:11:00.000Z', validFix: true }]);
+    expect(withFix[0].hasValidFix).toBe(true);
+    // A later message without the flag does not take it away.
+    const later = applyDeviceSeen(withFix, [{ id: 'a', lastSeenAt: '2026-12-16T17:12:00.000Z' }]);
+    expect(later[0].hasValidFix).toBe(true);
+  });
+
+  it('does not let a slow fetch put an older last contact back on the row', () => {
+    const onScreen = [device('a', '2026-12-16T17:12:00.000Z')];
+    // The response was built before the push landed.
+    const fetched = [{ ...device('a', '2026-12-16T17:10:00.000Z'), hasValidFix: false }];
+    const reconciled = reconcileDevices(onScreen, fetched);
+    expect(reconciled[0].lastSeenAt).toBe('2026-12-16T17:12:00.000Z');
+  });
+
+  it('takes the fetched list as the truth for everything else', () => {
+    const onScreen = [{ ...device('a', '2026-12-16T17:12:00.000Z'), hasValidFix: true, vehicle: { id: 'v1', name: 'Truck' } }];
+    const fetched = [{ ...device('a', '2026-12-16T17:10:00.000Z'), vehicle: { id: 'v2', name: 'Other truck' } }];
+    const reconciled = reconcileDevices(onScreen, fetched);
+    expect(reconciled[0].vehicle?.id).toBe('v2');
+    expect(reconciled[0].lastSeenAt).toBe('2026-12-16T17:12:00.000Z');
+    // A fix the screen already knows about is not forgotten because the fetch predates it.
+    expect(reconciled[0].hasValidFix).toBe(true);
   });
 
   it('applies a batch in one pass', () => {

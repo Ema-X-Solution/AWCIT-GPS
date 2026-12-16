@@ -1,36 +1,48 @@
 import { createPrisma, PrismaClient } from '@awcit/db';
 import { DeviceRepo } from '../src/persistence/device-repo.service';
-import { DeviceSeenNotifier, SEEN_FLUSH_MS, SEEN_MAX_PER_MESSAGE } from '../src/persistence/device-seen-notifier.service';
+import {
+  DeviceSeenNotifier,
+  SEEN_FLUSH_MS,
+  SEEN_MAX_BACKOFF_STEPS,
+  SEEN_MAX_PER_MESSAGE,
+  SEEN_RETRY_CEILING_MS,
+} from '../src/persistence/device-seen-notifier.service';
 
-/** Records what the notifier sends, without a database. */
-function fakePrisma() {
-  const sent: Array<{ channel: string; payload: string }> = [];
+type Sent = { payload: string };
+
+/** Records what the notifier sends, and fails the calls it is told to. */
+function fakePrisma(failOn: number[] = []) {
+  const sent: Sent[] = [];
+  let call = 0;
   const prisma = {
-    $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
-      sent.push({ channel: 'device_updated', payload: String(values[0] ?? '') });
-      void strings;
+    $executeRaw: (_strings: TemplateStringsArray, ...values: unknown[]) => {
+      call += 1;
+      if (failOn.includes(call)) return Promise.reject(new Error(`notify failed on call ${call}`));
+      sent.push({ payload: String(values[0] ?? '') });
       return Promise.resolve(1);
     },
   };
-  return { prisma, sent };
+  return { prisma, sent, calls: () => call };
 }
 
-const devices = (payload: string) => (JSON.parse(payload) as { devices: Array<{ id: string; lastSeenAt: string }> }).devices;
+const devices = (payload: string) =>
+  (JSON.parse(payload) as { devices: Array<{ id: string; lastSeenAt: string; validFix?: boolean }> }).devices;
 
 describe('announcing that a device reported', () => {
-  it('collects a burst into one message instead of one per packet', async () => {
+  it('collects a burst into one message, keeping the latest time and the valid fix', async () => {
     const { prisma, sent } = fakePrisma();
     const notifier = new DeviceSeenNotifier(prisma as never);
     const at = new Date('2026-12-16T12:00:00.000Z');
     notifier.mark('a', at);
     notifier.mark('b', at);
-    notifier.mark('a', new Date('2026-12-16T12:00:01.000Z'));
+    notifier.mark('a', new Date('2026-12-16T12:00:01.000Z'), true);
+    // An older mark after a newer one must not move the time back.
+    notifier.mark('a', new Date('2026-12-16T11:59:00.000Z'));
     expect(sent).toHaveLength(0);
     await notifier.flush();
     expect(sent).toHaveLength(1);
-    // One entry per device, carrying the latest time it reported.
     expect(devices(sent[0].payload)).toEqual([
-      { id: 'a', lastSeenAt: '2026-12-16T12:00:01.000Z' },
+      { id: 'a', lastSeenAt: '2026-12-16T12:00:01.000Z', validFix: true },
       { id: 'b', lastSeenAt: '2026-12-16T12:00:00.000Z' },
     ]);
   });
@@ -50,10 +62,64 @@ describe('announcing that a device reported', () => {
     expect(sent).toHaveLength(3);
     for (const message of sent) {
       expect(devices(message.payload).length).toBeLessThanOrEqual(SEEN_MAX_PER_MESSAGE);
-      // Comfortably inside PostgreSQL's 8000-byte notify payload.
       expect(message.payload.length).toBeLessThan(7000);
     }
     expect(sent.flatMap((m) => devices(m.payload))).toHaveLength(SEEN_MAX_PER_MESSAGE * 2 + 5);
+  });
+
+  it('keeps a batch whose send failed, retries it, and never loses a device', async () => {
+    // 85 devices are three messages; the second one fails.
+    const { prisma, sent, calls } = fakePrisma([2]);
+    const notifier = new DeviceSeenNotifier(prisma as never);
+    const at = new Date('2026-12-16T12:00:00.000Z');
+    for (let i = 0; i < 85; i++) notifier.mark(`device-${i}`, at);
+
+    await notifier.flush();
+    // The first message went out; the failed slice and everything after it are still waiting.
+    expect(sent).toHaveLength(1);
+    expect(notifier.waiting()).toBe(45);
+
+    // A device that reports while the batch is waiting is folded in, with the newer time.
+    notifier.mark('device-40', new Date('2026-12-16T12:05:00.000Z'), true);
+    await notifier.flush();
+
+    const delivered = sent.flatMap((m) => devices(m.payload));
+    expect(delivered).toHaveLength(85);
+    const byId = new Map(delivered.map((d) => [d.id, d]));
+    expect(byId.get('device-40')).toEqual({ id: 'device-40', lastSeenAt: '2026-12-16T12:05:00.000Z', validFix: true });
+    expect(notifier.waiting()).toBe(0);
+    expect(calls()).toBe(4);
+  });
+
+  it('never rejects, and keeps every device when the database refuses every attempt', async () => {
+    const { prisma, sent } = fakePrisma([1, 2]);
+    const notifier = new DeviceSeenNotifier(prisma as never);
+    notifier.mark('a', new Date());
+    // No await: a rejection here would escape the timer and take the process down.
+    await expect(notifier.flush()).resolves.toBeUndefined();
+    await expect(notifier.flush()).resolves.toBeUndefined();
+    expect(sent).toHaveLength(0);
+    expect(notifier.waiting()).toBe(1);
+
+    // The next attempt after the failures delivers it, so nothing is lost.
+    await notifier.flush();
+    expect(devices(sent[0].payload)).toEqual([{ id: 'a', lastSeenAt: expect.any(String) }]);
+    expect(notifier.waiting()).toBe(0);
+  });
+
+  it('backs off up to a ceiling and then keeps trying at a slow interval', async () => {
+    const { prisma } = fakePrisma([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const notifier = new DeviceSeenNotifier(prisma as never);
+    const delays: number[] = [];
+    for (let attempt = 1; attempt <= SEEN_MAX_BACKOFF_STEPS + 3; attempt++) {
+      notifier.mark('a', new Date());
+      await notifier.flush();
+      delays.push(notifier.retryDelayMs());
+    }
+    // Growing, then flat at the ceiling: no unbounded growth, and no giving up either.
+    expect(delays[0]).toBeLessThan(delays[1]);
+    expect(delays[delays.length - 1]).toBe(SEEN_RETRY_CEILING_MS);
+    expect(notifier.waiting()).toBe(1);
   });
 
   it('flushes on its own after the window closes', async () => {
@@ -81,14 +147,46 @@ run('marking a device seen', () => {
     await prisma.device.deleteMany({ where: { imei: IMEI } });
     // No vehicle on purpose: the column is about the device reporting, not about where it is shown.
     const created = await prisma.device.create({ data: { imei: IMEI, route: 'gateway', protocol: 'gt06' } });
-    const marks: Array<{ id: string; at: Date }> = [];
-    const repo = new DeviceRepo(prisma as never, { mark: (id: string, at: Date) => marks.push({ id, at }) } as never);
+    const marks: Array<{ id: string; at: Date; validFix: boolean }> = [];
+    const repo = new DeviceRepo(prisma as never, {
+      mark: (id: string, at: Date, validFix: boolean) => marks.push({ id, at, validFix }),
+    } as never);
 
-    await repo.touch(created.id);
+    await repo.touch(created.id, { validFix: true });
 
     expect(marks).toHaveLength(1);
     expect(marks[0].id).toBe(created.id);
+    expect(marks[0].validFix).toBe(true);
     const stored = await prisma.device.findUniqueOrThrow({ where: { id: created.id }, select: { lastSeenAt: true } });
     expect(stored.lastSeenAt?.toISOString()).toBe(marks[0].at.toISOString());
+  });
+
+  it('never moves last contact backwards, and announces the time the database kept', async () => {
+    const created = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI } });
+    // A write that already recorded a later moment: the next one must not put it back.
+    const future = new Date(Date.now() + 60 * 60_000);
+    await prisma.device.update({ where: { id: created.id }, data: { lastSeenAt: future } });
+    const marks: Array<{ at: Date }> = [];
+    const repo = new DeviceRepo(prisma as never, { mark: (_id: string, at: Date) => marks.push({ at }) } as never);
+
+    await repo.touch(created.id);
+
+    const stored = await prisma.device.findUniqueOrThrow({ where: { id: created.id }, select: { lastSeenAt: true } });
+    expect(stored.lastSeenAt?.toISOString()).toBe(future.toISOString());
+    expect(marks[0].at.toISOString()).toBe(future.toISOString());
+  });
+
+  it('keeps working when the notification itself cannot be sent', async () => {
+    const created = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI } });
+    // The notifier's own database call fails; storing positions must be unaffected.
+    const failing = { $executeRaw: () => Promise.reject(new Error('notify refused')) };
+    const notifier = new DeviceSeenNotifier(failing as never);
+    const repo = new DeviceRepo(prisma as never, notifier);
+    const before = Date.now();
+    await expect(repo.touch(created.id)).resolves.toBeUndefined();
+    await expect(notifier.flush()).resolves.toBeUndefined();
+    const stored = await prisma.device.findUniqueOrThrow({ where: { id: created.id }, select: { lastSeenAt: true } });
+    expect(stored.lastSeenAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(notifier.waiting()).toBe(1);
   });
 });

@@ -57,6 +57,20 @@ run('device updates reach admins only', async () => {
     expect(received[0]).toEqual(['device']);
     // The viewer's socket is open and listening; it receives nothing.
     expect(received[1]).toEqual([]);
+
+    // A message that carries a valid fix says so, so the screen can drop the "resume activation" action.
+    const withFix = JSON.stringify({ devices: [{ id: deviceId, lastSeenAt: new Date().toISOString(), validFix: true }] });
+    await prisma.$executeRaw`SELECT pg_notify('device_updated', ${withFix})`;
+    for (let i = 0; i < 50 && received[0].length < 2; i++) await delay(20);
+    expect(received[0]).toEqual(['device', 'device']);
+
+    // Revoking the admin while the socket stays open stops the pushes: the permission is read per event.
+    await prisma.user.update({ where: { id: ids[0] }, data: { role: 'viewer' } });
+    await delay(100);
+    const afterRevoke = JSON.stringify({ devices: [{ id: deviceId, lastSeenAt: new Date().toISOString() }] });
+    await prisma.$executeRaw`SELECT pg_notify('device_updated', ${afterRevoke})`;
+    await delay(400);
+    expect(received[0]).toEqual(['device', 'device']);
   } finally {
     sockets.forEach((s) => s.close());
     await prisma.device.deleteMany({ where: { id: deviceId } });
