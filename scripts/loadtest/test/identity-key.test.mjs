@@ -126,7 +126,7 @@ test('a GT06 row whose battery level came from Traccar keeps its identity', () =
   // an identity input: the row records which map its fingerprint came from, so the rebuild uses that
   // map and lands on the same key the writer computed.
   const identity = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 }; // no io113
-  const stored = { ...identity, batteryLevelPct: 85, gsmSignal: 71, v2IdentityAttributes: { ...identity } };
+  const stored = { ...identity, batteryLevelPct: 85, gsmSignal: 71, v2IdentityAttributes: JSON.stringify(identity) };
   const written = WRITE(identity);
   assert.equal(rowKey(ROW_OF(stored), { imei: RECORD.imei }), written);
 });

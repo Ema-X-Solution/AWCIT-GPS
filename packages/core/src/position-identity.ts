@@ -121,9 +121,15 @@ export function storedIdentityAttributes(
   attributes: Record<string, AttributeValue> | undefined,
 ): Record<string, AttributeValue> {
   if (!attributes) return {};
+  // Stored as the canonical string the identity itself hashes: a scalar in the attribute map, and the
+  // exact text the fingerprint was computed from.
   const recorded = attributes[V2_IDENTITY_ATTRIBUTES_KEY];
-  if (recorded && typeof recorded === 'object' && !Array.isArray(recorded)) {
-    return recorded as Record<string, AttributeValue>;
+  if (typeof recorded === 'string' && recorded.startsWith('{')) {
+    try {
+      return JSON.parse(recorded) as Record<string, AttributeValue>;
+    } catch {
+      // A malformed record falls through to the flat map rather than throwing inside a rebuild.
+    }
   }
   const kept: Record<string, AttributeValue> = {};
   for (const key of IDENTITY_ATTRIBUTES) {
