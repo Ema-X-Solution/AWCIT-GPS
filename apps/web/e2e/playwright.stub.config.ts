@@ -17,7 +17,7 @@ const WEB_PORT = Number(process.env.STUB_WEB_PORT ?? 3120);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /activation-screen\.spec\.ts/,
+  testMatch: /activation-(screen|mobile)\.spec\.ts/,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -28,7 +28,20 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL ?? 'chrome' } }],
+  projects: [
+    {
+      name: 'desktop',
+      testMatch: /activation-screen\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL ?? 'chrome' },
+    },
+    {
+      // The screen has to work in an installer's hand, not only on a desk: the catalog list, the
+      // search box and the two-step form are all checked at phone width.
+      name: 'mobile',
+      testMatch: /activation-mobile\.spec\.ts/,
+      use: { ...devices['Pixel 7'], channel: process.env.PW_CHANNEL ?? 'chrome' },
+    },
+  ],
   webServer: [
     {
       command: `npx next start -p ${WEB_PORT}`,

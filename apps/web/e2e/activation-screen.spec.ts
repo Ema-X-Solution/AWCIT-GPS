@@ -155,7 +155,7 @@ test('a registrable model registers with the row it was picked from', async ({ p
   await page.getByTestId('device-activate').click();
 
   // One protocol, so the row itself is the choice: no second click to make.
-  await page.getByTestId('catalog-row-m-teltonika-teltonika').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
   await expect(page.getByTestId('activation-next')).toBeEnabled();
   await page.getByTestId('activation-next').click();
   await page.getByTestId('activation-imei').fill('869300000000456');
@@ -190,7 +190,7 @@ test('first connection and first valid fix are two states, not one', async ({ pa
   await stubApi(page);
   await page.goto('/devices');
   await page.getByTestId('device-activate').click();
-  await page.getByTestId('catalog-row-m-teltonika-teltonika').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
   await page.getByTestId('activation-next').click();
   await page.getByTestId('activation-imei').fill('869300000000999');
   await page.getByTestId('activation-save').click();
