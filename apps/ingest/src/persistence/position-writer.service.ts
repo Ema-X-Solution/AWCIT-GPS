@@ -124,6 +124,14 @@ export class PositionWriter {
     // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
     const enrichFrom = statements.length;
     for (const e of enrich) statements.push((tx) => this.mergeAttributes(tx, device, e.ts, e.fingerprint, e.attributes));
+    // A record the live connection delivered that replay had already stored is a duplicate of a row
+    // that exists - and that row still says replay. The device did connect, and the row is the only
+    // place that fact can live: without this the live proof would be dropped precisely in the case
+    // that needs it most, a device whose history was recovered before it called. The confirmation is
+    // added, never the reverse: a replay of a row a device delivered leaves it live.
+    if (origin === 'live') {
+      for (const e of enrich) statements.push((tx) => this.markLive(tx, device, e.ts, e.fingerprint));
+    }
     // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
     // rows another writer stored first. The last one used to run after the commit, which left a window:
     // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
@@ -209,6 +217,26 @@ export class PositionWriter {
                                   WHEN fingerprint LIKE 'v2:%' OR fingerprint LIKE 'unverified:%'
                                   THEN '{}'::jsonb
                                   ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, attributes) END
+       WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
+  }
+
+  /**
+   * Records that a live connection delivered a row replay had already stored.
+   *
+   * `live_received_at` keeps the first moment a live connection proved the row, so a second
+   * confirmation cannot move it; `received_at` is left alone, because the row did arrive when it
+   * arrived and a later confirmation is not a new arrival.
+   */
+  private markLive(
+    db: Prisma.TransactionClient,
+    device: KnownDevice,
+    ts: Date,
+    fingerprint: string,
+  ): Prisma.PrismaPromise<number> {
+    return db.$executeRaw`
+      UPDATE positions
+         SET record_source = 'live',
+             live_received_at = COALESCE(live_received_at, ${new Date()})
        WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
   }
 
