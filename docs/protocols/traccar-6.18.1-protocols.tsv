@@ -1,0 +1,270 @@
+protocol	default_port	tcp_server	udp_server	http	outbound_client	data_commands	text_commands
+orbcomm	0	no	no	no	yes		
+gps103	5001	yes	yes	no	no	CUSTOM POSITION_SINGLE POSITION_PERIODIC POSITION_STOP ENGINE_STOP ENGINE_RESUME ALARM_ARM ALARM_DISARM REQUEST_PHOTO	
+tk103	5002	yes	yes	no	no	CUSTOM GET_DEVICE_STATUS IDENTIFICATION MODE_DEEP_SLEEP MODE_POWER_SAVING ALARM_SOS SET_CONNECTION SOS_NUMBER POSITION_SINGLE POSITION_PERIODIC POSITION_STOP GET_VERSION POWER_OFF REBOOT_DEVICE SET_ODOMETER ENGINE_STOP ENGINE_RESUME OUTPUT_CONTROL	
+gl100	5003	yes	yes	no	no		
+gl200	5004	yes	yes	no	no	POSITION_SINGLE ENGINE_STOP ENGINE_RESUME IDENTIFICATION REBOOT_DEVICE	
+t55	5005	yes	yes	no	no		
+xexun	5006	yes	no	no	no	ENGINE_STOP ENGINE_RESUME	
+totem	5007	yes	no	no	no	CUSTOM REBOOT_DEVICE FACTORY_RESET GET_VERSION POSITION_SINGLE ENGINE_RESUME ENGINE_STOP	CUSTOM REBOOT_DEVICE FACTORY_RESET GET_VERSION POSITION_SINGLE ENGINE_RESUME ENGINE_STOP
+enfora	5008	yes	yes	no	no	CUSTOM ENGINE_STOP ENGINE_RESUME	
+meiligao	5009	yes	yes	no	no	POSITION_SINGLE POSITION_PERIODIC OUTPUT_CONTROL ENGINE_STOP ENGINE_RESUME ALARM_GEOFENCE SET_TIMEZONE REQUEST_PHOTO REBOOT_DEVICE	
+trv	5010	yes	no	no	no		
+suntech	5011	yes	no	no	no	OUTPUT_CONTROL REBOOT_DEVICE POSITION_SINGLE ENGINE_STOP ENGINE_RESUME ALARM_ARM ALARM_DISARM	
+progress	5012	yes	no	no	no		
+h02	5013	yes	yes	no	no	ALARM_ARM ALARM_DISARM ENGINE_STOP ENGINE_RESUME POSITION_PERIODIC	
+jt600	5014	yes	no	no	no	ENGINE_RESUME ENGINE_STOP SET_TIMEZONE REBOOT_DEVICE	
+jt808	5015	yes	no	no	no	CUSTOM CONFIGURATION REBOOT_DEVICE POSITION_PERIODIC POSITION_SINGLE POSITION_STOP ALARM_ARM ALARM_DISARM ALARM_DISMISS ENGINE_STOP ENGINE_RESUME SET_CONNECTION POWER_OFF FACTORY_RESET MESSAGE VOICE_MESSAGE REQUEST_PHOTO SET_SPEED_LIMIT OUTPUT_CONTROL VIDEO_START VIDEO_STOP	
+v680	5016	yes	yes	no	no		
+pt502	5017	yes	no	no	no	CUSTOM SET_TIMEZONE ALARM_SPEED OUTPUT_CONTROL REQUEST_PHOTO	
+tr20	5018	yes	yes	no	no		
+navis	5019	yes	no	no	no	CUSTOM	
+meitrack	5020	yes	yes	no	no	CUSTOM POSITION_SINGLE ENGINE_STOP ENGINE_RESUME ALARM_ARM ALARM_DISARM REQUEST_PHOTO SEND_SMS	
+skypatrol	5021	no	yes	no	no		
+gt02	5022	yes	no	no	no		
+gt06	5023	yes	no	no	no	ENGINE_STOP ENGINE_RESUME CUSTOM	
+megastek	5024	yes	no	no	no		
+navigil	5025	yes	no	no	no		
+gpsgate	5026	yes	no	no	no		
+teltonika	5027	yes	yes	no	no	CUSTOM ENGINE_STOP ENGINE_RESUME	
+mta6	5028	yes	no	yes	no		
+tzone	5029	yes	no	no	no		
+tlt2h	5030	yes	yes	no	no		
+taip	5031	yes	yes	no	no		
+wondex	5032	yes	yes	no	no	GET_DEVICE_STATUS GET_MODEM_STATUS REBOOT_DEVICE POSITION_SINGLE GET_VERSION IDENTIFICATION	GET_DEVICE_STATUS GET_MODEM_STATUS REBOOT_DEVICE POSITION_SINGLE GET_VERSION IDENTIFICATION
+cellocator	5033	yes	yes	no	no	OUTPUT_CONTROL	
+galileo	5034	yes	no	no	no	CUSTOM OUTPUT_CONTROL	
+ywt	5035	yes	no	no	no		
+tk102	5036	yes	no	no	no		
+intellitrac	5037	yes	no	no	no		
+gpsmta	5038	no	yes	no	no		
+wialon	5039	yes	yes	no	no	REBOOT_DEVICE SEND_USSD IDENTIFICATION OUTPUT_CONTROL	
+carscop	5040	yes	no	no	no		
+apel	5041	yes	no	no	no		
+manpower	5042	yes	no	no	no		
+globalsat	5043	yes	no	no	no	CUSTOM ALARM_DISMISS OUTPUT_CONTROL	
+atrack	5044	yes	yes	no	no	CUSTOM	
+pt3000	5045	yes	no	no	no		
+ruptela	5046	yes	no	no	no	CUSTOM ENGINE_STOP ENGINE_RESUME REQUEST_PHOTO CONFIGURATION GET_VERSION FIRMWARE_UPDATE OUTPUT_CONTROL SET_CONNECTION SET_ODOMETER	
+topflytech	5047	yes	no	no	no		
+laipac	5048	yes	no	no	no	CUSTOM POSITION_SINGLE REBOOT_DEVICE	
+aplicom	5049	yes	no	no	no		
+gotop	5050	yes	no	no	no		
+sanav	5051	yes	yes	no	no		
+gator	5052	yes	yes	no	no	POSITION_SINGLE ENGINE_RESUME ENGINE_STOP SET_SPEED_LIMIT SET_ODOMETER	
+noran	5053	no	yes	no	no	POSITION_SINGLE POSITION_PERIODIC POSITION_STOP ENGINE_STOP ENGINE_RESUME	
+m2m	5054	yes	no	no	no		
+osmand	5055	yes	no	yes	no		
+easytrack	5056	yes	no	no	no	CUSTOM ENGINE_STOP ENGINE_RESUME ALARM_ARM ALARM_DISARM	
+gpsmarker	5057	yes	no	no	no		
+khd	5058	yes	yes	no	no	CUSTOM ENGINE_STOP ENGINE_RESUME GET_VERSION FACTORY_RESET SET_SPEED_LIMIT SET_ODOMETER POSITION_SINGLE POSITION_PERIODIC REBOOT_DEVICE	
+piligrim	5059	yes	no	yes	no		
+stl060	5060	yes	no	no	no		
+cartrack	5061	yes	no	no	no		
+minifinder	5062	yes	no	no	no	SET_TIMEZONE VOICE_MONITORING ALARM_SPEED ALARM_GEOFENCE ALARM_VIBRATION SET_AGPS ALARM_FALL MODE_POWER_SAVING MODE_DEEP_SLEEP SOS_NUMBER SET_INDICATOR	
+haicom	5063	yes	no	no	no		
+eelink	5064	yes	yes	no	no	CUSTOM POSITION_SINGLE ENGINE_STOP ENGINE_RESUME REBOOT_DEVICE GET_VERSION GET_DEVICE_STATUS IDENTIFICATION CONFIGURATION	
+box	5065	yes	no	no	no		
+freedom	5066	yes	no	no	no		
+telic	5067	yes	no	no	no		
+trackbox	5068	yes	no	no	no		
+visiontek	5069	yes	no	no	no		
+orion	5070	yes	no	no	no		
+riti	5071	yes	no	no	no		
+ulbotech	5072	yes	no	no	no	CUSTOM	
+tramigo	5073	yes	no	no	no		
+tr900	5074	yes	yes	no	no		
+ardi01	5075	yes	no	no	no		
+xt013	5076	yes	no	no	no		
+autofon	5077	yes	no	no	no		
+gosafe	5078	yes	yes	no	no		
+tt8850	5079	yes	no	no	no		
+bce	5080	yes	no	no	no	OUTPUT_CONTROL	
+xirgo	5081	yes	yes	no	no	OUTPUT_CONTROL	
+calamp	5082	no	yes	no	no		
+mtx	5083	yes	no	no	no		
+tytan	5084	no	yes	no	no		
+avl301	5085	yes	no	no	no		
+castel	5086	yes	yes	no	no	ENGINE_STOP ENGINE_RESUME	
+mxt	5087	yes	no	no	no		
+cityeasy	5088	yes	no	no	no	POSITION_SINGLE POSITION_PERIODIC POSITION_STOP SET_TIMEZONE	
+aquila	5089	yes	no	no	no		
+flextrack	5090	yes	no	no	no		
+blackkite	5091	yes	no	no	no		
+adm	5092	yes	no	no	no	GET_DEVICE_STATUS CUSTOM	
+watch	5093	yes	no	no	no	CUSTOM POSITION_SINGLE POSITION_PERIODIC SOS_NUMBER ALARM_SOS ALARM_BATTERY REBOOT_DEVICE POWER_OFF ALARM_REMOVE SILENCE_TIME ALARM_CLOCK SET_PHONEBOOK MESSAGE VOICE_MESSAGE SET_TIMEZONE SET_INDICATOR	
+t800x	5094	yes	yes	no	no	CUSTOM	
+upro	5095	yes	no	no	no		
+auro	5096	yes	no	no	no		
+disha	5097	yes	no	no	no		
+thinkrace	5098	yes	no	no	no		
+pathaway	5099	yes	no	yes	no		
+arnavi	5100	yes	no	no	no		
+nvs	5101	yes	no	no	no		
+kenji	5102	yes	no	no	no		
+astra	5103	yes	yes	no	no		
+homtecs	5104	no	yes	no	no		
+fox	5105	yes	no	no	no		
+gnx	5106	yes	no	no	no		
+arknav	5107	yes	yes	no	no		
+supermate	5108	yes	no	no	no		
+appello	5109	yes	no	no	no		
+idpl	5110	yes	no	no	no		
+huasheng	5111	yes	no	no	no	POSITION_PERIODIC OUTPUT_CONTROL ALARM_ARM ALARM_DISARM SET_SPEED_LIMIT	
+l100	5112	yes	no	no	no		
+granit	5113	yes	no	no	no	IDENTIFICATION REBOOT_DEVICE POSITION_SINGLE	REBOOT_DEVICE POSITION_PERIODIC
+carcell	5114	yes	no	no	no	ENGINE_STOP ENGINE_RESUME	
+obddongle	5115	yes	no	no	no		
+hunterpro	5116	yes	no	no	no		
+raveon	5117	yes	no	no	no		
+cradlepoint	5118	yes	no	no	no		
+arknavx8	5119	yes	no	no	no		
+autograde	5120	yes	no	no	no		
+oigo	5121	no	yes	no	no		
+jpkorjar	5122	yes	no	no	no		
+cguard	5123	yes	no	no	no		
+fifotrack	5124	yes	no	no	no	CUSTOM REQUEST_PHOTO	
+smokey	5125	no	yes	no	no		
+extremtrac	5126	yes	no	no	no		
+trakmate	5127	yes	no	no	no		
+at2000	5128	yes	no	no	no		
+maestro	5129	yes	no	no	no		
+ais	5130	yes	no	no	no		
+gt30	5131	yes	no	no	no		
+tmg	5132	yes	no	no	no		
+pretrace	5133	yes	no	no	no	CUSTOM POSITION_PERIODIC	
+pricol	5134	yes	yes	no	no		
+siwi	5135	yes	no	no	no		
+starlink	5136	yes	no	no	no		
+dmt	5137	yes	no	no	no		
+xt2400	5138	no	yes	no	no		
+dmthttp	5139	yes	no	yes	no		
+alematics	5140	yes	no	no	no		
+gps056	5141	yes	no	no	no		
+flexcomm	5142	yes	no	no	no		
+vt200	5143	yes	no	no	no		
+owntracks	5144	yes	no	yes	no		
+vtfms	5145	yes	yes	no	no		
+tlv	5146	yes	no	no	no		
+esky	5147	yes	yes	no	no		
+genx	5148	yes	no	no	no		
+flespi	5149	yes	no	yes	no		
+dway	5150	yes	no	no	no		
+recoda	5151	yes	no	no	no		
+oko	5152	yes	no	no	no		
+ivt401	5153	yes	no	no	no		
+sigfox	5154	yes	no	yes	no		
+t57	5155	yes	no	no	no		
+spot	5156	yes	no	yes	no		
+m2c	5157	yes	no	no	no		
+austinnb	5158	no	yes	no	no		
+opengts	5159	yes	no	yes	no		
+cautela	5160	yes	no	no	no		
+continental	5161	yes	no	no	no		
+egts	5162	yes	no	no	no		
+robotrack	5163	yes	no	no	no		
+pt60	5164	yes	no	no	no		
+telemax	5165	yes	no	no	no		
+sabertek	5166	yes	no	no	no		
+retranslator	5167	yes	no	no	no		
+svias	5168	yes	no	no	no	CUSTOM POSITION_SINGLE SET_ODOMETER ENGINE_STOP ENGINE_RESUME ALARM_ARM ALARM_DISARM ALARM_REMOVE	
+eseal	5169	yes	no	no	no	CUSTOM ALARM_ARM ALARM_DISARM	
+freematics	5170	no	yes	no	no		
+avema	5171	yes	no	no	no		
+autotrack	5172	yes	no	no	no		
+tek	5173	yes	no	no	no		
+wristband	5174	yes	no	no	no		
+milesmate	5176	yes	no	no	no		
+anytrek	5177	yes	no	no	no		
+smartsole	5178	yes	no	no	no		
+its	5179	yes	no	no	no	ENGINE_STOP ENGINE_RESUME	
+xrb28	5180	yes	no	no	no	CUSTOM POSITION_SINGLE POSITION_PERIODIC ALARM_ARM ALARM_DISARM	
+c2stek	5181	yes	no	no	no		
+nyitech	5182	yes	no	no	no		
+neos	5183	no	yes	no	no		
+satsol	5184	yes	no	no	no		
+globalstar	5185	yes	no	yes	no		
+sanul	5186	yes	no	no	no		
+minifinder2	5187	yes	no	no	no	FIRMWARE_UPDATE CONFIGURATION	
+radar	5188	yes	no	no	no		
+techtlt	5189	no	yes	no	no		
+starcom	5190	no	yes	no	no		
+mictrack	5191	yes	yes	no	no		
+plugin	5192	yes	no	no	no		
+leafspy	5193	yes	no	yes	no		
+naviset	5194	yes	no	no	no		
+racedynamics	5195	yes	no	no	no		
+rst	5196	no	yes	no	no		
+pt215	5197	yes	no	no	no		
+pacifictrack	5198	no	yes	no	no		
+topin	5199	yes	no	no	no	SOS_NUMBER	
+outsafe	5200	yes	no	yes	no		
+solarpowered	5201	yes	no	no	no		
+motor	5202	yes	no	no	no		
+omnicomm	5203	yes	no	no	no		
+s168	5204	yes	no	no	no		
+vnet	5205	yes	no	no	no		
+blue	5206	yes	no	no	no		
+pst	5207	yes	yes	no	no	ENGINE_STOP ENGINE_RESUME	
+dingtek	5208	yes	no	no	no		
+wli	5209	yes	no	no	no		
+niot	5210	yes	no	no	no		
+portman	5211	yes	no	no	no	ENGINE_STOP ENGINE_RESUME	
+moovbox	5212	yes	no	yes	no		
+futureway	5213	yes	no	no	no		
+polte	5214	yes	no	yes	no		
+net	5215	yes	no	no	no		
+mobilogix	5216	yes	no	no	no	CUSTOM ENGINE_RESUME ENGINE_STOP POSITION_SINGLE REBOOT_DEVICE	
+swiftech	5217	yes	no	no	no		
+iotm	5218	yes	no	no	no	OUTPUT_CONTROL	
+dolphin	5219	yes	no	no	no		
+ennfu	5220	yes	no	no	no		
+maxpb	5221	yes	no	no	no		
+startek	5222	yes	no	no	no	CUSTOM OUTPUT_CONTROL ENGINE_STOP ENGINE_RESUME	
+gs100	5223	yes	no	no	no		
+mavlink2	5224	no	yes	no	no		
+uux	5225	yes	no	no	no		
+r12w	5226	yes	no	no	no		
+flexiblereport	5227	no	yes	no	no		
+thinkpower	5228	yes	no	no	no		
+stb	5229	yes	no	no	no		
+b2316	5230	no	yes	no	no		
+hoopo	5231	yes	no	no	no		
+dualcam	5232	yes	no	no	no		
+xexun2	5233	yes	no	no	no	CUSTOM POSITION_PERIODIC POWER_OFF REBOOT_DEVICE	
+techtocruz	5234	yes	no	no	no		
+flexapi	5235	yes	no	no	no		
+dsf22	5236	yes	yes	no	no		
+jido	5237	yes	no	no	no		
+armoli	5238	yes	no	no	no		
+teratrack	5239	yes	no	no	no		
+envotech	5240	yes	no	no	no		
+bstpl	5241	yes	no	no	no		
+thuraya	5242	yes	no	no	no		
+ndtpv6	5243	yes	no	no	no		
+g1rus	5244	yes	no	no	no		
+rftrack	5245	yes	no	yes	no		
+vlt	5246	yes	no	yes	no		
+transync	5247	yes	no	no	no		
+t622iridium	5248	yes	no	no	no		
+pui	5249	yes	no	no	no		
+nto	5250	yes	no	no	no		
+ramac	5251	yes	no	yes	no		
+positrex	5252	no	yes	no	no		
+dragino	5253	yes	no	yes	no		
+fleetguide	5254	no	yes	no	no		
+valtrack	5255	yes	no	yes	no		
+snapper	5256	yes	no	no	no		
+gl601	5257	yes	no	no	no		
+hyn600	5258	yes	no	no	no		
+jmak	5259	yes	yes	no	no		
+bws	5260	no	yes	no	no	ENGINE_STOP ENGINE_RESUME	
+ttnhttp	5261	yes	no	yes	no		
+smartcar	5262	yes	no	yes	no		
+jt1078	5263	yes	no	no	no		
+xexun3	5264	yes	no	no	no	CUSTOM POSITION_PERIODIC POWER_OFF REBOOT_DEVICE	
+radshid	5265	yes	no	no	no		
+r16h	5266	yes	no	no	no		
+jimiphoto	5267	yes	no	yes	no		
+teltonikairidium	5268	yes	no	no	no		
+accent	5269	yes	no	no	no		
