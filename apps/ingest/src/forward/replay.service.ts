@@ -626,7 +626,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                   afterPositionId: after ? BigInt(after.id) : null,
                   windowFrom: from,
                   windowTo: now,
-                  completedAt: completed ? at : null,
+                  // No completion here: this row is created by whichever slice reaches the database first,
+                  // and one empty slice finishing says nothing about the window the others are walking.
+                  completedAt: null,
                 },
               ],
               skipDuplicates: true,
@@ -699,6 +701,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               // rest out of reach until the next cadence.
               if (reconciled) this.reconciledAt.set(device.id, now.getTime());
             }
+            if (complete) await persist(null, true);
             if (!complete) {
               this.log.warn(
                 `${device.imei}: the recent sweep window did not finish this pass (allowance or page cap); ` +
@@ -819,8 +822,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         }
       }
       if (!more) {
-        // The window was walked to its end: the position is cleared so the next pass starts fresh.
-        if (progress) await progress.persist(null, true);
+        // A slice that reached its end writes nothing here: completion belongs to the whole window, and
+        // the caller writes it once every slice has finished. A slice finishing must never clear the
+        // position of another slice that stopped on the page cap.
         return { completed: true };
       }
       after = nextAfter;
