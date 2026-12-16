@@ -92,6 +92,8 @@ run('where a position came from', () => {
   let plan: { traccarDeviceId: number; ts: Date } | null = null;
 
   const deviceId = new Map<string, string>();
+  /** The Traccar id each test device answers to, by IMEI. */
+  const traccarId = new Map<string, number>();
 
   const known = async (imei: string): Promise<KnownDevice> => {
     const d = await prisma.device.findUniqueOrThrow({ where: { imei } });
@@ -133,7 +135,9 @@ run('where a position came from', () => {
    * cursor - the suites share one database.
    */
   const replayFix = async (imei: string, ts: Date) => {
-    plan = { traccarDeviceId: TRACCAR_IDS[imei], ts };
+    const id = traccarId.get(imei);
+    if (id === undefined) throw new Error(`no Traccar id for ${imei}`);
+    plan = { traccarDeviceId: id, ts };
     try {
       return await replay.run({
         from: new Date(ts.getTime() - 60_000),
@@ -191,6 +195,7 @@ run('where a position came from', () => {
         data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'teltonika', traccarDeviceId: TRACCAR_IDS[name] },
       });
       deviceId.set(imei, device.id);
+      traccarId.set(imei, TRACCAR_IDS[name]);
     }
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -230,12 +235,11 @@ run('where a position came from', () => {
     const summary = await replayFix(IMEIS.replayOnly, ts);
     // The whole summary and the settings it ran under: a pass that stored nothing has to say why.
     const config = forwardConfig();
-    expect({
-      enabled: config.replay.enabled,
-      reader: config.replay.reader,
-      token: config.replay.token !== '',
-      summary,
-    }).toMatchObject({ summary: { stored: 1 } });
+    if (summary.stored !== 1) {
+      throw new Error(
+        `replay stored nothing: ${JSON.stringify({ enabled: config.replay.enabled, reader: config.replay.reader, token: config.replay.token !== '', summary })}`,
+      );
+    }
 
     const stored = await rows(IMEIS.replayOnly);
     expect(stored).toHaveLength(1);
