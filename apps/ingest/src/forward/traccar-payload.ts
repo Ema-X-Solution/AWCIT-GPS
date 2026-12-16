@@ -22,6 +22,11 @@ export interface TraccarPositionJson {
   speed?: number;
   course?: number;
   attributes?: Record<string, unknown>;
+  /**
+   * The raw attribute blob when it could not be parsed. Set only by the table reader; the record
+   * builder refuses such a row with `bad-attributes` rather than storing it with its content missing.
+   */
+  rawAttributes?: string;
   address?: string | null;
   accuracy?: number;
   network?: unknown;
@@ -45,6 +50,7 @@ export type ForwardRejectReason =
   | 'unknown-shape'
   | 'invalid-identifier'
   | 'missing-time'
+  | 'bad-attributes'
   | 'bad-coordinates'
   | 'bad-speed';
 
@@ -114,6 +120,13 @@ export function toForwardRecord(
   const speedKnots = num(position.speed) ?? 0;
   if (speedKnots < 0 || speedKnots > 1000) return 'bad-speed';
 
+  // An attributes blob that is present but not an object is a row we could not read, not a row with
+  // no attributes: storing it as a clean record would lose the ignition, supply and satellite data
+  // silently. The row is refused with its reason instead, and the reason is written down.
+  if (position.rawAttributes !== undefined) return 'bad-attributes';
+  if (position.attributes !== undefined && (position.attributes === null || typeof position.attributes !== 'object')) {
+    return 'bad-attributes';
+  }
   const raw = position.attributes ?? {};
   // A protocol that does not report a satellite count forwards no `sat` at all. That is an unknown,
   // not a zero: reading it as zero threw away every record from such a protocol.

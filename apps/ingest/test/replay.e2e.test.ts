@@ -58,6 +58,7 @@ run('per-device replay progress', () => {
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = 'replay-test-secret';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.TRACCAR_TOKEN = 'replay-test-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';
     process.env.REPLAY_CHUNK_MINUTES = '60';

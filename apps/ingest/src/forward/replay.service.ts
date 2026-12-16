@@ -7,7 +7,8 @@ import { forwardConfig, ForwardConfig } from './forward.config';
 import { ForwardIngest } from './forward-ingest.service';
 import { tripFault } from './failpoint';
 import { TraccarClient } from './traccar-client';
-import { ForwardRecord, toForwardRecord } from './traccar-payload';
+import { TraccarPositionsSql } from './traccar-positions-sql';
+import { ForwardRecord, TraccarPositionJson, toForwardRecord } from './traccar-payload';
 
 export interface ReplaySummary {
   from: string;
@@ -108,6 +109,34 @@ function maxCursor(a: ReplayCursor | null, b: ReplayCursor | null): ReplayCursor
   return compareCursor(bAsPosition, a) > 0 ? b : a;
 }
 
+/**
+ * What one sweep pass did, field by field, so a pass can be read without guessing.
+ *
+ * `swept` counts rows read from Traccar (including rows seen by two windows), `rowsWithId` the ones
+ * carrying a position id, `windows` the windows walked (not devices), `remainingKnown` the rows left
+ * behind because the allowance or the page cap stopped the walk - unknown is not zero.
+ */
+interface SweepResult {
+  windows: number;
+  pages: number;
+  swept: number;
+  rowsWithId: number;
+  missing: number;
+  late: number;
+  stored: number;
+  duplicate: number;
+  receiptsWritten: number;
+  remainingKnown: number;
+  capReached: number;
+  /** Slices that stopped because the per-device allowance ran out, cap or not. */
+  allowanceStopped: number;
+  /** Rows the sweep could not turn into a record, so they can never be proven by a receipt. */
+  rejected: number;
+}
+
+/** Pages one sweep window may walk before it gives up for this pass. */
+const MAX_SWEEP_PAGES = 200;
+
 /** How many records go to one database write. */
 const BATCH = 500;
 /** Devices read in parallel. Traccar is one process on the same host; this keeps it busy, not flooded. */
@@ -177,13 +206,44 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private running = false;
   /** The last receipt sweep's counts, kept for the metrics endpoint. */
   private lastSweep: { at: string; swept: number; missing: number; late: number; stored: number } | null = null;
+  /**
+   * When each device was last reconciled. In memory on purpose: a restart reconciles every device
+   * again, which costs one wider read and cannot skip a row.
+   */
+  private readonly reconciledAt = new Map<string, number>();
+
 
   constructor(
     private readonly ingest: ForwardIngest,
     private readonly client: TraccarClient,
+    private readonly sql: TraccarPositionsSql,
     private readonly devices: DeviceRepo,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * The reader the cursor agrees with.
+   *
+   * Progress is `(serverTime, positionId)`. Traccar's REST API filters positions by `fixTime`, so a
+   * late upload (old fix, committed now) is invisible to it and the cursor walks past it for good.
+   * `tc_positions` answers in `serverTime`, so that is the default source; the API stays available
+   * for a deployment with no read-only database account, where the gap is real and is logged.
+   */
+  private reader(): {
+    /** Whether this reader honours limit/after. A reader that does not is read once per window. */
+    readonly paginates?: boolean;
+    positions(
+      deviceId: number,
+      from: Date,
+      to: Date,
+      options?: { limit?: number; after?: { serverTime: Date; id: number } },
+    ): Promise<TraccarPositionJson[]>;
+  } {
+    // API mode is a deliberate choice, never a fallback: it reads by fixTime and cannot see a late
+    // upload, so a deployment must ask for it. Everything else reads the table.
+    if (this.config.replay.reader === 'api') return this.client;
+    return this.sql;
+  }
 
   onModuleInit(): void {
     if (!this.config.replay.enabled) {
@@ -198,6 +258,23 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     this.firstRun = setTimeout(() => this.schedule(), 10_000).unref();
     this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
     this.timer.unref();
+    if (this.config.replay.reader === 'sql') {
+      if (!this.config.replay.dbUrl) {
+        // No positions account: recovery is stopped here rather than run against a reader that reads
+        // another clock. No cursor moves, and ingest and linking are untouched.
+        this.log.error(
+          'Replay stopped: REPLAY_READER=sql needs TRACCAR_REPLAY_DB_URL (a read-only account with SELECT on ' +
+            'tc_positions). No cursor is moved and no device is read until it is set. Ingest and linking keep running.',
+        );
+        return;
+      }
+      this.log.log(`Replay reads ${this.sql.describe()}; the cursor and the reader share one clock`);
+    } else {
+      this.log.warn(
+        'Replay reads Traccar\'s /api/positions, which filters by fixTime: a device that uploads fixes older ' +
+          'than the cursor window is not recovered. Set REPLAY_READER=sql with a read-only Traccar database account.',
+      );
+    }
     this.log.log(
       `Replay every ${this.config.replay.intervalMs / 1000}s, per device, chunks of ${this.config.replay.chunkMs / 60_000} minutes, ` +
         `${this.config.replay.retentionMs / 3_600_000}h of recoverable history`,
@@ -395,7 +472,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                   ? { serverTime: state.cursorServerTime, positionId: state.cursorPositionId }
                   : null,
               );
-              budget -= result.read;
+              budget -= result.spent;
               if (result.completedTo !== null) {
                 done.push({
                   deviceId: device.id,
@@ -491,12 +568,27 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    *    failed, or a row was committed after the cursor walked past its serverTime. It is logged as a
    *    warning, and the records are submitted now.
    */
-  async sweepReceipts(now: Date = new Date()): Promise<{ devices: number; swept: number; missing: number; late: number; stored: number }> {
-    const result = { devices: 0, swept: 0, missing: 0, late: 0, stored: 0 };
+  async sweepReceipts(now: Date = new Date()): Promise<SweepResult> {
+    const result: SweepResult = {
+      windows: 0,
+      pages: 0,
+      swept: 0,
+      rowsWithId: 0,
+      missing: 0,
+      late: 0,
+      stored: 0,
+      duplicate: 0,
+      receiptsWritten: 0,
+      remainingKnown: 0,
+      capReached: 0,
+      allowanceStopped: 0,
+      rejected: 0,
+    };
+
     if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
     const devices = await this.devices.listForReplay();
     const states = await this.readStates();
-    const { lookbackMs, graceMs, maxPerDevice } = this.config.replay.sweep;
+    const { lookbackMs, graceMs, maxPerDevice, reconcileMs, reconcileEveryMs } = this.config.replay.sweep;
     const graceEdge = new Date(now.getTime() - graceMs);
 
     for (let i = 0; i < devices.length; i += CONCURRENCY) {
@@ -507,39 +599,167 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           // sweeping a device that has no cursor would read its whole retention window twice.
           if (!state?.cursorServerTime) return;
           const from = new Date(state.cursorServerTime.getTime() - lookbackMs);
-          try {
-            const positions = await this.client.positions(device.traccarDeviceId, from, now);
-            result.devices++;
-            result.swept += positions.length;
-            // Only rows that can be receipted: a forward-path record carries id 0, and a receipt for
-            // id 0 would be a receipt for nothing.
-            const proven = positions.filter((p) => typeof p.id === 'number' && p.id > 0);
-            if (proven.length === 0) return;
-            const have = await this.prisma.traccarReceipt.findMany({
-              where: { deviceId: device.id, traccarPositionId: { in: proven.map((p) => BigInt(p.id as number)) } },
-              select: { traccarPositionId: true },
+          // The reconciliation window: everything behind the cursor that the sweep's short lookback
+          // cannot reach, so a row committed hours behind the cursor is still found. Run on a cadence
+          // per device, not on every pass: reading a day of history every five minutes would cost more
+          // than the recovery is worth.
+          const reconcileFrom = new Date(now.getTime() - reconcileMs);
+          const reconcile = reconcileMs > 0 && reconcileFrom < from && now.getTime() - (this.reconciledAt.get(device.id) ?? 0) >= reconcileEveryMs;
+          // One allowance per device per pass, shared by the recent window, every slice of it and the
+          // reconciliation window: a per-slice cap would let a device submit maxPerDevice per hour of
+          // history in a single pass, which is not a cap at all.
+          const budget = { left: maxPerDevice };
+          // The sweep's own position, kept in its own table so it can never be mistaken for the replay
+          // cursor. Each kind of window has its own row: the recent window resumes from where its last
+          // slice stopped, and the reconciliation window keeps a point only inside one walk - it is
+          // cleared when that walk finishes, so every cadence still re-reads its whole window and a row
+          // that arrived behind the point is found. Without that point a window longer than the page cap
+          // could only ever read its first MAX_SWEEP_PAGES pages and would never reach the rest.
+          const stored = await this.prisma.deviceSweepState.findUnique({
+            where: { deviceId_window: { deviceId: device.id, window: 'recent' } },
+          });
+          const resume =
+            stored?.afterServerTime && stored.afterPositionId !== null
+              ? { serverTime: stored.afterServerTime, id: Number(stored.afterPositionId) }
+              : undefined;
+          const storedReconcile = reconcile
+            ? await this.prisma.deviceSweepState.findUnique({
+                where: { deviceId_window: { deviceId: device.id, window: 'reconcile' } },
+              })
+            : null;
+          const resumeReconcile =
+            storedReconcile?.afterServerTime && storedReconcile.afterPositionId !== null
+              ? { serverTime: storedReconcile.afterServerTime, id: Number(storedReconcile.afterPositionId) }
+              : undefined;
+          const persistFor = (window: 'recent' | 'reconcile', winFrom: Date, winTo: Date) =>
+            async (after: { serverTime: Date; id: number } | null, completed: boolean): Promise<void> => {
+            const at = new Date();
+            // A first row for this device and window, and nothing else: an existing position is only ever
+            // moved forward by the guarded update below, never overwritten by whoever wrote last.
+            await this.prisma.deviceSweepState.createMany({
+              data: [
+                {
+                  deviceId: device.id,
+                  window,
+                  afterServerTime: after?.serverTime ?? null,
+                  afterPositionId: after ? BigInt(after.id) : null,
+                  windowFrom: winFrom,
+                  windowTo: winTo,
+                  // No completion here: this row is created by whichever slice reaches the database first,
+                  // and one empty slice finishing says nothing about the window the others are walking.
+                  completedAt: null,
+                },
+              ],
+              skipDuplicates: true,
             });
-            const known = new Set(have.map((r) => r.traccarPositionId.toString()));
-            const missing = proven.filter((p) => !known.has(String(p.id)));
-            if (missing.length === 0) return;
-            result.missing += missing.length;
-            const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
-            result.late += late.length;
-            if (late.length > 0) {
-              // Loud on purpose: a row this old with no receipt is a position that exists in Traccar
-              // and not in our database, which is exactly the loss the receipts exist to make visible.
+            if (after) {
+              // Conditional on the stored position being older: a worker that was slower cannot move the
+              // position back, and cannot erase a newer worker's progress with its own stale page.
+              await this.prisma.deviceSweepState.updateMany({
+                where: {
+                  deviceId: device.id,
+                  window,
+                  // The row carries the pass that wrote it, in windowTo: a pass that started earlier
+                  // cannot touch a row a later pass owns, so it can neither move the position back nor
+                  // reopen a walk that later pass has finished.
+                  windowTo: { lte: winTo },
+                  OR: [
+                    { afterServerTime: null },
+                    { afterServerTime: { lt: after.serverTime } },
+                    { afterServerTime: after.serverTime, afterPositionId: { lt: BigInt(after.id) } },
+                  ],
+                },
+                data: {
+                  afterServerTime: after.serverTime,
+                  afterPositionId: BigInt(after.id),
+                  windowFrom: winFrom,
+                  windowTo: winTo,
+                  updatedAt: at,
+                  completedAt: null,
+                },
+              });
+              return;
+            }
+            if (!completed) return;
+            // Completion clears the position only when the stored one belongs to this window: a later
+            // slice finishing must not wipe the progress of an earlier slice that is still unfinished.
+            await this.prisma.deviceSweepState.updateMany({
+              where: {
+                deviceId: device.id,
+                window,
+                // The row must not belong to a later pass, and that is the whole condition: a pass that
+                // resumed an earlier pass's point and finished the window in one page never wrote a page,
+                // so its own marker is not on the row yet. Requiring equality here would leave such a
+                // window unfinished forever. A pass older than the row is still refused.
+                windowTo: { lte: winTo },
+                afterServerTime: { gte: winFrom, lte: winTo },
+              },
+              data: {
+                afterServerTime: null,
+                afterPositionId: null,
+                windowFrom: winFrom,
+                windowTo: winTo,
+                updatedAt: at,
+                completedAt: at,
+              },
+            });
+          };
+          const persist = persistFor('recent', from, now);
+          const persistReconcile = persistFor('reconcile', reconcileFrom, now);
+          // Say where a resumed walk starts, with the point it read: a pass that continues from saved
+          // progress is otherwise invisible, and "it did not start over" would rest on the row alone.
+          if (resume && resume.serverTime >= from && resume.serverTime <= now) {
+            this.log.log(
+              `${device.imei}: sweep resumes after position ${resume.id} at serverTime ${resume.serverTime.toISOString()}`,
+            );
+          }
+          if (resumeReconcile && resumeReconcile.serverTime >= reconcileFrom && resumeReconcile.serverTime <= from) {
+            this.log.log(
+              `${device.imei}: reconciliation resumes after position ${resumeReconcile.id} ` +
+                `at serverTime ${resumeReconcile.serverTime.toISOString()}`,
+            );
+          }
+          try {
+            // Both windows are walked in slices of one chunk: a device with a hundred thousand rows in
+            // the window would otherwise be collected into memory whole, which is exactly what paging
+            // the query was supposed to prevent.
+            let complete = true;
+            for (let sliceFrom = from; sliceFrom < now; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
+              const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, now.getTime()));
+              const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, false, {
+                resume,
+                persist,
+              });
+              complete = complete && step.completed;
+            }
+            if (reconcile) {
+              let reconciled = true;
+              for (let sliceFrom = reconcileFrom; sliceFrom < from; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
+                const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, from.getTime()));
+                const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, true, {
+                  resume: resumeReconcile,
+                  persist: persistReconcile,
+                });
+                reconciled = reconciled && step.completed;
+              }
+              // Only a reconciliation that walked its whole window counts as done: one that stopped on
+              // the allowance or the page cap has seen part of it, and marking it complete would put the
+              // rest out of reach until the next cadence.
+              if (reconciled) {
+                this.reconciledAt.set(device.id, now.getTime());
+                // The walk finished: drop the point, so the next cadence re-reads the whole window and a
+                // row that arrived behind where this walk had stopped is still found. Until then the
+                // point is what keeps a window longer than the page cap reachable at all.
+                await persistReconcile(null, true);
+              }
+            }
+            if (complete) await persist(null, true);
+            if (!complete) {
               this.log.warn(
-                `${device.imei}: ${late.length} position(s) older than ${Math.round(graceMs / 1000)}s have no receipt; recovering them now`,
+                `${device.imei}: the recent sweep window did not finish this pass (allowance or page cap); ` +
+                  'it resumes where it stopped on the next pass',
               );
             }
-            const records: ForwardRecord[] = [];
-            for (const position of missing.slice(0, maxPerDevice)) {
-              const record = toForwardRecord(position, undefined, device.imei);
-              if (typeof record !== 'string') records.push(record);
-            }
-            if (records.length === 0) return;
-            const outcome = await this.ingest.ingest(records);
-            result.stored += outcome.stored;
           } catch (err) {
             // One device's read failing is that device's problem; the next pass tries again.
             this.log.warn(`Receipt sweep could not read ${device.imei}: ${(err as Error).message}`);
@@ -547,15 +767,157 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         }),
       );
     }
-    if (result.missing > 0) {
+    if (result.missing > 0 || result.pages > 0) {
+      const mem = process.memoryUsage();
       this.log.log(
-        `Receipt sweep: ${result.swept} position(s) re-read across ${result.devices} device(s), ` +
-          `${result.missing} without a receipt (${result.late} late), ${result.stored} stored now`,
+        `Receipt sweep: read ${result.swept}, rows with id ${result.rowsWithId}, missing ${result.missing} ` +
+          `(${result.late} late), stored ${result.stored}, duplicate ${result.duplicate}, ` +
+          `receipts written ${result.receiptsWritten}, remaining known ${result.remainingKnown}, ` +
+          `pages ${result.pages}, windows ${result.windows}, ` +
+          `cap reached ${result.capReached}, allowance stopped ${result.allowanceStopped}, rejected ${result.rejected}, ` +
+          `rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
+          // The counts are what this pass could see. A walk that stopped on the page cap or on the
+          // allowance has not looked at the rest of its window, so "missing 0" here says nothing about
+          // rows this pass never read - say so in the same line, not only in the per-device warning.
+          (result.capReached > 0 || result.remainingKnown > 0 || result.allowanceStopped > 0
+            ? `; sweep incomplete: ${result.capReached} window(s) stopped at the page cap, ` +
+              `${result.allowanceStopped} stopped on the allowance, ` +
+              `${result.remainingKnown} row(s) left behind the point - missing is not proof the window is clean`
+            : ''),
       );
     }
-    this.lastSweep = { ...result, at: now.toISOString() };
+    this.lastSweep = { at: now.toISOString(), swept: result.swept, missing: result.missing, late: result.late, stored: result.stored };
     return result;
   }
+
+  /**
+   * One window of one device, read in pages.
+   *
+   * The reader returns at most `pageSize` rows per query, so a window with more than one page must be
+   * walked to its end: asking once and comparing that page's receipts would leave every row after the
+   * first page unproven and unrecovered - silently, because the count would look consistent.
+   */
+  private async sweepWindow(
+    device: { id: string; imei: string; traccarDeviceId: number },
+    from: Date,
+    to: Date,
+    graceEdge: Date,
+    budget: { left: number },
+    result: SweepResult,
+    reconcile = false,
+    progress?: {
+      resume?: { serverTime: Date; id: number };
+      persist: (after: { serverTime: Date; id: number } | null, completed: boolean) => Promise<void>;
+    },
+  ): Promise<{ completed: boolean }> {
+    if (to <= from) return { completed: true };
+    const pageSize = this.config.replay.pageSize;
+    const paged = this.reader().paginates === true;
+    // One resume point per device and kind of window. The window moves with the cursor on every pass,
+    // so a key that included it would never match and the walk would start over each time. The point is
+    // used only by the slice it falls inside, and a slice deletes it only if the point is its own: a
+    // finished slice must never erase the progress of a slice that is still unfinished.
+    const inside = (point: { serverTime: Date }): boolean => point.serverTime >= from && point.serverTime <= to;
+    // Only a point that falls inside this slice is resumed from: the window moves between passes, and a
+    // point from another slice would either skip rows or re-read them.
+    let after = progress?.resume && inside(progress.resume) ? progress.resume : undefined;
+    for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
+      if (budget.left <= 0) {
+        // The allowance ended at a page boundary with more to read: the walk did not finish, and the
+        // summary has to say so even though no page was cut and nothing was left behind inside one.
+        result.allowanceStopped++;
+        return { completed: false };
+      }
+      const rows = await this.reader().positions(device.traccarDeviceId, from, to, {
+        limit: paged ? pageSize : undefined,
+        after: paged ? after : undefined,
+      });
+      if (page === 0) result.windows++;
+      result.pages++;
+      result.swept += rows.length;
+      // Rows that carry a Traccar id. Not "unique ids": the same row can be seen by the recent window
+      // and by the reconciliation window, and counting it twice is honest about the work done.
+      const proven = rows.filter((row) => typeof row.id === 'number' && row.id > 0);
+      result.rowsWithId += proven.length;
+      const last = rows[rows.length - 1];
+      const more = paged && rows.length >= pageSize && !!last && typeof last.id === 'number' && !!last.serverTime;
+      const nextAfter = more ? { serverTime: new Date(last!.serverTime as string), id: last!.id as number } : undefined;
+
+      if (proven.length > 0) {
+        const have = await this.prisma.traccarReceipt.findMany({
+          where: { deviceId: device.id, traccarPositionId: { in: proven.map((p) => BigInt(p.id as number)) } },
+          select: { traccarPositionId: true },
+        });
+        const known = new Set(have.map((r) => r.traccarPositionId.toString()));
+        const missing = proven.filter((p) => !known.has(String(p.id)));
+        if (missing.length > 0) {
+          result.missing += missing.length;
+          const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
+          result.late += late.length;
+          if (late.length > 0) {
+            this.log.warn(
+              `${device.imei}: ${late.length} position(s) older than ${Math.round(this.config.replay.sweep.graceMs / 1000)}s ` +
+                `have no receipt${reconcile ? ' in the reconciliation window' : ''}; recovering them now`,
+            );
+          }
+          const take = missing.slice(0, Math.max(0, budget.left));
+          budget.left -= take.length;
+          const records: ForwardRecord[] = [];
+          const refused = new Map<string, number>();
+          for (const position of take) {
+            const record = toForwardRecord(position, undefined, device.imei);
+            if (typeof record === 'string') {
+              // A row the converter refuses can never be proven by a receipt: count it with its reason
+              // instead of dropping it, so the window is not reported as merely "missing".
+              result.rejected++;
+              refused.set(record, (refused.get(record) ?? 0) + 1);
+            } else {
+              records.push(record);
+            }
+          }
+          if (refused.size > 0) {
+            const reasons = [...refused.entries()].map(([reason, n]) => `${reason} ${n}`).join(', ');
+            this.log.warn(`${device.imei}: ${[...refused.values()].reduce((a, b) => a + b, 0)} row(s) the sweep cannot store (${reasons})`);
+          }
+          if (records.length > 0) {
+            const outcome = await this.ingest.ingest(records);
+            result.stored += outcome.stored;
+            result.duplicate += outcome.duplicate;
+            // Receipts actually written, counted by the writer's own insert: a refused record writes
+            // none, and a receipt another writer already wrote is skipped by the unique index.
+            result.receiptsWritten += outcome.receipts;
+          }
+          if (take.length < missing.length) {
+            // The allowance ran out inside this page. The rows that were not taken must stay behind the
+            // resume point, or the next pass would start after them and never see them again.
+            const lastTaken = take[take.length - 1];
+            if (progress && lastTaken && typeof lastTaken.id === 'number' && lastTaken.serverTime) {
+              await progress.persist({ serverTime: new Date(lastTaken.serverTime), id: lastTaken.id }, false);
+            }
+            result.remainingKnown += missing.length - take.length;
+            return { completed: false };
+          }
+        }
+      }
+      if (!more) {
+        // A slice that reached its end writes nothing here: completion belongs to the whole window, and
+        // the caller writes it once every slice has finished. A slice finishing must never clear the
+        // position of another slice that stopped on the page cap.
+        return { completed: true };
+      }
+      after = nextAfter;
+      // The page's rows are committed before this line, so the position never moves past a record whose
+      // write failed or that the pipeline could not account for.
+      if (progress) await progress.persist(after!, false);
+    }
+    result.capReached++;
+    this.log.warn(
+      `${device.imei}: sweep window ${from.toISOString()}..${to.toISOString()} reached ${MAX_SWEEP_PAGES} pages; ` +
+        `continuing after position ${after?.id} on the next pass`,
+    );
+    return { completed: false };
+  }
+
 
   /** The last sweep's counts, for the metrics endpoint. */
   sweepMetrics(): { at: string; swept: number; missing: number; late: number; stored: number } | null {
@@ -578,49 +940,89 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     rejections: Map<string, Rejection>,
     checkpoint: (chunkTo: Date, rejections: Rejection[], cursor: ReplayCursor | null) => Promise<void>,
     cursorFrom: ReplayCursor | null,
-  ): Promise<{ completedTo: Date | null; read: number; cursor: ReplayCursor | null; error?: string }> {
+  ): Promise<{ completedTo: Date | null; read: number; spent: number; cursor: ReplayCursor | null; error?: string }> {
     let cursor = start;
     let completedTo: Date | null = null;
     let read = 0;
+    // Budget is spent on records this run actually had to look at. A page the cursor had already
+    // walked past is re-read (the overlap) and costs nothing, or a window that is mostly overlap
+    // would spend the whole budget re-reading rows it already had and never move forward.
+    let spent = 0;
     let furthest: ReplayCursor | null = cursorFrom;
     while (cursor < to) {
-      if (budget - read <= 0) break;
+      if (budget - spent <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
-      const positions = await this.client.positions(device.traccarDeviceId, cursor, chunkTo);
-      tripFault('during-chunk');
-      summary.chunks++;
-      read += positions.length;
-      summary.read += positions.length;
+      // A chunk is read in pages. A device that uploads its whole buffer at once lands as one instant
+      // with thousands of rows; one query for all of them is what the page size exists to prevent,
+      // and the page boundary resumes on (serverTime, id) so no row is repeated or skipped.
+      const paged = this.reader().paginates === true;
+      let after: { serverTime: Date; id: number } | undefined;
+      let reachedChunkEnd = true;
+      let lastRead: { serverTime: Date; id: number } | null = null;
+      let pageRejections: Rejection[] = [];
+      for (;;) {
+        // A reader that does not page is asked once for the whole window: passing `after` to it would
+        // return the same rows again and the loop would never finish.
+        const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo, {
+          limit: paged ? this.config.replay.pageSize : undefined,
+          after: paged ? after : undefined,
+        });
+        tripFault('during-chunk');
+        summary.chunks++;
+        read += positions.length;
+        summary.read += positions.length;
 
-      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
-      furthest = maxCursor(furthest, outcome.cursor);
-      // The chunk balances against what Traccar returned, record by record: every position read is
-      // either stored, already present, refused for good with a reason, or unreadable.
-      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
-      if (
-        accounted !== positions.length ||
-        outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
-      ) {
-        summary.unaccounted += Math.abs(positions.length - accounted);
-        return {
-          completedTo,
-          read,
-          cursor: furthest,
-          error:
-            `${positions.length} position(s) read, ${accounted} accounted for ` +
-            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
-            `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
-        };
+        const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
+        furthest = maxCursor(furthest, outcome.cursor);
+        pageRejections = pageRejections.concat(outcome.rejections);
+        spent += positions.length - outcome.alreadyRead;
+        // The page balances against what Traccar returned, record by record: every position read is
+        // either stored, already present, refused for good with a reason, or unreadable.
+        const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
+        if (
+          accounted !== positions.length ||
+          outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
+        ) {
+          summary.unaccounted += Math.abs(positions.length - accounted);
+          return {
+            completedTo,
+            read,
+            spent,
+            cursor: furthest,
+            error:
+              `${positions.length} position(s) read, ${accounted} accounted for ` +
+              `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
+              `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
+          };
+        }
+        const last = positions[positions.length - 1];
+        if (last && typeof last.id === 'number' && last.serverTime) {
+          lastRead = { serverTime: new Date(last.serverTime), id: last.id };
+        }
+        if (!paged || positions.length < this.config.replay.pageSize) break; // the chunk is fully read
+        if (budget - spent <= 0) {
+          reachedChunkEnd = false;
+          break;
+        }
+        if (!lastRead) break; // a full page with no usable row: stop rather than loop forever
+        after = lastRead;
       }
       tripFault('after-inserts-before-checkpoint');
       // Commit first, then the checkpoint: a kill between the two re-reads a chunk and finds it
       // already stored, which is harmless. The other order would skip records nobody wrote.
-      await checkpoint(chunkTo, outcome.rejections, furthest);
+      if (!reachedChunkEnd && lastRead) {
+        // The budget ran out mid-chunk. Progress is saved at the last row actually read, not at the
+        // chunk's end, so the next run resumes exactly there instead of re-reading or skipping.
+        await checkpoint(lastRead.serverTime, pageRejections, furthest);
+        completedTo = lastRead.serverTime;
+        return { completedTo, read, spent, cursor: furthest };
+      }
+      await checkpoint(chunkTo, pageRejections, furthest);
       completedTo = chunkTo;
       cursor = chunkTo;
       tripFault('between-chunks');
     }
-    return { completedTo, read, cursor: furthest };
+    return { completedTo, read, spent, cursor: furthest };
   }
 
   /**

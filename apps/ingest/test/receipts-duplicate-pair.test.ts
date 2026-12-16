@@ -53,6 +53,7 @@ run('one duplicated fix: 27 Traccar positions, 26 records, 27 receipts', () => {
     process.env.INGEST_PORT = '0';
     process.env.FORWARD_PORT = '0';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.LINKING_ENABLED = '0';
     process.env.TRACCAR_TOKEN = 'duplicate-pair-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';

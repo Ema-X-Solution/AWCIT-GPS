@@ -54,6 +54,7 @@ run('receipts cover every Traccar position while records are stored once', () =>
     process.env.INGEST_PORT = '0';
     process.env.FORWARD_PORT = '0';
     process.env.REPLAY_ENABLED = '1';
+    process.env.REPLAY_READER = 'api';
     process.env.LINKING_ENABLED = '0';
     process.env.TRACCAR_TOKEN = 'receipts-vs-records-token';
     process.env.REPLAY_INTERVAL_SECONDS = '3600';

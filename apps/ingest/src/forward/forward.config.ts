@@ -46,6 +46,19 @@ export interface ForwardConfig {
   maintenance: boolean;
   replay: {
     enabled: boolean;
+    /**
+     * Which clock the positions are read by, and therefore which source is read.
+     *
+     * `sql` reads `tc_positions` by `serverTime`, the clock the cursor moves in.
+     * `api` reads `/api/positions`, which Traccar filters by `fixTime`; it is kept for a deployment
+     * that has no read-only database account, and it cannot recover a fix whose `fixTime` is older
+     * than the window the cursor is standing in.
+     */
+    reader: 'sql' | 'api';
+    /** Traccar's own PostgreSQL, read-only, for the positions reader. Only TRACCAR_REPLAY_DB_URL. */
+    dbUrl: string;
+    /** Positions read per query. Bounds the memory one chunk can cost. */
+    pageSize: number;
     /** Traccar's own API, bound to loopback. */
     url: string;
     /** Service-account token (`web.serviceAccountToken` in Traccar's configuration). */
@@ -75,12 +88,23 @@ export interface ForwardConfig {
     sweep: {
       enabled: boolean;
       lookbackMs: number;
+      /**
+       * How far back a reconciliation pass looks for rows that arrived behind the cursor - a device
+       * that uploads its buffer after the cursor has already walked past it. Wider than the sweep's
+       * lookback on purpose: the sweep only re-reads the recent edge, and a row committed hours behind
+       * it would otherwise have no way back in.
+       */
+      reconcileMs: number;
+      /** How often one device is reconciled. In memory: a restart simply reconciles again. */
+      reconcileEveryMs: number;
       /** How long a row may legitimately have no receipt yet: it is in flight, not late. */
       graceMs: number;
       maxPerDevice: number;
     };
   };
 }
+
+import { MAX_PAGE } from './traccar-positions-sql';
 
 const read = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
   const v = env[name];
@@ -115,6 +139,20 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       // deployment happened to carry a token. A run without a token could only read a Traccar with
       // authentication switched off, which is the opposite of how this is deployed.
       enabled: read(env, 'REPLAY_ENABLED') === '1' && token !== '',
+      // The table is the default whenever there is an account to read it with: the cursor is a
+      // serverTime cursor, and only the table answers in that clock. A deployment with no read-only
+      // account falls back to the API and says so loudly, because that reader cannot recover a late
+      // upload and the difference must not be discovered by losing positions.
+      reader: read(env, 'REPLAY_READER') === 'api' ? 'api' : 'sql',
+      // Its own setting, never TRACCAR_DB_URL: the positions account is read-only on tc_positions,
+      // the device directory account reads tc_devices. Sharing one URL would give replay whatever the
+      // linker has and hide the day the positions account is missing.
+      dbUrl: read(env, 'TRACCAR_REPLAY_DB_URL') ?? '',
+      // Rows per query. A device that uploads its whole buffer at once arrives as one instant with
+      // thousands of rows; reading it in pages keeps memory bounded and the cursor resumable. Clamped
+      // to the reader's hard cap, because a page that the reader silently shortens would look like a
+      // finished chunk.
+      pageSize: Math.max(1, Math.min(readInt(env, 'REPLAY_PAGE_SIZE', 5_000), MAX_PAGE)),
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,
@@ -125,6 +163,11 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       sweep: {
         enabled: read(env, 'REPLAY_SWEEP_ENABLED') !== '0',
         lookbackMs: readInt(env, 'REPLAY_SWEEP_LOOKBACK_MINUTES', 360) * 60_000,
+        // Defaults to the whole recoverable window, not a day: a row committed two days behind the
+        // cursor is still in Traccar, and a reconciliation that cannot reach it is a loss with a
+        // longer fuse. The cadence, not the window, is what bounds the cost.
+        reconcileMs: readInt(env, 'REPLAY_RECONCILE_HOURS', readInt(env, 'REPLAY_RETENTION_HOURS', 168)) * 3_600_000,
+        reconcileEveryMs: readInt(env, 'REPLAY_RECONCILE_INTERVAL_SECONDS', 21_600) * 1000,
         graceMs: readInt(env, 'REPLAY_SWEEP_GRACE_SECONDS', 120) * 1000,
         maxPerDevice: readInt(env, 'REPLAY_SWEEP_MAX_PER_DEVICE', 5_000),
       },
