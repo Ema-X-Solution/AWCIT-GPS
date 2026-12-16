@@ -68,6 +68,12 @@ export function classifyTraccarFailure(status: number, body: string): TraccarFai
  */
 @Injectable()
 export class TraccarClient {
+  /**
+   * The API answers a window whole: it ignores `limit` and `after`. A caller that paged it would ask
+   * for the same rows again on every page, so the flag says so and the replay reads the window once.
+   */
+  readonly paginates = false;
+
   private readonly log = new Logger(TraccarClient.name);
 
   constructor(private readonly config: ForwardConfig) {}

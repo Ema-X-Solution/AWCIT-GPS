@@ -27,6 +27,13 @@ import { TraccarPositionJson } from './traccar-payload';
  */
 @Injectable()
 export class TraccarPositionsSql implements OnApplicationShutdown {
+  /**
+   * This reader pages: `limit` and `after` are honoured, and a full page means "there may be more".
+   * The replay and the sweep read the flag instead of assuming it, because a reader that ignores
+   * `after` would be handed the same page forever.
+   */
+  readonly paginates = true;
+
   private readonly config: ForwardConfig;
   private pool?: Pool;
 
