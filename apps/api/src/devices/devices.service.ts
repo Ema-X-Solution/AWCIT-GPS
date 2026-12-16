@@ -11,15 +11,6 @@ import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
 
-/**
- * How late a record may arrive and still count as a live connection.
- *
- * A device that connects now delivers a fix of now; replay delivers a fix of days ago. Fifteen minutes
- * leaves room for a device that was out of coverage and reconnected, and is short enough that a
- * backfill of yesterday's positions can never look like a device that is online.
- */
-const LIVE_GAP_MINUTES = 15;
-
 /** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
 function simFields(dto: SimApnDto) {
   const fields: Record<string, unknown> = {};
@@ -70,7 +61,8 @@ export class DevicesService {
     const ids = devices.map((d) => d.id);
     const withFix = ids.length
       ? await this.prisma.$queryRaw<{ device_id: string }[]>`
-          SELECT DISTINCT device_id FROM positions WHERE gps_valid AND device_id = ANY(${ids}::uuid[])`
+          SELECT DISTINCT device_id FROM positions
+          WHERE gps_valid AND record_source = 'live' AND device_id = ANY(${ids}::uuid[])`
       : [];
     const hasFix = new Set(withFix.map((row) => row.device_id));
     return devices.map((device) => ({ ...publicDevice(device), hasValidFix: hasFix.has(device.id) }));
@@ -221,21 +213,28 @@ export class DevicesService {
     });
     if (!device) throw new BadRequestException('device not found');
 
-    const [firstLive, firstReplayed, lastRow, firstFix] = await Promise.all([
-      // Live evidence: the record arrived within the window of its own fix time.
+    const [firstLive, firstReplayed, lastLive, firstFix, liveFix] = await Promise.all([
+      // The origin is stored by the writer, not inferred from the times: a replayed position two
+      // minutes old and a live device reporting now are identical in every column.
       this.prisma.$queryRaw<{ received_at: Date }[]>`
         SELECT received_at FROM positions
-        WHERE device_id = ${id}::uuid AND received_at <= ts + make_interval(mins => ${LIVE_GAP_MINUTES})
+        WHERE device_id = ${id}::uuid AND record_source = 'live'
         ORDER BY received_at ASC LIMIT 1`,
-      // Replay or backfill: the record arrived long after the fact, so it proves nothing about now.
       this.prisma.$queryRaw<{ received_at: Date }[]>`
         SELECT received_at FROM positions
-        WHERE device_id = ${id}::uuid AND received_at > ts + make_interval(mins => ${LIVE_GAP_MINUTES})
+        WHERE device_id = ${id}::uuid AND record_source = 'replay'
         ORDER BY received_at ASC LIMIT 1`,
       this.prisma.$queryRaw<{ received_at: Date }[]>`
-        SELECT received_at FROM positions WHERE device_id = ${id}::uuid ORDER BY received_at DESC LIMIT 1`,
+        SELECT received_at FROM positions
+        WHERE device_id = ${id}::uuid AND record_source = 'live'
+        ORDER BY received_at DESC LIMIT 1`,
       this.prisma.position.findFirst({
         where: { deviceId: id, gpsValid: true },
+        orderBy: { receivedAt: 'asc' },
+        select: { receivedAt: true, ts: true, lat: true, lon: true },
+      }),
+      this.prisma.position.findFirst({
+        where: { deviceId: id, gpsValid: true, recordSource: 'live' },
         orderBy: { receivedAt: 'asc' },
         select: { receivedAt: true, ts: true, lat: true, lon: true },
       }),
@@ -245,19 +244,22 @@ export class DevicesService {
       deviceId: id,
       registeredAt: device.createdAt,
       lastSeenAt: device.lastSeenAt,
-      /** The first record that arrived close to its own fix time: the device was connected then. */
+      /** The first record a live connection wrote: the device was connected then. */
       firstLiveReceivedAt: firstLive[0]?.received_at ?? null,
-      /** The first record that arrived long after its fix time: replay or backfill, not a connection. */
+      /** The first record replay wrote: the system recovered history, the device may never have called. */
       firstReplayedReceivedAt: firstReplayed[0]?.received_at ?? null,
       /** Any record at all, live or replayed, so the screen can say the system did receive something. */
       firstReceivedAt: firstLive[0]?.received_at ?? firstReplayed[0]?.received_at ?? null,
-      lastReceivedAt: lastRow[0]?.received_at ?? null,
-      /** The first valid fix: the device's own time, and when that fix reached us. */
-      firstFixAt: firstFix?.ts ?? null,
-      firstFixReceivedAt: firstFix?.receivedAt ?? null,
-      firstFix: firstFix ? { lat: firstFix.lat, lon: firstFix.lon } : null,
-      /** True when the device has ever sent a valid fix, whatever its clock said. */
-      hasValidFix: Boolean(firstFix),
+      /** The most recent live record: what "connected now" means. Replay never counts. */
+      lastReceivedAt: lastLive[0]?.received_at ?? null,
+      /** The first valid fix from a live connection: the device's own time, and when it reached us. */
+      firstFixAt: liveFix?.ts ?? null,
+      firstFixReceivedAt: liveFix?.receivedAt ?? null,
+      firstFix: liveFix ? { lat: liveFix.lat, lon: liveFix.lon } : null,
+      /** Activation is complete when a live connection delivered a valid fix. */
+      hasValidFix: Boolean(liveFix),
+      /** A valid fix exists in the history, but only replay wrote it: the device itself has not reported. */
+      hasHistoricalFixOnly: Boolean(firstFix) && !liveFix,
       /** Seconds between registration and now: the number the waiting states use. */
       secondsSinceRegistration: Math.round((Date.now() - device.createdAt.getTime()) / 1000),
     };

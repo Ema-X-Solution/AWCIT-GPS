@@ -80,9 +80,11 @@ run('recovery: checkpoints, repair and interruption', () => {
     process.env.MAINTENANCE = '1';
 
     await prisma.device.deleteMany({ where: { imei: { in: [A, B] } } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     const vehicle = await prisma.vehicle.create({ data: { name: 'Recovery truck' } });
+    const secondVehicle = await prisma.vehicle.create({ data: { name: 'Recovery truck 2' } });
     await prisma.device.create({ data: { imei: A, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: A_ID } });
-    await prisma.device.create({ data: { imei: B, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: B_ID } });
+    await prisma.device.create({ data: { imei: B, vehicleId: secondVehicle.id, route: 'gateway', traccarDeviceId: B_ID } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
@@ -95,7 +97,7 @@ run('recovery: checkpoints, repair and interruption', () => {
   afterAll(async () => {
     await app?.close();
     await prisma.device.deleteMany({ where: { imei: { in: [A, B] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Recovery truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Recovery truck' } } });
     await prisma.$disconnect();
   });
 
@@ -345,8 +347,9 @@ run('recovery: checkpoints, repair and interruption', () => {
   it('resumes repair across a record budget instead of re-reading the same devices', async () => {
     const imeis = Array.from({ length: 8 }, (_, i) => `86000000000095${i}`);
     await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Repair fleet' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     for (const [i, imei] of imeis.entries()) {
+      const vehicle = await prisma.vehicle.create({ data: { name: `Repair fleet ${i}` } });
       await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: 800 + i } });
     }
     const to = new Date();
@@ -375,6 +378,7 @@ run('recovery: checkpoints, repair and interruption', () => {
       await tight.close();
       delete process.env.REPLAY_MAX_POSITIONS;
       await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
+      await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Repair fleet' } } });
       await prisma.vehicle.deleteMany({ where: { name: 'Repair fleet' } });
     }
   });

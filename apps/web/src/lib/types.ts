@@ -81,8 +81,10 @@ export interface FirstContact {
   firstLiveReceivedAt: string | null;
   /** The first record that arrived long after its fix time: replay or backfill, not a connection. */
   firstReplayedReceivedAt: string | null;
-  /** True when the device has ever sent a valid fix. */
+  /** True when a live connection delivered a valid fix: the activation is complete. */
   hasValidFix: boolean;
+  /** A valid fix exists, but only replay wrote it: the device itself has not reported yet. */
+  hasHistoricalFixOnly: boolean;
   /** When the most recent record reached us: what "connected now" means. */
   lastReceivedAt: string | null;
   /** The first valid fix in the device's own time, and when that fix reached us. */

@@ -50,7 +50,11 @@ export class PositionWriter {
    * refused rather than stored, because a write path that can produce one has stopped telling a proof
    * from an assumption.
    */
-  async save(device: KnownDevice, records: IngestRecord[]): Promise<{ inserted: number; receipts: number }> {
+  async save(
+    device: KnownDevice,
+    records: IngestRecord[],
+    origin: 'live' | 'replay' = 'live',
+  ): Promise<{ inserted: number; receipts: number }> {
     if (records.length === 0) return { inserted: 0, receipts: 0 };
     for (const record of records) {
       if (isUnverifiedFingerprint(record.fingerprint)) {
@@ -126,7 +130,7 @@ export class PositionWriter {
       // row this batch just inserted the statement changes nothing (the attributes are already there);
       // for a row another writer holds it waits on that writer's lock and then fills the keys the row
       // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
-      for (const p of fresh) await this.upsertAndMerge(tx, device, p);
+      for (const p of fresh) await this.upsertAndMerge(tx, device, p, origin);
       // The receipts actually inserted, from the statement's own result: `skipDuplicates` means a
       // receipt another writer already wrote is not counted again, so this is the proof count and not
       // the number of records that were sent.
@@ -148,15 +152,16 @@ export class PositionWriter {
     tx: Prisma.TransactionClient,
     device: KnownDevice,
     p: IngestRecord,
+    origin: 'live' | 'replay' = 'live',
   ): Prisma.PrismaPromise<number> {
     const attributes = JSON.stringify(p.attributes);
     return tx.$executeRaw`
       INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
-                             gps_valid, attributes, fingerprint, device_time, traccar_position_id)
+                             gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source)
       VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
               ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
               ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
-              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null})
+              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin})
       ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
          SET attributes = EXCLUDED.attributes || positions.attributes
                           || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text

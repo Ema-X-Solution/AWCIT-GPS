@@ -70,7 +70,8 @@ const firstContact = () => ({
   firstFixAt: contact.fix?.at ?? null,
   firstFixReceivedAt: contact.fix?.at ?? null,
   firstFix: contact.fix ? { lat: contact.fix.lat, lon: contact.fix.lon } : null,
-  hasValidFix: Boolean(contact.fix),
+  hasValidFix: Boolean(contact.fix) && Boolean(contact.live),
+  hasHistoricalFixOnly: Boolean(contact.fix) && !contact.live,
   secondsSinceRegistration: contact.seconds,
 });
 

@@ -81,9 +81,11 @@ run('routing: one decoder per device', () => {
     const stale = await prisma.device.findMany({ where: { imei: { in: [GATEWAY, DIRECT] } }, select: { id: true } });
     await prisma.position.deleteMany({ where: { deviceId: { in: stale.map((d) => d.id) } } });
     await prisma.device.deleteMany({ where: { imei: { in: [GATEWAY, DIRECT] } } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     const vehicle = await prisma.vehicle.create({ data: { name: 'Routing truck' } });
+    const secondVehicle = await prisma.vehicle.create({ data: { name: 'Routing truck 2' } });
     const gateway = await prisma.device.create({ data: { imei: GATEWAY, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
-    const direct = await prisma.device.create({ data: { imei: DIRECT, vehicleId: vehicle.id, route: 'direct', protocol: 'teltonika' } });
+    const direct = await prisma.device.create({ data: { imei: DIRECT, vehicleId: secondVehicle.id, route: 'direct', protocol: 'teltonika' } });
     ids.gateway = gateway.id;
     ids.direct = direct.id;
 
@@ -98,7 +100,7 @@ run('routing: one decoder per device', () => {
     delete process.env.ROUTE_ENFORCEMENT;
     await prisma.position.deleteMany({ where: { deviceId: { in: Object.values(ids) } } });
     await prisma.device.deleteMany({ where: { imei: { in: [GATEWAY, DIRECT] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Routing truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Routing truck' } } });
     await prisma.$disconnect();
   });
 

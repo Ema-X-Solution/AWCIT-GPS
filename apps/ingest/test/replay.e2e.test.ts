@@ -67,12 +67,15 @@ run('per-device replay progress', () => {
     process.env.LINK_INTERVAL_SECONDS = '3600';
 
     await prisma.device.deleteMany({ where: { imei: { in: [READY_A, READY_B, BROKEN, UNMAPPED] } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Replay truck' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
+    const [vehicle, vehicleB, vehicleBroken, vehicleUnmapped] = await Promise.all(
+      ['Replay truck', 'Replay truck 2', 'Replay truck 3', 'Replay truck 4'].map((name) => prisma.vehicle.create({ data: { name } })),
+    );
     await prisma.device.create({ data: { imei: READY_A, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: A_ID } });
-    await prisma.device.create({ data: { imei: READY_B, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: B_ID } });
-    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicle.id, route: 'gateway', traccarDeviceId: BROKEN_ID } });
+    await prisma.device.create({ data: { imei: READY_B, vehicleId: vehicleB.id, route: 'gateway', traccarDeviceId: B_ID } });
+    await prisma.device.create({ data: { imei: BROKEN, vehicleId: vehicleBroken.id, route: 'gateway', traccarDeviceId: BROKEN_ID } });
     // Registered, but Traccar has no id for it yet: the outage-registration case.
-    await prisma.device.create({ data: { imei: UNMAPPED, vehicleId: vehicle.id, route: 'gateway' } });
+    await prisma.device.create({ data: { imei: UNMAPPED, vehicleId: vehicleUnmapped.id, route: 'gateway' } });
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
@@ -92,7 +95,7 @@ run('per-device replay progress', () => {
   afterAll(async () => {
     await app?.close();
     await prisma.device.deleteMany({ where: { imei: { in: [READY_A, READY_B, BROKEN, UNMAPPED] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Replay truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Replay truck' } } });
     await prisma.$disconnect();
   });
 

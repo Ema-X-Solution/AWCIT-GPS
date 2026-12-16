@@ -880,7 +880,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             this.log.warn(`${device.imei}: ${[...refused.values()].reduce((a, b) => a + b, 0)} row(s) the sweep cannot store (${reasons})`);
           }
           if (records.length > 0) {
-            const outcome = await this.ingest.ingest(records);
+            // Everything this service writes is a replay of Traccar's history, never a live connection.
+            const outcome = await this.ingest.ingest(records, 'replay');
             result.stored += outcome.stored;
             result.duplicate += outcome.duplicate;
             // Receipts actually written, counted by the writer's own insert: a refused record writes
@@ -1101,7 +1102,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     let batch: ForwardRecord[] = [];
     const flush = async (): Promise<void> => {
       if (batch.length === 0) return;
-      const outcome = await this.ingest.ingest(batch);
+      const outcome = await this.ingest.ingest(batch, 'replay');
       counts.submitted += outcome.received;
       counts.stored += outcome.stored;
       counts.duplicate += outcome.duplicate;

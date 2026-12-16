@@ -170,6 +170,7 @@ export const ar = {
     simCountry: 'الدولة', apn: 'APN', apnUsername: 'APN username', apnPassword: 'APN password',
     apnPasswordHint: 'يُحفظ مشفّرًا ولا يُعاد من أي API.',
     replayedOnly: 'وصلت سجلات مسترجعة (Replay) — مش دليل على اتصال حي',
+    historicalFixOnly: 'فيه إحداثيات صالحة في التاريخ لكنها جاية من Replay — الجهاز نفسه لسه ما بلّغش',
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
   },
   trips: {

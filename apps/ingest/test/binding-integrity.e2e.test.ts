@@ -80,19 +80,22 @@ run('a forwarded record cannot move the Traccar binding', () => {
         await prisma.device.delete({ where: { id: existing.id } });
       }
     }
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Binding truck' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
+    const [vehicle, otherVehicle, unboundVehicle] = await Promise.all(
+      ['Binding truck', 'Binding truck 2', 'Binding truck 3'].map((name) => prisma.vehicle.create({ data: { name } })),
+    );
     const device = await prisma.device.create({
       data: { imei: IMEI, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: 7, traccarUniqueId: IMEI },
     });
     deviceId = device.id;
     const other = await prisma.device.create({
-      data: { imei: OTHER_IMEI, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: 8, traccarUniqueId: OTHER_IMEI },
+      data: { imei: OTHER_IMEI, vehicleId: otherVehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: 8, traccarUniqueId: OTHER_IMEI },
     });
     otherId = other.id;
     // Unbound on purpose: the first write for a device with no binding is the one that has to be
     // atomic, because two requests can both see "no binding" and both decide to write.
     const unbound = await prisma.device.create({
-      data: { imei: UNBOUND, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: null },
+      data: { imei: UNBOUND, vehicleId: unboundVehicle.id, route: 'gateway', protocol: 'gt06', traccarDeviceId: null },
     });
     unboundId = unbound.id;
 
@@ -110,7 +113,7 @@ run('a forwarded record cannot move the Traccar binding', () => {
       await prisma.deviceIdentifier.deleteMany({ where: { deviceId: id } });
     }
     await prisma.device.deleteMany({ where: { imei: { in: [IMEI, OTHER_IMEI, UNBOUND] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Binding truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Binding truck' } } });
     await prisma.$disconnect();
   });
 

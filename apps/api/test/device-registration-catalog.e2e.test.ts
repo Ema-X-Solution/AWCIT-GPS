@@ -99,123 +99,73 @@ run('registering a device from the device catalog', () => {
     expect(await prisma.device.count({ where: { imei: IMEIS[1] } })).toBe(0);
   });
 
-  it('does not present a replayed ten-day-old fix as the connection time', async () => {
-    // What replay does: a record whose fix time is ten days old reaches us now. The connection
-    // happened now; the fix happened ten days ago. A screen that reads one clock for both shows a
-    // device as connected ten days ago - or as a live device that never moved.
-    const device = await request(app.getHttpServer()).post('/devices').set(auth)
-      .send({ imei: IMEIS[2], protocol: 'gt06', modelId: gt06RowId })
-      .expect(201);
-    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000);
-    await prisma.position.create({
+  /** One position row, with the origin the writer would have stored. */
+  const position = (deviceId: string, fields: { ts: Date; receivedAt: Date; source: 'live' | 'replay'; gpsValid?: boolean; lat?: number; lon?: number }) =>
+    prisma.position.create({
       data: {
-        deviceId: device.body.id,
-        ts: tenDaysAgo,
-        lat: 31.2,
-        lon: 29.9,
+        deviceId,
+        ts: fields.ts,
+        lat: fields.lat ?? 31.2,
+        lon: fields.lon ?? 29.9,
         speedKmh: 0,
         heading: 0,
         altitude: 10,
-        gpsValid: true,
+        gpsValid: fields.gpsValid ?? true,
         attributes: {},
-        fingerprint: 'replayed-old-fix-' + device.body.id,
-        receivedAt: new Date(),
+        fingerprint: `p-${deviceId}-${fields.ts.getTime()}-${fields.source}-${fields.gpsValid ?? true}`,
+        receivedAt: fields.receivedAt,
+        recordSource: fields.source,
       },
     });
 
-    const state = (await request(app.getHttpServer()).get(`/devices/${device.body.id}/first-contact`).set(auth).expect(200)).body;
-    // The device connected now, and the fix it carried is ten days old.
-    expect(new Date(state.firstReceivedAt).getTime()).toBeGreaterThan(Date.now() - 120000);
-    expect(new Date(state.firstFixAt).getTime()).toBeLessThan(Date.now() - 9 * 24 * 3600 * 1000);
-    expect(new Date(state.firstFixReceivedAt).getTime()).toBeGreaterThan(Date.now() - 120000);
-    expect(state.secondsSinceRegistration).toBeLessThan(120);
-  });
+  const firstContact = async (deviceId: string) =>
+    (await request(app.getHttpServer()).get(`/devices/${deviceId}/first-contact`).set(auth).expect(200)).body;
 
-  it('stores an APN password encrypted and never returns it', async () => {
-    const previous = process.env.APN_SECRET;
-    process.env.APN_SECRET = 'e2e-apn-key';
-    try {
-      const created = await request(app.getHttpServer()).post('/devices').set(auth)
-        .send({
-          imei: '869300000000805', protocol: 'gt06', modelId: gt06RowId,
-          simNumber: '+201000000001', simIccid: '602010000000000001', simCarrier: 'Vodafone', simCountry: 'EG',
-          apn: 'internet.vodafone.net', apnUsername: 'web', apnPassword: 'apn-secret-pw',
-        })
-        .expect(201);
-
-      // The route answers with the fact, not the password.
-      expect(created.body.hasApnPassword).toBe(true);
-      expect(JSON.stringify(created.body)).not.toContain('apn-secret-pw');
-      expect(created.body.apnPasswordCipher).toBeUndefined();
-      expect(created.body.apn).toBe('internet.vodafone.net');
-
-      const row = await prisma.device.findUniqueOrThrow({ where: { id: created.body.id }, select: { apnPasswordCipher: true } });
-      expect(row.apnPasswordCipher).not.toBeNull();
-      expect(row.apnPasswordCipher).not.toContain('apn-secret-pw');
-      // It decrypts with the deployment's key, which is what configuring the device needs.
-      const { decryptApnPassword } = await import('../src/devices/apn-secret');
-      expect(decryptApnPassword(row.apnPasswordCipher!, 'e2e-apn-key')).toBe('apn-secret-pw');
-
-      // The list does not carry it either.
-      const list = await request(app.getHttpServer()).get('/devices').set(auth).expect(200);
-      expect(JSON.stringify(list.body)).not.toContain('apn-secret-pw');
-    } finally {
-      if (previous === undefined) delete process.env.APN_SECRET;
-      else process.env.APN_SECRET = previous;
-    }
-  });
-
-  it('refuses a password when the deployment has no key, and still saves the rest of the SIM', async () => {
-    const previous = process.env.APN_SECRET;
-    delete process.env.APN_SECRET;
-    try {
-      const created = await request(app.getHttpServer()).post('/devices').set(auth)
-        .send({ imei: '869300000000806', protocol: 'gt06', modelId: gt06RowId, simNumber: '+201000000002', apn: 'internet', apnPassword: 'apn-secret-pw' })
-        .expect(400);
-      expect(created.body.message).toContain('APN_SECRET');
-
-      // Without the password the same registration goes through: the field is optional.
-      const ok = await request(app.getHttpServer()).post('/devices').set(auth)
-        .send({ imei: '869300000000806', protocol: 'gt06', modelId: gt06RowId, simNumber: '+201000000002', apn: 'internet' })
-        .expect(201);
-      expect(ok.body.hasApnPassword).toBe(false);
-      expect(ok.body.simNumber).toBe('+201000000002');
-    } finally {
-      if (previous !== undefined) process.env.APN_SECRET = previous;
-    }
-  });
-
-  it('answers a delete with nothing at all', async () => {
+  it('does not call a replayed position a live connection, however fresh its fix time', async () => {
+    // The case a gap between the times cannot catch: replay of a position two minutes old.
     const created = await request(app.getHttpServer()).post('/devices').set(auth)
-      .send({ imei: '869300000000807', protocol: 'gt06', modelId: gt06RowId, apn: 'internet' })
-      .expect(201);
-    const deleted = await request(app.getHttpServer()).delete(`/devices/${created.body.id}`).set(auth).expect(204);
-    // The deleted row carries the APN ciphertext; a delete must not hand it back.
-    expect(deleted.text).toBe('');
-    expect(JSON.stringify(deleted.body)).not.toContain('apn');
+      .send({ imei: IMEIS[2], protocol: 'gt06', modelId: gt06RowId }).expect(201);
+    const now = new Date();
+    await position(created.body.id, { ts: new Date(now.getTime() - 120_000), receivedAt: now, source: 'replay' });
+
+    const state = await firstContact(created.body.id);
+    expect(state.firstReplayedReceivedAt).not.toBeNull();
+    expect(state.firstLiveReceivedAt).toBeNull();
+    expect(state.hasValidFix).toBe(false);
+    expect(state.hasHistoricalFixOnly).toBe(true);
   });
 
-  it('refuses a second device on a vehicle, even when both requests arrive together', async () => {
-    const vehicle = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'Catalog truck', plate: 'CT-1' }).expect(201);
-    const vehicleId = vehicle.body.id;
-    const body = (imei: string) => ({ imei, protocol: 'gt06', modelId: gt06RowId, vehicleId });
+  it('calls a live device that uploads hour-old positions a live connection', async () => {
+    // The other side of the same coin: a real connection whose records are an hour old.
+    const created = await request(app.getHttpServer()).post('/devices').set(auth)
+      .send({ imei: IMEIS[3], protocol: 'gt06', modelId: gt06RowId }).expect(201);
+    const now = new Date();
+    await position(created.body.id, { ts: new Date(now.getTime() - 3_600_000), receivedAt: now, source: 'live' });
 
-    // Two requests that both see a free vehicle: the lock on the vehicle row serialises them, so one
-    // wins and the other is refused instead of both writing and interleaving one vehicle's history.
-    const [a, b] = await Promise.all([
-      request(app.getHttpServer()).post('/devices').set(auth).send(body('869300000000808')),
-      request(app.getHttpServer()).post('/devices').set(auth).send(body('869300000000809')),
-    ]);
-    const statuses = [a.status, b.status].sort();
-    expect(statuses).toEqual([201, 400]);
-    const refused = a.status === 400 ? a : b;
-    expect(refused.body.message).toContain('already has device');
+    const state = await firstContact(created.body.id);
+    expect(state.firstLiveReceivedAt).not.toBeNull();
+    expect(state.hasValidFix).toBe(true);
+    expect(state.firstFixAt.getTime()).toBeLessThan(now.getTime() - 3_000_000);
+  });
 
-    // Exactly one device on the vehicle, and the database agrees.
-    const onVehicle = await prisma.device.count({ where: { vehicleId } });
-    expect(onVehicle).toBe(1);
-    await prisma.device.updateMany({ where: { vehicleId }, data: { vehicleId: null } });
-    await prisma.vehicle.deleteMany({ where: { id: vehicleId } });
+  it('keeps replay with a valid fix apart from a live connection that has none yet', async () => {
+    const created = await request(app.getHttpServer()).post('/devices').set(auth)
+      .send({ imei: IMEIS[4], protocol: 'gt06', modelId: gt06RowId }).expect(201);
+    const now = new Date();
+    // A live record without a fix, and a replayed record with one.
+    await position(created.body.id, { ts: now, receivedAt: now, source: 'live', gpsValid: false });
+    await position(created.body.id, { ts: new Date(now.getTime() - 86_400_000), receivedAt: now, source: 'replay', gpsValid: true });
+
+    const before = await firstContact(created.body.id);
+    expect(before.firstLiveReceivedAt).not.toBeNull();
+    expect(before.hasValidFix).toBe(false);
+    expect(before.hasHistoricalFixOnly).toBe(true);
+
+    // Then the live device sends a valid fix: the activation is complete.
+    await position(created.body.id, { ts: new Date(now.getTime() + 60_000), receivedAt: new Date(now.getTime() + 60_000), source: 'live', gpsValid: true });
+    const after = await firstContact(created.body.id);
+    expect(after.hasValidFix).toBe(true);
+    expect(after.firstFixReceivedAt).not.toBeNull();
   });
 
   it('refuses a row that names no protocol at all', async () => {

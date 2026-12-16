@@ -140,6 +140,8 @@ model Device {
   /// api and never logged; NULL means no password is set. Migration 0037.
   apnPasswordCipher  String? @map("apn_password_cipher")
 
+  // One device per vehicle at a time, enforced by the partial unique index in migration 0038 (Prisma
+  // cannot express a partial index in the datamodel, so it lives in the migration only).
   vehicle          Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   modelEntry       DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   identifiers      DeviceIdentifier[]
@@ -264,6 +266,9 @@ model Position {
   gpsValid          Boolean   @map("gps_valid")
   attributes        Json
   receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Which path wrote the row: a live device connection (`live`) or a replay of Traccar's stored
+  /// history (`replay`). The times cannot tell the two apart; this can. Migration 0039.
+  recordSource      String    @default("live") @map("record_source")
   /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key: two
   /// different records inside one millisecond are two records.
   fingerprint       String

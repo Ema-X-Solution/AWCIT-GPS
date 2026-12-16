@@ -13,6 +13,14 @@ import { ForwardRecord } from './traccar-payload';
 /** How recent a record has to be for the device to count as seen now. */
 const RECENT_MS = 5 * 60_000;
 
+/**
+ * Which path wrote a record: a live device connection, or a replay of Traccar's stored history.
+ *
+ * The times cannot tell the two apart - a replayed position two minutes old and a live device
+ * reporting now are identical in every column - so the writer stores this instead of guessing.
+ */
+export type RecordOrigin = 'live' | 'replay';
+
 export interface ForwardOutcome {
   /** Records the caller handed over. */
   received: number;
@@ -95,7 +103,7 @@ export class ForwardIngest {
     private readonly processor: VehicleProcessor,
   ) {}
 
-  async ingest(records: ForwardRecord[]): Promise<ForwardOutcome> {
+  async ingest(records: ForwardRecord[], origin: RecordOrigin = 'live'): Promise<ForwardOutcome> {
     const outcome: ForwardOutcome = {
       received: records.length,
       stored: 0,
@@ -233,7 +241,7 @@ export class ForwardIngest {
       }
 
       const kept = sane.map((r) => r.position);
-      const stored = await this.store(device, sane);
+      const stored = await this.store(device, sane, origin);
       outcome.stored += stored.inserted;
       outcome.duplicate += stored.duplicate;
       outcome.receipts += stored.receipts;
@@ -265,7 +273,11 @@ export class ForwardIngest {
   }
 
   /** Keeps the forwarder's identity keys on the records that survive the sanity check. */
-  private async store(device: KnownDevice, sane: ForwardRecord[]): Promise<{ inserted: number; duplicate: number; receipts: number }> {
+  private async store(
+    device: KnownDevice,
+    sane: ForwardRecord[],
+    origin: RecordOrigin,
+  ): Promise<{ inserted: number; duplicate: number; receipts: number }> {
     const data: IngestRecord[] = sane.map((r) => ({
       ...r.position,
       fingerprint: r.fingerprint,
@@ -275,11 +287,16 @@ export class ForwardIngest {
       // time alone never makes a position eligible for deletion.
       serverTime: r.serverTime ?? null,
     }));
-    const { inserted, receipts } = await this.writer.save(device, data);
+    // The row records which path wrote it. Replay and a live connection are otherwise
+    // indistinguishable: a replayed position two minutes old and a live device reporting now look the
+    // same in every column, and so do a live device's hour-old upload and a replay.
+    const { inserted, receipts } = await this.writer.save(device, data, origin);
     // "Last seen" means the device is reporting now. A device whose hour-old positions are being
     // replayed is still offline, and must not show as online because its history was recovered.
     const freshest = sane.reduce((a, b) => (b.position.timestamp > a.position.timestamp ? b : a));
-    if (Date.now() - freshest.position.timestamp.getTime() <= RECENT_MS) await this.devices.touch(device.id);
+    if (origin === 'live' && Date.now() - freshest.position.timestamp.getTime() <= RECENT_MS) {
+      await this.devices.touch(device.id);
+    }
     return { inserted, duplicate: data.length - inserted, receipts };
   }
 
