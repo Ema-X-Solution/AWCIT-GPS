@@ -141,7 +141,9 @@ export class ForwardIngest {
       // The operator's switch: a suspended protocol does not receive live records, whatever Traccar
       // forwarded. The refusal is counted and named, so a forwarder sending into a switched-off
       // protocol is a number in the log rather than a silent write.
-      const permission = await this.protocols.isActive(device.protocol);
+      // Fresh, not cached: a request that arrives after the switch has been written must be refused,
+      // and a two-second window is exactly the window a reviewer would find.
+      const permission = await this.protocols.isActive(device.protocol, { fresh: true });
       if (!permission.active) {
         this.log.warn(
           `Refused ${group.length} forwarded record(s) from ${identifier}: protocol "${device.protocol}" is suspended` +

@@ -162,4 +162,21 @@ run('protocol suspension', () => {
     await suspend('gt06', 'active');
     expect(await replaying()).toContain(GATEWAY_IMEI);
   });
-});
+
+  it('defers a protocol with no operational row at all, and resumes once the projection runs', async () => {
+    // The projection has not written this protocol: the deployment cannot say it may report, so the
+    // paths that read from Traccar leave it alone instead of guessing "active".
+    await prisma.protocol.delete({ where: { id: 'gt06' } });
+    const repo = app.get(DeviceRepo);
+    expect((await repo.listForReplay()).map((d) => d.imei)).not.toContain(GATEWAY_IMEI);
+    expect(await repo.countUnlinked()).toBe(0);
+
+    execFileSync(
+      process.execPath,
+      [path.join(repoRoot, 'scripts/db/sync-protocols.mjs'), '--db', process.env.DATABASE_URL!, '--apply'],
+      { cwd: repoRoot, encoding: 'utf8' },
+    );
+    // The sync provisions the two protocols this deployment runs as active, so the device is back.
+    expect((await repo.listForReplay()).map((d) => d.imei)).toContain(GATEWAY_IMEI);
+  });
+})

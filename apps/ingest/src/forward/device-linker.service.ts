@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { DeviceRepo } from '../persistence/device-repo.service';
+import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { TraccarClient } from './traccar-client';
 import { TraccarDirectory } from './traccar-directory';
@@ -7,6 +8,8 @@ import { TraccarDirectory } from './traccar-directory';
 export interface LinkSummary {
   /** Devices that had no Traccar id when the run started (one batch at most). */
   unlinked: number;
+  /** Devices left for a later run because their protocol is not active. Not a failure, not a link. */
+  deferred: number;
   /** The whole queue: every enabled device still without a Traccar id. */
   remaining: number;
   /** Devices this run actually tried. */
@@ -70,6 +73,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
     private readonly devices: DeviceRepo,
     private readonly client: TraccarClient,
     private readonly directory: TraccarDirectory,
+    private readonly protocols: ProtocolStatus,
   ) {}
 
   onModuleInit(): void {
@@ -105,6 +109,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   async run(): Promise<LinkSummary> {
     const summary: LinkSummary = {
       unlinked: 0,
+      deferred: 0,
       remaining: 0,
       attempted: 0,
       attemptedIds: [],
@@ -160,6 +165,19 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
           traccarUniqueId: device.traccarUniqueId ?? null,
         };
         attempted.push(device.id);
+        // Re-checked here, immediately before the write to Traccar: the batch was read a moment ago
+        // and an operator may have switched the protocol off since. Creating the device in Traccar
+        // for a suspended protocol is exactly the write this switch exists to prevent, and it is not
+        // undoable by a later "switch it back on".
+        const permission = await this.protocols.isActive(device.protocol, { fresh: true });
+        if (!permission.active) {
+          summary.deferred++;
+          this.log.log(
+            `Device linking left ${device.imei} alone: protocol "${device.protocol}" is not active` +
+              (permission.reason ? ` (${permission.reason})` : ''),
+          );
+          continue;
+        }
         const fromDirectory = known.get(device.imei);
         if (fromDirectory !== undefined) {
           // The directory answered for this identifier, so the id and the identifier are a checked

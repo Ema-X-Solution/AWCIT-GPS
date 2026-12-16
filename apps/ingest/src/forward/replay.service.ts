@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { DeviceRepo } from '../persistence/device-repo.service';
+import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../persistence/prisma.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
@@ -25,6 +26,11 @@ export interface ReplaySummary {
   pending: number;
   /** Devices skipped because Traccar has no id for them yet; their recovery window stays open. */
   unmappedDevices: number;
+  /**
+   * Devices left for a later pass because their protocol is not active (suspended, or no row at all).
+   * Nothing advanced for them: no cursor, no sweep point, no receipt. They resume where they stopped.
+   */
+  deferred: number;
   /** Windows read, one per device per chunk. */
   chunks: number;
   /** Positions Traccar returned. */
@@ -127,6 +133,8 @@ interface SweepResult {
   duplicate: number;
   receiptsWritten: number;
   remainingKnown: number;
+  /** Devices left for a later pass because their protocol is not active. Nothing advanced for them. */
+  deferred: number;
   capReached: number;
   /** Slices that stopped because the per-device allowance ran out, cap or not. */
   allowanceStopped: number;
@@ -167,6 +175,8 @@ interface DeviceWork {
   id: string;
   imei: string;
   traccarDeviceId: number;
+  /** The protocol the device was registered as: the switch that decides whether it may be replayed. */
+  protocol: string;
 }
 
 interface Rejection {
@@ -219,6 +229,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     private readonly sql: TraccarPositionsSql,
     private readonly devices: DeviceRepo,
     private readonly prisma: PrismaService,
+    private readonly protocols: ProtocolStatus,
   ) {}
 
   /**
@@ -348,6 +359,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       completed: 0,
       pending: 0,
       unmappedDevices: 0,
+      deferred: 0,
       chunks: 0,
       read: 0,
       submitted: 0,
@@ -580,6 +592,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       duplicate: 0,
       receiptsWritten: 0,
       remainingKnown: 0,
+      deferred: 0,
       capReached: 0,
       allowanceStopped: 0,
       rejected: 0,
@@ -941,7 +954,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     rejections: Map<string, Rejection>,
     checkpoint: (chunkTo: Date, rejections: Rejection[], cursor: ReplayCursor | null) => Promise<void>,
     cursorFrom: ReplayCursor | null,
-  ): Promise<{ completedTo: Date | null; read: number; spent: number; cursor: ReplayCursor | null; error?: string }> {
+  ): Promise<{
+    completedTo: Date | null;
+    read: number;
+    spent: number;
+    cursor: ReplayCursor | null;
+    error?: string;
+    /** True when the protocol was not active: nothing was read, written or checkpointed. */
+    deferred?: boolean;
+  }> {
     let cursor = start;
     let completedTo: Date | null = null;
     let read = 0;
@@ -952,6 +973,19 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     let furthest: ReplayCursor | null = cursorFrom;
     while (cursor < to) {
       if (budget - spent <= 0) break;
+      // The switch is checked between chunks, before anything for the next chunk is read or written.
+      // Returning here advances no cursor, writes no receipt and records no rejection: the device
+      // resumes from exactly this point when its protocol is active again, and a long suspension
+      // cannot walk the cursor over rows that were never stored.
+      const permission = await this.protocols.isActive(device.protocol, { fresh: true });
+      if (!permission.active) {
+        this.log.warn(
+          `${device.imei}: replay deferred at ${cursor.toISOString()}, protocol "${device.protocol}" is not active` +
+            (permission.reason ? ` (${permission.reason})` : ''),
+        );
+        summary.deferred += 1;
+        return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+      }
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
       // A chunk is read in pages. A device that uploads its whole buffer at once lands as one instant
       // with thousands of rows; one query for all of them is what the page size exists to prevent,
