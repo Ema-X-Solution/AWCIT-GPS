@@ -711,7 +711,7 @@ run('one record delivered by both paths', () => {
       const saving = writer.save(device, [socket]);
       await new Promise((resolve) => setTimeout(resolve, 300));
       release();
-      expect(await saving).toBe(0);
+      expect((await saving).inserted).toBe(0);
       await holder;
     } finally {
       release();
