@@ -25,4 +25,4 @@ CREATE TABLE IF NOT EXISTS protocol_status_audit (
   actor_email  text,
   created_at   timestamptz(3) NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS protocol_status_audit_protocol_idx ON protocol_status_audit (protocol_id, created_at);
+CREATE INDEX IF NOT EXISTS protocol_status_audit_protocol_id_created_at_idx ON protocol_status_audit (protocol_id, created_at);
