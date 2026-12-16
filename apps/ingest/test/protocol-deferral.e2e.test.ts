@@ -137,7 +137,9 @@ run('replay defers on a switch that flips mid-pass', () => {
     const flipping = {
       async isActive(): Promise<{ active: boolean; reason: string | null }> {
         calls += 1;
-        return calls <= 1 ? { active: true, reason: null } : { active: false, reason: 'switched off mid-pass' };
+        // The gate is asked before the chunk and again before each page: allow the chunk and its first
+        // page, then the operator has switched it off.
+        return calls <= 2 ? { active: true, reason: null } : { active: false, reason: 'switched off mid-pass' };
       },
     };
     const to = new Date(start.getTime() + ROWS * MINUTE_MS);

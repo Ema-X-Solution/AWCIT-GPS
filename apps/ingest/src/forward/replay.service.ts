@@ -1127,12 +1127,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private windowStart(state: DeviceState, earliest: Date): Date {
     if (state.pendingSince) return state.pendingSince;
     // The cursor is the resume point: its own serverTime minus the overlap, so a row committed with
-    // the same millisecond is re-read rather than missed. `last_to` is only the fallback for a device
-    // that has progress from before the cursor existed.
-    if (state.cursorServerTime) {
-      const overlap = new Date(state.cursorServerTime.getTime() - this.config.replay.overlapMs);
-      return overlap > earliest ? overlap : earliest;
-    }
+    // the same millisecond is re-read rather than missed.
+    //
+    // The retention floor does NOT apply to a device that has a cursor. `earliest` is the window this
+    // service is willing to read for a device it has never seen - a year of history for a new device is
+    // not a recovery, it is a stampede. A device with a cursor is different: its cursor is where its
+    // last proven row is, and if a protocol was switched off for a month the rows of that month are
+    // still in Traccar and still have no receipt. Starting at the floor would walk past them for good,
+    // which is exactly the "we lost data because someone pressed suspend" this work exists to prevent.
+    // The pass is still bounded: the page cap, the per-device allowance and the budget all apply, and
+    // progress is saved, so a month of history arrives over several passes instead of one.
+    if (state.cursorServerTime) return new Date(state.cursorServerTime.getTime() - this.config.replay.overlapMs);
+    // `last_to` is the fallback for a device that has progress from before the cursor existed.
     if (state.lastTo) {
       const overlap = new Date(state.lastTo.getTime() - this.config.replay.overlapMs);
       return overlap > earliest ? overlap : earliest;
