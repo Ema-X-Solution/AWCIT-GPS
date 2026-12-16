@@ -44,8 +44,14 @@ run('device updates reach admins only', async () => {
     }
 
     const payload = JSON.stringify({ devices: [{ id: deviceId, lastSeenAt: new Date().toISOString() }] });
-    await prisma.$executeRaw`SELECT pg_notify('device_updated', ${payload})`;
-    for (let i = 0; i < 100 && received[0].length === 0; i++) await delay(20);
+    // LISTEN is registered by the api's own connection a moment after the app starts, and a notify sent
+    // before that is delivered to nobody. The first attempt waits for it; the rest make the test
+    // independent of that race rather than betting on one delay.
+    await delay(300);
+    for (let attempt = 0; attempt < 10 && received[0].length === 0; attempt++) {
+      await prisma.$executeRaw`SELECT pg_notify('device_updated', ${payload})`;
+      await delay(200);
+    }
     await delay(200);
 
     expect(received[0]).toEqual(['device']);
