@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { Pool } from 'pg';
 import { ForwardConfig } from './forward.config';
 import { TraccarPositionJson } from './traccar-payload';
@@ -27,7 +27,6 @@ import { TraccarPositionJson } from './traccar-payload';
  */
 @Injectable()
 export class TraccarPositionsSql implements OnApplicationShutdown {
-  private readonly log = new Logger(TraccarPositionsSql.name);
   private readonly config: ForwardConfig;
   private pool?: Pool;
 
@@ -59,9 +58,25 @@ export class TraccarPositionsSql implements OnApplicationShutdown {
    * truth about that device; an unreadable table throws, because "no rows" and "could not read" must
    * never be the same answer here - one of them advances the cursor.
    */
-  async positions(deviceId: number, from: Date, to: Date): Promise<TraccarPositionJson[]> {
-    const { rows } = await this.connection().query(POSITIONS_BY_SERVERTIME, [deviceId, from, to]);
-    return rows.map(toPositionJson);
+  async positions(
+    deviceId: number,
+    from: Date,
+    to: Date,
+    options: { limit?: number; after?: { serverTime: Date; id: number } } = {},
+  ): Promise<TraccarPositionJson[]> {
+    const limit = options.limit && options.limit > 0 ? Math.min(options.limit, MAX_PAGE) : MAX_PAGE;
+    try {
+      const after = options.after;
+      const { rows } = after
+        ? await this.connection().query(AFTER_POSITIONS_BY_SERVERTIME, [deviceId, from, to, after.serverTime, after.id, limit])
+        : await this.connection().query(POSITIONS_BY_SERVERTIME, [deviceId, from, to, limit]);
+      return rows.map(toPositionJson);
+    } catch (err) {
+      // "No rows" and "could not read" must never be the same answer here: one of them advances the
+      // cursor. Every failure is thrown with its class so the run log says which account or which
+      // connection is wrong, and the device keeps the cursor it had.
+      throw new Error(`tc_positions unreadable (${classify(err)}): ${(err as Error).message}`);
+    }
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -74,21 +89,15 @@ export class TraccarPositionsSql implements OnApplicationShutdown {
   describe(): string {
     return 'Traccar tc_positions by serverTime';
   }
-
-  warnIfMissing(): void {
-    if (!this.config.replay.dbUrl) {
-      this.log.warn(
-        'Replay reader is sql but no Traccar database URL is set; replay will report every device as failed ' +
-          'instead of silently reading by fixTime.',
-      );
-    }
-  }
 }
 
 /**
  * Traccar stores its instants as `timestamp without time zone` in UTC. The cast makes the driver
  * return the same instant regardless of the process timezone, so a cursor never shifts by an offset.
  */
+/** One page of rows is the most a query may return, whatever the caller asks for. */
+const MAX_PAGE = 20_000;
+
 const POSITIONS_BY_SERVERTIME = `
   SELECT id,
          deviceid,
@@ -107,7 +116,48 @@ const POSITIONS_BY_SERVERTIME = `
    WHERE deviceid = $1
      AND servertime >= $2
      AND servertime <= $3
-   ORDER BY servertime, id`;
+   ORDER BY servertime, id
+   LIMIT $4`;
+
+/**
+ * The same window, resumed after a row already read.
+ *
+ * `(servertime, id)` is compared as a row: a device can commit thousands of rows with one serverTime,
+ * and a page boundary inside that instant must neither repeat a row nor skip one.
+ */
+const AFTER_POSITIONS_BY_SERVERTIME = `
+  SELECT id,
+         deviceid,
+         protocol,
+         devicetime AT TIME ZONE 'UTC' AS devicetime,
+         fixtime AT TIME ZONE 'UTC' AS fixtime,
+         servertime AT TIME ZONE 'UTC' AS servertime,
+         valid,
+         latitude,
+         longitude,
+         altitude,
+         speed,
+         course,
+         attributes
+    FROM tc_positions
+   WHERE deviceid = $1
+     AND servertime >= $2
+     AND servertime <= $3
+     AND (servertime, id) > ($4::timestamptz, $5::integer)
+   ORDER BY servertime, id
+   LIMIT $6`;
+
+/** Which kind of failure this is, so the operator knows what to fix. */
+function classify(err: unknown): string {
+  const e = err as { code?: string; message?: string };
+  const code = e?.code ?? '';
+  if (code === '28P01' || code === '28000') return 'authentication';
+  if (code === '42501' || code === '3D000') return 'permission';
+  if (code === '42P01' || code === '42703') return 'schema';
+  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EHOSTUNREACH') return 'connection';
+  if (/timeout|terminat|refused|connect/i.test(e?.message ?? '')) return 'connection';
+  return 'unknown';
+}
 
 /** One row of `tc_positions` as the shape the forward path already understands. */
 function toPositionJson(row: Record<string, unknown>): TraccarPositionJson {
@@ -142,14 +192,21 @@ const asIso = (v: unknown): string | undefined => {
   return undefined;
 };
 
-/** Traccar keeps attributes as a JSON string in this column; an unparseable one is not a position. */
-function parseAttributes(v: unknown): Record<string, unknown> | undefined {
+/**
+ * Traccar keeps attributes as a JSON string in this column.
+ *
+ * A blob that does not parse is returned as the raw string, not as `undefined`: the record builder
+ * refuses it with `bad-attributes`, and the refusal is written to `replay_rejections`. Dropping the
+ * blob here would store a clean-looking record with no ignition, no supply voltage and no satellite
+ * count - the silent loss this reader exists to prevent.
+ */
+function parseAttributes(v: unknown): Record<string, unknown> | string | undefined {
   if (v && typeof v === 'object') return v as Record<string, unknown>;
   if (typeof v !== 'string' || v.trim() === '') return undefined;
   try {
     const parsed = JSON.parse(v);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : v;
   } catch {
-    return undefined;
+    return v;
   }
 }

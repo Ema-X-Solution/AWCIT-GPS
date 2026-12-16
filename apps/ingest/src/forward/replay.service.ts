@@ -195,7 +195,16 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * `tc_positions` answers in `serverTime`, so that is the default source; the API stays available
    * for a deployment with no read-only database account, where the gap is real and is logged.
    */
-  private reader(): { positions(deviceId: number, from: Date, to: Date): Promise<TraccarPositionJson[]> } {
+  private reader(): {
+    positions(
+      deviceId: number,
+      from: Date,
+      to: Date,
+      options?: { limit?: number; after?: { serverTime: Date; id: number } },
+    ): Promise<TraccarPositionJson[]>;
+  } {
+    // API mode is a deliberate choice, never a fallback: it reads by fixTime and cannot see a late
+    // upload, so a deployment must ask for it. Everything else reads the table.
     if (this.config.replay.reader === 'api') return this.client;
     return this.sql;
   }
@@ -214,7 +223,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
     this.timer.unref();
     if (this.config.replay.reader === 'sql') {
-      this.sql.warnIfMissing();
+      if (!this.config.replay.dbUrl) {
+        // No positions account: recovery is stopped here rather than run against a reader that reads
+        // another clock. No cursor moves, and ingest and linking are untouched.
+        this.log.error(
+          'Replay stopped: REPLAY_READER=sql needs TRACCAR_REPLAY_DB_URL (a read-only account with SELECT on ' +
+            'tc_positions). No cursor is moved and no device is read until it is set. Ingest and linking keep running.',
+        );
+        return;
+      }
       this.log.log(`Replay reads ${this.sql.describe()}; the cursor and the reader share one clock`);
     } else {
       this.log.warn(
@@ -610,36 +627,67 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     while (cursor < to) {
       if (budget - read <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
-      const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo);
-      tripFault('during-chunk');
-      summary.chunks++;
-      read += positions.length;
-      summary.read += positions.length;
+      // A chunk is read in pages. A device that uploads its whole buffer at once lands as one instant
+      // with thousands of rows; one query for all of them is what the page size exists to prevent,
+      // and the page boundary resumes on (serverTime, id) so no row is repeated or skipped.
+      let after: { serverTime: Date; id: number } | undefined;
+      let reachedChunkEnd = true;
+      let lastRead: { serverTime: Date; id: number } | null = null;
+      let pageRejections: Rejection[] = [];
+      for (;;) {
+        const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo, {
+          limit: this.config.replay.pageSize,
+          after,
+        });
+        tripFault('during-chunk');
+        summary.chunks++;
+        read += positions.length;
+        summary.read += positions.length;
 
-      const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
-      furthest = maxCursor(furthest, outcome.cursor);
-      // The chunk balances against what Traccar returned, record by record: every position read is
-      // either stored, already present, refused for good with a reason, or unreadable.
-      const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
-      if (
-        accounted !== positions.length ||
-        outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
-      ) {
-        summary.unaccounted += Math.abs(positions.length - accounted);
-        return {
-          completedTo,
-          read,
-          cursor: furthest,
-          error:
-            `${positions.length} position(s) read, ${accounted} accounted for ` +
-            `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
-            `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
-        };
+        const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
+        furthest = maxCursor(furthest, outcome.cursor);
+        pageRejections = pageRejections.concat(outcome.rejections);
+        // The page balances against what Traccar returned, record by record: every position read is
+        // either stored, already present, refused for good with a reason, or unreadable.
+        const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
+        if (
+          accounted !== positions.length ||
+          outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
+        ) {
+          summary.unaccounted += Math.abs(positions.length - accounted);
+          return {
+            completedTo,
+            read,
+            cursor: furthest,
+            error:
+              `${positions.length} position(s) read, ${accounted} accounted for ` +
+              `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
+              `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
+          };
+        }
+        const last = positions[positions.length - 1];
+        if (last && typeof last.id === 'number' && last.serverTime) {
+          lastRead = { serverTime: new Date(last.serverTime), id: last.id };
+        }
+        if (positions.length < this.config.replay.pageSize) break; // the chunk is fully read
+        if (budget - read <= 0) {
+          reachedChunkEnd = false;
+          break;
+        }
+        if (!lastRead) break; // a full page with no usable row: stop rather than loop forever
+        after = lastRead;
       }
       tripFault('after-inserts-before-checkpoint');
       // Commit first, then the checkpoint: a kill between the two re-reads a chunk and finds it
       // already stored, which is harmless. The other order would skip records nobody wrote.
-      await checkpoint(chunkTo, outcome.rejections, furthest);
+      if (!reachedChunkEnd && lastRead) {
+        // The budget ran out mid-chunk. Progress is saved at the last row actually read, not at the
+        // chunk's end, so the next run resumes exactly there instead of re-reading or skipping.
+        await checkpoint(lastRead.serverTime, pageRejections, furthest);
+        completedTo = lastRead.serverTime;
+        return { completedTo, read, cursor: furthest };
+      }
+      await checkpoint(chunkTo, pageRejections, furthest);
       completedTo = chunkTo;
       cursor = chunkTo;
       tripFault('between-chunks');

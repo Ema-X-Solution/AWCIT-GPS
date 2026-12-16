@@ -55,8 +55,10 @@ export interface ForwardConfig {
      * than the window the cursor is standing in.
      */
     reader: 'sql' | 'api';
-    /** Traccar's own PostgreSQL, read-only, for the positions reader. */
+    /** Traccar's own PostgreSQL, read-only, for the positions reader. Only TRACCAR_REPLAY_DB_URL. */
     dbUrl: string;
+    /** Positions read per query. Bounds the memory one chunk can cost. */
+    pageSize: number;
     /** Traccar's own API, bound to loopback. */
     url: string;
     /** Service-account token (`web.serviceAccountToken` in Traccar's configuration). */
@@ -104,18 +106,6 @@ const readInt = (env: NodeJS.ProcessEnv, name: string, fallback: number): number
   return Number.isFinite(n) ? n : fallback;
 };
 
-/**
- * `REPLAY_READER` wins when set. Unset, the table is used when a read-only account exists and the API
- * otherwise - a database URL is the one thing that decides whether the serverTime clock is available.
- */
-function readerChoice(env: NodeJS.ProcessEnv): 'sql' | 'api' {
-  const explicit = read(env, 'REPLAY_READER');
-  if (explicit === 'api') return 'api';
-  if (explicit === 'sql') return 'sql';
-  const url = read(env, 'TRACCAR_REPLAY_DB_URL') ?? read(env, 'TRACCAR_DB_URL');
-  return url ? 'sql' : 'api';
-}
-
 export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConfig {
   const token = read(env, 'TRACCAR_TOKEN') ?? '';
   return {
@@ -142,8 +132,14 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       // serverTime cursor, and only the table answers in that clock. A deployment with no read-only
       // account falls back to the API and says so loudly, because that reader cannot recover a late
       // upload and the difference must not be discovered by losing positions.
-      reader: readerChoice(env),
-      dbUrl: read(env, 'TRACCAR_REPLAY_DB_URL') ?? read(env, 'TRACCAR_DB_URL') ?? '',
+      reader: read(env, 'REPLAY_READER') === 'api' ? 'api' : 'sql',
+      // Its own setting, never TRACCAR_DB_URL: the positions account is read-only on tc_positions,
+      // the device directory account reads tc_devices. Sharing one URL would give replay whatever the
+      // linker has and hide the day the positions account is missing.
+      dbUrl: read(env, 'TRACCAR_REPLAY_DB_URL') ?? '',
+      // Rows per query. A device that uploads its whole buffer at once arrives as one instant with
+      // thousands of rows; reading it in pages keeps memory bounded and the cursor resumable.
+      pageSize: readInt(env, 'REPLAY_PAGE_SIZE', 5_000),
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,

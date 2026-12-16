@@ -82,7 +82,14 @@ export class TraccarClient {
    * A device this account may not read is an error, never an empty list: a refusal that looked like
    * "no positions" would be counted as a completed recovery of nothing.
    */
-  async positions(deviceId: number, from: Date, to: Date): Promise<TraccarPositionJson[]> {
+  async positions(
+    deviceId: number,
+    from: Date,
+    to: Date,
+    // Paging belongs to the table reader; the API answers a window whole. Kept in the signature so
+    // both readers share one interface, and ignored on purpose rather than silently truncated.
+    _options?: { limit?: number; after?: { serverTime: Date; id: number } },
+  ): Promise<TraccarPositionJson[]> {
     const query = new URLSearchParams({
       deviceId: String(deviceId),
       from: from.toISOString(),
