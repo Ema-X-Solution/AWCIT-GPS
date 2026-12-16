@@ -6,6 +6,7 @@ import { ReplayService } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
 import { IngestRecord, PositionWriter } from '../src/persistence/position-writer.service';
 import { KnownDevice } from '../src/persistence/device-repo.service';
+import { forwardConfig } from '../src/forward/forward.config';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -125,13 +126,41 @@ run('where a position came from', () => {
 
   const receipts = (imei: string) => prisma.traccarReceipt.count({ where: { deviceId: deviceId.get(imei) } });
 
-  /** Runs the replay job over a window that covers the planned fix, exactly as the periodic job does. */
+  /**
+   * Runs the replay job over a window that covers the planned fix, exactly as the periodic job does.
+   *
+   * `advanceCursor: false`: this suite reads its own five devices, and it must not move another suite's
+   * cursor - the suites share one database.
+   */
   const replayFix = async (imei: string, ts: Date) => {
     plan = { traccarDeviceId: TRACCAR_IDS[imei], ts };
     try {
-      return await replay.run({ from: new Date(ts.getTime() - 60_000), to: new Date(ts.getTime() + 60_000) });
+      return await replay.run({
+        from: new Date(ts.getTime() - 60_000),
+        to: new Date(ts.getTime() + 60_000),
+        advanceCursor: false,
+      });
     } finally {
       plan = null;
+    }
+  };
+
+  /**
+   * Waits until a pass is really running.
+   *
+   * The service refuses a pass while another one is in flight, and returns an empty summary when it
+   * does. That is the right behaviour for a job on a timer; for a test it means a pass that looks like
+   * "stored nothing" when it never read anything. Nothing is planned for this call, so it stores nothing.
+   */
+  const waitForReplay = async () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const probe = await replay.run({
+        from: new Date(Date.now() - 3_600_000),
+        to: new Date(Date.now() - 300_000),
+        advanceCursor: false,
+      });
+      if (probe.eligible > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   };
 
@@ -180,6 +209,7 @@ run('where a position came from', () => {
     app = await moduleRef.init();
     replay = app.get(ReplayService);
     writer = app.get(PositionWriter);
+    await waitForReplay();
   });
 
   afterAll(async () => {
@@ -198,7 +228,14 @@ run('where a position came from', () => {
     // The case no gap between the times can catch: replay of a fix two minutes old.
     const ts = new Date(Date.now() - 120_000);
     const summary = await replayFix(IMEIS.replayOnly, ts);
-    expect(summary.stored).toBeGreaterThanOrEqual(1);
+    // The whole summary and the settings it ran under: a pass that stored nothing has to say why.
+    const config = forwardConfig();
+    expect({
+      enabled: config.replay.enabled,
+      reader: config.replay.reader,
+      token: config.replay.token !== '',
+      summary,
+    }).toMatchObject({ summary: { stored: 1 } });
 
     const stored = await rows(IMEIS.replayOnly);
     expect(stored).toHaveLength(1);

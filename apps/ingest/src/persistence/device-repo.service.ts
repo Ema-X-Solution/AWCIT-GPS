@@ -73,7 +73,22 @@ export class DeviceRepo {
                 WHERE i.device_id = d.id
                   AND i.retired_at IS NULL
                   AND (i.value = ${value} OR i.normalized = ${digits} OR i.normalized = ${upper}))
-       ORDER BY (d.imei = ${value}) DESC
+       -- The digits-only form is the loosest match there is: a serial like SN-000123 strips to 000123,
+       -- which is another device's own identifier. Ranking the matches keeps that fallback from
+       -- answering for a device the record never named - the ordering used to be a tie between the two,
+       -- so which device a lookup found depended on the order PostgreSQL happened to return.
+       ORDER BY
+         CASE
+           WHEN d.imei = ${value} THEN 0
+           WHEN EXISTS (
+                 SELECT 1 FROM device_identifiers i
+                  WHERE i.device_id = d.id
+                    AND i.retired_at IS NULL
+                    AND (i.value = ${value} OR i.normalized = ${upper})) THEN 1
+           WHEN upper(d.imei) = ${upper} THEN 2
+           ELSE 3
+         END,
+         d.created_at
        LIMIT 1`;
     return rows[0] ?? null;
   }
