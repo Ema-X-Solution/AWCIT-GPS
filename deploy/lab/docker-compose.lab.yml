@@ -78,9 +78,9 @@ services:
     <<: *app
     command: ["node", "apps/ingest/dist/main.js"]
     # Loopback only, and on a host port of its own: the production stack publishes 5027 and 5023 on
-    # every interface, so binding the same numbers here would collide with it. Inside the lab the
-    # listener is still 5027, which is what the probe measures.
-    ports: ["127.0.0.1:15027:5027"]
+    # every interface on this machine, so binding the same numbers here would collide with it. Inside
+    # the lab the listener is still 5027, which is what the probe measures; the host side is 25027.
+    ports: ["127.0.0.1:25027:5027"]
     environment:
       <<: *app-env
       INGEST_PORT: "5027"
@@ -107,8 +107,8 @@ services:
     image: alpine/socat:latest
     restart: "no"
     command: ["TCP-LISTEN:5023,fork,reuseaddr", "SYSTEM:echo gt06"]
-    # Loopback only and on 15023 for the same reason as the ingest port above: the listener stays 5023.
-    ports: ["127.0.0.1:15023:5023"]
+    # Loopback only and on 25023 for the same reason as the ingest port above: the listener stays 5023.
+    ports: ["127.0.0.1:25023:5023"]
     networks: [lab]
 
 networks:
