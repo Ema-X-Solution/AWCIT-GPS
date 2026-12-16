@@ -250,7 +250,11 @@ const contentProof = (row, theirs) => {
     longitude: Number(row.lon),
     speedKmh: Number(row.speed_kmh),
     gpsValid: p.gpsValid,
+    // Two projections, because two hashes are being proven: v1 hashed every attribute the row held,
+    // v2 hashed the identity inputs. Handing one map to both is what made a standard battery level
+    // enter a v2 hash it never belonged to.
     attributes: rowAttributes,
+    identityAttributes: storedIdentityAttributes(p.attributes ?? {}),
   };
 };
 
@@ -276,7 +280,9 @@ const classify = (row, theirs) => {
   const v1Six = previousPositionFingerprint(single);
   const proven = contentProof(row, theirs);
   const content = proven.ok ? proven : null;
-  const targetOfContent = content ? positionFingerprintV2(content) : null;
+  const targetOfContent = content
+    ? positionFingerprintV2({ ...content, attributes: content.identityAttributes })
+    : null;
   const v1SevenOfContent = content ? positionFingerprint(content) : null;
   const v1SixOfContent = content ? previousPositionFingerprint(content) : null;
   const stored = row.fingerprint;

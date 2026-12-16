@@ -4,7 +4,7 @@ import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ForwardListener } from '../src/forward/forward-listener.service';
 import { parseForwardBody } from '../src/forward/traccar-payload';
-import { positionFingerprintV2, unverifiedFingerprint } from '@awcit/core';
+import { positionFingerprintV2, storedIdentityAttributes, unverifiedFingerprint } from '@awcit/core';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -199,18 +199,28 @@ run('the Traccar forward endpoint', () => {
     }
   });
 
-  it('treats a re-send as the same record as an unverified row that assumed this device time', async () => {
+  it('treats a GT06 re-send as the same record as an unverified row, with the battery from Traccar only', async () => {
+    // The case the reserved key exists for: no io113 at all, so the battery level arrives as Traccar's
+    // own `batteryLevel`, is stored, and is NOT part of the identity. The unverified row's body must be
+    // the hash of that same projection, or the re-send looks like a new record.
     const ts = new Date('2026-12-14T09:20:00.000Z');
     const imei = '860000000000904';
     const vehicle = await prisma.vehicle.create({ data: { name: 'Unverified truck', plate: 'UNV 001' } });
     const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
     try {
       const body = forwarded({ id: 7002, ts: '2026-12-14T09:20:00.000+00:00', lat: 24.706 });
+      (body.position as { attributes?: Record<string, unknown> }).attributes = {
+        sat: 9, ignition: true, battery: 4.1, power: 12.4, batteryLevel: 78, rssi: 19,
+      };
       body.device = { id: 904, uniqueId: imei, name: imei };
       (body.position as { deviceId?: number }).deviceId = 904;
       const parsed = parseForwardBody(body);
       if (typeof parsed === 'string') throw new Error(parsed);
       const record = parsed.records[0];
+
+      // The identity projection the writer uses: the identity inputs, and batteryLevelPct is not one of
+      // them because it came from the standard key rather than io113.
+      const identityMap = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 };
       const v2 = positionFingerprintV2({
         imei,
         deviceTime: record.deviceTime!,
@@ -219,17 +229,19 @@ run('the Traccar forward endpoint', () => {
         longitude: record.position.longitude,
         speedKmh: record.position.speedKmh,
         gpsValid: record.position.gpsValid,
-        attributes: record.position.attributes,
+        attributes: identityMap,
       });
-      // An unverified row records the identity body it assumed, version prefix included: the writer
-      // compares that body with the arriving record's own v2 identity, prefix and all.
+      // The record's own fingerprint is that projection - the proof that the two paths agree.
+      expect(record.fingerprint).toBe(v2);
+
       const unverified = unverifiedFingerprint(v2);
       await prisma.$executeRaw`
         INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
                                gps_valid, attributes, fingerprint, device_time)
         VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.706, ${record.position.longitude},
                 ${record.position.speedKmh}, 0, 0, 9, true,
-                ${JSON.stringify(record.position.attributes)}::jsonb, ${unverified}, NULL)`;
+                ${JSON.stringify({ ...identityMap, batteryLevelPct: 78, gsmSignal: 19 })}::jsonb,
+                ${unverified}, NULL)`;
 
       const res = await post(body);
       expect(res.status).toBe(200);
@@ -237,11 +249,69 @@ run('the Traccar forward endpoint', () => {
       const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
       expect(rows).toHaveLength(1);
       expect(rows[0].fingerprint).toBe(unverified);
+      // The record carries Traccar's id, so the claim "we hold it" is written once - not twice.
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7002n } })).toBe(1);
     } finally {
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
       await prisma.position.deleteMany({ where: { deviceId: device.id } });
       await prisma.device.deleteMany({ where: { id: device.id } });
       await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
     }
+  });
+
+  it('keeps two records apart when the battery arrives from different sources', async () => {
+    // Same instant, same position, and the same number 78 on the card - but one record reports it as a
+    // Teltonika IO element (an identity input) and the other as Traccar's standard level (not one).
+    // They are two records, and the displayed value matching must not merge them.
+    const ts = '2026-12-14T09:27:00.000+00:00';
+    const fromIo = forwarded({ id: 7201, ts, lat: 24.708 });
+    (fromIo.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, io113: 78 };
+    const fromStandard = forwarded({ id: 7202, ts, lat: 24.708 });
+    (fromStandard.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, batteryLevel: 78 };
+
+    const a = await post(fromIo);
+    const b = await post(fromStandard);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(await a.json()).toMatchObject({ stored: 1 });
+    expect(await b.json()).toMatchObject({ stored: 1 });
+
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') } });
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.fingerprint)).size).toBe(2);
+    // Both rows say batteryLevelPct = 78, which is exactly why the identity cannot be read off the card.
+    for (const row of rows) expect((row.attributes as Record<string, unknown>).batteryLevelPct).toBe(78);
+  });
+
+  it('rebuilds the stored fingerprint from the identity projection of the row', async () => {
+    // The proof the refingerprint tool depends on: a stored GT06 row with a standard battery level
+    // rebuilds to the fingerprint it was written with, using the identity projection and nothing else.
+    const row = await prisma.position.findFirstOrThrow({
+      where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') },
+    });
+    const attrs = row.attributes as Record<string, unknown>;
+    const rebuilt = positionFingerprintV2({
+      imei: IMEI,
+      deviceTime: row.deviceTime ?? row.ts,
+      fixTime: row.ts,
+      latitude: row.lat,
+      longitude: row.lon,
+      speedKmh: row.speedKmh,
+      gpsValid: row.gpsValid,
+      attributes: storedIdentityAttributes(attrs),
+    });
+    expect(rebuilt).toBe(row.fingerprint);
+    // And the full map does not rebuild it: that is the bug this projection exists to prevent.
+    expect(positionFingerprintV2({
+      imei: IMEI,
+      deviceTime: row.deviceTime ?? row.ts,
+      fixTime: row.ts,
+      latitude: row.lat,
+      longitude: row.lon,
+      speedKmh: row.speedKmh,
+      gpsValid: row.gpsValid,
+      attributes: attrs,
+    })).not.toBe(row.fingerprint);
   });
 
   it('keeps two records apart when the sensor that differs is an identity input', async () => {

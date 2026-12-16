@@ -224,7 +224,12 @@ export class PositionWriter {
       let arrivingV2: string | undefined;
       let arrivingV1Seven: string | undefined;
       let arrivingV1Six: string | undefined;
-      const v2 = () => (arrivingV2 ??= positionFingerprintV2(identity(device, record)));
+      // The record arrives with the identity the forward path computed from the same rule; recomputing
+      // it here would only be a second chance to disagree with it. Anything that does not carry a v2
+      // identity (the socket path, older callers) is keyed from its own content.
+      const v2 = () =>
+        (arrivingV2 ??=
+          isV2Fingerprint(record.fingerprint) ? record.fingerprint! : positionFingerprintV2(identity(device, record)));
       const v1Seven = () => (arrivingV1Seven ??= positionFingerprint(identity(device, record)));
       const v1Six = () => (arrivingV1Six ??= previousPositionFingerprint(identity(device, record)));
       const matched = group.find((row) => {
@@ -287,10 +292,8 @@ function sameContent(
   // The row's identity inputs, not every attribute it stores. A GT06 row carries a battery level that
   // came from Traccar's own `batteryLevel` and was never part of its identity; reading the flat map
   // here made the same record look different and stored it a second time.
-  const stored = identityAttributes(
-    storedIdentityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>),
-  );
-  return stored === identityAttributes(record.attributes);
+  const stored = identityAttributes(storedIdentityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>));
+  return stored === identityAttributes(storedIdentityAttributes(record.attributes));
 }
 
 function identity(device: KnownDevice, record: IngestRecord) {
@@ -302,7 +305,8 @@ function identity(device: KnownDevice, record: IngestRecord) {
     longitude: record.longitude,
     speedKmh: record.speedKmh,
     gpsValid: record.gpsValid,
-    attributes: record.attributes,
+    // One projection for both sides of the comparison: the identity inputs, never the whole map.
+    attributes: storedIdentityAttributes(record.attributes),
   };
 }
 
