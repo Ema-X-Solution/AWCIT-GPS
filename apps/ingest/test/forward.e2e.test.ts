@@ -400,7 +400,7 @@ run('the Traccar forward endpoint', () => {
     }
   });
 
-  it('takes a batch in one request', async () => {  it('takes a batch in one request', async () => {
+  it('takes a batch in one request', async () => {
     const body = [
       forwarded({ ts: '2026-12-14T10:00:30.000+00:00', lat: 24.714 }),
       forwarded({ ts: '2026-12-14T10:01:00.000+00:00', lat: 24.715 }),
