@@ -193,7 +193,9 @@ export class DevicesService {
    * delete has nothing to say beyond whether it worked.
    */
   async remove(id: string) {
-    await this.prisma.device.delete({ where: { id } });
+    // A delete of a row that is already gone is a 404, not a 500: the caller asked about a device that
+    // does not exist, and saying so is the only honest answer.
+    await this.prisma.device.delete({ where: { id } }).catch((error: unknown) => mapPrismaError(error, { notFound: 'device not found' }));
   }
 
   /**
@@ -219,7 +221,7 @@ export class DevicesService {
     });
     if (!device) throw new BadRequestException('device not found');
 
-    const [firstLive, firstReplayed, lastLive, firstFix, liveFix] = await Promise.all([
+    const [firstLive, firstReplayed, lastLive, firstFix, liveFix, replayFix, unknownFix] = await Promise.all([
       // The origin is stored by the writer, not inferred from the times: a replayed position two
       // minutes old and a live device reporting now are identical in every column.
       this.prisma.$queryRaw<{ received_at: Date }[]>`
@@ -242,10 +244,24 @@ export class DevicesService {
         orderBy: { receivedAt: 'asc' },
         select: { receivedAt: true, ts: true, lat: true, lon: true },
       }),
+      // The first fix a live connection delivered, in the order the connections happened - not in the
+      // order the rows reached us. A row replay stored at 10:00 and the device confirmed at 12:00 has
+      // one receive time and one live confirmation time, and only the second one answers "when did the
+      // device report a fix". Ordering by `received_at` here answered 10:00.
       this.prisma.position.findFirst({
         where: { deviceId: id, gpsValid: true, liveReceivedAt: { not: null } },
-        orderBy: { receivedAt: 'asc' },
+        orderBy: { liveReceivedAt: 'asc' },
         select: { receivedAt: true, ts: true, lat: true, lon: true, liveReceivedAt: true },
+      }),
+      this.prisma.position.findFirst({
+        where: { deviceId: id, gpsValid: true, recordSource: 'replay' },
+        orderBy: { receivedAt: 'asc' },
+        select: { receivedAt: true },
+      }),
+      this.prisma.position.findFirst({
+        where: { deviceId: id, gpsValid: true, recordSource: 'unknown' },
+        orderBy: { receivedAt: 'asc' },
+        select: { receivedAt: true },
       }),
     ]);
 
@@ -263,12 +279,19 @@ export class DevicesService {
       lastReceivedAt: lastLive[0]?.received_at ?? null,
       /** The first valid fix from a live connection: the device's own time, and when it reached us. */
       firstFixAt: liveFix?.ts ?? null,
-      firstFixReceivedAt: liveFix?.receivedAt ?? null,
+      /** When that fix's live connection happened. Never the moment replay stored the row. */
+      firstFixReceivedAt: liveFix?.liveReceivedAt ?? null,
       firstFix: liveFix ? { lat: liveFix.lat, lon: liveFix.lon } : null,
       /** Activation is complete when a live connection delivered a valid fix. */
       hasValidFix: Boolean(liveFix),
       /** A valid fix exists in the history, but only replay wrote it: the device itself has not reported. */
-      hasHistoricalFixOnly: Boolean(firstFix) && !liveFix,
+      hasHistoricalFixOnly: Boolean(replayFix) && !liveFix,
+      /**
+       * A valid fix exists, but its origin was never recorded - a row from before positions carried one.
+       * That is not the same claim as replay: nobody knows where it came from, so the screen must not
+       * say replay did it.
+       */
+      hasUnprovenFixOnly: Boolean(unknownFix) && !liveFix && !replayFix,
       /** Seconds between registration and now: the number the waiting states use. */
       secondsSinceRegistration: Math.round((Date.now() - device.createdAt.getTime()) / 1000),
     };

@@ -77,17 +77,22 @@ export interface FirstContact {
   lastSeenAt: string | null;
   /** Any record at all, live or replayed. */
   firstReceivedAt: string | null;
-  /** The first record that arrived close to its own fix time: proof the device was connected. */
+  /** The first record a live connection delivered: proof the device was connected. */
   firstLiveReceivedAt: string | null;
-  /** The first record that arrived long after its fix time: replay or backfill, not a connection. */
+  /** The first record replay wrote: recovered history, not a connection. */
   firstReplayedReceivedAt: string | null;
   /** True when a live connection delivered a valid fix: the activation is complete. */
   hasValidFix: boolean;
   /** A valid fix exists, but only replay wrote it: the device itself has not reported yet. */
   hasHistoricalFixOnly: boolean;
+  /**
+   * A valid fix exists, but its origin was never recorded - it predates the column that says where a
+   * position came from. Not the same claim as replay: nobody knows, so the screen says so.
+   */
+  hasUnprovenFixOnly: boolean;
   /** When the most recent record reached us: what "connected now" means. */
   lastReceivedAt: string | null;
-  /** The first valid fix in the device's own time, and when that fix reached us. */
+  /** The first valid fix in the device's own time, and when its live connection delivered it. */
   firstFixAt: string | null;
   firstFixReceivedAt: string | null;
   firstFix: { lat: number; lon: number } | null;

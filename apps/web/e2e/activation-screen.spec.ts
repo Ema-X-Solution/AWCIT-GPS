@@ -56,7 +56,7 @@ const CATALOG = {
  * The server's answer, mutable so a test can make the device connect late. The three waiting phases
  * are decided by the server's own clock, not by the browser.
  */
-let contact: { seconds: number; live: string | null; replayed: string | null; fix: { at: string; lat: number; lon: number } | null } = {
+let contact: { seconds: number; live: string | null; replayed: string | null; fix: { at: string; lat: number; lon: number } | null; unproven?: boolean } = {
   seconds: 60, live: null, replayed: null, fix: null,
 };
 const firstContact = () => ({
@@ -71,7 +71,9 @@ const firstContact = () => ({
   firstFixReceivedAt: contact.fix?.at ?? null,
   firstFix: contact.fix ? { lat: contact.fix.lat, lon: contact.fix.lon } : null,
   hasValidFix: Boolean(contact.fix) && Boolean(contact.live),
-  hasHistoricalFixOnly: Boolean(contact.fix) && !contact.live,
+  // Replay is a fact the server records; an older row of unknown origin is a different claim.
+  hasHistoricalFixOnly: Boolean(contact.fix) && !contact.live && Boolean(contact.replayed),
+  hasUnprovenFixOnly: Boolean(contact.fix) && !contact.live && !contact.replayed && Boolean(contact.unproven),
   secondsSinceRegistration: contact.seconds,
 });
 
@@ -265,6 +267,25 @@ test('a device that connects after fifteen minutes still shows as connected', as
   contact = { seconds: 960, live: new Date().toISOString(), replayed: null, fix: { at: new Date().toISOString(), lat: 31.2, lon: 29.9 } };
   await expect(page.getByTestId('activation-first-contact')).toContainText(/أول اتصال|First connection/, { timeout: 40_000 });
   await expect(page.getByTestId('activation-first-fix')).toContainText(/أول GPS صالح|First valid GPS fix/);
+});
+
+test('a fix of unknown origin is not reported as a replay', async ({ page }) => {
+  await stubApi(page);
+  // A row from before positions carried an origin: nobody can say whether a connection or replay
+  // wrote it, so the screen must not claim either.
+  contact = { seconds: 120, live: null, replayed: null, fix: { at: new Date(Date.now() - 86_400_000).toISOString(), lat: 31.2, lon: 29.9 }, unproven: true };
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000888');
+  await page.getByTestId('activation-save').click();
+
+  await expect(page.getByTestId('activation-unproven-only')).toBeVisible();
+  // It says the origin is unknown; it does not claim replay wrote the fix.
+  await expect(page.getByTestId('activation-unproven-only')).not.toContainText(/جاية من Replay|replay wrote it|来自回放|रीप्ले से आया/);
+  // And the replay sentence is not shown for it.
+  await expect(page.getByTestId('activation-historical-only')).toHaveCount(0);
 });
 
 test('a replayed record is not reported as a live connection', async ({ page }) => {

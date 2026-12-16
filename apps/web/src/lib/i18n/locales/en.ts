@@ -168,6 +168,7 @@ export const en: Strings = {
     apnPasswordHint: 'Stored encrypted and never returned by any API.',
     replayedOnly: 'Replayed records arrived - not proof of a live connection',
     historicalFixOnly: 'There is a valid fix in the history, but replay wrote it - the device itself has not reported',
+    unprovenFixOnly: 'There is a valid fix in the history from before we recorded where a position came from, so it is not known whether a live connection delivered it - the device itself has not reported',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   trips: {

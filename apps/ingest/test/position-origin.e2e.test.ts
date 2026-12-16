@@ -316,6 +316,8 @@ run('where a position came from', () => {
     expect(stored[0].liveReceivedAt).not.toBeNull();
     // The row keeps the moment it first reached us: a later confirmation is not a new arrival.
     expect(stored[0].receivedAt.toISOString()).toBe(afterReplay[0].receivedAt.toISOString());
+    // The live confirmation is a later, separate fact - the one the activation screen reports.
+    expect(stored[0].liveReceivedAt!.getTime()).toBeGreaterThan(stored[0].receivedAt.getTime());
     // The receipt was written by the replay and is not duplicated by the live write.
     expect(await receipts(IMEIS.replayThenLive)).toBe(1);
     expect(stored.filter((r) => r.gpsValid && r.liveReceivedAt !== null)).toHaveLength(1);

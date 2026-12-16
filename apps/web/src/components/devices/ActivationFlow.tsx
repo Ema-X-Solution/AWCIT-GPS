@@ -406,10 +406,16 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
                   : t.activation.phaseStalled}
             </p>
           )}
-          {/* A historical fix written only by replay is not the device reporting: say so plainly. */}
+          {/* A historical fix the device did not deliver is not the device reporting: say so plainly,
+              and say which history it is. Replay is a fact; an older row is an unknown. */}
           {contact?.hasHistoricalFixOnly && (
             <p className="text-[11.5px] font-semibold text-ink-dim" data-testid="activation-historical-only">
               {t.activation.historicalFixOnly}
+            </p>
+          )}
+          {contact?.hasUnprovenFixOnly && (
+            <p className="text-[11.5px] font-semibold text-ink-dim" data-testid="activation-unproven-only">
+              {t.activation.unprovenFixOnly}
             </p>
           )}
           {contactState(contact) === 'live-no-fix' && (

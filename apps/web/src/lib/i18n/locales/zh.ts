@@ -168,6 +168,7 @@ export const zh: Strings = {
     apnPasswordHint: '加密存储，任何 API 都不会返回。',
     replayedOnly: '收到了回放记录 - 不能证明设备在线',
     historicalFixOnly: '历史中有有效定位，但来自回放 - 设备本身尚未上报',
+    unprovenFixOnly: '历史中有有效定位，但它早于我们记录位置来源的时间，无法确认是否来自实时连接 - 设备本身尚未上报',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
   trips: {
