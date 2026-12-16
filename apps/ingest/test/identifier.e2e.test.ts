@@ -63,9 +63,12 @@ run('device identifiers', () => {
     const stale = await prisma.device.findMany({ where: { imei: { in: all } }, select: { id: true } });
     await prisma.position.deleteMany({ where: { deviceId: { in: stale.map((d) => d.id) } } });
     await prisma.device.deleteMany({ where: { imei: { in: all } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Identifier truck' } });
     // Created the way the API creates one: the device row and the identifier row it is looked up by.
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
+    let vehicleCount = 0;
     const make = async (imei: string, extra: Record<string, unknown> = {}) => {
+      vehicleCount += 1;
+      const vehicle = await prisma.vehicle.create({ data: { name: `Identifier truck ${vehicleCount}` } });
       const d = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', ...extra } });
       const type = /^[0-9]{15}$/.test(imei) ? 'imei' : 'serial';
       await prisma.deviceIdentifier.create({
@@ -89,7 +92,7 @@ run('device identifiers', () => {
     await app?.close();
     await prisma.position.deleteMany({ where: { deviceId: { in: Object.values(ids) } } });
     await prisma.device.deleteMany({ where: { imei: { in: all } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Identifier truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Identifier truck' } } });
     await prisma.$disconnect();
   });
 
