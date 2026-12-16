@@ -687,9 +687,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               where: {
                 deviceId: device.id,
                 window,
-                // Only this pass's own row: a later pass owns the row now, and an earlier pass finishing
-                // must not clear its point or claim the window complete.
-                windowTo: winTo,
+                // The row must not belong to a later pass, and that is the whole condition: a pass that
+                // resumed an earlier pass's point and finished the window in one page never wrote a page,
+                // so its own marker is not on the row yet. Requiring equality here would leave such a
+                // window unfinished forever. A pass older than the row is still refused.
+                windowTo: { lte: winTo },
                 afterServerTime: { gte: winFrom, lte: winTo },
               },
               data: {
