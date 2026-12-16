@@ -7,6 +7,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.PUBLISHED_DEVICE_PORTS = '5027,5023';
@@ -46,7 +47,13 @@ run('protocol operational enforcement', () => {
     await prisma.user.deleteMany({ where: { email: ADMIN } });
     await prisma.user.create({ data: { email: ADMIN, passwordHash: await hashPassword('pw-123456'), role: 'admin' } });
     const { AppModule } = await import('../src/app.module');
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const mod = await Test.createTestingModule({ imports: [AppModule] })
+      // The listener probe is the one thing these suites cannot provide: it measures a real port, and
+      // the port a protocol is published on is not open in a test. It is stubbed here and tested on
+      // its own, against a real socket, in listener-probe.test.ts.
+      .overrideProvider(ListenerProbe)
+      .useValue({ probe: async () => true })
+      .compile();
     app = mod.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.useWebSocketAdapter(new WsAdapter(app));
@@ -121,4 +128,22 @@ run('protocol operational enforcement', () => {
     const made = await register().expect(201);
     createdDevices.push(made.body.id);
   });
-});
+
+  it('reports the five readiness facts separately instead of one switch', async () => {
+    type Row = {
+      id: string;
+      readiness: { configured: boolean; published: boolean; listenerHealthy: boolean; operationalStatus: string; receivable: boolean };
+    };
+    const rows = (await request(app.getHttpServer()).get('/protocol-activation').set(admin).expect(200)).body as Row[];
+    const gt06 = rows.find((r) => r.id === 'gt06')!;
+    expect(gt06.readiness).toEqual({
+      // This deployment names the ports it publishes, and 5023 is one of them. The probe is stubbed
+      // healthy here and tested against a real socket in listener-probe.test.ts.
+      configured: true,
+      published: true,
+      listenerHealthy: true,
+      operationalStatus: 'active',
+      receivable: true,
+    });
+  });
+})

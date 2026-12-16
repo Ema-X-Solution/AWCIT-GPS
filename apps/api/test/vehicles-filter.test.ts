@@ -125,15 +125,20 @@ describe('buildVehicleWhere: the rest of the filter', () => {
 });
 
 describe('buildVehicleOrder', () => {
+  // The chosen column first, then the tiebreakers that make the list a stable sequence: without them
+  // two vehicles with the same name come back in whatever order the database reads them, and a page
+  // boundary can show one of them twice and the other never.
+  const TIES = [{ createdAt: 'asc' }, { id: 'asc' }];
+
   test('defaults to name ascending, the order the list always had', () => {
-    expect(buildVehicleOrder()).toEqual({ name: 'asc' });
-    expect(buildVehicleOrder('unknown', 'desc')).toEqual({ name: 'desc' });
+    expect(buildVehicleOrder()).toEqual([{ name: 'asc' }, ...TIES]);
+    expect(buildVehicleOrder('unknown', 'desc')).toEqual([{ name: 'desc' }, ...TIES]);
   });
 
   test('maps the sortable columns', () => {
-    expect(buildVehicleOrder('lastSeen', 'desc')).toEqual({ lastPositionAt: 'desc' });
-    expect(buildVehicleOrder('speedKmh')).toEqual({ lastSpeedKmh: 'asc' });
-    expect(buildVehicleOrder('group', 'asc')).toEqual({ group: { name: 'asc' } });
-    expect(buildVehicleOrder('plate', 'desc')).toEqual({ plate: 'desc' });
+    expect(buildVehicleOrder('lastSeen', 'desc')).toEqual([{ lastPositionAt: 'desc' }, ...TIES]);
+    expect(buildVehicleOrder('speedKmh')).toEqual([{ lastSpeedKmh: 'asc' }, ...TIES]);
+    expect(buildVehicleOrder('group', 'asc')).toEqual([{ group: { name: 'asc' } }, ...TIES]);
+    expect(buildVehicleOrder('plate', 'desc')).toEqual([{ plate: 'desc' }, ...TIES]);
   });
 });

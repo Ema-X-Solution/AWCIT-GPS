@@ -63,16 +63,23 @@ export function buildVehicleWhere(
 export function buildVehicleOrder(
   sort?: string,
   dir?: 'asc' | 'desc',
-): Prisma.VehicleOrderByWithRelationInput {
+): Prisma.VehicleOrderByWithRelationInput[] {
   const direction = dir ?? 'asc';
-  switch (sort) {
-    case 'plate': return { plate: direction };
-    case 'speedKmh': return { lastSpeedKmh: direction };
-    case 'lastSeen': return { lastPositionAt: direction };
-    case 'simExpires': return { simExpiresAt: direction };
-    case 'group': return { group: { name: direction } };
-    default: return { name: direction };
-  }
+  const primary: Prisma.VehicleOrderByWithRelationInput = (() => {
+    switch (sort) {
+      case 'plate': return { plate: direction };
+      case 'speedKmh': return { lastSpeedKmh: direction };
+      case 'lastSeen': return { lastPositionAt: direction };
+      case 'simExpires': return { simExpiresAt: direction };
+      case 'group': return { group: { name: direction } };
+      default: return { name: direction };
+    }
+  })();
+  // A sort key is not a total order: two vehicles with the same name (or the same speed, or the same
+  // missing plate) come back in whatever order the database happens to read them, which changes as
+  // rows are inserted and deleted. That is not only a flaky test: with pagination it is a vehicle
+  // appearing on two pages or on none. The tiebreakers make every list a stable sequence.
+  return [primary, { createdAt: 'asc' }, { id: 'asc' }];
 }
 
 export const SORT_KEYS = TABLE_SORTS;

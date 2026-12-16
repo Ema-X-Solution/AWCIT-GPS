@@ -7,9 +7,10 @@ import { ProtocolsController } from './protocols.controller';
 import { ProtocolActivationController } from './protocol-activation.controller';
 import { ProtocolActivationService } from './protocol-activation.service';
 import { ProtocolStatusReader } from './protocol-status.service';
+import { ListenerProbe } from './listener-probe';
 
 @Module({
-  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService, ProtocolStatusReader],
+  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService, ProtocolStatusReader, ListenerProbe],
   exports: [ProtocolStatusReader],
   controllers: [DevicesController, ProtocolsController, DeviceCatalogController, ProtocolActivationController],
 })

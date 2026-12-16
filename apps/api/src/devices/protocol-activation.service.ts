@@ -3,6 +3,7 @@ import { PROTOCOLS, protocolById } from '@awcit/protocols';
 import { PrismaService } from '../common/prisma.service';
 import { apiConfig } from '../config/api.config';
 import { ProtocolStatusReader } from './protocol-status.service';
+import { ListenerProbe } from './listener-probe';
 
 export type OperationalStatus = 'active' | 'suspended';
 
@@ -19,6 +20,22 @@ export interface ActivationView {
   route: string;
   listenerPort: number;
   listenerPublic: boolean;
+  /**
+   * The five facts behind "can a device of this protocol reach us", kept apart instead of collapsed
+   * into one switch. Each has a different owner and a different fix:
+   *   configured  - the deployment names the ports it publishes (an operator's setting)
+   *   published   - this protocol's port is one of them
+   *   listenerHealthy - something actually answers on that port right now (measured, not assumed)
+   *   operationalStatus - the operator's decision for the fleet
+   *   receivable  - all of the above, together: the only state in which a device can report
+   */
+  readiness: {
+    configured: boolean;
+    published: boolean;
+    listenerHealthy: boolean;
+    operationalStatus: OperationalStatus;
+    receivable: boolean;
+  };
   /** Whether this deployment could actually receive a device of this protocol right now. */
   receivable: boolean;
   /** Why not, when it cannot. Shown instead of an activation switch that would do nothing. */
@@ -45,24 +62,63 @@ export class ProtocolActivationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly status: ProtocolStatusReader,
+    private readonly probe: ListenerProbe,
   ) {}
 
-  /** Ports this deployment publishes for device traffic, from configuration, not from the database. */
+  /** Ports this deployment says it publishes, from configuration, not from the database. */
   private publishedPorts(): Set<number> {
     const raw = apiConfig.publishedDevicePorts;
     return new Set(raw.split(',').map((p) => Number(p.trim())).filter((p) => Number.isInteger(p) && p > 0));
   }
 
-  /** Whether a device of this protocol could reach us right now. */
-  receivable(protocolId: string): { ok: boolean; reason: string | null } {
+  /** Whether the deployment names the ports it publishes at all. An unset list is not a ready one. */
+  private configured(): boolean {
+    return this.publishedPorts().size > 0;
+  }
+
+  /**
+   * The readiness facts for one protocol, each measured rather than inferred.
+   *
+   * A list of published ports is a statement of intent: it says nothing about whether a container is
+   * running behind them. So the last fact is a TCP connect, and readiness is refused when it cannot be
+   * proved - never assumed because the configuration looks complete.
+   */
+  async readiness(protocolId: string): Promise<ActivationView['readiness']> {
+    const entry = protocolById(protocolId);
+    const configured = this.configured();
+    const published = Boolean(entry) && this.publishedPorts().has(entry!.listener.port);
+    const listenerHealthy = published ? await this.probe.probe(entry!.listener.port) : false;
+    const row = await this.prisma.protocol.findUnique({
+      where: { id: protocolId },
+      select: { operationalStatus: true },
+    });
+    const operationalStatus = ((row?.operationalStatus as OperationalStatus | undefined) ?? 'suspended') as OperationalStatus;
+    return {
+      configured,
+      published,
+      listenerHealthy,
+      operationalStatus,
+      receivable: configured && published && listenerHealthy && Boolean(entry?.enabled),
+    };
+  }
+
+  /** Whether a device of this protocol could reach us right now, and the reason when it could not. */
+  async receivable(protocolId: string): Promise<{ ok: boolean; reason: string | null }> {
     const entry = protocolById(protocolId);
     if (!entry) return { ok: false, reason: 'this build has no manifest for the protocol' };
     if (!entry.enabled) return { ok: false, reason: `its lifecycle is "${entry.lifecycle}"; nothing may be registered against it` };
-    if (entry.listener.kind === 'tcp' && !this.publishedPorts().has(entry.listener.port)) {
-      return { ok: false, reason: `port ${entry.listener.port} is not published by this deployment` };
+    if (!this.configured()) {
+      return { ok: false, reason: 'this deployment does not name the device ports it publishes (PUBLISHED_DEVICE_PORTS is empty)' };
     }
-    if (entry.listener.kind === 'traccar' && !this.publishedPorts().has(entry.listener.port)) {
-      return { ok: false, reason: `Traccar's port ${entry.listener.port} is not published by this deployment` };
+    if (!this.publishedPorts().has(entry.listener.port)) {
+      return {
+        ok: false,
+        reason: `port ${entry.listener.port} is not published by this deployment` +
+          (entry.listener.kind === 'traccar' ? " (Traccar's port)" : ''),
+      };
+    }
+    if (!(await this.probe.probe(entry.listener.port))) {
+      return { ok: false, reason: `nothing answers on port ${entry.listener.port}, so a device of it could not report` };
     }
     return { ok: true, reason: null };
   }
@@ -91,9 +147,10 @@ export class ProtocolActivationService {
     const models = await this.prisma.deviceModelCatalog.groupBy({ by: ['protocolId'], _count: { _all: true } });
     const modelsByProtocol = new Map(models.map((m) => [m.protocolId, m._count._all]));
 
-    return rows
-      .map((row) => {
-        const reach = this.receivable(row.id);
+    return Promise.all(
+      rows.map(async (row) => {
+        const reach = await this.receivable(row.id);
+        const readiness = await this.readiness(row.id);
         return {
           id: row.id,
           name: row.name,
@@ -105,14 +162,15 @@ export class ProtocolActivationService {
           route: row.defaultRoute,
           listenerPort: row.listenerPort,
           listenerPublic: row.listenerPublic,
+          readiness,
           receivable: reach.ok,
           notReceivableReason: reach.reason,
           models: modelsByProtocol.get(row.id) ?? 0,
           devices: devicesByProtocol.get(row.id) ?? 0,
           lastReceivedAt: lastByProtocol.get(row.id) ?? null,
         };
-      })
-      .sort((a, b) => a.id.localeCompare(b.id));
+      }),
+    ).then((views) => views.sort((a, b) => a.id.localeCompare(b.id)));
   }
 
   /**
@@ -136,7 +194,7 @@ export class ProtocolActivationService {
     if (!entry?.hasOverlay) throw new BadRequestException('this build has no manifest for that protocol');
 
     if (status === 'active') {
-      const reach = this.receivable(protocolId);
+      const reach = await this.receivable(protocolId);
       if (!reach.ok) throw new BadRequestException(`cannot activate: ${reach.reason}`);
     }
     if (row.operationalStatus === status) {

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { ListenerProbe } from '../src/devices/listener-probe';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 // The deployment in this test publishes only the Teltonika port: activating a protocol whose port is
@@ -66,7 +67,13 @@ run('protocol activation', () => {
     await prisma.user.create({ data: { email: VIEWER, passwordHash: await hashPassword('pw-123456'), role: 'viewer' } });
 
     const { AppModule } = await import('../src/app.module');
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const mod = await Test.createTestingModule({ imports: [AppModule] })
+      // The listener probe is the one thing these suites cannot provide: it measures a real port, and
+      // the port a protocol is published on is not open in a test. It is stubbed here and tested on
+      // its own, against a real socket, in listener-probe.test.ts.
+      .overrideProvider(ListenerProbe)
+      .useValue({ probe: async () => true })
+      .compile();
     app = mod.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.useWebSocketAdapter(new WsAdapter(app));
