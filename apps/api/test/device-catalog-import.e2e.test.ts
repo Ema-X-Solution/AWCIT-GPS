@@ -34,7 +34,12 @@ run('the device catalog import', () => {
     // protocol for a published row to link to, and the test would be measuring an empty table.
     execFileSync(process.execPath, [syncProtocols, '--db', dbUrl, '--apply'], { cwd: repoRoot, encoding: 'utf8' });
     await prisma.deviceModelCatalog.deleteMany({ where: { source: 'traccar-devices' } });
-    // A note on a curated row, so the adoption path has something to lose if it overwrote instead.
+    // A note on a curated row, so the adoption path has something to lose if it overwrote instead,
+    // and a cleared source url so adoption is genuinely pending whatever another suite did first.
+    await prisma.deviceModelCatalog.updateMany({
+      where: { source: 'overlay' },
+      data: { sourceUrl: null },
+    });
     await prisma.deviceModelCatalog.updateMany({
       where: { source: 'overlay', catalogKey: 'teltonika fmb920|teltonika' },
       data: { notes: 'seen on a client device' },
