@@ -1,0 +1,17 @@
+{
+  "id": "gt06",
+  "name": "Concox GT06",
+  "manufacturer": "Concox",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5023,
+  "public": true,
+  "identifierType": "imei",
+  "lifecycle": "tested",
+  "models": [
+    { "manufacturer": "Concox", "model": "GT06N" },
+    { "manufacturer": "Concox", "model": "GT06E" },
+    { "manufacturer": "Concox", "model": "GT02" }
+  ],
+  "notes": "Decoded by Traccar 6.18.1 on 5023 and forwarded to us. Exercised end to end on the isolated environment and by the simulator. The live check that the client's own GT06 device still reports through the gateway after the migration is still open (docs/PROTOCOL-ROUTING-ACCEPTANCE.md §2), which is why this is tested rather than verified."
+}

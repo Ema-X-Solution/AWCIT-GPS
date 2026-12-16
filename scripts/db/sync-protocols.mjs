@@ -62,6 +62,12 @@ const hashFields = (f) =>
     )
     .digest('hex');
 
+/**
+ * The technical fields this script owns. `operational_status` and its audit columns are deliberately
+ * absent: they are an operator's decision, and a release that reset them would switch a protocol back
+ * on (or off) behind the person who decided. The hash below covers exactly this list, so a row whose
+ * operational status was changed by hand is not reported as drift either.
+ */
 /** The registry entry as the table stores it. */
 const wantOf = (p) => ({
   name: p.name,

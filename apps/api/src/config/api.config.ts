@@ -25,6 +25,13 @@ export const apiConfig = {
    * Empty means "the host the operator is on", which is what awcit.tech is today.
    */
   deviceEndpointHost: (process.env.DEVICE_ENDPOINT_HOST ?? '').trim(),
+  /**
+   * The device ports this deployment actually publishes, comma separated.
+   *
+   * Read from configuration, never from the database: whether a port is open is a fact about the host,
+   * and a protocol may not be activated on the strength of a row that says it is.
+   */
+  publishedDevicePorts: (process.env.PUBLISHED_DEVICE_PORTS ?? '5023,5027').trim(),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };
