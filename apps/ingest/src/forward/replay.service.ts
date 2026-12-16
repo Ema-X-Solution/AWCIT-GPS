@@ -746,7 +746,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           `(${result.late} late), stored ${result.stored}, duplicate ${result.duplicate}, ` +
           `receipts written ${result.receiptsWritten}, remaining known ${result.remainingKnown}, ` +
           `pages ${result.pages}, windows ${result.windows}, ` +
-          `cap reached ${result.capReached}, rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB`,
+          `cap reached ${result.capReached}, rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
+          // The counts are what this pass could see. A walk that stopped on the page cap or on the
+          // allowance has not looked at the rest of its window, so "missing 0" here says nothing about
+          // rows this pass never read - say so in the same line, not only in the per-device warning.
+          (result.capReached > 0 || result.remainingKnown > 0
+            ? `; sweep incomplete: ${result.capReached} window(s) stopped at the page cap, ` +
+              `${result.remainingKnown} row(s) left behind the point - missing is not proof the window is clean`
+            : ''),
       );
     }
     this.lastSweep = { at: now.toISOString(), swept: result.swept, missing: result.missing, late: result.late, stored: result.stored };
