@@ -50,6 +50,13 @@ services:
     command: ["npm", "run", "db:migrate"]
     depends_on: { db: { condition: service_healthy } }
 
+  # The release's own projection, exactly as the deploy runs it: the protocols table is what the
+  # readiness screen reads, and an empty table is an unprovisioned deployment, not a ready one.
+  sync:
+    <<: *app
+    command: ["node", "scripts/db/sync-protocols.mjs", "--apply"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
   # The first admin, so the readiness endpoints can be called from inside the network.
   seed:
     <<: *app
@@ -58,7 +65,7 @@ services:
       <<: *app-env
       ADMIN_EMAIL: lab-admin@awcit.test
       ADMIN_PASSWORD: ${LAB_ADMIN_PASSWORD:-lab-only-password}
-    depends_on: { migrate: { condition: service_completed_successfully } }
+    depends_on: { sync: { condition: service_completed_successfully } }
 
   ingest:
     <<: *app
