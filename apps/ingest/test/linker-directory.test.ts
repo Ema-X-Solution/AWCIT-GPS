@@ -48,7 +48,7 @@ function harness(options: {
     },
   };
   const directory = { enabled: true, findIds: options.directory ?? (async () => new Map<string, number>()) };
-  const linker = new DeviceLinker(devices as never, client as never, directory as never);
+  const linker = new DeviceLinker(devices as never, client as never, directory as never, { isActive: async () => ({ active: true, reason: null }) } as never);
   return { linker, attempts, creates, remembered };
 }
 
