@@ -64,13 +64,21 @@ describe('a forwarded position, by device family', () => {
       fuelLevelPct: 41,
       driverId: 'D-77',
       vin: 'JT1234567890',
+      // The identity inputs, recorded so a stored row can rebuild its own fingerprint.
+      v2IdentityAttributes: JSON.stringify({ ignition: true }),
     });
   });
 
   it('a family that reports none of it keeps its own keys under raw, and no battery at all', () => {
     const record = first({ sat: 5, alarm: 'sos', input: 3 });
     expect(record.fingerprint).toBe('v2:2d78d80a54ed9960d172cb33e15684e7df478e26ce02ab4b1bbbec9a5951bc9e');
-    expect(record.position.attributes).toEqual({ 'raw.alarm': 'sos', 'raw.input': 3 });
+    expect(record.position.attributes).toEqual({
+      // No identity attribute was reported, so the recorded map is empty - and still recorded, because
+      // "this record had no identity inputs" is itself the fact the rebuild needs.
+      v2IdentityAttributes: '{}',
+      'raw.alarm': 'sos',
+      'raw.input': 3,
+    });
     // Absent, not zero: a device that never reported a battery level must not look like 0%.
     expect(record.position.attributes.batteryLevelPct).toBeUndefined();
   });

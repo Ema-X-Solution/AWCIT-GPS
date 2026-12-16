@@ -7,7 +7,6 @@ import {
   reportedBoolean,
   reportedNumber,
   reportedString,
-  identityAttributes,
   resolveFix,
   V2_IDENTITY_ATTRIBUTES_KEY,
 } from '@awcit/core';
@@ -177,7 +176,7 @@ export function toForwardRecord(
   // The identity inputs are recorded on the row under a reserved key, so the stored fingerprint can
   // always be rebuilt from the row itself. It is not an attribute of the device: it is written here,
   // and nothing that arrives from a device can set or change it.
-  const attributes: Record<string, AttributeValue> = { ...identity, [V2_IDENTITY_ATTRIBUTES_KEY]: identityAttributes(identity) };
+  const attributes: Record<string, AttributeValue> = { ...identity, [V2_IDENTITY_ATTRIBUTES_KEY]: JSON.stringify(identity) };
   const motion = reportedBoolean(raw.motion);
   if (motion !== undefined) attributes.movement = motion;
   const gsm = reportedNumber(raw.rssi);
