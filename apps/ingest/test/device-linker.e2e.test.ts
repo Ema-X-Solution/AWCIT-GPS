@@ -40,8 +40,9 @@ run('linking devices to Traccar at registration', () => {
     const ids = (await prisma.device.findMany({ where: { imei: { in: [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY] } }, select: { id: true } })).map((d) => d.id);
     await prisma.position.deleteMany({ where: { deviceId: { in: ids } } });
     await prisma.device.deleteMany({ where: { imei: { in: [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY] } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Linker truck' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     for (const imei of [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY]) {
+      const vehicle = await prisma.vehicle.create({ data: { name: `Linker truck ${imei}` } });
       await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway' } });
     }
 
@@ -85,7 +86,7 @@ run('linking devices to Traccar at registration', () => {
     const ids = (await prisma.device.findMany({ where: { imei: { in: [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY] } }, select: { id: true } })).map((d) => d.id);
     await prisma.position.deleteMany({ where: { deviceId: { in: ids } } });
     await prisma.device.deleteMany({ where: { imei: { in: [LINKED, ALREADY_THERE, FAILING, IN_DIRECTORY] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Linker truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Linker truck' } } });
     await prisma.$disconnect();
   });
 

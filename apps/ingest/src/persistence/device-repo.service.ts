@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { inferIdentifierType, normalizeDeviceIdentifier } from '@awcit/core';
 import { PrismaService } from './prisma.service';
 
 export interface KnownDevice {
@@ -60,8 +61,16 @@ export class DeviceRepo {
   async findByIdentifier(raw: string): Promise<KnownDevice | null> {
     const value = raw.trim();
     if (value === '') return null;
+    // The same normalization the identifier row was written with, from the type the value implies:
+    // 15 digits is an IMEI and is keyed by its digits, anything else is a serial and is keyed as text.
+    const type = inferIdentifierType(value);
+    const normalized = normalizeDeviceIdentifier(type, value);
     const digits = value.replace(/[^0-9]/g, '');
     const upper = value.replace(/\s+/g, '').toUpperCase();
+    // Only a value that is already all digits may be matched by its digits. A serial such as
+    // SN-000123 strips to 000123, and that is another device's own identifier: matching it would put a
+    // record on a device the record never named.
+    const digitsMatch = type === 'imei';
     const rows = await this.prisma.$queryRaw<KnownDevice[]>`
       SELECT d.id, d.imei, d.vehicle_id AS "vehicleId", d.enabled, d.route, d.protocol,
              d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId"
@@ -72,8 +81,24 @@ export class DeviceRepo {
                SELECT 1 FROM device_identifiers i
                 WHERE i.device_id = d.id
                   AND i.retired_at IS NULL
-                  AND (i.value = ${value} OR i.normalized = ${digits} OR i.normalized = ${upper}))
-       ORDER BY (d.imei = ${value}) DESC
+                  AND (i.value = ${value} OR i.normalized = ${normalized}
+                       OR (${digitsMatch} AND i.normalized = ${digits}) OR i.normalized = ${upper}))
+       -- The digits-only form is the loosest match there is: a serial like SN-000123 strips to 000123,
+       -- which is another device's own identifier. Ranking the matches keeps that fallback from
+       -- answering for a device the record never named - the ordering used to be a tie between the two,
+       -- so which device a lookup found depended on the order PostgreSQL happened to return.
+       ORDER BY
+         CASE
+           WHEN d.imei = ${value} THEN 0
+           WHEN EXISTS (
+                 SELECT 1 FROM device_identifiers i
+                  WHERE i.device_id = d.id
+                    AND i.retired_at IS NULL
+                    AND (i.value = ${value} OR i.normalized = ${normalized} OR i.normalized = ${upper})) THEN 1
+           WHEN upper(d.imei) = ${upper} THEN 2
+           ELSE 3
+         END,
+         d.created_at
        LIMIT 1`;
     return rows[0] ?? null;
   }

@@ -50,7 +50,11 @@ export class PositionWriter {
    * refused rather than stored, because a write path that can produce one has stopped telling a proof
    * from an assumption.
    */
-  async save(device: KnownDevice, records: IngestRecord[]): Promise<{ inserted: number; receipts: number }> {
+  async save(
+    device: KnownDevice,
+    records: IngestRecord[],
+    origin: 'live' | 'replay' = 'live',
+  ): Promise<{ inserted: number; receipts: number }> {
     if (records.length === 0) return { inserted: 0, receipts: 0 };
     for (const record of records) {
       if (isUnverifiedFingerprint(record.fingerprint)) {
@@ -92,6 +96,11 @@ export class PositionWriter {
         // 0026, which is why a row with two different times could not be explained later.
         deviceTime: p.deviceTime ?? p.timestamp,
         traccarPositionId: p.traccarPositionId ?? null,
+        // Which path wrote this row, and - for a live one - when the connection delivered it. The
+        // column has a default, and a default is what a missing value silently becomes: a replayed
+        // position stored as `live` is a device that never called, reported as connected.
+        recordSource: origin,
+        liveReceivedAt: origin === 'live' ? new Date() : null,
       })),
     })];
     let receiptIndex = -1;
@@ -115,6 +124,14 @@ export class PositionWriter {
     // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
     const enrichFrom = statements.length;
     for (const e of enrich) statements.push((tx) => this.mergeAttributes(tx, device, e.ts, e.fingerprint, e.attributes));
+    // A record the live connection delivered that replay had already stored is a duplicate of a row
+    // that exists - and that row still says replay. The device did connect, and the row is the only
+    // place that fact can live: without this the live proof would be dropped precisely in the case
+    // that needs it most, a device whose history was recovered before it called. The confirmation is
+    // added, never the reverse: a replay of a row a device delivered leaves it live.
+    if (origin === 'live') {
+      for (const e of enrich) statements.push((tx) => this.markLive(tx, device, e.ts, e.fingerprint));
+    }
     // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
     // rows another writer stored first. The last one used to run after the commit, which left a window:
     // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
@@ -126,7 +143,7 @@ export class PositionWriter {
       // row this batch just inserted the statement changes nothing (the attributes are already there);
       // for a row another writer holds it waits on that writer's lock and then fills the keys the row
       // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
-      for (const p of fresh) await this.upsertAndMerge(tx, device, p);
+      for (const p of fresh) await this.upsertAndMerge(tx, device, p, origin);
       // The receipts actually inserted, from the statement's own result: `skipDuplicates` means a
       // receipt another writer already wrote is not counted again, so this is the proof count and not
       // the number of records that were sent.
@@ -148,17 +165,26 @@ export class PositionWriter {
     tx: Prisma.TransactionClient,
     device: KnownDevice,
     p: IngestRecord,
+    origin: 'live' | 'replay' = 'live',
   ): Prisma.PrismaPromise<number> {
     const attributes = JSON.stringify(p.attributes);
     return tx.$executeRaw`
       INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
-                             gps_valid, attributes, fingerprint, device_time, traccar_position_id)
+                             gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source,
+                             live_received_at)
       VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
               ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
               ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
-              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null})
+              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin},
+              ${origin === 'live' ? new Date() : null})
       ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
-         SET attributes = EXCLUDED.attributes || positions.attributes
+         SET record_source = CASE
+                               WHEN positions.record_source = 'live' OR EXCLUDED.record_source = 'live' THEN 'live'
+                               WHEN positions.record_source = 'replay' OR EXCLUDED.record_source = 'replay' THEN 'replay'
+                               ELSE positions.record_source
+                             END,
+             live_received_at = COALESCE(positions.live_received_at, EXCLUDED.live_received_at),
+             attributes = EXCLUDED.attributes || positions.attributes
                           || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
                                   THEN '{}'::jsonb
                                   WHEN positions.fingerprint LIKE 'v2:%'
@@ -191,6 +217,26 @@ export class PositionWriter {
                                   WHEN fingerprint LIKE 'v2:%' OR fingerprint LIKE 'unverified:%'
                                   THEN '{}'::jsonb
                                   ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, attributes) END
+       WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
+  }
+
+  /**
+   * Records that a live connection delivered a row replay had already stored.
+   *
+   * `live_received_at` keeps the first moment a live connection proved the row, so a second
+   * confirmation cannot move it; `received_at` is left alone, because the row did arrive when it
+   * arrived and a later confirmation is not a new arrival.
+   */
+  private markLive(
+    db: Prisma.TransactionClient,
+    device: KnownDevice,
+    ts: Date,
+    fingerprint: string,
+  ): Prisma.PrismaPromise<number> {
+    return db.$executeRaw`
+      UPDATE positions
+         SET record_source = 'live',
+             live_received_at = COALESCE(live_received_at, ${new Date()})
        WHERE device_id = ${device.id}::uuid AND ts = ${ts} AND fingerprint = ${fingerprint}`;
   }
 

@@ -17,6 +17,11 @@ const PADDED = '000123';
 const BARE = '123';
 /** A device paired with one Traccar identifier that then reports under another. */
 const PAIRED = '869200000000009';
+/**
+ * A device registered under digits only. A serial that strips to the same digits and is not registered
+ * must never resolve to it.
+ */
+const NUMERIC = '000777';
 
 function forwarded(uniqueId: string, lat = 24.7139022, ts = '2026-12-14T11:00:00.000+00:00', deviceId = 31) {
   return {
@@ -45,7 +50,7 @@ run('device identifiers', () => {
   let base: string;
   let repo: DeviceRepo;
   const ids: Record<string, string> = {};
-  const all = [SERIAL, PADDED, BARE, PAIRED];
+  const all = [SERIAL, PADDED, BARE, PAIRED, NUMERIC];
 
   const post = (body: unknown): Promise<Response> =>
     fetch(`${base}/ingest/forward`, {
@@ -63,9 +68,12 @@ run('device identifiers', () => {
     const stale = await prisma.device.findMany({ where: { imei: { in: all } }, select: { id: true } });
     await prisma.position.deleteMany({ where: { deviceId: { in: stale.map((d) => d.id) } } });
     await prisma.device.deleteMany({ where: { imei: { in: all } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Identifier truck' } });
     // Created the way the API creates one: the device row and the identifier row it is looked up by.
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
+    let vehicleCount = 0;
     const make = async (imei: string, extra: Record<string, unknown> = {}) => {
+      vehicleCount += 1;
+      const vehicle = await prisma.vehicle.create({ data: { name: `Identifier truck ${vehicleCount}` } });
       const d = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06', ...extra } });
       const type = /^[0-9]{15}$/.test(imei) ? 'imei' : 'serial';
       await prisma.deviceIdentifier.create({
@@ -78,6 +86,7 @@ run('device identifiers', () => {
     await make(PADDED);
     await make(BARE);
     await make(PAIRED, { traccarUniqueId: '869200000000008' });
+    await make(NUMERIC);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = await moduleRef.init();
@@ -89,7 +98,7 @@ run('device identifiers', () => {
     await app?.close();
     await prisma.position.deleteMany({ where: { deviceId: { in: Object.values(ids) } } });
     await prisma.device.deleteMany({ where: { imei: { in: all } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Identifier truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Identifier truck' } } });
     await prisma.$disconnect();
   });
 
@@ -105,6 +114,21 @@ run('device identifiers', () => {
     expect(ids[PADDED]).not.toBe(ids[BARE]);
     expect((await repo.findByIdentifier(PADDED))?.id).toBe(ids[PADDED]);
     expect((await repo.findByIdentifier(BARE))?.id).toBe(ids[BARE]);
+  });
+
+  it('does not answer an unregistered serial with the device registered under its digits', async () => {
+    // SN-000777 is not registered. Its digits are another device's identifier, and matching them would
+    // put a record on a device the record never named.
+    expect(await repo.findByIdentifier('SN-000777')).toBeNull();
+    expect(await repo.findByIdentifier('sn-000777')).toBeNull();
+
+    const res = await post(forwarded('SN-000777', 24.74, undefined, 44));
+    expect(await res.json()).toMatchObject({ received: 1, stored: 0, rejected: 1 });
+    // Nothing landed on the numeric device: no position, and no receipt claiming Traccar's row.
+    expect(await prisma.position.count({ where: { deviceId: ids[NUMERIC] } })).toBe(0);
+    expect(await prisma.traccarReceipt.count({ where: { deviceId: ids[NUMERIC] } })).toBe(0);
+    // Its own identifier still resolves it, so the refusal is about the serial, not about the device.
+    expect((await repo.findByIdentifier(NUMERIC))?.id).toBe(ids[NUMERIC]);
   });
 
   it('stores a forwarded position for a serial identifier', async () => {

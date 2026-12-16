@@ -19,15 +19,26 @@
 
 CATALOG_SYNC_OUT="${CATALOG_SYNC_OUT:-/tmp/awcit-catalog-sync.out}"
 CATALOG_VERIFY_OUT="${CATALOG_VERIFY_OUT:-/tmp/awcit-catalog-verify.out}"
+CATALOG_MODELS_OUT="${CATALOG_MODELS_OUT:-/tmp/awcit-device-catalog.out}"
 
-# Run the projection on the new image, then run it again in report mode and require a clean report.
+# Run the projections on the new image, then run both again and require clean reports.
+#
+# Two projections, in this order: the protocol registry, then the published device catalog, which links
+# its rows to the protocols the first step just wrote. Without the second step the screen ships against
+# whatever the database already held - the six models the registry names by hand - and nothing says so.
 catalog_sync() {
   IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
     -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL" --apply' > "$CATALOG_SYNC_OUT" 2>&1 || return 1
   IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
+    -lc 'node scripts/db/import-device-catalog.mjs --db "$DATABASE_URL" --apply' > "$CATALOG_MODELS_OUT" 2>&1 || return 5
+  IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
     -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL"' > "$CATALOG_VERIFY_OUT" 2>&1 || return 2
   grep -q '"drift": 0' "$CATALOG_VERIFY_OUT" || return 3
   grep -q '"written": 0' "$CATALOG_VERIFY_OUT" || return 4
+  # The import's own check exits non-zero when the database still disagrees with the published list,
+  # so a release cannot call a half-written catalog a success.
+  IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
+    -lc 'node scripts/db/import-device-catalog.mjs --db "$DATABASE_URL" --check' >> "$CATALOG_MODELS_OUT" 2>&1 || return 6
   return 0
 }
 
@@ -85,5 +96,6 @@ run_catalog_sync_or_fail() {
     return 1
   fi
   show_file "$CATALOG_VERIFY_OUT" "catalog: "
+  show_file "$CATALOG_MODELS_OUT" "models: "
   return 0
 }

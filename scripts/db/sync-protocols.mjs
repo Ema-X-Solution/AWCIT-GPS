@@ -8,6 +8,7 @@
 //   node scripts/db/sync-protocols.mjs --db <url>            report only, writes nothing
 //   node scripts/db/sync-protocols.mjs --db <url> --apply    write the projection
 import { createRequire } from 'node:module';
+import { catalogKey } from './import-device-catalog.mjs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -136,8 +137,19 @@ try {
       if (!row) {
         drift.push({ kind: 'missing-model', id: `${p.id}/${m.manufacturer}/${m.model}`, detail: 'not in the catalog' });
         if (apply) {
+          // A curated row carries the same three facts an imported one does: the name it is shown
+          // under, and the key an import would find it by. Without them the row would collide with
+          // the published list instead of being adopted by it (migration 0036).
+          const displayName = `${m.manufacturer} ${m.model}`;
           await prisma.deviceModelCatalog.create({
-            data: { protocolId: p.id, manufacturer: m.manufacturer, model: m.model, notes: m.notes ?? null },
+            data: {
+              protocolId: p.id,
+              manufacturer: m.manufacturer,
+              model: m.model,
+              displayName,
+              catalogKey: catalogKey(displayName, p.id),
+              notes: m.notes ?? null,
+            },
           });
           written++;
         }
@@ -151,7 +163,10 @@ try {
   for (const row of await prisma.protocol.findMany()) {
     if (!known.has(row.id)) drift.push({ kind: 'unknown-protocol', id: row.id, detail: 'in the table, not in the registry' });
   }
-  for (const row of await prisma.deviceModelCatalog.findMany()) {
+  // Only the rows a person wrote down are the registry's to check. The published device list is
+  // imported from Traccar's own page (2 192 rows) and is not the registry's business: reporting it as
+  // drift on every deploy would bury the drift that matters.
+  for (const row of await prisma.deviceModelCatalog.findMany({ where: { source: 'overlay' } })) {
     const entry = PROTOCOLS.find((p) => p.id === row.protocolId);
     const knownModel = entry?.models.some((m) => m.manufacturer === row.manufacturer && m.model === row.model);
     if (entry && !knownModel) {

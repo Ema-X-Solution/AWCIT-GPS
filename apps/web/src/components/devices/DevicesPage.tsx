@@ -8,6 +8,7 @@ import { Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { MenuAction, RowMenu } from '../ui/RowMenu';
+import { ActivationFlow } from './ActivationFlow';
 import { DeviceDialog } from './DeviceDialog';
 
 const select = 'rounded-lg bg-shell-2 px-2 py-1.5 text-[12px] text-ink ring-1 ring-line outline-none focus:ring-brand';
@@ -22,6 +23,12 @@ export function DevicesPage() {
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
   const [pending, setPending] = useState<Device | null>(null);
+  // The activation flow replaces the table while it is open: registering a device is a task of its
+  // own, and a modal over a list hides the catalog the operator needs to search.
+  const [activating, setActivating] = useState(false);
+  // A device that was registered and has not connected keeps a way back to its waiting state: the
+  // phase is measured from its registration, so reopening does not restart the clock.
+  const [resuming, setResuming] = useState<Device | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -51,6 +58,9 @@ export function DevicesPage() {
   }
 
   const menu = (d: Device): MenuAction[] => [
+    // The activation is unfinished until a valid fix arrives, not until the first record does: a
+    // device that called but has no position yet is still an installation somebody has to finish.
+    ...(d.hasValidFix ? [] : [{ key: 'resume', label: t.activation.resume, onSelect: () => { setResuming(d); setActivating(true); } }]),
     { key: 'edit', label: t.settings.edit, onSelect: () => setDialog({ open: true, device: d }) },
     { key: 'delete', label: t.settings.remove, onSelect: () => setPending(d) },
   ];
@@ -61,12 +71,26 @@ export function DevicesPage() {
         <h1 className="text-xl font-bold text-ink">{t.settings.devices}</h1>
         <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
         {isAdmin && (
+          <button type="button" data-testid="device-activate" onClick={() => setActivating(true)}
+            className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+            <PlusIcon className="size-4" />{t.activation.title}
+          </button>
+        )}
+        {isAdmin && (
           <button type="button" data-testid="device-add" onClick={() => setDialog({ open: true, device: null })}
             className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
             <PlusIcon className="size-4" />{t.settings.addDevice}
           </button>
         )}
       </div>
+
+      {activating && (
+        <div className="mb-3">
+          <ActivationFlow protocols={protocols} vehicles={vehicles} resumeDevice={resuming}
+            onClose={() => { setActivating(false); setResuming(null); }}
+            onRegistered={() => void load()} />
+        </div>
+      )}
 
       {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-shell">
@@ -97,7 +121,7 @@ export function DevicesPage() {
                       {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.activation.registeredNotConnected}</td>
                   <td className="px-2 py-1.5">
                     <RowMenu label={t.settings.deviceMenu} soonLabel={t.nav.soon} items={menu(d)} className="ms-auto" />
                   </td>

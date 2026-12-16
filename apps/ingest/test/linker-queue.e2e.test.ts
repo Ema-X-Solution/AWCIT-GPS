@@ -46,8 +46,9 @@ run('linking a whole queue, with devices that cannot be linked', () => {
 
     const imeis = Array.from({ length: COUNT }, (_, i) => imeiFor(i));
     await prisma.device.deleteMany({ where: { imei: { in: imeis } } });
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Linker queue truck' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     for (const imei of imeis) {
+      const vehicle = await prisma.vehicle.create({ data: { name: `Linker queue truck ${imei}` } });
       const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway' } });
       deviceIds.push(device.id);
     }
@@ -77,7 +78,7 @@ run('linking a whole queue, with devices that cannot be linked', () => {
   afterAll(async () => {
     await app?.close();
     await prisma.device.deleteMany({ where: { imei: { startsWith: '8600000010' } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Linker queue truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Linker queue truck' } } });
     await prisma.$disconnect();
   });
 

@@ -48,10 +48,76 @@ export interface Alert {
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
+  /** True when a password is set. The password itself is never returned. */
+  hasApnPassword?: boolean;
+  /** True when the device has ever sent a valid fix, whatever its clock said. */
+  hasValidFix?: boolean;
 }
 
-/** One entry of the server's protocol registry, as the registration dialog needs it. */
-export interface ProtocolOption { id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway' }
+/** One entry of the server's protocol registry, as the activation screen needs it. */
+export interface ProtocolOption {
+  id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway';
+  /** catalogued | enabled | tested | verified. Being listed is not a promise: only a device proves it. */
+  lifecycle: string;
+  /** The port a device of this protocol points at, from the registry. */
+  listenerPort: number;
+  listenerPublic: boolean;
+  /** The device endpoint host the deployment named, or null when the dashboard's own host is it. */
+  deviceHost: string | null;
+  transports: string[];
+}
+
+/**
+ * What an activation waits for, each with the clock it belongs to: the device's own fix time, the time
+ * the record reached us, and when the operator registered it.
+ */
+export interface FirstContact {
+  deviceId: string;
+  registeredAt: string;
+  lastSeenAt: string | null;
+  /** Any record at all, live or replayed. */
+  firstReceivedAt: string | null;
+  /** The first record a live connection delivered: proof the device was connected. */
+  firstLiveReceivedAt: string | null;
+  /** The first record replay wrote: recovered history, not a connection. */
+  firstReplayedReceivedAt: string | null;
+  /** True when a live connection delivered a valid fix: the activation is complete. */
+  hasValidFix: boolean;
+  /** A valid fix exists, but only replay wrote it: the device itself has not reported yet. */
+  hasHistoricalFixOnly: boolean;
+  /**
+   * A valid fix exists, but its origin was never recorded - it predates the column that says where a
+   * position came from. Not the same claim as replay: nobody knows, so the screen says so.
+   */
+  hasUnprovenFixOnly: boolean;
+  /** When the most recent record reached us: what "connected now" means. */
+  lastReceivedAt: string | null;
+  /** The first valid fix in the device's own time, and when its live connection delivered it. */
+  firstFixAt: string | null;
+  firstFixReceivedAt: string | null;
+  firstFix: { lat: number; lon: number } | null;
+  /** Seconds since registration, so the waiting states survive closing the screen. */
+  secondsSinceRegistration: number;
+}
+
+/** One model in the published device catalog, with whether a device of it can be registered today. */
+export interface CatalogItem {
+  id: string; displayName: string; manufacturer: string | null; model: string;
+  protocolId: string | null; protocolName: string | null;
+  available: boolean; unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | null;
+  testLevel: string | null;
+  /** Every other protocol this same published name appears under: the operator has to choose one. */
+  alsoPublishedUnder: { protocolId: string; modelId: string; available: boolean }[];
+}
+
+export interface CatalogPage {
+  total: number; items: CatalogItem[];
+  facets: {
+    manufacturers: { name: string; count: number }[];
+    protocols: { id: string; name: string; count: number; available: boolean }[];
+    available: number; unresolvedManufacturer: number; withoutProtocol: number;
+  };
+}
 
 export interface Trip {
   id: string; vehicleId: string; startedAt: string; endedAt: string | null; lastMovingAt: string | null;
