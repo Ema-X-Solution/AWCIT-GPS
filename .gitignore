@@ -11,3 +11,4 @@ packages/db/src/generated/
 
 # Playwright artifacts
 apps/web/test-results/
+/test-results/

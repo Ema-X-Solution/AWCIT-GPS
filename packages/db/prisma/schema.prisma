@@ -183,16 +183,30 @@ model Protocol {
 /// The manufacturer/model catalog, also a projection of the registry.
 model DeviceModelCatalog {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  protocolId   String   @map("protocol_id")
-  manufacturer String
+  // Empty for the published rows that name a group rather than a protocol: visible, never registrable.
+  protocolId   String?  @map("protocol_id")
+  // Empty means "not established". A brand nobody has written down is not a brand to guess at.
+  manufacturer String?
   model        String
+  /// The name as published, with the manufacturer in front when it is known.
+  displayName  String   @map("display_name")
   notes        String?
+  /// `overlay` (a model written down in packages/protocols) or `traccar-devices` (parsed from the
+  /// published device list). Migration 0036.
+  source       String   @default("overlay")
+  sourceUrl    String?  @map("source_url")
+  /// lower(display_name) + '|' + coalesce(protocol_id, ''): what an import upserts on, so running it
+  /// twice changes nothing the second time. Migration 0036.
+  catalogKey   String   @unique @map("catalog_key")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  protocol Protocol @relation(fields: [protocolId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  protocol Protocol? @relation(fields: [protocolId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   devices  Device[]
 
   @@unique([protocolId, manufacturer, model])
+  // The lower-cased name index (a search index on 2 200 rows) is an expression index, so it lives in
+  // migration 0036 only, the same way the partial unique index of 0032 does.
+  @@index([protocolId], map: "device_models_protocol_idx")
   @@map("device_models")
 }
 

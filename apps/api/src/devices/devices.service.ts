@@ -48,12 +48,19 @@ export class DevicesService {
     const route = entry.defaultRoute;
     const type = entry.identifierType;
     const normalized = normalizeDeviceIdentifier(type, value);
-    const modelId = await this.modelIdFor(protocol, dto.model);
+    // The activation screen sends the catalog row the operator picked, so the model is a reference
+    // rather than a string that happens to look like one. It is checked against the protocol here:
+    // a row from another protocol is a device registered against the wrong decoder, and a published
+    // name that belongs to two protocols must arrive as one of them, never as "the model".
+    const picked = dto.modelId ? await this.catalogRowFor(protocol, dto.modelId) : null;
+    // A picked row names the model: the published name is the one the catalog will show again.
+    const model = picked ? picked.displayName : dto.model;
+    const modelId = picked?.id ?? (await this.modelIdFor(protocol, dto.model));
 
     try {
       return await this.prisma.$transaction(async (tx) => {
         const device = await tx.device.create({
-          data: { imei: value, model: dto.model, modelId, protocol, route, vehicleId: dto.vehicleId },
+          data: { imei: value, model, modelId, protocol, route, vehicleId: dto.vehicleId },
         });
         await tx.deviceIdentifier.create({
           data: { deviceId: device.id, type, value, normalized, isPrimary: true },
@@ -83,6 +90,31 @@ export class DevicesService {
   }
 
   async remove(id: string) { return this.prisma.device.delete({ where: { id } }); }
+
+  /**
+   * The catalog row the activation screen picked, checked against the protocol it is being registered
+   * under.
+   *
+   * Two refusals, both of them mistakes nobody could see afterwards: a row that does not exist, and a
+   * row published under a different protocol. The published list gives one name to more than one
+   * protocol (Concox GT02 is both a gt02 and a gt06 device), so the protocol always arrives from the
+   * screen as a separate choice and is compared here rather than assumed.
+   */
+  private async catalogRowFor(protocol: string, modelId: string) {
+    const row = await this.prisma.deviceModelCatalog.findUnique({
+      where: { id: modelId },
+      select: { id: true, protocolId: true, displayName: true },
+    });
+    if (!row) throw new BadRequestException('model not found in the device catalog');
+    if (row.protocolId !== protocol) {
+      throw new BadRequestException(
+        row.protocolId
+          ? `model "${row.displayName}" is published as a ${row.protocolId} device, not a ${protocol} one`
+          : `model "${row.displayName}" names no protocol, so a device of it cannot be registered`,
+      );
+    }
+    return row;
+  }
 
   /**
    * The catalog row for a model the operator typed, or null when the catalog does not know it.

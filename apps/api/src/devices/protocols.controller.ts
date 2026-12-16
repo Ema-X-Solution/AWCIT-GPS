@@ -31,6 +31,11 @@ export class ProtocolsController {
       identifierType: entry.identifierType,
       defaultRoute: entry.defaultRoute,
       lifecycle: entry.lifecycle,
+      // Where a device of this protocol points: the activation screen shows the address and this
+      // port, and a port a person typed from memory is the one thing that must never be shown.
+      listenerPort: entry.listener.port,
+      listenerPublic: entry.listener.public,
+      transports: entry.transports,
       models: entry.models,
       catalogCommands: commandSurface(entry.id).catalog,
       implementedCommands: commandSurface(entry.id).implemented,

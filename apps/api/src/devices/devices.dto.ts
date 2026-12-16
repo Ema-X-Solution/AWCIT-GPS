@@ -11,6 +11,11 @@ export class CreateDeviceDto {
   })
   imei!: string;
   @IsOptional() @IsString() model?: string;
+  /**
+   * The catalog row the activation screen picked. When it is sent, the model name comes from that row
+   * and the row's protocol must be the protocol the device is registered as.
+   */
+  @IsOptional() @IsUUID() modelId?: string;
   /** Which protocol the device speaks. The route it takes follows from this, through the registry. */
   @IsOptional() @IsString() protocol?: string;
   @IsOptional() @IsUUID() vehicleId?: string;

@@ -1,0 +1,161 @@
+import { expect, test } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+
+/**
+ * The activation screen, driven in a browser.
+ *
+ * What it holds: a model published under two protocols has to be chosen between, a model whose
+ * protocol is catalogued only is shown and cannot be registered, a model with no published protocol
+ * says so, and the connection details after registration come from the protocol registry rather than
+ * from the page.
+ */
+
+const PROTOCOLS = [
+  { id: 'teltonika', name: 'Teltonika (codec 8 / 8 extended)', manufacturer: 'Teltonika', identifierType: 'imei', defaultRoute: 'direct', lifecycle: 'verified', listenerPort: 5027, listenerPublic: true, transports: ['tcp'] },
+  { id: 'gt06', name: 'Concox GT06', manufacturer: 'Concox', identifierType: 'imei', defaultRoute: 'gateway', lifecycle: 'tested', listenerPort: 5023, listenerPublic: true, transports: ['tcp'] },
+];
+
+const CATALOG = {
+  total: 4,
+  items: [
+    {
+      id: 'm-teltonika', displayName: 'Teltonika FMB920', manufacturer: 'Teltonika', model: 'FMB920',
+      protocolId: 'teltonika', protocolName: 'Teltonika (codec 8 / 8 extended)', available: true,
+      unavailableReason: null, testLevel: 'verified', alsoPublishedUnder: [],
+    },
+    {
+      id: 'm-gt02-gt06', displayName: 'Concox GT02', manufacturer: 'Concox', model: 'GT02',
+      protocolId: 'gt06', protocolName: 'Concox GT06', available: true, unavailableReason: null,
+      testLevel: 'tested', alsoPublishedUnder: [{ protocolId: 'gt02', available: false }],
+    },
+    {
+      id: 'm-catalogued', displayName: 'Queclink GV300', manufacturer: 'Queclink', model: 'GV300',
+      protocolId: 'gl200', protocolName: 'gl200', available: false, unavailableReason: 'not-enabled',
+      testLevel: 'catalogued', alsoPublishedUnder: [],
+    },
+    {
+      id: 'm-noprotocol', displayName: 'GPS tracker made in China', manufacturer: null,
+      model: 'GPS tracker made in China', protocolId: null, protocolName: null, available: false,
+      unavailableReason: 'no-protocol', testLevel: null, alsoPublishedUnder: [],
+    },
+  ],
+  facets: {
+    manufacturers: [{ name: 'Teltonika', count: 1 }, { name: 'Concox', count: 1 }, { name: 'Queclink', count: 1 }],
+    protocols: [
+      { id: 'teltonika', name: 'Teltonika (codec 8 / 8 extended)', count: 1, available: true },
+      { id: 'gt06', name: 'Concox GT06', count: 1, available: true },
+      { id: 'gl200', name: 'gl200', count: 1, available: false },
+    ],
+    available: 2, unresolvedManufacturer: 1, withoutProtocol: 1,
+  },
+};
+
+/** Every /api call the screen makes, answered from the fixtures above. */
+async function stubApi(page: Page) {
+  const created: { imei: string; modelId?: string; protocol?: string }[] = [];
+  await page.route('**/api/**', async (route: Route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^\/api/, '');
+    const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+
+    if (path === '/protocols') return json(PROTOCOLS);
+    if (path === '/vehicles') return json([]);
+    if (path === '/device-catalog') return json(CATALOG);
+    if (path === '/devices' && route.request().method() === 'POST') {
+      const body = JSON.parse(route.request().postData() ?? '{}');
+      created.push(body);
+      return json({ id: 'dev-1', imei: body.imei, model: 'Teltonika FMB920', protocol: body.protocol, vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null });
+    }
+    if (path === '/devices') return json([]);
+    return json({});
+  });
+  return created;
+}
+
+test.beforeEach(async ({ context, baseURL }) => {
+  // The session markers are readable cookies by design (the token itself is HttpOnly), so a test can
+  // stand where a signed-in admin stands without a login round trip.
+  await context.addCookies([
+    { name: 'awcit_signed_in', value: '1', url: baseURL! },
+    { name: 'awcit_role', value: 'admin', url: baseURL! },
+  ]);
+});
+
+test('a model published under two protocols has to be chosen between', async ({ page }) => {
+  await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+
+  await expect(page.getByTestId('activation-flow')).toBeVisible();
+  // The catalog is offered as soon as the screen opens, with the count of what is behind the filter.
+  await expect(page.getByTestId('catalog-count')).toContainText('4');
+
+  const row = page.getByTestId('catalog-row-m-gt02-gt06');
+  await expect(row).toBeVisible();
+  // Both protocols are offered as buttons, and only the one that can take a device is enabled.
+  await expect(page.getByTestId('catalog-pick-m-gt02-gt06-gt06')).toBeEnabled();
+  await expect(page.getByTestId('catalog-pick-m-gt02-gt06-gt02')).toBeDisabled();
+  // Nothing is chosen until the operator chooses.
+  await expect(page.getByTestId('activation-next')).toBeDisabled();
+
+  await page.getByTestId('catalog-pick-m-gt02-gt06-gt06').click();
+  await expect(page.getByTestId('activation-next')).toBeEnabled();
+  await page.screenshot({ path: 'test-results/activation-1-catalog.png', fullPage: true });
+
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000123');
+  await page.getByTestId('activation-save').click();
+
+  // The port on the confirmation is the registry's, not something the page decided.
+  await expect(page.getByTestId('activation-result')).toBeVisible();
+  await expect(page.getByTestId('activation-port')).toHaveText('5023');
+  await expect(page.getByTestId('activation-first-contact')).toBeVisible();
+  await page.screenshot({ path: 'test-results/activation-2-connection.png', fullPage: true });
+});
+
+test('a model that cannot be registered says why, and offers no way to register it', async ({ page }) => {
+  const created = await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+
+  const catalogued = page.getByTestId('catalog-row-m-catalogued');
+  await expect(catalogued).toBeVisible();
+  await expect(page.getByTestId('catalog-state-m-catalogued')).toHaveText(/غير متاح|Not available/);
+  await expect(page.getByTestId('catalog-reason-m-catalogued')).toBeVisible();
+  // A catalogued protocol has a button, and it cannot be pressed.
+  await expect(page.getByTestId('catalog-pick-m-catalogued-gl200')).toBeDisabled();
+
+  const noProtocol = page.getByTestId('catalog-row-m-noprotocol');
+  await expect(noProtocol).toBeVisible();
+  await expect(page.getByTestId('catalog-reason-m-noprotocol')).toBeVisible();
+  // No protocol, no button at all: there is nothing to choose.
+  await expect(page.getByTestId('catalog-pick-m-noprotocol-')).toHaveCount(0);
+  await expect(page.getByTestId('activation-next')).toBeDisabled();
+
+  await page.screenshot({ path: 'test-results/activation-3-unavailable.png', fullPage: true });
+  expect(created).toEqual([]);
+});
+
+test('a registrable model registers with the row it was picked from', async ({ page }) => {
+  const created = await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+
+  await page.getByTestId('catalog-pick-m-teltonika-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000456');
+  await page.getByTestId('activation-save').click();
+
+  await expect(page.getByTestId('activation-result')).toBeVisible();
+  await expect(page.getByTestId('activation-port')).toHaveText('5027');
+  // The catalog row travels with the registration: the server can check the protocol against it.
+  expect(created).toEqual([{ imei: '869300000000456', protocol: 'teltonika', modelId: 'm-teltonika' }]);
+});
+
+test('the search box narrows the catalog', async ({ page }) => {
+  await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-search').fill('queclink');
+  await expect(page.getByTestId('catalog-row-m-catalogued')).toBeVisible();
+});

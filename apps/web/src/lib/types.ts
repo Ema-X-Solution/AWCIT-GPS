@@ -50,8 +50,35 @@ export interface Device {
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
 }
 
-/** One entry of the server's protocol registry, as the registration dialog needs it. */
-export interface ProtocolOption { id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway' }
+/** One entry of the server's protocol registry, as the activation screen needs it. */
+export interface ProtocolOption {
+  id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway';
+  /** catalogued | enabled | tested | verified. Being listed is not a promise: only a device proves it. */
+  lifecycle: string;
+  /** The port a device of this protocol points at, from the registry. */
+  listenerPort: number;
+  listenerPublic: boolean;
+  transports: string[];
+}
+
+/** One model in the published device catalog, with whether a device of it can be registered today. */
+export interface CatalogItem {
+  id: string; displayName: string; manufacturer: string | null; model: string;
+  protocolId: string | null; protocolName: string | null;
+  available: boolean; unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | null;
+  testLevel: string | null;
+  /** Every other protocol this same published name appears under: the operator has to choose one. */
+  alsoPublishedUnder: { protocolId: string; available: boolean }[];
+}
+
+export interface CatalogPage {
+  total: number; items: CatalogItem[];
+  facets: {
+    manufacturers: { name: string; count: number }[];
+    protocols: { id: string; name: string; count: number; available: boolean }[];
+    available: number; unresolvedManufacturer: number; withoutProtocol: number;
+  };
+}
 
 export interface Trip {
   id: string; vehicleId: string; startedAt: string; endedAt: string | null; lastMovingAt: string | null;

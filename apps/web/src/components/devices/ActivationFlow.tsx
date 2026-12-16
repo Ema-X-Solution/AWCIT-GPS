@@ -1,0 +1,340 @@
+'use client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, api } from '@/lib/api';
+import { useT } from '@/lib/i18n';
+import { CatalogItem, CatalogPage, Device, ProtocolOption, Vehicle } from '@/lib/types';
+
+const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
+const chip = 'rounded-full px-2 py-0.5 text-[11px] font-semibold';
+
+interface Props {
+  protocols: ProtocolOption[];
+  vehicles: Vehicle[];
+  onClose: () => void;
+  onRegistered: () => void;
+}
+
+/**
+ * The activation screen: find the model, then register the device.
+ *
+ * Three things this screen refuses to do, because each one is a wrong device row nobody would catch
+ * later:
+ *
+ *   - it never picks a protocol for the operator. A model published under one protocol carries it; a
+ *     model published under several asks which one, even when only one of them is switched on;
+ *   - it never offers a model that cannot be registered. Those rows are shown with the reason they
+ *     cannot be used (no published protocol, a protocol we do not know, a protocol that is catalogued
+ *     only), and the button that would register them is not there;
+ *   - it never shows a port or an address it made up. Both come from the protocol registry, which the
+ *     server answers for.
+ *
+ * The test level is shown next to every model, because being in the catalog is not support: a
+ * protocol that is `verified` has had a real device report through it, `tested` was driven end to end
+ * on a disposable database, and `catalogued` has never run here at all.
+ */
+/**
+ * What the server said, when it said something readable.
+ *
+ * The api returns its refusals as JSON (`{"message": "..."}`), and those messages are the ones worth
+ * showing: "model X is published as a gt06 device, not a teltonika one" is what tells the operator
+ * what to fix, where a generic "could not register" tells them to call someone.
+ */
+function serverMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  try {
+    const parsed = JSON.parse(error.message) as { message?: string | string[] };
+    const message = Array.isArray(parsed.message) ? parsed.message.join('; ') : parsed.message;
+    return message?.trim() || null;
+  } catch {
+    return error.message?.trim() || null;
+  }
+}
+
+export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: Props) {
+  const t = useT();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [query, setQuery] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [protocolFilter, setProtocolFilter] = useState('');
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
+  const [page, setPage] = useState<CatalogPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [picked, setPicked] = useState<{ item: CatalogItem; protocol: string } | null>(null);
+  const [imei, setImei] = useState('');
+  const [vehicleId, setVehicleId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [device, setDevice] = useState<Device | null>(null);
+  const [connected, setConnected] = useState(false);
+  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const params = new URLSearchParams({ limit: '50' });
+      if (query.trim()) params.set('q', query.trim());
+      if (manufacturer) params.set('manufacturer', manufacturer);
+      if (protocolFilter) params.set('protocol', protocolFilter);
+      if (onlyAvailable) params.set('onlyAvailable', '1');
+      setPage(await api<CatalogPage>(`/device-catalog?${params.toString()}`));
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [query, manufacturer, protocolFilter, onlyAvailable]);
+
+  // One request per settled search term: typing a model name must not send a request per keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
+
+  const protocolOf = useCallback(
+    (id: string) => protocols.find((p) => p.id === id),
+    [protocols],
+  );
+
+  /** Every protocol this model is published under, in the catalog's order. */
+  const protocolChoices = useCallback(
+    (item: CatalogItem) => [item.protocolId, ...item.alsoPublishedUnder.map((o) => o.protocolId)].filter((p): p is string => Boolean(p)),
+    [],
+  );
+
+  function pick(item: CatalogItem, protocol: string) {
+    setPicked({ item, protocol });
+  }
+
+  async function register() {
+    if (!picked) return;
+    setBusy(true);
+    setSaveError('');
+    try {
+      const created = await api<Device>('/devices', {
+        method: 'POST',
+        body: JSON.stringify({
+          imei: imei.trim(),
+          protocol: picked.protocol,
+          modelId: picked.item.id,
+          vehicleId: vehicleId || undefined,
+        }),
+      });
+      setDevice(created);
+      setStep(3);
+      onRegistered();
+      // First contact is the only proof the registration was right, so the screen waits for it
+      // instead of declaring success the moment the row exists.
+      let ticks = 0;
+      poll.current = setInterval(async () => {
+        ticks += 1;
+        try {
+          const devices = await api<Device[]>('/devices');
+          const row = devices.find((d) => d.id === created.id);
+          if (row?.lastSeenAt) {
+            setConnected(true);
+            if (poll.current) clearInterval(poll.current);
+          }
+        } catch { /* a failed poll is not a failed activation */ }
+        if (ticks >= 45 && poll.current) clearInterval(poll.current);
+      }, 20000);
+    } catch (error) {
+      setSaveError(serverMessage(error) ?? t.activation.saveError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chosenProtocol = picked ? protocolOf(picked.protocol) : undefined;
+  const serverHost = typeof window === 'undefined' ? '' : window.location.hostname;
+  const steps = useMemo(() => [t.activation.step1, t.activation.step2, t.activation.step3], [t]);
+
+  return (
+    <section data-testid="activation-flow" className="rounded-xl border border-line bg-shell p-3">
+      <header className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="text-[15px] font-bold text-ink">{t.activation.title}</h2>
+        <ol className="flex items-center gap-1.5 text-[11.5px] text-ink-dim">
+          {steps.map((label, i) => (
+            <li key={label} data-testid={`activation-step-${i + 1}`}
+              className={`rounded-full px-2 py-0.5 font-semibold ${step === i + 1 ? 'bg-brand text-white' : 'bg-shell-2'}`}>
+              {i + 1}. {label}
+            </li>
+          ))}
+        </ol>
+        <button type="button" onClick={onClose} data-testid="activation-cancel"
+          className="ms-auto rounded-lg bg-shell-2 px-2.5 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-line hover:bg-shell-3">
+          {t.activation.cancel}
+        </button>
+      </header>
+
+      {step === 1 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-[220px] flex-1 space-y-1">
+              <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.search}</span>
+              <input className={field} data-testid="catalog-search" value={query} onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.activation.search} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.manufacturer}</span>
+              <select className={`${field} min-w-[160px]`} data-testid="catalog-manufacturer" value={manufacturer}
+                onChange={(e) => setManufacturer(e.target.value)}>
+                <option value="">{t.activation.allManufacturers}</option>
+                {(page?.facets.manufacturers ?? []).map((m) => (
+                  <option key={m.name} value={m.name}>{m.name} ({m.count})</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.protocol}</span>
+              <select className={`${field} min-w-[160px]`} data-testid="catalog-protocol" value={protocolFilter}
+                onChange={(e) => setProtocolFilter(e.target.value)}>
+                <option value="">{t.activation.allProtocols}</option>
+                {(page?.facets.protocols ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} ({p.count})</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 pb-2 text-[12px] text-ink-dim">
+              <input type="checkbox" data-testid="catalog-only-available" checked={onlyAvailable}
+                onChange={(e) => setOnlyAvailable(e.target.checked)} />
+              {t.activation.onlyAvailable}
+            </label>
+          </div>
+
+          <p className="text-[11.5px] text-ink-dim" data-testid="catalog-count">
+            {page ? t.activation.shown(page.items.length, page.total) : t.activation.loading}
+          </p>
+
+          {loadError && (
+            <div className="rounded-lg bg-shell-2 p-3 text-[12.5px] text-ink">
+              <span data-testid="catalog-error">{t.activation.loadError}</span>
+              <button type="button" onClick={() => void load()} className="ms-2 font-semibold text-brand">{t.activation.retry}</button>
+            </div>
+          )}
+
+          <ul className="max-h-[46vh] divide-y divide-line overflow-y-auto rounded-lg border border-line" data-testid="catalog-list">
+            {!loading && page?.items.length === 0 && (
+              <li className="px-3 py-6 text-center text-[12.5px] text-ink-dim" data-testid="catalog-empty">{t.activation.empty}</li>
+            )}
+            {(page?.items ?? []).map((item) => {
+              const choices = protocolChoices(item);
+              const selected = picked?.item.id === item.id;
+              return (
+                <li key={item.id} data-testid={`catalog-row-${item.id}`} className={`px-3 py-2 ${selected ? 'bg-shell-2' : ''}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13px] font-semibold text-ink" dir="ltr">{item.displayName}</span>
+                    <span className="text-[11.5px] text-ink-dim">{item.manufacturer ?? '—'}</span>
+                    {item.testLevel && (
+                      <span className={`${chip} bg-shell-3 text-ink-dim`} data-testid={`catalog-level-${item.id}`}>
+                        {(t.activation.levels as Record<string, string>)[item.testLevel] ?? item.testLevel}
+                      </span>
+                    )}
+                    <span className={`${chip} ${item.available ? 'bg-brand/15 text-brand' : 'bg-shell-3 text-ink-dim'}`}
+                      data-testid={`catalog-state-${item.id}`}>
+                      {item.available ? t.activation.available : t.activation.notAvailable}
+                    </span>
+                    <span className="ms-auto flex items-center gap-1.5">
+                      {choices.length > 1 ? (
+                        <span className="text-[11.5px] text-ink-dim">{t.activation.chooseProtocol}</span>
+                      ) : null}
+                      {choices.map((protocolId) => {
+                        const protocol = protocolOf(protocolId);
+                        const available = Boolean(protocol);
+                        return (
+                          <button key={protocolId} type="button" disabled={!available}
+                            data-testid={`catalog-pick-${item.id}-${protocolId}`}
+                            onClick={() => pick(item, protocolId)}
+                            className={`rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition ${
+                              selected && picked?.protocol === protocolId
+                                ? 'bg-brand text-white'
+                                : available
+                                  ? 'bg-shell-2 text-ink ring-1 ring-line hover:bg-shell-3'
+                                  : 'cursor-not-allowed bg-shell-2 text-ink-dim/60'
+                            }`}>
+                            {protocol?.name ?? protocolId}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </div>
+                  {!item.available && (
+                    <p className="mt-1 text-[11.5px] text-ink-dim" data-testid={`catalog-reason-${item.id}`}>
+                      {item.unavailableReason === 'no-protocol'
+                        ? t.activation.noProtocol
+                        : item.unavailableReason === 'unknown-protocol'
+                          ? t.activation.unknownProtocol
+                          : t.activation.catalogOnly}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="flex justify-end">
+            <button type="button" disabled={!picked} data-testid="activation-next" onClick={() => setStep(2)}
+              className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
+              {t.activation.next}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && picked && (
+        <div className="space-y-3">
+          <p className="text-[12.5px] text-ink" dir="ltr">{picked.item.displayName} · {picked.protocol}</p>
+          <label className="block space-y-1">
+            <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.imei}</span>
+            <input className={field} dir="ltr" data-testid="activation-imei" value={imei} onChange={(e) => setImei(e.target.value)}
+              pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}" required />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.vehicle}</span>
+            <select className={field} data-testid="activation-vehicle" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+              <option value="">{t.activation.unassigned}</option>
+              {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </label>
+          {saveError && <p className="text-[12px] font-semibold text-danger" data-testid="activation-error">{saveError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setStep(1)}
+              className="rounded-lg bg-shell-2 px-3 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line hover:bg-shell-3">
+              {t.activation.back}
+            </button>
+            <button type="button" disabled={busy || !imei.trim()} onClick={() => void register()} data-testid="activation-save"
+              className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
+              {busy ? t.activation.saving : t.activation.save}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && device && (
+        <div className="space-y-3" data-testid="activation-result">
+          <p className="text-[13px] font-semibold text-ink">{t.activation.registered} · <span dir="ltr">{device.imei}</span></p>
+          <div className="rounded-lg bg-shell-2 p-3">
+            <p className="mb-1.5 text-[11.5px] font-semibold text-ink-dim">{t.activation.connection}</p>
+            <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-ink">
+              <span>{t.activation.server}: <span dir="ltr" className="font-mono">{serverHost}</span></span>
+              <span>{t.activation.port}: <span dir="ltr" className="font-mono" data-testid="activation-port">{chosenProtocol?.listenerPort ?? '—'}</span></span>
+            </div>
+          </div>
+          <p className={`text-[12.5px] font-semibold ${connected ? 'text-brand' : 'text-ink-dim'}`} data-testid="activation-first-contact">
+            {connected ? `${t.activation.done} · ${t.activation.waiting.replace(/$/, '')}` : t.activation.waiting}
+          </p>
+          {!connected && <p className="text-[11.5px] text-ink-dim">{t.activation.waitingHint}</p>}
+          <div className="flex justify-end">
+            <button type="button" onClick={onClose}
+              className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
+              {t.activation.done}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
