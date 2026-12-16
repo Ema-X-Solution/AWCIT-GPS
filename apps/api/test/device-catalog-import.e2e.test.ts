@@ -20,33 +20,33 @@ run('the device catalog import', () => {
   const prisma: PrismaClient = createPrisma();
   const script = path.join(repoRoot, 'scripts/db/import-device-catalog.mjs');
   const dbUrl = process.env.DATABASE_URL!;
-  const CURATED_IMEI_MODEL = 'FMB920';
 
   const runImport = (extra: string[] = []) =>
     JSON.parse(
       execFileSync(process.execPath, [script, '--db', dbUrl, ...extra], { cwd: repoRoot, encoding: 'utf8' }),
     );
 
+  const syncProtocols = path.join(repoRoot, 'scripts/db/sync-protocols.mjs');
+
   beforeAll(async () => {
+    // The order a deployment runs in: the registry is projected into `protocols` and `device_models`
+    // first, then the published list is imported on top of it. Without the first step there is no
+    // protocol for a published row to link to, and the test would be measuring an empty table.
+    execFileSync(process.execPath, [syncProtocols, '--db', dbUrl, '--apply'], { cwd: repoRoot, encoding: 'utf8' });
     await prisma.deviceModelCatalog.deleteMany({ where: { source: 'traccar-devices' } });
-    await prisma.deviceModelCatalog.deleteMany({ where: { source: 'overlay', catalogKey: 'teltonika fmb920|teltonika' } });
-    // A curated row, as sync-protocols would have written it before the published list existed.
-    await prisma.deviceModelCatalog.create({
-      data: {
-        protocolId: 'teltonika',
-        manufacturer: 'Teltonika',
-        model: CURATED_IMEI_MODEL,
-        displayName: 'Teltonika FMB920',
-        catalogKey: 'teltonika fmb920|teltonika',
-        notes: 'seen on a client device',
-        source: 'overlay',
-      },
+    // A note on a curated row, so the adoption path has something to lose if it overwrote instead.
+    await prisma.deviceModelCatalog.updateMany({
+      where: { source: 'overlay', catalogKey: 'teltonika fmb920|teltonika' },
+      data: { notes: 'seen on a client device' },
     });
-  }, 120000);
+  }, 180000);
 
   afterAll(async () => {
     await prisma.deviceModelCatalog.deleteMany({ where: { source: 'traccar-devices' } });
-    await prisma.deviceModelCatalog.deleteMany({ where: { source: 'overlay', catalogKey: 'teltonika fmb920|teltonika' } });
+    await prisma.deviceModelCatalog.updateMany({
+      where: { source: 'overlay', catalogKey: 'teltonika fmb920|teltonika' },
+      data: { notes: null, sourceUrl: null },
+    });
     await prisma.$disconnect();
   }, 120000);
 
@@ -57,9 +57,10 @@ run('the device catalog import', () => {
     // teltonika and gt06 are the two protocols a device can be registered with today.
     expect(first.registrableRows).toBe(200);
     expect(first.rowsWithoutProtocol).toBe(24);
-    // The curated row was adopted, not overwritten: it is not one of the 2 192 inserts.
-    expect(first.toInsert).toBe(2191);
-    expect(first.toAdopt).toBe(1);
+    // The six curated models are the same six devices the published list names, so they are adopted
+    // rather than inserted twice.
+    expect(first.toInsert).toBe(2186);
+    expect(first.toAdopt).toBe(6);
 
     const second = runImport(['--apply']);
     expect(second.toInsert).toBe(0);

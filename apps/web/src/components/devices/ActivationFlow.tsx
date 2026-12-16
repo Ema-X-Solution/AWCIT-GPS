@@ -149,7 +149,10 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
   }
 
   const chosenProtocol = picked ? protocolOf(picked.protocol) : undefined;
-  const serverHost = typeof window === 'undefined' ? '' : window.location.hostname;
+  // The address a device is pointed at. The deployment names it when it differs from the dashboard's
+  // own host; otherwise the host the operator is already on is the one that works, which is why the
+  // browser's own hostname is the fallback and not the source of truth.
+  const serverHost = chosenProtocol?.deviceHost ?? (typeof window === 'undefined' ? '' : window.location.hostname);
   const steps = useMemo(() => [t.activation.step1, t.activation.step2, t.activation.step3], [t]);
 
   return (
@@ -319,7 +322,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
           <div className="rounded-lg bg-shell-2 p-3">
             <p className="mb-1.5 text-[11.5px] font-semibold text-ink-dim">{t.activation.connection}</p>
             <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-ink">
-              <span>{t.activation.server}: <span dir="ltr" className="font-mono">{serverHost}</span></span>
+              <span>{t.activation.server}: <span dir="ltr" className="font-mono" data-testid="activation-server">{serverHost}</span></span>
               <span>{t.activation.port}: <span dir="ltr" className="font-mono" data-testid="activation-port">{chosenProtocol?.listenerPort ?? '—'}</span></span>
             </div>
           </div>

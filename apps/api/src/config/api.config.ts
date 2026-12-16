@@ -16,6 +16,15 @@ export const apiConfig = {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
+  /**
+   * The host an installer points a device at, when it is not the host the dashboard is served from.
+   *
+   * The activation screen shows a server address next to the protocol's port, and that address has to
+   * be the one a device can reach. Deriving it from the browser is right only while the dashboard and
+   * the device endpoint share a name; a deployment that separates them names the device host here.
+   * Empty means "the host the operator is on", which is what awcit.tech is today.
+   */
+  deviceEndpointHost: (process.env.DEVICE_ENDPOINT_HOST ?? '').trim(),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };

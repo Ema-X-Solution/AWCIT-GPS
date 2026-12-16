@@ -17,6 +17,7 @@
 //   - a protocol for every row. 24 rows carry "-" and name a group instead ("clones", "relay").
 //   - one row per model. The same name appears more than once on the page; those are reported.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const arg = (name, fallback) => {
@@ -35,18 +36,75 @@ const decode = (s) =>
 
 const stripTags = (s) => decode(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
-/** Every `<tr>` with three cells: device, protocol, port. */
+/**
+ * The device table itself, found by its own header.
+ *
+ * The page carries more than one table - a news list, a footer - and the first version of this parser
+ * took any `<tr>` with three cells, so a news row could be read as a device named after a date with a
+ * protocol called "Link". The table is now the one whose header row says Device, Protocol, Port; no
+ * other table on the page is read at all.
+ *
+ * A row inside that table which does not carry the three cells is not skipped: it is returned in
+ * `problems`, because a row silently dropped is a device missing from the catalog that nobody sees.
+ */
 export function parseDeviceTable(html) {
+  const tables = html.match(/<table[^>]*>[\s\S]*?<\/table>/g) ?? [];
+  const wanted = ['device', 'protocol', 'port'];
+  let table = null;
+  for (const candidate of tables) {
+    for (const row of candidate.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? []) {
+      const cells = (row.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/g) ?? []).map((c) => stripTags(c).toLowerCase());
+      if (cells.length === 3 && wanted.every((w) => cells.includes(w))) { table = candidate; break; }
+    }
+    if (table) break;
+  }
+  if (!table) throw new Error('no Device/Protocol/Port table on the page: the layout changed, read it before trusting a parse');
+
   const rows = [];
-  for (const row of html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? []) {
+  const problems = [];
+  for (const row of table.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? []) {
     const cells = (row.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/g) ?? []).map(stripTags);
-    if (cells.length < 3) continue;
+    if (cells.length === 3 && wanted.every((w, i) => cells[i].toLowerCase() === w)) continue; // the header
+    if (cells.every((c) => c === '' || /^-+$/.test(c))) continue; // a spacer or separator row
+    if (cells.length !== 3) {
+      problems.push({ reason: 'incomplete-row', cells, snippet: row.slice(0, 160) });
+      continue;
+    }
     const [device, protocol, port] = cells;
-    if (!device || /^device$/i.test(device)) continue; // the header row
-    if (/^-+$/.test(device)) continue; // a separator row
+    if (!device) {
+      problems.push({ reason: 'empty-device', cells, snippet: row.slice(0, 160) });
+      continue;
+    }
     rows.push({ device, protocol, port });
   }
-  return rows;
+  return { rows, problems };
+}
+
+/**
+ * The parse, checked against the protocol registry rather than trusted.
+ *
+ * Two things the page can carry without anyone noticing: a protocol name Traccar does not register,
+ * and a port that disagrees with that protocol's own default. Neither row is dropped here - it still
+ * names a real device - but both are reported, and a report a person has to read is the point. Rows
+ * whose protocol is "-" name a group ("clones", "relay") and are kept for manual classification.
+ */
+export function validateRows(rows, protocols) {
+  const invalid = [];
+  for (const row of rows) {
+    if (row.protocol === '-') continue; // a group, classified by hand
+    const entry = protocols.get(row.protocol);
+    if (!entry) {
+      invalid.push({ ...row, reason: 'unknown-protocol' });
+      continue;
+    }
+    const port = Number(row.port);
+    if (!Number.isInteger(port) || port <= 0) {
+      invalid.push({ ...row, reason: 'invalid-port' });
+      continue;
+    }
+    if (entry.port > 0 && entry.port !== port) invalid.push({ ...row, reason: 'port-mismatch', expected: entry.port });
+  }
+  return invalid;
 }
 
 /**
@@ -57,11 +115,25 @@ export function summarise(rows) {
   const byName = new Map();
   for (const r of rows) byName.set(r.device, (byName.get(r.device) ?? 0) + 1);
   const duplicates = [...byName.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  // Names that differ only in case ("Gosafe G1C" and "GoSafe G1C") are two rows for what a person
+  // reads as one device, under two different protocols. They are not merged: both relations are real,
+  // and merging them would be choosing a protocol. They are reported so the difference is visible.
+  const byCase = new Map();
+  for (const r of rows) {
+    const key = r.device.toLowerCase().replace(/\s+/g, ' ');
+    byCase.set(key, [...(byCase.get(key) ?? []), r]);
+  }
+  const caseOnlyDuplicates = [...byCase.values()]
+    .filter((group) => new Set(group.map((r) => r.device)).size > 1)
+    .map((group) => group.map((r) => ({ device: r.device, protocol: r.protocol, port: r.port })));
   const noProtocol = rows.filter((r) => r.protocol === '-');
   const protocols = new Set(rows.map((r) => r.protocol).filter((p) => p !== '-'));
   return {
     rows: rows.length,
     distinctNames: byName.size,
+    distinctNamesIgnoringCase: byCase.size,
+    caseOnlyDuplicateNames: caseOnlyDuplicates.length,
+    caseOnlyDuplicates,
     duplicateNames: duplicates.length,
     duplicateRows: duplicates.reduce((n, [, c]) => n + c - 1, 0),
     protocols: protocols.size,
@@ -87,14 +159,25 @@ function main() {
     process.exit(2);
   }
   const html = readFileSync(source, 'utf8');
-  const rows = parseDeviceTable(html);
+  let parsed;
+  try {
+    parsed = parseDeviceTable(html);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+  const { rows, problems } = parsed;
   if (rows.length === 0) {
     // A parse that finds nothing is a parse that understood nothing: it must not write an empty table
     // that later looks like "the page has no devices".
     console.error('no device rows found in the source; the page shape changed and the parser did not follow it');
     process.exit(2);
   }
-  const summary = summarise(rows);
+  // Checked against the registry the application ships, not against a copy of it.
+  const { TRACCAR_CATALOG } = createRequire(import.meta.url)('@awcit/protocols');
+  const registry = new Map(TRACCAR_CATALOG.map((entry) => [entry.id, entry]));
+  const invalid = validateRows(rows, registry);
+  const summary = { ...summarise(rows), problems, invalidRows: invalid.length, invalid: invalid.slice(0, 20) };
   const tsv = toTsv(rows);
   if (check) {
     if (!out) {

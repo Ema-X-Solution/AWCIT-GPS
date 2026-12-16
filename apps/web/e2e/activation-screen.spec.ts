@@ -10,9 +10,10 @@ import type { Page, Route } from '@playwright/test';
  * from the page.
  */
 
-const PROTOCOLS = [
-  { id: 'teltonika', name: 'Teltonika (codec 8 / 8 extended)', manufacturer: 'Teltonika', identifierType: 'imei', defaultRoute: 'direct', lifecycle: 'verified', listenerPort: 5027, listenerPublic: true, transports: ['tcp'] },
-  { id: 'gt06', name: 'Concox GT06', manufacturer: 'Concox', identifierType: 'imei', defaultRoute: 'gateway', lifecycle: 'tested', listenerPort: 5023, listenerPublic: true, transports: ['tcp'] },
+/** The registry's answer, as the api returns it: the device host is the deployment's, not the page's. */
+const protocolsWith = (deviceHost: string | null) => [
+  { id: 'teltonika', name: 'Teltonika (codec 8 / 8 extended)', manufacturer: 'Teltonika', identifierType: 'imei', defaultRoute: 'direct', lifecycle: 'verified', listenerPort: 5027, listenerPublic: true, deviceHost, transports: ['tcp'] },
+  { id: 'gt06', name: 'Concox GT06', manufacturer: 'Concox', identifierType: 'imei', defaultRoute: 'gateway', lifecycle: 'tested', listenerPort: 5023, listenerPublic: true, deviceHost, transports: ['tcp'] },
 ];
 
 const CATALOG = {
@@ -51,14 +52,14 @@ const CATALOG = {
 };
 
 /** Every /api call the screen makes, answered from the fixtures above. */
-async function stubApi(page: Page) {
+async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
   const created: { imei: string; modelId?: string; protocol?: string }[] = [];
   await page.route('**/api/**', async (route: Route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^\/api/, '');
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
-    if (path === '/protocols') return json(PROTOCOLS);
+    if (path === '/protocols') return json(protocolsWith(deviceHost));
     if (path === '/vehicles') return json([]);
     if (path === '/device-catalog') return json(CATALOG);
     if (path === '/devices' && route.request().method() === 'POST') {
@@ -106,9 +107,12 @@ test('a model published under two protocols has to be chosen between', async ({ 
   await page.getByTestId('activation-imei').fill('869300000000123');
   await page.getByTestId('activation-save').click();
 
-  // The port on the confirmation is the registry's, not something the page decided.
+  // The address and the port on the confirmation are the deployment's and the registry's, not
+  // something the page decided: the dashboard is served from 127.0.0.1 here, and a device must still
+  // be pointed at the host the api named.
   await expect(page.getByTestId('activation-result')).toBeVisible();
   await expect(page.getByTestId('activation-port')).toHaveText('5023');
+  await expect(page.getByTestId('activation-server')).toHaveText('awcit.tech');
   await expect(page.getByTestId('activation-first-contact')).toBeVisible();
   await page.screenshot({ path: 'test-results/activation-2-connection.png', fullPage: true });
 });
@@ -150,6 +154,17 @@ test('a registrable model registers with the row it was picked from', async ({ p
   await expect(page.getByTestId('activation-port')).toHaveText('5027');
   // The catalog row travels with the registration: the server can check the protocol against it.
   expect(created).toEqual([{ imei: '869300000000456', protocol: 'teltonika', modelId: 'm-teltonika' }]);
+});
+
+test('without a named device host, the address is the host the operator is on', async ({ page }) => {
+  await stubApi(page, null);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-pick-m-teltonika-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000789');
+  await page.getByTestId('activation-save').click();
+  await expect(page.getByTestId('activation-server')).toHaveText('127.0.0.1');
 });
 
 test('the search box narrows the catalog', async ({ page }) => {

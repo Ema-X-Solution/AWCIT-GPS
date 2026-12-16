@@ -58,6 +58,8 @@ export interface ProtocolOption {
   /** The port a device of this protocol points at, from the registry. */
   listenerPort: number;
   listenerPublic: boolean;
+  /** The device endpoint host the deployment named, or null when the dashboard's own host is it. */
+  deviceHost: string | null;
   transports: string[];
 }
 

@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { commandSurface, enabledProtocols } from '@awcit/protocols';
+import { apiConfig } from '../config/api.config';
 
 /**
  * The protocols a device can be registered as, for the registration dialog.
@@ -24,6 +25,7 @@ import { commandSurface, enabledProtocols } from '@awcit/protocols';
 export class ProtocolsController {
   @Get()
   list() {
+    const deviceHost = apiConfig.deviceEndpointHost || null;
     return enabledProtocols().map((entry) => ({
       id: entry.id,
       name: entry.name,
@@ -35,6 +37,9 @@ export class ProtocolsController {
       // port, and a port a person typed from memory is the one thing that must never be shown.
       listenerPort: entry.listener.port,
       listenerPublic: entry.listener.public,
+      // The address a device is pointed at, when the deployment names one; null means "the host the
+      // operator is already on", which is the same name in a single-domain deployment.
+      deviceHost,
       transports: entry.transports,
       models: entry.models,
       catalogCommands: commandSurface(entry.id).catalog,

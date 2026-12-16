@@ -3,7 +3,8 @@ import {
   identifierProblem,
   normalizeDeviceIdentifier,
 } from '@awcit/core';
-import { protocolForRegistration, resolveModel } from '@awcit/protocols';
+import { protocolForRegistration } from '@awcit/protocols';
+import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
@@ -125,20 +126,37 @@ export class DevicesService {
    * the same mistake, and it is invisible afterwards.
    */
   private async modelIdFor(protocol: string, model?: string): Promise<string | null> {
-    const resolution = resolveModel(protocol, model);
-    if (resolution.status === 'belongs-to-another-protocol') {
-      throw new BadRequestException(`model "${model}" is a ${resolution.protocol} model, not a ${protocol} one`);
+    if (!model?.trim()) return null;
+    const rows = await this.publishedModels();
+    const resolution = resolveTypedModel(protocol, model, rows);
+    if (resolution.status === 'other-protocol') {
+      throw new BadRequestException(`model "${model}" is a ${resolution.protocolId} model, not a ${protocol} one`);
     }
-    if (resolution.status !== 'known') return null;
-    const row = await this.prisma.deviceModelCatalog.findUnique({
-      where: {
-        protocolId_manufacturer_model: {
-          protocolId: protocol,
-          manufacturer: resolution.model.manufacturer,
-          model: resolution.model.model,
-        },
-      },
+    if (resolution.status === 'ambiguous') {
+      throw new BadRequestException(
+        `model "${model}" is published under ${resolution.protocols.join(' and ')}: register it with the catalog row you mean`,
+      );
+    }
+    return resolution.status === 'known' ? resolution.id : null;
+  }
+
+  /**
+   * The published catalog, read once and kept for a minute.
+   *
+   * Resolution happens on every device write, and the list is 2 192 rows that change only when the
+   * import runs; a request-per-row read would be a query per keystroke of a form that has no reason to
+   * touch the database. A minute is short enough that an import shows up while the operator is still
+   * on the screen.
+   */
+  private publishedCache: { rows: PublishedModelRow[]; at: number } | null = null;
+
+  private async publishedModels(): Promise<PublishedModelRow[]> {
+    const now = Date.now();
+    if (this.publishedCache && now - this.publishedCache.at < 60_000) return this.publishedCache.rows;
+    const rows = await this.prisma.deviceModelCatalog.findMany({
+      select: { id: true, protocolId: true, displayName: true, model: true, manufacturer: true },
     });
-    return row?.id ?? null;
+    this.publishedCache = { rows, at: now };
+    return rows;
   }
 }

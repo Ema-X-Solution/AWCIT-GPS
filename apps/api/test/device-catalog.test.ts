@@ -1,4 +1,4 @@
-import { pageOf } from '../src/devices/device-catalog.logic';
+import { PublishedModelRow, pageOf, resolveTypedModel } from '../src/devices/device-catalog.logic';
 
 /**
  * The catalog's rules, held apart from the database.
@@ -86,5 +86,50 @@ describe('the device catalog', () => {
     expect(first.total).toBe(rows.length);
     expect(first.items.map((i) => i.id)).toEqual(['2', '3']);
     expect(second.items.map((i) => i.id)).toEqual(['5', '6']);
+  });
+});
+
+/**
+ * The typed-model check, which is what stops a device being registered against the wrong decoder.
+ *
+ * The cases below are the ones an independent review found passing when they should not: a published
+ * name carries its brand ("Teltonika FMB920"), and comparing it to a bare model ("FMB920") made every
+ * official name look unknown - and "unknown" is not refused, it is stored as typed.
+ */
+describe('resolving the model an operator typed', () => {
+  const rows: PublishedModelRow[] = [
+    { id: 'r1', protocolId: 'teltonika', displayName: 'Teltonika FMB920', model: 'FMB920', manufacturer: 'Teltonika' },
+    { id: 'r2', protocolId: 'gt06', displayName: 'Concox GT06N', model: 'GT06N', manufacturer: 'Concox' },
+    // The same model name published under two protocols, differing only in case: both relations stay.
+    { id: 'r3', protocolId: 'jt808', displayName: 'Gosafe G1C', model: 'G1C', manufacturer: 'GoSafe' },
+    { id: 'r4', protocolId: 'gosafe', displayName: 'GoSafe G1C', model: 'G1C', manufacturer: 'GoSafe' },
+  ];
+
+  it('knows the bare model and the published name with its brand', () => {
+    expect(resolveTypedModel('teltonika', 'FMB920', rows)).toEqual({ status: 'known', id: 'r1', protocolId: 'teltonika' });
+    expect(resolveTypedModel('teltonika', 'Teltonika FMB920', rows)).toEqual({ status: 'known', id: 'r1', protocolId: 'teltonika' });
+    expect(resolveTypedModel('gt06', 'GT06N', rows)).toEqual({ status: 'known', id: 'r2', protocolId: 'gt06' });
+  });
+
+  it('refuses the brand-prefixed name under the wrong protocol', () => {
+    // Both of these used to answer "unknown-to-catalog" and were stored as typed.
+    expect(resolveTypedModel('gt06', 'Teltonika FMB920', rows)).toEqual({
+      status: 'other-protocol', protocolId: 'teltonika', displayName: 'Teltonika FMB920',
+    });
+    expect(resolveTypedModel('teltonika', 'Concox GT06N', rows)).toEqual({
+      status: 'other-protocol', protocolId: 'gt06', displayName: 'Concox GT06N',
+    });
+  });
+
+  it('never picks between two protocols a name is published under', () => {
+    // G1C exists as a jt808 device and as a gosafe one; under any third protocol that is a question.
+    expect(resolveTypedModel('khd', 'G1C', rows)).toEqual({ status: 'ambiguous', protocols: ['jt808', 'gosafe'] });
+    // Under one of the two it is not ambiguous: that protocol's own row is the answer.
+    expect(resolveTypedModel('jt808', 'G1C', rows)).toEqual({ status: 'known', id: 'r3', protocolId: 'jt808' });
+  });
+
+  it('leaves a model it has never seen unknown, which the caller stores as typed', () => {
+    expect(resolveTypedModel('teltonika', 'FMB9999', rows)).toEqual({ status: 'unknown' });
+    expect(resolveTypedModel('teltonika', '   ', rows)).toEqual({ status: 'unknown' });
   });
 });

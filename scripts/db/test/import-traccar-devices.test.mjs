@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseDeviceTable, summarise, toTsv } from '../import-traccar-devices.mjs';
+import { parseDeviceTable, summarise, toTsv, validateRows } from '../import-traccar-devices.mjs';
 
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../import-traccar-devices.mjs');
 
@@ -21,7 +21,7 @@ const HTML = `<table>
 </table>`;
 
 test('reads the three columns and drops the header', () => {
-  const rows = parseDeviceTable(HTML);
+  const { rows } = parseDeviceTable(HTML);
   assert.deepEqual(rows, [
     { device: 'Freematics ONE+ RECOMMENDED', protocol: 'freematics', port: '5170' },
     { device: 'Coban TK103-2B', protocol: 'gps103', port: '5001' },
@@ -31,7 +31,7 @@ test('reads the three columns and drops the header', () => {
 });
 
 test('reports the duplicates and the rows that name no protocol instead of resolving them', () => {
-  const s = summarise(parseDeviceTable(HTML));
+  const s = summarise(parseDeviceTable(HTML).rows);
   assert.equal(s.rows, 4);
   assert.equal(s.distinctNames, 3);
   assert.equal(s.duplicateNames, 1);
@@ -41,7 +41,7 @@ test('reports the duplicates and the rows that name no protocol instead of resol
 });
 
 test('sorts the table so a regenerated file is byte-identical', () => {
-  const tsv = toTsv(parseDeviceTable(HTML));
+  const tsv = toTsv(parseDeviceTable(HTML).rows);
   assert.equal(tsv.split('\n')[0], 'device\tprotocol\tport');
   assert.match(tsv, /^Coban TK103-2B\t/m);
   assert.ok(tsv.indexOf('Coban TK103-2B') < tsv.indexOf('Concox GT02A'));
@@ -61,7 +61,9 @@ test('refuses a page it cannot parse instead of writing an empty table', () => {
     }
     assert.ok(err, 'expected the run to fail');
     assert.equal(err.status, 2);
-    assert.match(String(err.stderr), /no device rows found/);
+    // The page has no device table at all: the parser names what it looked for instead of writing an
+    // empty table that would later read as "the page has no devices".
+    assert.match(String(err.stderr), /no Device\/Protocol\/Port table/);
     assert.equal(existsSync(out), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -90,4 +92,49 @@ test('--check passes on the file it just wrote and fails when the file is edited
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('only the Device/Protocol/Port table is read, not every three-cell row on the page', () => {
+  // A news table above the device table: three cells, and the first version of this parser read it as
+  // a device named after a date with a protocol called "Link".
+  const page = `<table><tr><th>Date</th><th>Title</th><th>Link</th></tr>
+    <tr><td>2026-01-01</td><td>New release</td><td>read</td></tr></table>
+    <table><tr><th>Device</th><th>Protocol</th><th>Port</th></tr>
+    <tr><td>Teltonika FMB920</td><td>teltonika</td><td>5027</td></tr></table>`;
+  const { rows, problems } = parseDeviceTable(page);
+  assert.deepEqual(rows, [{ device: 'Teltonika FMB920', protocol: 'teltonika', port: '5027' }]);
+  assert.deepEqual(problems, []);
+});
+
+test('a page with no device table is an error, not an empty catalog', () => {
+  assert.throws(() => parseDeviceTable('<table><tr><td>a</td><td>b</td><td>c</td></tr></table>'), /no Device\/Protocol\/Port table/);
+});
+
+test('a row missing a cell is reported, not dropped in silence', () => {
+  const page = `<table><tr><th>Device</th><th>Protocol</th><th>Port</th></tr>
+    <tr><td>Teltonika FMB920</td><td>teltonika</td><td>5027</td></tr>
+    <tr><td>Coban TK103</td><td>gps103</td></tr></table>`;
+  const { rows, problems } = parseDeviceTable(page);
+  assert.equal(rows.length, 1);
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].reason, 'incomplete-row');
+});
+
+test('a protocol the registry does not know, or a port that disagrees with it, is reported', () => {
+  const registry = new Map([
+    ['teltonika', { id: 'teltonika', port: 5027 }],
+    ['gt06', { id: 'gt06', port: 5023 }],
+  ]);
+  const rows = [
+    { device: 'Teltonika FMB920', protocol: 'teltonika', port: '5027' }, // fine
+    { device: 'Made up', protocol: 'not-a-protocol', port: '5000' }, // unknown protocol
+    { device: 'Concox GT06N', protocol: 'gt06', port: '9999' }, // port disagrees
+    { device: 'Xexun TK103', protocol: '-', port: 'clones' }, // a group, kept for classification
+  ];
+  const invalid = validateRows(rows, registry);
+  assert.deepEqual(invalid.map((r) => [r.device, r.reason]), [
+    ['Made up', 'unknown-protocol'],
+    ['Concox GT06N', 'port-mismatch'],
+  ]);
+  assert.equal(invalid[1].expected, 5023);
 });

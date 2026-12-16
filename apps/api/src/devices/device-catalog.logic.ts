@@ -138,3 +138,66 @@ export function pageOf(rows: CatalogRow[], query: CatalogQuery): CatalogPage {
   const offset = Math.max(query.offset ?? 0, 0);
   return { total: filtered.length, items: filtered.slice(offset, offset + limit), facets };
 }
+
+/**
+ * Where a model string an operator typed belongs, using the published catalog as well as the six
+ * models the registry names by hand.
+ *
+ * The registry's own `resolveModel` only knows the models written down in `packages/protocols`, so a
+ * published name - "Teltonika FMB920", which is exactly how the device list spells it - came back
+ * "unknown-to-catalog" and passed the check. An operator typing a Teltonika model while registering a
+ * gt06 device was therefore not stopped, which is the one mistake the check exists to catch.
+ *
+ * The comparison ignores case, spaces and punctuation, and it also compares with the brand stripped:
+ * "Teltonika FMB920" and "FMB920" are the same device. Stripping only happens for a manufacturer the
+ * catalog itself names, so nothing is removed on a hunch.
+ */
+export interface PublishedModelRow {
+  id: string;
+  protocolId: string | null;
+  displayName: string;
+  model: string;
+  manufacturer: string | null;
+}
+
+export type TypedModelResolution =
+  | { status: 'known'; id: string; protocolId: string }
+  | { status: 'other-protocol'; protocolId: string; displayName: string }
+  | { status: 'ambiguous'; protocols: string[] }
+  | { status: 'unknown' };
+
+/** Letters and digits only, lower-cased: "Teltonika FMB920" and "teltonika-fmb920" are one key. */
+const modelKey = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** Every way an operator might have written this model, brand included and brand stripped. */
+export function typedModelKeys(typed: string, rows: PublishedModelRow[]): string[] {
+  const whole = modelKey(typed);
+  const keys = new Set<string>([whole]);
+  const brands = new Set(rows.map((r) => r.manufacturer).filter((m): m is string => Boolean(m)));
+  for (const brand of brands) {
+    const key = modelKey(brand);
+    if (key && whole.startsWith(key) && whole.length > key.length) keys.add(whole.slice(key.length));
+  }
+  return [...keys];
+}
+
+export function resolveTypedModel(
+  protocolId: string,
+  typed: string | undefined,
+  rows: PublishedModelRow[],
+): TypedModelResolution {
+  const trimmed = (typed ?? '').trim();
+  if (!trimmed) return { status: 'unknown' };
+  const keys = new Set(typedModelKeys(trimmed, rows));
+  const hits = rows.filter((row) => keys.has(modelKey(row.displayName)) || keys.has(modelKey(row.model)));
+  if (hits.length === 0) return { status: 'unknown' };
+
+  const own = hits.filter((row) => row.protocolId === protocolId);
+  if (own.length > 0) return { status: 'known', id: own[0].id, protocolId };
+
+  // The model exists, under other protocols. One protocol is a mistake to name; several is a question
+  // that has no answer here, and guessing which one the operator meant is what this refuses to do.
+  const protocols = [...new Set(hits.map((row) => row.protocolId).filter((p): p is string => Boolean(p)))];
+  if (protocols.length === 1) return { status: 'other-protocol', protocolId: protocols[0], displayName: hits[0].displayName };
+  return { status: 'ambiguous', protocols };
+}
