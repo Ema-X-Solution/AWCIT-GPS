@@ -169,6 +169,7 @@ export const ar = {
     simTitle: 'بيانات الشريحة وAPN (اختياري)', simNumber: 'رقم الشريحة', simIccid: 'ICCID', simCarrier: 'شركة الاتصالات',
     simCountry: 'الدولة', apn: 'APN', apnUsername: 'APN username', apnPassword: 'APN password',
     apnPasswordHint: 'يُحفظ مشفّرًا ولا يُعاد من أي API.',
+    replayedOnly: 'وصلت سجلات مسترجعة (Replay) — مش دليل على اتصال حي',
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
   },
   trips: {

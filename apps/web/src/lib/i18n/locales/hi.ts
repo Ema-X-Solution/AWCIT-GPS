@@ -166,6 +166,7 @@ export const hi: Strings = {
     simTitle: 'सिम और APN (वैकल्पिक)', simNumber: 'सिम नंबर', simIccid: 'ICCID', simCarrier: 'कैरियर',
     simCountry: 'देश', apn: 'APN', apnUsername: 'APN उपयोगकर्ता नाम', apnPassword: 'APN पासवर्ड',
     apnPasswordHint: 'एन्क्रिप्ट करके संग्रहीत, किसी API से वापस नहीं।',
+    replayedOnly: 'रीप्ले किए गए रिकॉर्ड मिले - यह लाइव कनेक्शन का प्रमाण नहीं है',
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
   },
   trips: {

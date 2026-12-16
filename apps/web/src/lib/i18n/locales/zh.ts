@@ -166,6 +166,7 @@ export const zh: Strings = {
     simTitle: 'SIM 与 APN（可选）', simNumber: 'SIM 号', simIccid: 'ICCID', simCarrier: '运营商',
     simCountry: '国家', apn: 'APN', apnUsername: 'APN 用户名', apnPassword: 'APN 密码',
     apnPasswordHint: '加密存储，任何 API 都不会返回。',
+    replayedOnly: '收到了回放记录 - 不能证明设备在线',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
   trips: {

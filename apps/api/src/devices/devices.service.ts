@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@awcit/db';
 import {
   identifierProblem,
   normalizeDeviceIdentifier,
@@ -9,6 +10,15 @@ import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
+
+/**
+ * How late a record may arrive and still count as a live connection.
+ *
+ * A device that connects now delivers a fix of now; replay delivers a fix of days ago. Fifteen minutes
+ * leaves room for a device that was out of coverage and reconnected, and is short enough that a
+ * backfill of yesterday's positions can never look like a device that is online.
+ */
+const LIVE_GAP_MINUTES = 15;
 
 /** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
 function simFields(dto: SimApnDto) {
@@ -55,7 +65,15 @@ export class DevicesService {
       orderBy: { createdAt: 'desc' },
       include: { vehicle: { select: { id: true, name: true } } },
     });
-    return devices.map(publicDevice);
+    // Whether each device has ever sent a valid fix, in one query rather than one per device. The
+    // devices table needs it to know which activations are still waiting for their first position.
+    const ids = devices.map((d) => d.id);
+    const withFix = ids.length
+      ? await this.prisma.$queryRaw<{ device_id: string }[]>`
+          SELECT DISTINCT device_id FROM positions WHERE gps_valid AND device_id = ANY(${ids}::uuid[])`
+      : [];
+    const hasFix = new Set(withFix.map((row) => row.device_id));
+    return devices.map((device) => ({ ...publicDevice(device), hasValidFix: hasFix.has(device.id) }));
   }
 
   /**
@@ -105,6 +123,7 @@ export class DevicesService {
     const sim = simFields(dto);
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (dto.vehicleId) await this.claimVehicle(tx, dto.vehicleId, null);
         const device = await tx.device.create({
           data: { imei: value, model, modelId, protocol, route, vehicleId: dto.vehicleId, ...sim },
         });
@@ -114,6 +133,12 @@ export class DevicesService {
         return publicDevice(device);
       });
     } catch (error) {
+      // The unique index on vehicle_id is the second line of defence behind the lock: if it fires, the
+      // answer is still the one a person needs, not "identifier already registered".
+      const target = (error as { meta?: { target?: string | string[] } })?.meta?.target;
+      if ((error as { code?: string })?.code === 'P2002' && String(target).includes('vehicle_id')) {
+        throw new BadRequestException('vehicle already has a device; a vehicle carries one device at a time');
+      }
       mapPrismaError(error, { unique: 'Identifier already registered' });
     }
   }
@@ -129,6 +154,7 @@ export class DevicesService {
       if (!device) throw new BadRequestException('device not found');
       data.modelId = await this.modelIdFor(device.protocol, dto.model);
     }
+    if (dto.vehicleId) await this.claimVehicle(this.prisma, dto.vehicleId, id);
     const updated = await this.prisma.device.update({ where: { id }, data });
     if (dto.vehicleId !== undefined) {
       // Keep history rows pointing at the vehicle the device is on now.
@@ -137,7 +163,40 @@ export class DevicesService {
     return publicDevice(updated);
   }
 
-  async remove(id: string) { return this.prisma.device.delete({ where: { id } }); }
+  /**
+   * Takes the vehicle for this device, or refuses because another device already has it.
+   *
+   * The row is locked first (`FOR UPDATE`), so two requests that arrive together are serialised on the
+   * vehicle itself: the second one waits, then sees the device the first wrote and is refused. A check
+   * without the lock passes both, which is exactly how two devices end up interleaving one vehicle's
+   * history. The unique index in migration 0038 is the second line of defence.
+   *
+   * Nothing is replaced automatically and no history is rewritten: moving a device to a vehicle that
+   * already has one is a decision for a person, and this stage has no replacement flow to offer.
+   */
+  private async claimVehicle(tx: Prisma.TransactionClient | PrismaService, vehicleId: string, deviceId: string | null) {
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicleId}::uuid FOR UPDATE`;
+    const taken = await tx.device.findFirst({
+      where: { vehicleId, ...(deviceId ? { id: { not: deviceId } } : {}) },
+      select: { imei: true },
+    });
+    if (taken) {
+      throw new BadRequestException(
+        `vehicle already has device ${taken.imei}; a vehicle carries one device at a time - move or delete that device first`,
+      );
+    }
+  }
+
+  /**
+   * Deletes the device and answers with nothing.
+   *
+   * Prisma returns the deleted row, and that row carries the APN password ciphertext. Returning it
+   * would put the stored credential in a response body, a log line and a screenshot for no reason: a
+   * delete has nothing to say beyond whether it worked.
+   */
+  async remove(id: string) {
+    await this.prisma.device.delete({ where: { id } });
+  }
 
   /**
    * The facts an activation waits for, each with the clock it belongs to.
@@ -162,9 +221,19 @@ export class DevicesService {
     });
     if (!device) throw new BadRequestException('device not found');
 
-    const [firstRecord, lastRecord, firstFix] = await Promise.all([
-      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { receivedAt: 'asc' }, select: { receivedAt: true, ts: true } }),
-      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { receivedAt: 'desc' }, select: { receivedAt: true } }),
+    const [firstLive, firstReplayed, lastRow, firstFix] = await Promise.all([
+      // Live evidence: the record arrived within the window of its own fix time.
+      this.prisma.$queryRaw<{ received_at: Date }[]>`
+        SELECT received_at FROM positions
+        WHERE device_id = ${id}::uuid AND received_at <= ts + make_interval(mins => ${LIVE_GAP_MINUTES})
+        ORDER BY received_at ASC LIMIT 1`,
+      // Replay or backfill: the record arrived long after the fact, so it proves nothing about now.
+      this.prisma.$queryRaw<{ received_at: Date }[]>`
+        SELECT received_at FROM positions
+        WHERE device_id = ${id}::uuid AND received_at > ts + make_interval(mins => ${LIVE_GAP_MINUTES})
+        ORDER BY received_at ASC LIMIT 1`,
+      this.prisma.$queryRaw<{ received_at: Date }[]>`
+        SELECT received_at FROM positions WHERE device_id = ${id}::uuid ORDER BY received_at DESC LIMIT 1`,
       this.prisma.position.findFirst({
         where: { deviceId: id, gpsValid: true },
         orderBy: { receivedAt: 'asc' },
@@ -172,21 +241,25 @@ export class DevicesService {
       }),
     ]);
 
-    const now = Date.now();
     return {
       deviceId: id,
       registeredAt: device.createdAt,
       lastSeenAt: device.lastSeenAt,
-      /** When the first record of any kind reached us. Null means the device never connected. */
-      firstReceivedAt: firstRecord?.receivedAt ?? null,
-      /** When the most recent record reached us, which is what "connected now" means. */
-      lastReceivedAt: lastRecord?.receivedAt ?? null,
+      /** The first record that arrived close to its own fix time: the device was connected then. */
+      firstLiveReceivedAt: firstLive[0]?.received_at ?? null,
+      /** The first record that arrived long after its fix time: replay or backfill, not a connection. */
+      firstReplayedReceivedAt: firstReplayed[0]?.received_at ?? null,
+      /** Any record at all, live or replayed, so the screen can say the system did receive something. */
+      firstReceivedAt: firstLive[0]?.received_at ?? firstReplayed[0]?.received_at ?? null,
+      lastReceivedAt: lastRow[0]?.received_at ?? null,
       /** The first valid fix: the device's own time, and when that fix reached us. */
       firstFixAt: firstFix?.ts ?? null,
       firstFixReceivedAt: firstFix?.receivedAt ?? null,
       firstFix: firstFix ? { lat: firstFix.lat, lon: firstFix.lon } : null,
-      /** Seconds between registration and the first record: the number the waiting states use. */
-      secondsSinceRegistration: Math.round((now - device.createdAt.getTime()) / 1000),
+      /** True when the device has ever sent a valid fix, whatever its clock said. */
+      hasValidFix: Boolean(firstFix),
+      /** Seconds between registration and now: the number the waiting states use. */
+      secondsSinceRegistration: Math.round((Date.now() - device.createdAt.getTime()) / 1000),
     };
   }
 

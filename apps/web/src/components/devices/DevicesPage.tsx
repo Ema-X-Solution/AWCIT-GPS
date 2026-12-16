@@ -58,7 +58,9 @@ export function DevicesPage() {
   }
 
   const menu = (d: Device): MenuAction[] => [
-    ...(d.lastSeenAt ? [] : [{ key: 'resume', label: t.activation.resume, onSelect: () => { setResuming(d); setActivating(true); } }]),
+    // The activation is unfinished until a valid fix arrives, not until the first record does: a
+    // device that called but has no position yet is still an installation somebody has to finish.
+    ...(d.hasValidFix ? [] : [{ key: 'resume', label: t.activation.resume, onSelect: () => { setResuming(d); setActivating(true); } }]),
     { key: 'edit', label: t.settings.edit, onSelect: () => setDialog({ open: true, device: d }) },
     { key: 'delete', label: t.settings.remove, onSelect: () => setPending(d) },
   ];

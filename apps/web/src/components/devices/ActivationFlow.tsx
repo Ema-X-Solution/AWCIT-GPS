@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { activationPhase, contactState } from '@/lib/activation-phase';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
@@ -158,16 +159,11 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
       setDevice(created);
       setStep(3);
       onRegistered();
-      // Two firsts, not one: the device reaching us, and the device sending a valid fix. The screen
-      // waits for both and stops only when the second arrives or the window closes.
-      let ticks = 0;
-      const check = async () => {
-        ticks += 1;
-        await refreshContact(created.id);
-        if (ticks >= 45 && poll.current) clearInterval(poll.current);
-      };
-      void check();
-      poll.current = setInterval(() => void check(), 20000);
+      // The screen keeps watching while it is open. A device that connects at minute 16 has to appear
+      // as connected when the next poll answers, so nothing here stops on a count of polls: the poll
+      // stops when the first valid fix arrives, or when the screen closes.
+      void refreshContact(created.id);
+      poll.current = setInterval(() => void refreshContact(created.id), 20000);
     } catch (error) {
       setSaveError(serverMessage(error) ?? t.activation.saveError);
     } finally {
@@ -385,10 +381,13 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
           </div>
           <div className="space-y-1 rounded-lg bg-shell-2 p-3 text-[12.5px]">
             <p className="font-semibold text-ink-dim">{t.activation.waiting}</p>
-            <p data-testid="activation-first-contact" className={contact?.firstReceivedAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
-              {contact?.firstReceivedAt
-                ? `✓ ${t.activation.firstContact} · ${formatTime(contact.firstReceivedAt, t.dateLocale)}`
-                : `· ${t.activation.firstContact}: ${t.activation.waitingContact}`}
+            <p data-testid="activation-first-contact" className={contact?.firstLiveReceivedAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
+              {contact?.firstLiveReceivedAt
+                ? `✓ ${t.activation.firstContact} · ${formatTime(contact.firstLiveReceivedAt, t.dateLocale)}`
+                : contact?.firstReplayedReceivedAt
+                  // Replay proves the system received a record, not that the device is connected.
+                  ? `· ${t.activation.replayedOnly} · ${formatTime(contact.firstReplayedReceivedAt, t.dateLocale)}`
+                  : `· ${t.activation.firstContact}: ${t.activation.waitingContact}`}
             </p>
             <p data-testid="activation-first-fix" className={contact?.firstFixReceivedAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
               {contact?.firstFixReceivedAt
@@ -396,14 +395,20 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
                 : `· ${contact?.firstReceivedAt ? t.activation.waitingFix : t.activation.firstFix}`}
             </p>
           </div>
-          {/* Three phases measured from the registration, so they survive closing the screen. */}
-          {!contact?.firstFixReceivedAt && (
+          {/* Three phases measured from the registration on the server, so they survive closing the
+              screen, and they keep being right however late the device is. */}
+          {!contact?.hasValidFix && (
             <p className="text-[11.5px] text-ink-dim" data-testid="activation-phase">
-              {(contact?.secondsSinceRegistration ?? 0) < 300
+              {activationPhase(contact?.secondsSinceRegistration ?? 0) === 'waiting'
                 ? t.activation.phaseWait
-                : (contact?.secondsSinceRegistration ?? 0) < 900
+                : activationPhase(contact?.secondsSinceRegistration ?? 0) === 'guidance'
                   ? t.activation.phaseGuide
                   : t.activation.phaseStalled}
+            </p>
+          )}
+          {contactState(contact) === 'live-no-fix' && (
+            <p className="text-[11.5px] font-semibold text-brand" data-testid="activation-live-no-fix">
+              {t.activation.waitingFix}
             </p>
           )}
           <div className="flex justify-end">

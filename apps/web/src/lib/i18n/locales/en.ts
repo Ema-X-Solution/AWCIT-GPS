@@ -166,6 +166,7 @@ export const en: Strings = {
     simTitle: 'SIM and APN (optional)', simNumber: 'SIM number', simIccid: 'ICCID', simCarrier: 'Carrier',
     simCountry: 'Country', apn: 'APN', apnUsername: 'APN username', apnPassword: 'APN password',
     apnPasswordHint: 'Stored encrypted and never returned by any API.',
+    replayedOnly: 'Replayed records arrived - not proof of a live connection',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   trips: {

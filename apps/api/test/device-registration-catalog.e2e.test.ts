@@ -27,7 +27,10 @@ run('registering a device from the device catalog', () => {
   let gt02RowId: string;
   let gt06RowId: string;
   const EMAIL = 'catalog@awcit.test';
-  const IMEIS = ['869300000000801', '869300000000802', '869300000000803', '869300000000804', '869300000000805', '869300000000806'];
+  const IMEIS = [
+    '869300000000801', '869300000000802', '869300000000803', '869300000000804',
+    '869300000000805', '869300000000806', '869300000000807', '869300000000808', '869300000000809',
+  ];
 
   beforeAll(async () => {
     // The order a deployment runs in: the registry is projected first, then the published list.
@@ -180,6 +183,39 @@ run('registering a device from the device catalog', () => {
     } finally {
       if (previous !== undefined) process.env.APN_SECRET = previous;
     }
+  });
+
+  it('answers a delete with nothing at all', async () => {
+    const created = await request(app.getHttpServer()).post('/devices').set(auth)
+      .send({ imei: '869300000000807', protocol: 'gt06', modelId: gt06RowId, apn: 'internet' })
+      .expect(201);
+    const deleted = await request(app.getHttpServer()).delete(`/devices/${created.body.id}`).set(auth).expect(204);
+    // The deleted row carries the APN ciphertext; a delete must not hand it back.
+    expect(deleted.text).toBe('');
+    expect(JSON.stringify(deleted.body)).not.toContain('apn');
+  });
+
+  it('refuses a second device on a vehicle, even when both requests arrive together', async () => {
+    const vehicle = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'Catalog truck', plate: 'CT-1' }).expect(201);
+    const vehicleId = vehicle.body.id;
+    const body = (imei: string) => ({ imei, protocol: 'gt06', modelId: gt06RowId, vehicleId });
+
+    // Two requests that both see a free vehicle: the lock on the vehicle row serialises them, so one
+    // wins and the other is refused instead of both writing and interleaving one vehicle's history.
+    const [a, b] = await Promise.all([
+      request(app.getHttpServer()).post('/devices').set(auth).send(body('869300000000808')),
+      request(app.getHttpServer()).post('/devices').set(auth).send(body('869300000000809')),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    expect(statuses).toEqual([201, 400]);
+    const refused = a.status === 400 ? a : b;
+    expect(refused.body.message).toContain('already has device');
+
+    // Exactly one device on the vehicle, and the database agrees.
+    const onVehicle = await prisma.device.count({ where: { vehicleId } });
+    expect(onVehicle).toBe(1);
+    await prisma.device.updateMany({ where: { vehicleId }, data: { vehicleId: null } });
+    await prisma.vehicle.deleteMany({ where: { id: vehicleId } });
   });
 
   it('refuses a row that names no protocol at all', async () => {

@@ -52,18 +52,26 @@ const CATALOG = {
 };
 
 /** Every /api call the screen makes, answered from the fixtures above. */
-/** The three waiting phases are decided by the server's own clock, not by the browser. */
-let seconds = 60;
-const firstContact = (sinceRegistration: number) => ({
+/**
+ * The server's answer, mutable so a test can make the device connect late. The three waiting phases
+ * are decided by the server's own clock, not by the browser.
+ */
+let contact: { seconds: number; live: string | null; replayed: string | null; fix: { at: string; lat: number; lon: number } | null } = {
+  seconds: 60, live: null, replayed: null, fix: null,
+};
+const firstContact = () => ({
   deviceId: 'dev-1',
-  registeredAt: new Date(Date.now() - sinceRegistration * 1000).toISOString(),
-  lastSeenAt: null,
-  firstReceivedAt: null,
-  lastReceivedAt: null,
-  firstFixAt: null,
-  firstFixReceivedAt: null,
-  firstFix: null,
-  secondsSinceRegistration: sinceRegistration,
+  registeredAt: new Date(Date.now() - contact.seconds * 1000).toISOString(),
+  lastSeenAt: contact.live,
+  firstLiveReceivedAt: contact.live,
+  firstReplayedReceivedAt: contact.replayed,
+  firstReceivedAt: contact.live ?? contact.replayed,
+  lastReceivedAt: contact.live ?? contact.replayed,
+  firstFixAt: contact.fix?.at ?? null,
+  firstFixReceivedAt: contact.fix?.at ?? null,
+  firstFix: contact.fix ? { lat: contact.fix.lat, lon: contact.fix.lon } : null,
+  hasValidFix: Boolean(contact.fix),
+  secondsSinceRegistration: contact.seconds,
 });
 
 async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
@@ -81,7 +89,7 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
       created.push(body);
       return json({ id: 'dev-1', imei: body.imei, model: 'Teltonika FMB920', protocol: body.protocol, vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null });
     }
-    if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact(seconds));
+    if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact());
     if (path === '/devices') return json([]);
     return json({});
   });
@@ -211,7 +219,7 @@ test('the waiting state changes with time, and is measured from the registration
   await page.getByTestId('activation-imei').fill('869300000000555');
 
   // A minute in: waiting, with the usual five-minute expectation.
-  seconds = 60;
+  contact = { seconds: 60, live: null, replayed: null, fix: null };
   await page.getByTestId('activation-save').click();
   await expect(page.getByTestId('activation-phase')).toContainText(/٥ دقائق|5 minutes/);
 });
@@ -236,4 +244,40 @@ test('first connection and first valid fix are two states, not one', async ({ pa
   // Nothing has arrived: both lines say so, and neither claims the device is connected.
   await expect(page.getByTestId('activation-first-contact')).toContainText(/لم يصل|Not yet/);
   await expect(page.getByTestId('activation-first-fix')).toBeVisible();
+});
+
+test('a device that connects after fifteen minutes still shows as connected', async ({ page }) => {
+  await stubApi(page);
+  // A stalled activation: sixteen minutes in, nothing has arrived.
+  contact = { seconds: 960, live: null, replayed: null, fix: null };
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000666');
+  await page.getByTestId('activation-save').click();
+
+  // The screen says the device is registered and has not connected, and keeps watching.
+  await expect(page.getByTestId('activation-phase')).toContainText(/مسجّل ولسه ما اتصلش|registered and has not connected/);
+
+  // Then the device calls, at minute 16: the next poll has to show it, not a stale stalled state.
+  contact = { seconds: 960, live: new Date().toISOString(), replayed: null, fix: { at: new Date().toISOString(), lat: 31.2, lon: 29.9 } };
+  await expect(page.getByTestId('activation-first-contact')).toContainText(/أول اتصال|First connection/, { timeout: 40_000 });
+  await expect(page.getByTestId('activation-first-fix')).toContainText(/أول GPS صالح|First valid GPS fix/);
+});
+
+test('a replayed record is not reported as a live connection', async ({ page }) => {
+  await stubApi(page);
+  const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString();
+  // The system received a record today, whose fix is ten days old: that is replay, not a connection.
+  contact = { seconds: 120, live: null, replayed: new Date().toISOString(), fix: { at: tenDaysAgo, lat: 31.2, lon: 29.9 } };
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000777');
+  await page.getByTestId('activation-save').click();
+
+  await expect(page.getByTestId('activation-first-contact')).toContainText(/مسترجعة|Replayed/);
+  await expect(page.getByTestId('activation-first-contact')).not.toContainText(/✓/);
 });

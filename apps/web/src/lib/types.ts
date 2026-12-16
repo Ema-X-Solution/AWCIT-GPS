@@ -48,6 +48,10 @@ export interface Alert {
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
+  /** True when a password is set. The password itself is never returned. */
+  hasApnPassword?: boolean;
+  /** True when the device has ever sent a valid fix, whatever its clock said. */
+  hasValidFix?: boolean;
 }
 
 /** One entry of the server's protocol registry, as the activation screen needs it. */
@@ -71,8 +75,14 @@ export interface FirstContact {
   deviceId: string;
   registeredAt: string;
   lastSeenAt: string | null;
-  /** When the first record reached us. Null means the device never connected. */
+  /** Any record at all, live or replayed. */
   firstReceivedAt: string | null;
+  /** The first record that arrived close to its own fix time: proof the device was connected. */
+  firstLiveReceivedAt: string | null;
+  /** The first record that arrived long after its fix time: replay or backfill, not a connection. */
+  firstReplayedReceivedAt: string | null;
+  /** True when the device has ever sent a valid fix. */
+  hasValidFix: boolean;
   /** When the most recent record reached us: what "connected now" means. */
   lastReceivedAt: string | null;
   /** The first valid fix in the device's own time, and when that fix reached us. */
