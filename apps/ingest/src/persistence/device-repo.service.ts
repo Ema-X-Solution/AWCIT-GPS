@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { inferIdentifierType, normalizeDeviceIdentifier } from '@awcit/core';
 import { PrismaService } from './prisma.service';
+import { DeviceSeenNotifier } from './device-seen-notifier.service';
 
 export interface KnownDevice {
   id: string;
@@ -38,7 +39,10 @@ const SELECT = {
 
 @Injectable()
 export class DeviceRepo {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly seen: DeviceSeenNotifier,
+  ) {}
 
   /** Returns the registered device for this identifier, or null (unregistered devices are rejected). */
   async findByImei(imei: string): Promise<KnownDevice | null> {
@@ -254,7 +258,16 @@ export class DeviceRepo {
     });
   }
 
+  /**
+   * Marks a device as reporting now, and tells the open screens.
+   *
+   * This is the only place a device becomes "seen", so it is also the only place that announces it:
+   * every live path goes through here, and the replay path never does. A device with no vehicle is
+   * marked the same way - the column is about the device, not about where its positions are shown.
+   */
   async touch(deviceId: string): Promise<void> {
-    await this.prisma.device.update({ where: { id: deviceId }, data: { lastSeenAt: new Date() } });
+    const at = new Date();
+    await this.prisma.device.update({ where: { id: deviceId }, data: { lastSeenAt: at } });
+    this.seen.mark(deviceId, at);
   }
 }

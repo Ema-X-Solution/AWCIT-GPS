@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeviceRepo } from './persistence/device-repo.service';
+import { DeviceSeenNotifier } from './persistence/device-seen-notifier.service';
 import { Notifier } from './persistence/notifier.service';
 import { PositionWriter } from './persistence/position-writer.service';
 import { PrismaService } from './persistence/prisma.service';
@@ -25,6 +26,7 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
   providers: [
     PrismaService,
     DeviceRepo,
+    DeviceSeenNotifier,
     PositionWriter,
     VehicleState,
     Geocoder,

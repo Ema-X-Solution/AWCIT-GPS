@@ -29,6 +29,19 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.listener.on('vehicle_updated', async (id: string) => {
       try { await this.broadcast(id, { type: 'vehicle', vehicle: await this.vehicles.get(id) }); } catch { /* vehicle deleted */ }
     });
+    // A device that reported: the activation screens and the device table follow this instead of
+    // polling. The ingest already collects the marks into one message per second, so this handler is
+    // not on the packet path.
+    this.listener.on('device_updated', async (payload: string) => {
+      let devices: Array<{ id: string; lastSeenAt: string }>;
+      try {
+        const parsed = JSON.parse(payload) as { devices?: Array<{ id: string; lastSeenAt: string }> };
+        devices = Array.isArray(parsed.devices) ? parsed.devices : [];
+      } catch {
+        return;
+      }
+      if (devices.length > 0) await this.broadcastToAdmins({ type: 'device', devices });
+    });
     this.listener.on('alert_created', async (id: string) => {
       const alert = await this.prisma.alert.findUnique({
         where: { id }, include: { vehicle: { select: { id: true, name: true, plate: true } } },
@@ -63,6 +76,33 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.sessions.set(client, { id: user.id, expires: Date.now() + ttlMs });
     const timer = setTimeout(() => client.close(4401, 'expired'), Math.max(0, ttlMs));
     client.on('close', () => clearTimeout(timer));
+  }
+
+  /**
+   * Sends a message to the sessions allowed to read the device list, which is admin-only: a viewer
+   * holding a ticket must not learn that a tracker reported, because the same list is what tells them
+   * which devices exist. The lookup runs per event, so a revoked admin stops receiving at once.
+   */
+  private async broadcastToAdmins(message: unknown): Promise<void> {
+    const recipients = new Map<WebSocket, string>();
+    for (const client of this.server.clients) {
+      const session = this.sessions.get(client);
+      if (session && session.expires > Date.now() && client.readyState === WebSocket.OPEN) {
+        recipients.set(client, session.id);
+      }
+    }
+    if (!recipients.size) return;
+    const allowed = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(recipients.values())] }, role: 'admin' },
+      select: { id: true },
+    }).catch(() => []);
+    const ids = new Set(allowed.map((user) => user.id));
+    const data = JSON.stringify(message);
+    for (const [client, id] of recipients) {
+      if (ids.has(id) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
+        client.send(data);
+      }
+    }
   }
 
   // One permission lookup per event, including revocations on already open sockets.

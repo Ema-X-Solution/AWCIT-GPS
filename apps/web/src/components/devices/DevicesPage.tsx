@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { applyDeviceSeen } from '@/lib/device-updates';
+import { useRealtime } from '@/lib/realtime';
 import { tokenRole } from '@/lib/auth';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
@@ -41,6 +43,14 @@ export function DevicesPage() {
   }, [isAdmin]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // A device that reports updates its own row in place, and a reconnect refetches: pushes are deltas,
+  // so whatever arrived while the socket was down has to be read back once.
+  const refreshDevices = useCallback(async () => {
+    if (!isAdmin) return;
+    try { setDevices(await api<Device[]>('/devices')); } catch { /* the socket will retry */ }
+  }, [isAdmin]);
+  useRealtime((m) => { if (m.type === 'device') setDevices((rows) => applyDeviceSeen(rows, m.devices)); }, refreshDevices);
 
   async function remove() {
     if (!pending) return;

@@ -490,7 +490,7 @@ run('one record delivered by both paths', () => {
 
     // The second record is not lost: the socket writes the bytes of every packet it accepts to
     // raw_packets before any record reaches the writer.
-    const devices = new DeviceRepo(service);
+    const devices = new DeviceRepo(service, { mark: () => undefined } as never);
     const rawPackets = new RawPackets(service);
     await prisma.$executeRawUnsafe('DELETE FROM raw_packets WHERE imei = $1', IMEI_FORWARD);
     const handler = new FrameHandler(
