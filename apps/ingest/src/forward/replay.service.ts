@@ -691,6 +691,19 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           };
           const persist = persistFor('recent', from, now);
           const persistReconcile = persistFor('reconcile', reconcileFrom, now);
+          // Say where a resumed walk starts, with the point it read: a pass that continues from saved
+          // progress is otherwise invisible, and "it did not start over" would rest on the row alone.
+          if (resume && resume.serverTime >= from && resume.serverTime <= now) {
+            this.log.log(
+              `${device.imei}: sweep resumes after position ${resume.id} at serverTime ${resume.serverTime.toISOString()}`,
+            );
+          }
+          if (resumeReconcile && resumeReconcile.serverTime >= reconcileFrom && resumeReconcile.serverTime <= from) {
+            this.log.log(
+              `${device.imei}: reconciliation resumes after position ${resumeReconcile.id} ` +
+                `at serverTime ${resumeReconcile.serverTime.toISOString()}`,
+            );
+          }
           try {
             // Both windows are walked in slices of one chunk: a device with a hundred thousand rows in
             // the window would otherwise be collected into memory whole, which is exactly what paging
