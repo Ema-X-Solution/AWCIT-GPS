@@ -19,6 +19,7 @@ import { ReplayService } from './forward/replay.service';
 import { DeviceLinker } from './forward/device-linker.service';
 import { TraccarDirectory } from './forward/traccar-directory';
 import { TraccarClient } from './forward/traccar-client';
+import { TraccarPositionsSql } from './forward/traccar-positions-sql';
 
 @Module({
   providers: [
@@ -38,6 +39,8 @@ import { TraccarClient } from './forward/traccar-client';
     // The Traccar forward path: the endpoint the forwarder posts to, and the replay job that reads
     // what the endpoint never received. Both feed the same pipeline as the device socket above.
     { provide: TraccarClient, useFactory: () => new TraccarClient(forwardConfig()) },
+    // Replay reads Traccar's stored positions by serverTime, the clock its cursor moves in.
+    { provide: TraccarPositionsSql, useFactory: () => new TraccarPositionsSql(forwardConfig()) },
     TraccarDirectory,
     ForwardIngest,
     ReplayService,

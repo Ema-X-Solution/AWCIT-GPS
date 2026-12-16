@@ -46,6 +46,17 @@ export interface ForwardConfig {
   maintenance: boolean;
   replay: {
     enabled: boolean;
+    /**
+     * Which clock the positions are read by, and therefore which source is read.
+     *
+     * `sql` reads `tc_positions` by `serverTime`, the clock the cursor moves in.
+     * `api` reads `/api/positions`, which Traccar filters by `fixTime`; it is kept for a deployment
+     * that has no read-only database account, and it cannot recover a fix whose `fixTime` is older
+     * than the window the cursor is standing in.
+     */
+    reader: 'sql' | 'api';
+    /** Traccar's own PostgreSQL, read-only, for the positions reader. */
+    dbUrl: string;
     /** Traccar's own API, bound to loopback. */
     url: string;
     /** Service-account token (`web.serviceAccountToken` in Traccar's configuration). */
@@ -93,6 +104,18 @@ const readInt = (env: NodeJS.ProcessEnv, name: string, fallback: number): number
   return Number.isFinite(n) ? n : fallback;
 };
 
+/**
+ * `REPLAY_READER` wins when set. Unset, the table is used when a read-only account exists and the API
+ * otherwise - a database URL is the one thing that decides whether the serverTime clock is available.
+ */
+function readerChoice(env: NodeJS.ProcessEnv): 'sql' | 'api' {
+  const explicit = read(env, 'REPLAY_READER');
+  if (explicit === 'api') return 'api';
+  if (explicit === 'sql') return 'sql';
+  const url = read(env, 'TRACCAR_REPLAY_DB_URL') ?? read(env, 'TRACCAR_DB_URL');
+  return url ? 'sql' : 'api';
+}
+
 export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConfig {
   const token = read(env, 'TRACCAR_TOKEN') ?? '';
   return {
@@ -115,6 +138,12 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       // deployment happened to carry a token. A run without a token could only read a Traccar with
       // authentication switched off, which is the opposite of how this is deployed.
       enabled: read(env, 'REPLAY_ENABLED') === '1' && token !== '',
+      // The table is the default whenever there is an account to read it with: the cursor is a
+      // serverTime cursor, and only the table answers in that clock. A deployment with no read-only
+      // account falls back to the API and says so loudly, because that reader cannot recover a late
+      // upload and the difference must not be discovered by losing positions.
+      reader: readerChoice(env),
+      dbUrl: read(env, 'TRACCAR_REPLAY_DB_URL') ?? read(env, 'TRACCAR_DB_URL') ?? '',
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,

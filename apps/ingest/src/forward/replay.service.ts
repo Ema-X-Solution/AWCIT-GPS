@@ -7,7 +7,8 @@ import { forwardConfig, ForwardConfig } from './forward.config';
 import { ForwardIngest } from './forward-ingest.service';
 import { tripFault } from './failpoint';
 import { TraccarClient } from './traccar-client';
-import { ForwardRecord, toForwardRecord } from './traccar-payload';
+import { TraccarPositionsSql } from './traccar-positions-sql';
+import { ForwardRecord, TraccarPositionJson, toForwardRecord } from './traccar-payload';
 
 export interface ReplaySummary {
   from: string;
@@ -181,9 +182,23 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly ingest: ForwardIngest,
     private readonly client: TraccarClient,
+    private readonly sql: TraccarPositionsSql,
     private readonly devices: DeviceRepo,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * The reader the cursor agrees with.
+   *
+   * Progress is `(serverTime, positionId)`. Traccar's REST API filters positions by `fixTime`, so a
+   * late upload (old fix, committed now) is invisible to it and the cursor walks past it for good.
+   * `tc_positions` answers in `serverTime`, so that is the default source; the API stays available
+   * for a deployment with no read-only database account, where the gap is real and is logged.
+   */
+  private reader(): { positions(deviceId: number, from: Date, to: Date): Promise<TraccarPositionJson[]> } {
+    if (this.config.replay.reader === 'api') return this.client;
+    return this.sql;
+  }
 
   onModuleInit(): void {
     if (!this.config.replay.enabled) {
@@ -198,6 +213,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     this.firstRun = setTimeout(() => this.schedule(), 10_000).unref();
     this.timer = setInterval(() => this.schedule(), this.config.replay.intervalMs);
     this.timer.unref();
+    if (this.config.replay.reader === 'sql') {
+      this.sql.warnIfMissing();
+      this.log.log(`Replay reads ${this.sql.describe()}; the cursor and the reader share one clock`);
+    } else {
+      this.log.warn(
+        'Replay reads Traccar\'s /api/positions, which filters by fixTime: a device that uploads fixes older ' +
+          'than the cursor window is not recovered. Set REPLAY_READER=sql with a read-only Traccar database account.',
+      );
+    }
     this.log.log(
       `Replay every ${this.config.replay.intervalMs / 1000}s, per device, chunks of ${this.config.replay.chunkMs / 60_000} minutes, ` +
         `${this.config.replay.retentionMs / 3_600_000}h of recoverable history`,
@@ -508,7 +532,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           if (!state?.cursorServerTime) return;
           const from = new Date(state.cursorServerTime.getTime() - lookbackMs);
           try {
-            const positions = await this.client.positions(device.traccarDeviceId, from, now);
+            const positions = await this.reader().positions(device.traccarDeviceId, from, now);
             result.devices++;
             result.swept += positions.length;
             // Only rows that can be receipted: a forward-path record carries id 0, and a receipt for
@@ -586,7 +610,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     while (cursor < to) {
       if (budget - read <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
-      const positions = await this.client.positions(device.traccarDeviceId, cursor, chunkTo);
+      const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo);
       tripFault('during-chunk');
       summary.chunks++;
       read += positions.length;

@@ -83,9 +83,12 @@ run('a device reporting ten days late', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
       .useValue({
+        // Traccar's real `/api/positions` filters on `fixTime`, not `serverTime` (PositionUtil in
+        // 6.18.1). The fixture's three times are equal, so this stub's window is the same either way;
+        // it is written against fixTime so the fake cannot hide a reader that reads the wrong clock.
         positions: async (_id: number, from: Date, to: Date) => {
           const window = positions.filter((p) => {
-            const t = new Date(p.serverTime as string).getTime();
+            const t = new Date(p.fixTime as string).getTime();
             return t >= from.getTime() && t <= to.getTime();
           });
           served += window.length;
