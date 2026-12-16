@@ -172,6 +172,7 @@ export class ForwardIngest {
       outcome.receipts += stored.receipts;
       this.totals.stored += stored.inserted;
       this.totals.duplicate += stored.duplicate;
+      this.totals.receipts += stored.receipts;
       // A record we already had must not run the rules again: a forwarder retry or a replay would
       // otherwise raise a second trip or a second overspeed alert for the same movement.
       if (stored.inserted > 0) await this.publish(device, kept);
@@ -182,7 +183,7 @@ export class ForwardIngest {
   }
 
   /** Totals since the process started, plus the outcome of the last batch. */
-  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number; traccarIdChanged: number } {
+  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number; traccarIdChanged: number; receipts: number } {
     return { ...this.totals };
   }
 

@@ -76,7 +76,7 @@ run('a receipt is proof, so it only exists with the row it proves', () => {
   });
 
   it('writes one row and one receipt for a new position', async () => {
-    expect(await writer.save(device, [record()])).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
     expect(await positions()).toBe(1);
     expect(await receipts()).toBe(1);
   });
@@ -93,15 +93,15 @@ run('a receipt is proof, so it only exists with the row it proves', () => {
       await prisma.$executeRawUnsafe(`ALTER TABLE positions DROP CONSTRAINT IF EXISTS receipt_test_guard`);
     }
     // The same record goes through once the obstacle is gone: the failure left nothing behind to trip on.
-    expect(await writer.save(device, [record({ lat: 999 })])).toBe(1);
+    expect((await writer.save(device, [record({ lat: 999 })])).inserted).toBe(1);
     expect(await receipts()).toBe(1);
   });
 
   it('receipts a resend that is proven a duplicate', async () => {
-    expect(await writer.save(device, [record()])).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
     await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
     // The row is already there; the resend stores nothing and still proves we hold it.
-    expect(await writer.save(device, [record()])).toBe(0);
+    expect((await writer.save(device, [record()])).inserted).toBe(0);
     expect(await positions()).toBe(1);
     expect(await receipts()).toBe(1);
   });

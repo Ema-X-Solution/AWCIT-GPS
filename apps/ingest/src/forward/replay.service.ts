@@ -130,9 +130,6 @@ interface SweepResult {
   capReached: number;
 }
 
-/** A resume point older than this is dropped: nobody is walking that window any more. */
-const SWEEP_RESUME_TTL_MS = 6 * 3_600_000;
-
 /** Pages one sweep window may walk before it gives up for this pass. */
 const MAX_SWEEP_PAGES = 200;
 
@@ -210,12 +207,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * again, which costs one wider read and cannot skip a row.
    */
   private readonly reconciledAt = new Map<string, number>();
-  /**
-   * Where a sweep window stopped when it hit the page cap, so the next pass continues from there
-   * instead of re-reading the first pages. In memory: a restart re-reads that window once, which is
-   * safe (receipts make it idempotent) and bounded by the page cap.
-   */
-  private readonly sweepResume = new Map<string, { after: { serverTime: Date; id: number }; windowTo: Date; at: number }>();
+
 
   constructor(
     private readonly ingest: ForwardIngest,
@@ -586,7 +578,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       remainingKnown: 0,
       capReached: 0,
     };
-    this.pruneSweepResume(now.getTime());
+
     if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
     const devices = await this.devices.listForReplay();
     const states = await this.readStates();
@@ -611,6 +603,38 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           // reconciliation window: a per-slice cap would let a device submit maxPerDevice per hour of
           // history in a single pass, which is not a cap at all.
           const budget = { left: maxPerDevice };
+          // The sweep's own position, kept in its own table so it can never be mistaken for the replay
+          // cursor. Reconciliation is deliberately stateless: it re-walks its whole window, which is how
+          // a row that arrived behind the recent window's position is still found.
+          const stored = await this.prisma.deviceSweepState.findUnique({
+            where: { deviceId_window: { deviceId: device.id, window: 'recent' } },
+          });
+          const resume =
+            stored?.afterServerTime && stored.afterPositionId !== null
+              ? { serverTime: stored.afterServerTime, id: Number(stored.afterPositionId) }
+              : undefined;
+          const persist = async (after: { serverTime: Date; id: number } | null, completed: boolean): Promise<void> => {
+            await this.prisma.deviceSweepState.upsert({
+              where: { deviceId_window: { deviceId: device.id, window: 'recent' } },
+              create: {
+                deviceId: device.id,
+                window: 'recent',
+                afterServerTime: after?.serverTime ?? null,
+                afterPositionId: after ? BigInt(after.id) : null,
+                windowFrom: from,
+                windowTo: now,
+                completedAt: completed ? now : null,
+              },
+              update: {
+                afterServerTime: after?.serverTime ?? null,
+                afterPositionId: after ? BigInt(after.id) : null,
+                windowFrom: from,
+                windowTo: now,
+                updatedAt: now,
+                completedAt: completed ? now : null,
+              },
+            });
+          };
           try {
             // Both windows are walked in slices of one chunk: a device with a hundred thousand rows in
             // the window would otherwise be collected into memory whole, which is exactly what paging
@@ -618,7 +642,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             let complete = true;
             for (let sliceFrom = from; sliceFrom < now; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
               const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, now.getTime()));
-              const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result);
+              const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, false, {
+                resume,
+                persist,
+              });
               complete = complete && step.completed;
             }
             if (reconcile) {
@@ -675,6 +702,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     budget: { left: number },
     result: SweepResult,
     reconcile = false,
+    progress?: {
+      resume?: { serverTime: Date; id: number };
+      persist: (after: { serverTime: Date; id: number } | null, completed: boolean) => Promise<void>;
+    },
   ): Promise<{ completed: boolean }> {
     if (to <= from) return { completed: true };
     const pageSize = this.config.replay.pageSize;
@@ -683,10 +714,10 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     // so a key that included it would never match and the walk would start over each time. The point is
     // used only by the slice it falls inside, and a slice deletes it only if the point is its own: a
     // finished slice must never erase the progress of a slice that is still unfinished.
-    const key = `${device.id}|${reconcile ? 'reconcile' : 'recent'}`;
-    const entry = this.sweepResume.get(key);
     const inside = (point: { serverTime: Date }): boolean => point.serverTime >= from && point.serverTime <= to;
-    let after = entry && inside(entry.after) ? entry.after : undefined;
+    // Only a point that falls inside this slice is resumed from: the window moves between passes, and a
+    // point from another slice would either skip rows or re-read them.
+    let after = progress?.resume && inside(progress.resume) ? progress.resume : undefined;
     for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
       if (budget.left <= 0) return { completed: false };
       const rows = await this.reader().positions(device.traccarDeviceId, from, to, {
@@ -740,12 +771,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             // The allowance ran out inside this page. The rows that were not taken must stay behind the
             // resume point, or the next pass would start after them and never see them again.
             const lastTaken = take[take.length - 1];
-            if (lastTaken && typeof lastTaken.id === 'number' && lastTaken.serverTime) {
-              this.sweepResume.set(key, {
-                after: { serverTime: new Date(lastTaken.serverTime), id: lastTaken.id },
-                windowTo: to,
-                at: Date.now(),
-              });
+            if (progress && lastTaken && typeof lastTaken.id === 'number' && lastTaken.serverTime) {
+              await progress.persist({ serverTime: new Date(lastTaken.serverTime), id: lastTaken.id }, false);
             }
             result.remainingKnown += missing.length - take.length;
             return { completed: false };
@@ -753,11 +780,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         }
       }
       if (!more) {
-        if (entry && inside(entry.after)) this.sweepResume.delete(key);
+        // The window was walked to its end: the position is cleared so the next pass starts fresh.
+        if (progress) await progress.persist(null, true);
         return { completed: true };
       }
       after = nextAfter;
-      this.sweepResume.set(key, { after: after!, windowTo: to, at: Date.now() });
+      // The page's rows are committed before this line, so the position never moves past a record whose
+      // write failed or that the pipeline could not account for.
+      if (progress) await progress.persist(after!, false);
     }
     result.capReached++;
     this.log.warn(
@@ -767,12 +797,6 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     return { completed: false };
   }
 
-  /** Drop resume points for windows nobody is walking any more. */
-  private pruneSweepResume(now: number): void {
-    for (const [key, value] of this.sweepResume) {
-      if (now - value.at > SWEEP_RESUME_TTL_MS) this.sweepResume.delete(key);
-    }
-  }
 
   /** The last sweep's counts, for the metrics endpoint. */
   sweepMetrics(): { at: string; swept: number; missing: number; late: number; stored: number } | null {

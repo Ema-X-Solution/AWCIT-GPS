@@ -64,7 +64,7 @@ run('positions written through PositionWriter', () => {
   });
 
   it('writes a record and gives it a fingerprint', async () => {
-    expect(await writer.save(device, [record()])).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(1);
     // v2 and its version prefix: 64 hex characters plus "v2:".
@@ -75,31 +75,31 @@ run('positions written through PositionWriter', () => {
   it('recognises a six-decimal resend and keeps an adjacent fix in the same millisecond', async () => {
     // Frozen digest produced by the previous writer.
     const fingerprint = '26f1812c89d1e1cabe4cc55360c0cfbefe1530b463067ac5d95ff9d1882ee9b2';
-    expect(await writer.save(device, [{ ...record(), fingerprint }])).toBe(1);
-    expect(await writer.save(device, [record()])).toBe(0);
+    expect((await writer.save(device, [{ ...record(), fingerprint }])).inserted).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(0);
     const adjacent = record({ lat: 24.7139023 });
-    expect(await writer.save(device, [adjacent])).toBe(1);
-    expect(await writer.save(device, [adjacent, record()])).toBe(0);
+    expect((await writer.save(device, [adjacent])).inserted).toBe(1);
+    expect((await writer.save(device, [adjacent, record()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
   it('stores two different records that share a timestamp, and counts neither as a duplicate', async () => {
-    expect(await writer.save(device, [record()])).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
     // The case the old key lost: same device, same millisecond, different record.
-    expect(await writer.save(device, [record({ lat: 24.72, lon: 46.68 })])).toBe(1);
+    expect((await writer.save(device, [record({ lat: 24.72, lon: 46.68 })])).inserted).toBe(1);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(2);
     expect(new Set(rows.map((r) => r.fingerprint)).size).toBe(2);
   });
 
   it('stores the same record once when it arrives twice', async () => {
-    expect(await writer.save(device, [record()])).toBe(1);
-    expect(await writer.save(device, [record()])).toBe(0);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('tells the two apart inside one batch as well', async () => {
-    expect(await writer.save(device, [record(), record(), record({ speedKmh: 61 })])).toBe(2);
+    expect((await writer.save(device, [record(), record(), record({ speedKmh: 61 })])).inserted).toBe(2);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
@@ -122,7 +122,7 @@ run('positions written through PositionWriter', () => {
         fingerprint: 'legacy',
       },
     });
-    expect(await writer.save(device, [record()])).toBe(0);
+    expect((await writer.save(device, [record()])).inserted).toBe(0);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].fingerprint).toBe('legacy');
@@ -146,7 +146,7 @@ run('positions written through PositionWriter', () => {
         fingerprint: 'legacy',
       },
     });
-    expect(await writer.save(device, [record({ lat: 24.72, lon: 46.68 })])).toBe(1);
+    expect((await writer.save(device, [record({ lat: 24.72, lon: 46.68 })])).inserted).toBe(1);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(2);
     expect(rows.some((r) => r.fingerprint === 'legacy')).toBe(true);
@@ -169,7 +169,7 @@ run('positions written through PositionWriter', () => {
         fingerprint: 'legacy',
       },
     });
-    expect(await writer.save(device, [record({ ts: new Date(TS.getTime() + 1000) })])).toBe(1);
+    expect((await writer.save(device, [record({ ts: new Date(TS.getTime() + 1000) })])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
@@ -221,13 +221,13 @@ run('positions written through PositionWriter', () => {
 
   it('treats an unverified row as a duplicate only when the record proves its assumption', async () => {
     await unverifiedRow(TS, record());
-    expect(await writer.save(device, [record()])).toBe(0);
+    expect((await writer.save(device, [record()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('keeps the record when its device time differs from the assumption', async () => {
     await unverifiedRow(new Date(TS.getTime() - 5000), record());
-    expect(await writer.save(device, [record()])).toBe(1);
+    expect((await writer.save(device, [record()])).inserted).toBe(1);
     // Two rows at one fix time, and nothing was dropped: the ambiguity is preserved, not resolved.
     expect(await prisma.position.count({ where: { deviceId: device.id, ts: TS } })).toBe(2);
   });
@@ -358,50 +358,50 @@ run('one record delivered by both paths', () => {
   };
 
   it('stores one row when the socket record arrives first', async () => {
-    expect(await writer.save(device, [socketRecord()])).toBe(1);
-    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('stores one row when the forwarded record arrives first', async () => {
-    expect(await writer.save(device, [forwardRecord()])).toBe(1);
-    expect(await writer.save(device, [socketRecord()])).toBe(0);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(1);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('stores one row when the record carries only the ignition IO', async () => {
     // IO 239 on its own: the socket stores io_239 and ignition, Traccar forwards ignition only.
-    expect(await writer.save(device, [socketRecord({ io1: [[239, 1]], io2: [] })])).toBe(1);
-    expect(await writer.save(device, [forwardRecord({ onlyIgnition: true })])).toBe(0);
+    expect((await writer.save(device, [socketRecord({ io1: [[239, 1]], io2: [] })])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ onlyIgnition: true })])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('stores one row when a signal only Traccar reports differs or is absent', async () => {
-    expect(await writer.save(device, [socketRecord()])).toBe(1);
-    expect(await writer.save(device, [forwardRecord({ rssi: 0 })])).toBe(0);
-    expect(await writer.save(device, [forwardRecord({ rssi: null })])).toBe(0);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ rssi: 0 })])).inserted).toBe(0);
+    expect((await writer.save(device, [forwardRecord({ rssi: null })])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('stores one row when a sensor only the socket translates is present', async () => {
     // IO 68 (battery current) and IO 16 (odometer) have no name on the forward path.
-    expect(await writer.save(device, [socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] })])).toBe(1);
-    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect((await writer.save(device, [socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] })])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('keeps two genuinely different records that share one millisecond', async () => {
     // Same instant, same position, same speed: only the ignition state separates them, and it is in
     // the identity, so the second record is stored rather than swallowed.
-    expect(await writer.save(device, [socketRecord({ ignition: true })])).toBe(1);
-    expect(await writer.save(device, [forwardRecord({ ignition: false })])).toBe(1);
+    expect((await writer.save(device, [socketRecord({ ignition: true })])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ ignition: false })])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
   it('stores one row through retries and replays', async () => {
-    expect(await writer.save(device, [forwardRecord()])).toBe(1);
-    expect(await writer.save(device, [forwardRecord()])).toBe(0);
-    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(0);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
@@ -442,13 +442,13 @@ run('one record delivered by both paths', () => {
         deviceTime: asSocket.timestamp,
       },
     });
-    expect(await writer.save(device, [forwardRecord()])).toBe(0);
+    expect((await writer.save(device, [forwardRecord()])).inserted).toBe(0);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
   it('stores an unreported satellite count as unknown, and keeps the fix', async () => {
     // The row can say "the protocol did not tell us" instead of inventing a zero.
-    expect(await writer.save(device, [forwardRecord({ sat: null })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ sat: null })])).inserted).toBe(1);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.satellites).toBeNull();
     expect(row.gpsValid).toBe(true);
@@ -456,7 +456,7 @@ run('one record delivered by both paths', () => {
   });
 
   it('stores a reported count of zero as no fix, with no speed', async () => {
-    expect(await writer.save(device, [forwardRecord({ sat: 0 })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ sat: 0 })])).inserted).toBe(1);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.satellites).toBe(0);
     expect(row.gpsValid).toBe(false);
@@ -464,7 +464,7 @@ run('one record delivered by both paths', () => {
   });
 
   it('stores valid = false as no fix even with satellites', async () => {
-    expect(await writer.save(device, [forwardRecord({ valid: false })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ valid: false })])).inserted).toBe(1);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.satellites).toBe(9);
     expect(row.gpsValid).toBe(false);
@@ -525,24 +525,24 @@ run('one record delivered by both paths', () => {
 
   it('keeps a forwarded record with no validity flag, with and without a satellite count', async () => {
     // Absent `valid`, absent `sat`: nothing to trust but the coordinates.
-    expect(await writer.save(device, [forwardRecord({ valid: undefined, sat: null })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ valid: undefined, sat: null })])).inserted).toBe(1);
     let [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.gpsValid).toBe(true);
     expect(row.satellites).toBeNull();
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     // Absent `valid`, satellites reported.
-    expect(await writer.save(device, [forwardRecord({ valid: undefined, sat: 9 })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ valid: undefined, sat: 9 })])).inserted).toBe(1);
     [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.gpsValid).toBe(true);
     expect(row.satellites).toBe(9);
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     // Present `valid = false` with satellites: no fix.
-    expect(await writer.save(device, [forwardRecord({ valid: false, sat: 9 })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ valid: false, sat: 9 })])).inserted).toBe(1);
     [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.gpsValid).toBe(false);
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     // Present `valid = true` with a count of zero: no fix.
-    expect(await writer.save(device, [forwardRecord({ valid: true, sat: 0 })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ valid: true, sat: 0 })])).inserted).toBe(1);
     [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.gpsValid).toBe(false);
   });
@@ -551,8 +551,8 @@ run('one record delivered by both paths', () => {
     // A forwarded record carries Traccar's own position id once Traccar has stored it. The receipt is
     // what authorises Traccar's retention to delete its copy, so it has to exist for every stored
     // record, including one the socket had already written.
-    expect(await writer.save(device, [socketRecord()])).toBe(1);
-    expect(await writer.save(device, [forwardRecord({ id: 900001 })])).toBe(0);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ id: 900001 })])).inserted).toBe(0);
     let receipts = await prisma.traccarReceipt.count({ where: { deviceId: device.id } });
     expect(receipts).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
@@ -560,12 +560,12 @@ run('one record delivered by both paths', () => {
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
     // The other order: Traccar first, then the same record on the socket.
-    expect(await writer.save(device, [forwardRecord({ id: 900002 })])).toBe(1);
-    expect(await writer.save(device, [socketRecord()])).toBe(0);
+    expect((await writer.save(device, [forwardRecord({ id: 900002 })])).inserted).toBe(1);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(0);
     receipts = await prisma.traccarReceipt.count({ where: { deviceId: device.id } });
     expect(receipts).toBe(1);
     // A replay of the same Traccar row writes no second receipt and no second row.
-    expect(await writer.save(device, [forwardRecord({ id: 900002 })])).toBe(0);
+    expect((await writer.save(device, [forwardRecord({ id: 900002 })])).inserted).toBe(0);
     expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
@@ -585,10 +585,10 @@ run('one record delivered by both paths', () => {
     // no odometer and no battery current. The socket copy of the same record is a duplicate, and its
     // extra values are filled into the row instead of being thrown away.
     const forwarded = forwardRecord({ id: 900004 });
-    expect(await writer.save(device, [forwarded])).toBe(1);
+    expect((await writer.save(device, [forwarded])).inserted).toBe(1);
     const socket = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
     expect(socket.attributes.io_68).toBe(120);
-    expect(await writer.save(device, [socket])).toBe(0);
+    expect((await writer.save(device, [socket])).inserted).toBe(0);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     const attributes = row.attributes as Record<string, unknown>;
     expect(attributes.io_68).toBe(120);
@@ -603,13 +603,13 @@ run('one record delivered by both paths', () => {
     const a = socketRecord({ io1: [[239, 1], [240, 1], [113, 85], [1, 1]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 1000]] });
     const b = socketRecord({ io1: [[239, 1], [240, 1], [113, 85], [1, 0]], io2: [[66, 12400], [67, 4100], [68, 999], [16, 2000]] });
     expect(a.attributes.io_68).not.toBe(b.attributes.io_68);
-    expect(await writer.save(device, [a, b])).toBe(1);
+    expect((await writer.save(device, [a, b])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
     // A record that differs in one of the five identity values is still two rows.
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     const c = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100]] });
     const d = socketRecord({ io1: [[239, 0], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100]] });
-    expect(await writer.save(device, [c, d])).toBe(2);
+    expect((await writer.save(device, [c, d])).inserted).toBe(2);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
@@ -633,17 +633,17 @@ run('one record delivered by both paths', () => {
       },
     });
     // Same device time: a duplicate, and no receipt of its own.
-    expect(await writer.save(device, [{ ...base, deviceTime: at(0) }])).toBe(0);
+    expect((await writer.save(device, [{ ...base, deviceTime: at(0) }])).inserted).toBe(0);
     // Five seconds later: a different record, stored, with its receipt.
-    expect(await writer.save(device, [{ ...base, deviceTime: at(5000), traccarPositionId: 900010n }])).toBe(1);
+    expect((await writer.save(device, [{ ...base, deviceTime: at(5000), traccarPositionId: 900010n }])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
     const receipts = await prisma.traccarReceipt.findMany({ where: { deviceId: device.id } });
     expect(receipts.map((r) => Number(r.traccarPositionId))).toEqual([900010]);
     // A v2 row behaves the same way.
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
     await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
-    expect(await writer.save(device, [base])).toBe(1);
-    expect(await writer.save(device, [{ ...base, deviceTime: at(5000) }])).toBe(1);
+    expect((await writer.save(device, [base])).inserted).toBe(1);
+    expect((await writer.save(device, [{ ...base, deviceTime: at(5000) }])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
@@ -653,21 +653,21 @@ run('one record delivered by both paths', () => {
     const invalid = socketRecord({ sats: 0 });
     const valid = socketRecord({ sats: 9 });
     expect(invalid.speedKmh).toBe(0);
-    expect(await writer.save(device, [invalid])).toBe(1);
-    expect(await writer.save(device, [valid])).toBe(1);
+    expect((await writer.save(device, [invalid])).inserted).toBe(1);
+    expect((await writer.save(device, [valid])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
-    expect(await writer.save(device, [valid])).toBe(1);
-    expect(await writer.save(device, [invalid])).toBe(1);
+    expect((await writer.save(device, [valid])).inserted).toBe(1);
+    expect((await writer.save(device, [invalid])).inserted).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(2);
   });
 
   it('fills the sensors a duplicate record carries and the stored row lacks', async () => {
     // Forward first: the row has the five values and nothing else. Then the socket record with odometer
     // and battery current arrives as a duplicate: its values are added, the row's own are untouched.
-    expect(await writer.save(device, [forwardRecord({ id: 900011 })])).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ id: 900011 })])).inserted).toBe(1);
     const socket = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120], [16, 12345]] });
-    expect(await writer.save(device, [socket])).toBe(0);
+    expect((await writer.save(device, [socket])).inserted).toBe(0);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     const attributes = row.attributes as Record<string, unknown>;
     expect(attributes.io_68).toBe(120);
@@ -675,8 +675,8 @@ run('one record delivered by both paths', () => {
     expect(attributes.externalVoltageMv).toBe(12400);
     // The socket-first order reaches the same place.
     await prisma.position.deleteMany({ where: { deviceId: device.id } });
-    expect(await writer.save(device, [socket])).toBe(1);
-    expect(await writer.save(device, [forwardRecord({ id: 900012 })])).toBe(0);
+    expect((await writer.save(device, [socket])).inserted).toBe(1);
+    expect((await writer.save(device, [forwardRecord({ id: 900012 })])).inserted).toBe(0);
     const [again] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect((again.attributes as Record<string, unknown>).io_68).toBe(120);
   });
@@ -797,17 +797,17 @@ run('one record delivered by both paths', () => {
     };
     // Invalid row, valid record arriving: stored, not swallowed.
     await writeRow(false, 0);
-    expect(await writer.save(device, [socketRecord({ sats: 9 })])).toBe(1);
+    expect((await writer.save(device, [socketRecord({ sats: 9 })])).inserted).toBe(1);
     // The other direction: a valid row must not swallow an invalid record either.
     await writeRow(true, 9);
-    expect(await writer.save(device, [socketRecord({ sats: 0 })])).toBe(1);
+    expect((await writer.save(device, [socketRecord({ sats: 0 })])).inserted).toBe(1);
   });
 
   it('merges complementary sensors of two records in one batch, and of two racing writers', async () => {
     // Same batch: the insert keeps one row, and the other record's sensors are merged before it.
     const a = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [68, 120]] });
     const b = socketRecord({ io1: [[239, 1], [240, 1], [113, 85]], io2: [[66, 12400], [67, 4100], [16, 12345]] });
-    expect(await writer.save(device, [a, b])).toBe(1);
+    expect((await writer.save(device, [a, b])).inserted).toBe(1);
     let [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     let attributes = row.attributes as Record<string, unknown>;
     expect(attributes.io_68).toBe(120);
@@ -823,7 +823,7 @@ run('one record delivered by both paths', () => {
   });
 
   it('writes the v2 identity, and one row for one record', async () => {
-    expect(await writer.save(device, [socketRecord()])).toBe(1);
+    expect((await writer.save(device, [socketRecord()])).inserted).toBe(1);
     const [row] = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(row.fingerprint.startsWith('v2:')).toBe(true);
     expect(row.fingerprint).toHaveLength(67);

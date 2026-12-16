@@ -26,8 +26,8 @@ model User {
   role         UserRole @default(viewer)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  preference UserPreference?
-  alertReads AlertRead[]
+  preference    UserPreference?
+  alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
 
   @@map("users")
@@ -89,7 +89,7 @@ model Vehicle {
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
-  group     VehicleGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group     VehicleGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
   shares    VehicleShareDevice[]
   overspeed OverspeedState?
@@ -100,40 +100,41 @@ model Vehicle {
 }
 
 model Device {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  imei       String    @unique
-  model      String?
-  protocol   String    @default("teltonika")
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  imei            String    @unique
+  model           String?
+  protocol        String    @default("teltonika")
   // How this device reaches us: `direct` (our listener decodes it, Traccar never sees it) or
   // `gateway` (Traccar decodes it and forwards it). It is not derived from protocol at read time,
   // because a device can change route without changing protocol, and because the migration that
   // introduced it had to classify rows that already existed.
-  route      String    @default("direct")
+  route           String    @default("direct")
   // The catalog entry this device is known to be, when someone knows it.
-  modelId    String?   @map("model_id") @db.Uuid
+  modelId         String?   @map("model_id") @db.Uuid
   // What Traccar calls this device. Kept next to traccar_device_id so a mapping can be checked
   // against the identifier instead of trusted on its own. Unique where not null (migration 0032):
   // the index is partial, which Prisma cannot express here, so it lives in the migration.
-  traccarUniqueId String? @map("traccar_unique_id")
-  vehicleId  String?   @map("vehicle_id") @db.Uuid
-  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  traccarUniqueId String?   @map("traccar_unique_id")
+  vehicleId       String?   @map("vehicle_id") @db.Uuid
+  lastSeenAt      DateTime? @map("last_seen_at") @db.Timestamptz(3)
   // Main tab switch: an inactive device keeps its history but the ingest ignores its packets.
-  enabled    Boolean   @default(true)
+  enabled         Boolean   @default(true)
   // Traccar's id for this device, learned from the forwarder (it is in every forwarded record). Used
   // only to read positions back on the replay path: our own keys never use it, because it changes
   // when Traccar is reinstalled.
-  traccarDeviceId Int? @map("traccar_device_id")
+  traccarDeviceId Int?      @map("traccar_device_id")
   // Last time the linker tried to give this device a Traccar id, successful or not. The work list is
   // ordered by it, so a device that keeps failing goes to the back instead of starving the rest.
   linkAttemptedAt DateTime? @map("link_attempted_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  modelEntry DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  identifiers DeviceIdentifier[]
-  replayState DeviceReplayState?
+  vehicle          Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  modelEntry       DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  identifiers      DeviceIdentifier[]
+  replayState      DeviceReplayState?
+  sweepStates      DeviceSweepState[]
   replayRejections ReplayRejection[]
-  receipts TraccarReceipt[]
+  receipts         TraccarReceipt[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
@@ -148,18 +149,18 @@ model Device {
 /// scripts/db/sync-protocols.mjs. The code is authoritative; a row that disagrees with it is drift
 /// and is reported, never silently trusted.
 model Protocol {
-  id            String   @id
-  name          String
-  manufacturer  String
-  decoder       String
-  defaultRoute  String   @map("default_route")
-  listenerKind  String   @map("listener_kind")
-  listenerPort  Int      @map("listener_port")
-  listenerPublic Boolean @map("listener_public")
-  identifierType String  @map("identifier_type")
+  id             String   @id
+  name           String
+  manufacturer   String
+  decoder        String
+  defaultRoute   String   @map("default_route")
+  listenerKind   String   @map("listener_kind")
+  listenerPort   Int      @map("listener_port")
+  listenerPublic Boolean  @map("listener_public")
+  identifierType String   @map("identifier_type")
   /// SHA-256 of the registry entry, so a hand-edited row is detectable.
-  registryHash  String   @map("registry_hash")
-  syncedAt      DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
+  registryHash   String   @map("registry_hash")
+  syncedAt       DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
 
   models DeviceModelCatalog[]
 
@@ -210,29 +211,29 @@ model DeviceIdentifier {
 // (device, time, fingerprint), so two records a device sends in the same millisecond are two rows
 // and a record delivered twice is one.
 model Position {
-  deviceId   String   @map("device_id") @db.Uuid
-  vehicleId  String?  @map("vehicle_id") @db.Uuid
-  ts         DateTime @db.Timestamptz(3)
-  lat        Float
-  lon        Float
-  speedKmh   Float    @map("speed_kmh")
-  heading    Int
-  altitude   Float
+  deviceId          String    @map("device_id") @db.Uuid
+  vehicleId         String?   @map("vehicle_id") @db.Uuid
+  ts                DateTime  @db.Timestamptz(3)
+  lat               Float
+  lon               Float
+  speedKmh          Float     @map("speed_kmh")
+  heading           Int
+  altitude          Float
   // Satellites in the fix. NULL means the protocol did not report a count, which is a different
   // statement from a count of zero (no fix), and the two used to be stored as the same value.
-  satellites Int?
-  gpsValid   Boolean  @map("gps_valid")
-  attributes Json
-  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+  satellites        Int?
+  gpsValid          Boolean   @map("gps_valid")
+  attributes        Json
+  receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
   /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key: two
   /// different records inside one millisecond are two records.
-  fingerprint String
+  fingerprint       String
   // The position id Traccar stored, used by the replay service as a second key so a replayed record
   // is recognised even when its content changed slightly (Traccar recomputes attributes on read).
-  traccarPositionId BigInt? @map("traccar_position_id")
+  traccarPositionId BigInt?   @map("traccar_position_id")
   /// The device time the record carried, as the identity hashed it. NULL when the row's time source is
   /// not proven: an unverified:v1 identity, or a historical fingerprint that cannot be rebuilt.
-  deviceTime DateTime? @map("device_time") @db.Timestamptz(3)
+  deviceTime        DateTime? @map("device_time") @db.Timestamptz(3)
 
   @@id([deviceId, ts, fingerprint])
   @@unique([traccarPositionId, ts])
@@ -260,21 +261,21 @@ model Trip {
 }
 
 model Geofence {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name         String
-  shape        String   @default("polygon")
-  color        String   @default("#7d7d7d")
-  visible      Boolean  @default(true)
-  speedLimitKmh Int?    @map("speed_limit_kmh")
-  centerLat    Float?   @map("center_lat")
-  centerLon    Float?   @map("center_lon")
-  radiusM      Float?   @map("radius_m")
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  shape         String   @default("polygon")
+  color         String   @default("#7d7d7d")
+  visible       Boolean  @default(true)
+  speedLimitKmh Int?     @map("speed_limit_kmh")
+  centerLat     Float?   @map("center_lat")
+  centerLon     Float?   @map("center_lon")
+  radiusM       Float?   @map("radius_m")
   // [{"lat": 24.7, "lon": 46.6}, ...] for a polygon zone.
-  polygon      Json?
-  alertOnEnter Boolean  @default(true) @map("alert_on_enter")
-  alertOnExit  Boolean  @default(true) @map("alert_on_exit")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  groupId      String?  @map("group_id") @db.Uuid
+  polygon       Json?
+  alertOnEnter  Boolean  @default(true) @map("alert_on_enter")
+  alertOnExit   Boolean  @default(true) @map("alert_on_exit")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  groupId       String?  @map("group_id") @db.Uuid
 
   group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
@@ -318,11 +319,13 @@ model Alert {
   lat        Float?
   lon        Float?
   data       Json?
-  /** Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`. */
+  /**
+   * Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`.
+   */
   readAt     DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   reads   AlertRead[]
 
   @@index([createdAt(sort: Desc)])
@@ -362,7 +365,7 @@ model Landmark {
   groupId     String?  @map("group_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  group  MapGroup?             @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group  MapGroup?              @relation(fields: [groupId], references: [id], onDelete: SetNull)
   shares VehicleShareLandmark[]
 
   @@index([groupId])
@@ -379,7 +382,7 @@ model Road {
   groupId   String?  @map("group_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  group  MapGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  group  MapGroup?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
   shares VehicleShareRoad[]
 
   @@index([groupId])
@@ -582,18 +585,42 @@ model TraccarReceipt {
   @@map("traccar_receipts")
 }
 
+/// Where the receipt sweep stopped for one device and one kind of window.
+///
+/// Kept apart from DeviceReplayState on purpose: the sweep's position is not the replay's cursor, and
+/// a sweep that stopped on its allowance must not move the cursor that decides what replay reads.
+/// `window` is `recent` or `reconcile`; reconciliation always re-walks its whole window, so only the
+/// recent window's position is used to resume.
+model DeviceSweepState {
+  deviceId        String    @map("device_id") @db.Uuid
+  window          String
+  /// The last row the sweep examined, as Traccar's serverTime and position id.
+  afterServerTime DateTime? @map("after_server_time") @db.Timestamptz(3)
+  afterPositionId BigInt?   @map("after_position_id")
+  /// The window that position belongs to, so a moved window can tell that the point is still inside it.
+  windowFrom      DateTime? @map("window_from") @db.Timestamptz(3)
+  windowTo        DateTime? @map("window_to") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  /// Set when the window was walked to its end. A stopped walk leaves it null.
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(3)
+  device          Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, window])
+  @@map("device_sweep_state")
+}
+
 model DeviceReplayState {
-  deviceId     String    @id @map("device_id") @db.Uuid
+  deviceId         String    @id @map("device_id") @db.Uuid
   // Last instant this device was read up to. NULL until it has been replayed once.
-  lastTo       DateTime? @map("last_to") @db.Timestamptz(3)
+  lastTo           DateTime? @map("last_to") @db.Timestamptz(3)
   // When recovery for this device could not run (no Traccar id yet, or a failed read). The next
   // successful run starts from here, so an outage longer than the lookback is still recovered whole.
-  pendingSince DateTime? @map("pending_since") @db.Timestamptz(3)
-  lastError    String?   @map("last_error")
+  pendingSince     DateTime? @map("pending_since") @db.Timestamptz(3)
+  lastError        String?   @map("last_error")
   // Progress of a one-off backfill over a named window, kept apart from the periodic cursor above:
   // the backfill resumes where it stopped without touching where the steady state has got to.
-  backfillFrom DateTime? @map("backfill_from") @db.Timestamptz(3)
-  backfillTo   DateTime? @map("backfill_to") @db.Timestamptz(3)
+  backfillFrom     DateTime? @map("backfill_from") @db.Timestamptz(3)
+  backfillTo       DateTime? @map("backfill_to") @db.Timestamptz(3)
   // The replay cursor: Traccar's serverTime and position id of the last row this device processed.
   // A time-only cursor walks past a row Traccar committed late with an earlier serverTime; this pair
   // cannot, and the receipt sweep behind it re-reads the window for anything still unproven.
@@ -601,12 +628,12 @@ model DeviceReplayState {
   cursorPositionId BigInt?   @map("cursor_position_id")
   // Repair's own traversal of a re-verified range: it ignores the two positions above, but still
   // resumes its own when a record budget stops it part way through the fleet.
-  repairFrom   DateTime? @map("repair_from") @db.Timestamptz(3)
-  repairTo     DateTime? @map("repair_to") @db.Timestamptz(3)
+  repairFrom       DateTime? @map("repair_from") @db.Timestamptz(3)
+  repairTo         DateTime? @map("repair_to") @db.Timestamptz(3)
   // Which repair invocation wrote that position. Passes of one repair resume; a new repair gets a new
   // session and re-verifies the whole range, which is the only thing repair is for.
-  repairSession String?  @map("repair_session")
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  repairSession    String?   @map("repair_session")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
