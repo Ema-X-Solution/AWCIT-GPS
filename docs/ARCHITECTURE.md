@@ -55,6 +55,35 @@ With both database variables unset, database suites are skipped. Record that lim
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
 
+### 2026-12-16 — The protocol catalog, and what "supported" means (approved by the owner)
+
+- **Decision (owner, 2026-12-16):** the registry holds every protocol Traccar can decode, generated
+  from the pinned tag's own source, and the four states `catalogued` / `enabled` / `tested` /
+  `verified` are kept apart. Only an enabled protocol can be used to register a device, and a model
+  the catalog knows under another protocol is refused. A forwarded record's protocol is compared with
+  the device's registered one (`PROTOCOL_ENFORCEMENT`, off by default). Phase 0 of
+  `docs/PROTOCOL-SUPPORT-PLAN.md`, implemented in `docs/PROTOCOL-CATALOG.md`.
+- **Affected workspaces:** `packages/protocols` (generated catalog, overlay, registry), `apps/api`
+  (`/protocols`, device create/update validation), `apps/ingest` (protocol check on the forward path,
+  which is also the replay path), `packages/db` (migration 0035: lifecycle and the catalog's facts),
+  `scripts/db` (the catalog importer and the sync).
+- **Alternatives considered:** a hand-written list of the protocols we support (goes stale silently,
+  and nobody can say which version of Traccar it describes); a reserved port block (5100-5119 are all
+  real protocol defaults in this version, so reserving them would collide with the catalog it was
+  meant to protect); enabling a protocol without an overlay entry (no identity rule, no models, no
+  evidence: a device row that can never report).
+- **Migration:** additive. Five columns on `protocols`, no row rewritten, no change to `devices` or
+  `positions`. The default lifecycle for existing rows is `enabled` so a deployment that runs the
+  migration before the sync does not refuse to create a device in the meantime.
+- **Verification:** `apps/api/test/protocol-catalog.test.ts` (catalog matches the table, counts, four
+  states, ports, registration refusals, model resolution), `apps/ingest/test/forward-protocol-check.test.ts`
+  (match, absent, mismatch with the flag on and off, a batch that disagrees),
+  `scripts/db/test/import-traccar-catalog.test.mjs` (generator, determinism, `--check`, an
+  unreadable tree), plus the sync against a disposable database (275 rows, then 0 drift, then drift
+  on a hand-edited row).
+- **Rollback:** revert the branch; the columns are additive and the two protocols keep working from
+  the registry, which never read them. `PROTOCOL_ENFORCEMENT` stays unset throughout.
+
 ### 2026-12-15 — Traccar as decode-and-forward gateway (approved by the owner)
 
 - **Decision (owner, 2026-12-15, via the main agent):** Traccar runs as the pinned official image

@@ -58,7 +58,7 @@ run('a receipt is proof, so it only exists with the row it proves', () => {
     await prisma.vehicle.deleteMany({ where: { name: 'Receipt truck' } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Receipt truck', plate: 'RC 001' } });
     const row = await prisma.device.create({ data: { imei: IMEI, vehicleId: vehicle.id, route: 'gateway' } });
-    device = { id: row.id, imei: IMEI, vehicleId: vehicle.id, enabled: true, route: 'gateway' };
+    device = { id: row.id, imei: IMEI, vehicleId: vehicle.id, enabled: true, route: 'gateway', protocol: 'gt06' };
   });
 
   beforeEach(async () => {

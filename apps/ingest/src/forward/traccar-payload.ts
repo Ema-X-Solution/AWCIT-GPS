@@ -66,6 +66,12 @@ export interface ForwardRecord {
   traccarPositionId: bigint | null;
   /** Traccar's device id. Never used as our key: it changes when Traccar is reinstalled. */
   traccarDeviceId: number | null;
+  /**
+   * The protocol Traccar says decoded this record, lowercased, when it says. Compared against the
+   * protocol the device was registered as (see protocol-check.ts). Absent is a missing fact, not a
+   * mismatch: some payload shapes do not carry it, and a position is still a position.
+   */
+  reportedProtocol?: string;
   deviceTime?: Date;
   /** When Traccar stored the row. Absent on a record forwarded before Traccar saved it. */
   serverTime?: Date;
@@ -175,6 +181,10 @@ export function toForwardRecord(
     // 0 means Traccar had not stored the row yet when it forwarded it.
     traccarPositionId: traccarId !== undefined && traccarId > 0 ? BigInt(traccarId) : null,
     traccarDeviceId: num(position.deviceId) ?? device?.id ?? null,
+    reportedProtocol:
+      typeof position.protocol === 'string' && position.protocol.trim() !== ''
+        ? position.protocol.trim().toLowerCase()
+        : undefined,
     serverTime: position.serverTime ? new Date(position.serverTime) : undefined,
     position: {
       timestamp: new Date(fixTime),

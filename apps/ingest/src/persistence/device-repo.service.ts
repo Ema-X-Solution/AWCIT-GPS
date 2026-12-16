@@ -13,6 +13,11 @@ export interface KnownDevice {
   enabled: boolean;
   /** `direct` (our listener decodes it) or `gateway` (Traccar decodes it and forwards it). */
   route: string;
+  /**
+   * The protocol the device was registered as, which is also the protocol id Traccar uses for it.
+   * A forwarded record names the protocol Traccar actually decoded, and the two are compared.
+   */
+  protocol: string;
   /** Traccar's id for this device, learned from the forwarded records. */
   traccarDeviceId?: number | null;
   /** What Traccar calls this device. Checked against the identifier a forwarded record carries. */
@@ -25,6 +30,7 @@ const SELECT = {
   vehicleId: true,
   enabled: true,
   route: true,
+  protocol: true,
   traccarDeviceId: true,
   traccarUniqueId: true,
 } as const;
@@ -57,7 +63,7 @@ export class DeviceRepo {
     const digits = value.replace(/[^0-9]/g, '');
     const upper = value.replace(/\s+/g, '').toUpperCase();
     const rows = await this.prisma.$queryRaw<KnownDevice[]>`
-      SELECT d.id, d.imei, d.vehicle_id AS "vehicleId", d.enabled, d.route,
+      SELECT d.id, d.imei, d.vehicle_id AS "vehicleId", d.enabled, d.route, d.protocol,
              d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId"
         FROM devices d
        WHERE d.imei = ${value}
@@ -158,12 +164,21 @@ export class DeviceRepo {
    */
   async listUnlinked(
     limit: number,
-  ): Promise<Array<{ id: string; imei: string; name: string; traccarDeviceId: number | null; traccarUniqueId: string | null }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      imei: string;
+      name: string;
+      protocol: string;
+      traccarDeviceId: number | null;
+      traccarUniqueId: string | null;
+    }>
+  > {
     const rows = await this.prisma.device.findMany({
       where: { enabled: true, route: 'gateway', traccarDeviceId: null },
       // The binding columns come along because the write is conditional on them: a row that changed
       // since this read must not be written.
-      select: { id: true, imei: true, traccarDeviceId: true, traccarUniqueId: true, vehicle: { select: { name: true } } },
+      select: { id: true, imei: true, protocol: true, traccarDeviceId: true, traccarUniqueId: true, vehicle: { select: { name: true } } },
       take: limit,
       orderBy: [{ linkAttemptedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
     });
@@ -171,6 +186,7 @@ export class DeviceRepo {
       id: r.id,
       imei: r.imei,
       name: r.vehicle?.name ?? r.imei,
+      protocol: r.protocol,
       traccarDeviceId: r.traccarDeviceId,
       traccarUniqueId: r.traccarUniqueId,
     }));

@@ -101,6 +101,50 @@ run('the Traccar forward endpoint', () => {
     expect(await res.json()).toMatchObject({ received: 3, stored: 3, duplicate: 0 });
   });
 
+  it('keeps the good records of a mixed batch and writes no receipt for the refused one', async () => {
+    // One page from a forwarder can hold a device's records next to a record that arrived under
+    // another decoder. The stored rows and the receipts are counted in the database here, because
+    // "the good records were not lost" is a claim about rows, not about a return value.
+    const gt06Imei = '860000000000902';
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Mixed batch truck', plate: 'MIX 001' } });
+    const gt06 = await prisma.device.create({
+      data: { imei: gt06Imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' },
+    });
+    process.env.PROTOCOL_ENFORCEMENT = '1';
+    try {
+      const rec = (id: number, ts: string, protocol: string | undefined) => {
+        const body = forwarded({ id, ts, lat: 24.71 + id / 10000 });
+        (body.position as { protocol?: string }).protocol = protocol;
+        // This device's own Traccar id: the pairing check refuses a batch that names a Traccar id
+        // another device already holds, which is the first thing this test found.
+        (body.position as { deviceId?: number }).deviceId = 808;
+        body.device = { id: 808, uniqueId: gt06Imei, name: gt06Imei };
+        return body;
+      };
+      const res = await post([
+        rec(301, '2026-12-14T11:00:00.000+00:00', 'gt06'), // the decoder this device is registered as
+        rec(302, '2026-12-14T11:00:30.000+00:00', 'h02'), // another decoder's protocol
+        rec(303, '2026-12-14T11:01:00.000+00:00', undefined), // names no protocol at all
+      ]);
+      expect(res.status).toBe(200);
+      // The response reports counts, not per-record detail; the detail is counted in the database below.
+      expect(await res.json()).toMatchObject({ received: 3, stored: 2 });
+
+      const positions = await prisma.position.findMany({ where: { deviceId: gt06.id } });
+      expect(positions).toHaveLength(2);
+      const receipts = await prisma.traccarReceipt.findMany({ where: { deviceId: gt06.id } });
+      // A receipt is what tells the replay reader this record is ours. The refused record must have
+      // none: a receipt for a position that was never stored moves the cursor past it for good.
+      expect(receipts.map((r) => Number(r.traccarPositionId)).sort()).toEqual([301, 303]);
+    } finally {
+      delete process.env.PROTOCOL_ENFORCEMENT;
+      await prisma.position.deleteMany({ where: { deviceId: gt06.id } });
+      await prisma.traccarReceipt.deleteMany({ where: { deviceId: gt06.id } });
+      await prisma.device.deleteMany({ where: { id: gt06.id } });
+      await prisma.vehicle.deleteMany({ where: { id: vehicle.id } });
+    }
+  });
+
   it('moves the vehicle state and marks the device seen for a record that is happening now', async () => {
     const now = new Date().toISOString();
     const live = { ...forwarded(), position: { ...forwarded().position, serverTime: now, deviceTime: now, fixTime: now } };

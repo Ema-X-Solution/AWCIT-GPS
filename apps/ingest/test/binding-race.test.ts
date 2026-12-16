@@ -37,6 +37,7 @@ const unbound = (): KnownDevice => ({
   vehicleId: null,
   enabled: true,
   route: 'gateway',
+  protocol: 'gt06',
   traccarDeviceId: null,
   traccarUniqueId: null,
 });

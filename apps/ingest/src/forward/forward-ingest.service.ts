@@ -7,6 +7,7 @@ import { VehicleState } from '../persistence/vehicle-state.service';
 import { VehicleProcessor } from '../processing/vehicle-processor.service';
 import { isSaneRecord } from '../processing/record-guard';
 import { routeAllows, routeEnforcementEnabled } from './routing';
+import { protocolEnforcementEnabled, protocolVerdict } from './protocol-check';
 import { ForwardRecord } from './traccar-payload';
 
 /** How recent a record has to be for the device to count as seen now. */
@@ -41,7 +42,8 @@ export interface ForwardOutcome {
       | 'identifier-mismatch'
       | 'traccar-conflict'
       | 'traccar-id-varies'
-      | 'binding-changed';
+      | 'binding-changed'
+      | 'protocol-mismatch';
     records: number;
   }>;
   /**
@@ -50,6 +52,14 @@ export interface ForwardOutcome {
    * was reinstalled or the device was edited there, and that is worth seeing rather than assuming.
    */
   traccarIdChanged: number;
+  /**
+   * Records whose protocol Traccar reported differs from the protocol the device was registered as.
+   * Counted whether or not enforcement refused them, so a flag that is off still shows the size of
+   * what it would refuse.
+   */
+  protocolMismatch: number;
+  /** Records that named no protocol at all. Stored, and counted so a silent forwarder change shows. */
+  protocolUnknown: number;
 }
 
 /**
@@ -65,7 +75,17 @@ export class ForwardIngest {
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
    * delivering at all. Counters only: no ids, no coordinates, nothing that identifies a vehicle.
    */
-  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0, traccarIdChanged: 0, receipts: 0 };
+  private readonly totals = {
+    batches: 0,
+    received: 0,
+    stored: 0,
+    duplicate: 0,
+    rejected: 0,
+    traccarIdChanged: 0,
+    receipts: 0,
+    protocolMismatch: 0,
+    protocolUnknown: 0,
+  };
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -76,7 +96,16 @@ export class ForwardIngest {
   ) {}
 
   async ingest(records: ForwardRecord[]): Promise<ForwardOutcome> {
-    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, receipts: 0, rejected: [], traccarIdChanged: 0 };
+    const outcome: ForwardOutcome = {
+      received: records.length,
+      stored: 0,
+      duplicate: 0,
+      receipts: 0,
+      rejected: [],
+      traccarIdChanged: 0,
+      protocolMismatch: 0,
+      protocolUnknown: 0,
+    };
     this.totals.batches++;
     this.totals.received += records.length;
 
@@ -108,23 +137,61 @@ export class ForwardIngest {
         outcome.rejected.push({ identifier, reason: 'wrong-route', records: group.length });
         continue;
       }
+      // Which protocol Traccar says it decoded, against the one this device was registered as. A
+      // mismatch means a record is being written for a vehicle under a decoder nobody chose, and it
+      // is invisible afterwards: a position carries no protocol of its own.
+      //
+      // Decided per record, never per batch. A batch is whatever arrived in one page: one replay
+      // window or one forwarder retry can hold a device's good records next to a record that came
+      // from somewhere else. Judging the batch as a unit meant one bad record refused its neighbours
+      // too, which is a refused position with no receipt for a device that did nothing wrong.
+      const enforce = protocolEnforcementEnabled();
+      const verdicts = group.map((r) => protocolVerdict(device.protocol, r.reportedProtocol));
+      const refused: ForwardRecord[] = [];
+      const accepted: ForwardRecord[] = [];
+      group.forEach((r, i) => {
+        const verdict = verdicts[i];
+        if (verdict === 'absent') {
+          // Not a mismatch, a missing fact: stored, and counted so the day a forwarder stops sending
+          // it is a number someone can see rather than a silence.
+          outcome.protocolUnknown += 1;
+          this.totals.protocolUnknown += 1;
+          accepted.push(r);
+        } else if (verdict === 'match') {
+          accepted.push(r);
+        } else {
+          outcome.protocolMismatch += 1;
+          this.totals.protocolMismatch += 1;
+          (enforce ? refused : accepted).push(r);
+        }
+      });
+      if (refused.length > 0) {
+        const named = [...new Set(refused.map((r) => r.reportedProtocol ?? ''))].join(', ');
+        this.log.error(
+          `Refused ${refused.length} forwarded record(s) from ${identifier}: registered as "${device.protocol}", the record says "${named}"; ` +
+            `${accepted.length} record(s) in the same batch were kept`,
+        );
+        outcome.rejected.push({ identifier, reason: 'protocol-mismatch', records: refused.length });
+      }
+      if (accepted.length === 0) continue;
+
       if (device.traccarUniqueId && device.traccarUniqueId !== identifier) {
         // The device was paired with a different Traccar identifier than the one this record arrived
         // under. One of the two is wrong, and storing it would put a vehicle's positions on whichever
         // device the row happens to name. Refused, and loud, until someone resolves the pairing.
         this.log.error(
-          `Refused ${group.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
+          `Refused ${accepted.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
         );
-        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: group.length });
+        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: accepted.length });
         continue;
       }
 
       // Checked record by record, not through sanitizeRecords: two records can share a timestamp and
       // the ones that survive have to keep their own fingerprint.
-      const sane = group.filter((r) => isSaneRecord(r.position));
-      if (sane.length < group.length) {
-        outcome.rejected.push({ identifier, reason: 'invalid', records: group.length - sane.length });
-        this.log.warn(`Dropped ${group.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
+      const sane = accepted.filter((r) => isSaneRecord(r.position));
+      if (sane.length < accepted.length) {
+        outcome.rejected.push({ identifier, reason: 'invalid', records: accepted.length - sane.length });
+        this.log.warn(`Dropped ${accepted.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
       }
       if (sane.length === 0) continue;
 
@@ -183,7 +250,17 @@ export class ForwardIngest {
   }
 
   /** Totals since the process started, plus the outcome of the last batch. */
-  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number; traccarIdChanged: number; receipts: number } {
+  metrics(): {
+    batches: number;
+    received: number;
+    stored: number;
+    duplicate: number;
+    rejected: number;
+    traccarIdChanged: number;
+    receipts: number;
+    protocolMismatch: number;
+    protocolUnknown: number;
+  } {
     return { ...this.totals };
   }
 

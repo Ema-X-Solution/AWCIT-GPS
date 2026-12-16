@@ -155,6 +155,7 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
           vehicleId: null,
           enabled: true,
           route: 'gateway',
+          protocol: device.protocol,
           traccarDeviceId: device.traccarDeviceId ?? null,
           traccarUniqueId: device.traccarUniqueId ?? null,
         };

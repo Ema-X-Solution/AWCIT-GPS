@@ -35,7 +35,7 @@ run('positions written through PositionWriter', () => {
     await prisma.vehicle.deleteMany({ where: { name: 'Identity truck' } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Identity truck', plate: 'ID 001' } });
     const row = await prisma.device.create({ data: { imei: IMEI, vehicleId: vehicle.id } });
-    device = { id: row.id, imei: IMEI, vehicleId: vehicle.id, enabled: true, route: 'direct' };
+    device = { id: row.id, imei: IMEI, vehicleId: vehicle.id, enabled: true, route: 'direct', protocol: 'teltonika' };
   });
 
   afterAll(async () => {
@@ -284,7 +284,7 @@ run('one record delivered by both paths', () => {
     await prisma.vehicle.deleteMany({ where: { name: 'Dual path truck' } });
     const vehicle = await prisma.vehicle.create({ data: { name: 'Dual path truck', plate: 'DUAL 01' } });
     const row = await prisma.device.create({ data: { imei: IMEI_FORWARD, vehicleId: vehicle.id, route: 'gateway' } });
-    device = { id: row.id, imei: IMEI_FORWARD, vehicleId: vehicle.id, enabled: true, route: 'gateway' };
+    device = { id: row.id, imei: IMEI_FORWARD, vehicleId: vehicle.id, enabled: true, route: 'gateway', protocol: 'gt06' };
   });
 
   afterAll(async () => {
