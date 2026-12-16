@@ -411,8 +411,10 @@ run('the Traccar forward endpoint', () => {
       const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { ts: 'asc' } });
       expect(rows).toHaveLength(2);
       expect(rows.map((r) => r.gpsValid).sort()).toEqual([false, true]);
-      // Two rows, two receipts: one per Traccar position, neither absorbed by the other.
-      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(2);
+      // Two rows, and one receipt: the receipt belongs to the record this test posted. The row inserted
+      // above was written directly, the way an older version would have left it, and carries none.
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
+      expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7402n } })).toBe(1);
     } finally {
       await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
       await prisma.position.deleteMany({ where: { deviceId: device.id } });
