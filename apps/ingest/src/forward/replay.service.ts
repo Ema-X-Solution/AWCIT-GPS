@@ -679,11 +679,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     if (to <= from) return { completed: true };
     const pageSize = this.config.replay.pageSize;
     const paged = this.reader().paginates === true;
-    // The resume point belongs to the device, not to the window: the window moves with the cursor on
-    // every pass, so a key that includes it would never match and the walk would start over each time.
+    // One resume point per device and kind of window. The window moves with the cursor on every pass,
+    // so a key that included it would never match and the walk would start over each time. The point is
+    // used only by the slice it falls inside, and a slice deletes it only if the point is its own: a
+    // finished slice must never erase the progress of a slice that is still unfinished.
     const key = `${device.id}|${reconcile ? 'reconcile' : 'recent'}`;
-    const resumed = this.sweepResume.get(key);
-    let after = resumed && resumed.windowTo > from ? resumed.after : undefined;
+    const entry = this.sweepResume.get(key);
+    const inside = (point: { serverTime: Date }): boolean => point.serverTime >= from && point.serverTime <= to;
+    let after = entry && inside(entry.after) ? entry.after : undefined;
     for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
       if (budget.left <= 0) return { completed: false };
       const rows = await this.reader().positions(device.traccarDeviceId, from, to, {
@@ -729,11 +732,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             const outcome = await this.ingest.ingest(records);
             result.stored += outcome.stored;
             result.duplicate += outcome.duplicate;
-            // Receipts actually written: what reached the writer minus what it refused. A refused
-            // record (bad attributes, unknown device) writes none, so counting what was sent would
-            // overstate the proof.
-            const rejected = outcome.rejected.reduce((sum, r) => sum + r.records, 0);
-            result.receiptsWritten += outcome.received - rejected;
+            // Receipts actually written, counted by the writer's own insert: a refused record writes
+            // none, and a receipt another writer already wrote is skipped by the unique index.
+            result.receiptsWritten += outcome.receipts;
           }
           if (take.length < missing.length) {
             // The allowance ran out inside this page. The rows that were not taken must stay behind the
@@ -752,7 +753,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         }
       }
       if (!more) {
-        this.sweepResume.delete(key);
+        if (entry && inside(entry.after)) this.sweepResume.delete(key);
         return { completed: true };
       }
       after = nextAfter;

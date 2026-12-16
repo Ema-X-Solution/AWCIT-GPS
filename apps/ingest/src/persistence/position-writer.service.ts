@@ -36,7 +36,7 @@ export class PositionWriter {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Stores records and returns how many rows were inserted.
+   * Stores records and returns how many rows were inserted and how many receipts were written.
    *
    * Duplicates are ignored, so a device resend, a forwarder retry and a replay of the same record
    * are all safe. The identity is the fingerprint; the database enforces it with `ON CONFLICT DO
@@ -49,8 +49,8 @@ export class PositionWriter {
    * refused rather than stored, because a write path that can produce one has stopped telling a proof
    * from an assumption.
    */
-  async save(device: KnownDevice, records: IngestRecord[]): Promise<number> {
-    if (records.length === 0) return 0;
+  async save(device: KnownDevice, records: IngestRecord[]): Promise<{ inserted: number; receipts: number }> {
+    if (records.length === 0) return { inserted: 0, receipts: 0 };
     for (const record of records) {
       if (isUnverifiedFingerprint(record.fingerprint)) {
         throw new Error(
@@ -93,7 +93,9 @@ export class PositionWriter {
         traccarPositionId: p.traccarPositionId ?? null,
       })),
     })];
+    let receiptIndex = -1;
     if (proven.length > 0) {
+      receiptIndex = statements.length;
       // A duplicate is exactly the case the replay cursor cannot prove, so the ones this batch found
       // already stored are receipted as well: they are in this database, which is the claim.
       statements.push((tx) => tx.traccarReceipt.createMany({
@@ -116,7 +118,7 @@ export class PositionWriter {
     // rows another writer stored first. The last one used to run after the commit, which left a window:
     // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
     // of the same transaction, so either the row and its sensors commit together or neither does.
-    const inserted = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const results: unknown[] = [];
       for (const statement of statements) results.push(await statement(tx));
       // Every record of the batch is merged into its row by an upsert in this same transaction. For a
@@ -124,9 +126,13 @@ export class PositionWriter {
       // for a row another writer holds it waits on that writer's lock and then fills the keys the row
       // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
       for (const p of fresh) await this.upsertAndMerge(tx, device, p);
-      return (results[0] as { count: number }).count;
+      // The receipts actually inserted, from the statement's own result: `skipDuplicates` means a
+      // receipt another writer already wrote is not counted again, so this is the proof count and not
+      // the number of records that were sent.
+      const receipts = receiptIndex >= 0 ? ((results[receiptIndex] as { count?: number }).count ?? 0) : 0;
+      return { inserted: (results[0] as { count: number }).count, receipts };
     }, { timeout: 30000 });
-    return inserted;
+    return outcome;
   }
 
   /**

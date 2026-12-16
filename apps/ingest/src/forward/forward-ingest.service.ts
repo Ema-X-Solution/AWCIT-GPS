@@ -20,6 +20,11 @@ export interface ForwardOutcome {
   /** Records the database already had: same content, same device and time, or same Traccar id. */
   duplicate: number;
   /**
+   * Receipts actually written, from the insert's own result. Not "records sent": a record the pipeline
+   * refused writes none, and a receipt another writer already wrote is skipped by the unique index.
+   */
+  receipts: number;
+  /**
    * Records that were not stored and never will be: unregistered device, disabled device, bad values,
    * a device whose row says it is decoded by us rather than by Traccar, or a record whose identifier
    * contradicts the one this device was paired with.
@@ -60,7 +65,7 @@ export class ForwardIngest {
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
    * delivering at all. Counters only: no ids, no coordinates, nothing that identifies a vehicle.
    */
-  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0, traccarIdChanged: 0 };
+  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0, traccarIdChanged: 0, receipts: 0 };
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -71,7 +76,7 @@ export class ForwardIngest {
   ) {}
 
   async ingest(records: ForwardRecord[]): Promise<ForwardOutcome> {
-    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, rejected: [], traccarIdChanged: 0 };
+    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, receipts: 0, rejected: [], traccarIdChanged: 0 };
     this.totals.batches++;
     this.totals.received += records.length;
 
@@ -164,6 +169,7 @@ export class ForwardIngest {
       const stored = await this.store(device, sane);
       outcome.stored += stored.inserted;
       outcome.duplicate += stored.duplicate;
+      outcome.receipts += stored.receipts;
       this.totals.stored += stored.inserted;
       this.totals.duplicate += stored.duplicate;
       // A record we already had must not run the rules again: a forwarder retry or a replay would
@@ -181,7 +187,7 @@ export class ForwardIngest {
   }
 
   /** Keeps the forwarder's identity keys on the records that survive the sanity check. */
-  private async store(device: KnownDevice, sane: ForwardRecord[]): Promise<{ inserted: number; duplicate: number }> {
+  private async store(device: KnownDevice, sane: ForwardRecord[]): Promise<{ inserted: number; duplicate: number; receipts: number }> {
     const data: IngestRecord[] = sane.map((r) => ({
       ...r.position,
       fingerprint: r.fingerprint,
@@ -191,12 +197,12 @@ export class ForwardIngest {
       // time alone never makes a position eligible for deletion.
       serverTime: r.serverTime ?? null,
     }));
-    const inserted = await this.writer.save(device, data);
+    const { inserted, receipts } = await this.writer.save(device, data);
     // "Last seen" means the device is reporting now. A device whose hour-old positions are being
     // replayed is still offline, and must not show as online because its history was recovered.
     const freshest = sane.reduce((a, b) => (b.position.timestamp > a.position.timestamp ? b : a));
     if (Date.now() - freshest.position.timestamp.getTime() <= RECENT_MS) await this.devices.touch(device.id);
-    return { inserted, duplicate: data.length - inserted };
+    return { inserted, duplicate: data.length - inserted, receipts };
   }
 
   private async publish(device: KnownDevice, kept: NormalizedPosition[]): Promise<void> {
