@@ -92,6 +92,22 @@ describe('applying pushed last-contact updates', () => {
     expect(buffer.drain()).toEqual([{ id: 'a', lastSeenAt: '2026-12-16T18:00:00.000Z', validFix: true }]);
   });
 
+  it('takes only the updates the response can apply, and keeps the rest buffered', () => {
+    const buffer = new DeviceSeenBuffer();
+    buffer.record([
+      { id: 'known', lastSeenAt: '2026-12-16T18:00:00.000Z' },
+      { id: 'registered-after-the-response', lastSeenAt: '2026-12-16T18:01:00.000Z', validFix: true },
+    ]);
+    const taken = buffer.take(['known']);
+    expect(taken.map((u) => u.id)).toEqual(['known']);
+    // The device the response does not contain keeps its update for the fetch that will.
+    expect(buffer.size()).toBe(1);
+    expect(buffer.take(['registered-after-the-response'])).toEqual([
+      { id: 'registered-after-the-response', lastSeenAt: '2026-12-16T18:01:00.000Z', validFix: true },
+    ]);
+    expect(buffer.size()).toBe(0);
+  });
+
   it('bounds the buffer so a busy fleet cannot grow it without limit', () => {
     const buffer = new DeviceSeenBuffer();
     for (let i = 0; i < MAX_BUFFERED_DEVICES + 25; i++) {

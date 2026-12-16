@@ -87,6 +87,24 @@ export class DeviceSeenBuffer {
     return updates;
   }
 
+  /**
+   * Returns the updates for devices the response actually contains, and keeps the rest.
+   *
+   * A fetch answers for the devices it knows about. Draining everything into it would throw away the
+   * update of a device registered after that response was built - and that update would never come
+   * back, because the push that carried it is gone. What stays here is bounded like everything else.
+   */
+  take(deviceIds: string[]): DeviceSeenUpdate[] {
+    const known = new Set(deviceIds);
+    const taken: DeviceSeenUpdate[] = [];
+    for (const [id, update] of [...this.pending]) {
+      if (!known.has(id)) continue;
+      taken.push(update);
+      this.pending.delete(id);
+    }
+    return taken;
+  }
+
   size(): number {
     return this.pending.size;
   }

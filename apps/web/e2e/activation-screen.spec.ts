@@ -83,6 +83,11 @@ const firstContact = () => ({
  */
 /** Delay before the device list answers, so a test can make a push beat the fetch. */
 let devicesDelayMs = 0;
+/**
+ * Scripted answers for the device list, in request order: a test can make one request slow and old
+ * while the next one is fast and current, which is the race two fetches in flight create.
+ */
+let deviceAnswers: Array<{ rows: unknown[]; delayMs: number }> = [];
 let deviceRows = [{
   id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
   vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
@@ -106,6 +111,11 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
     if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact());
     if (path === '/auth/ws-ticket') return json({ ticket: 'stub-ticket' });
     if (path === '/devices') {
+      const scripted = deviceAnswers.shift();
+      if (scripted) {
+        if (scripted.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, scripted.delayMs));
+        return json(scripted.rows);
+      }
       if (devicesDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, devicesDelayMs));
       return json(deviceRows);
     }
@@ -116,6 +126,7 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
 
 test.beforeEach(async ({ context, baseURL }) => {
   devicesDelayMs = 0;
+  deviceAnswers = [];
   // The session markers are readable cookies by design (the token itself is HttpOnly), so a test can
   // stand where a signed-in admin stands without a login round trip.
   await context.addCookies([
@@ -356,6 +367,39 @@ test('a push that arrives before the device list is not lost', async ({ page }) 
   // The valid fix came with it, so the resume action is not offered.
   await row.getByRole('button').last().click();
   await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toHaveCount(0);
+});
+
+test('a stale response that lands last does not remove a device registered after it', async ({ page }) => {
+  await stubApi(page);
+  // The first request was sent before the device existed and answers late with an empty list; the
+  // refetch a reconnect triggers answers immediately with the device.
+  deviceAnswers = [{ rows: [], delayMs: 4_000 }];
+  deviceRows = [{
+    id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
+    vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
+  }];
+  const sockets: WebSocketRoute[] = [];
+  let openSocket: (() => void) | undefined;
+  const opened = new Promise<void>((resolve) => { openSocket = resolve; });
+  await page.routeWebSocket(/\/ws/, (ws) => { sockets.push(ws); openSocket?.(); });
+  await page.goto('/devices');
+  await opened;
+  await page.waitForTimeout(300);
+
+  // The device reports, then the socket drops and reconnects: the refetch brings the row.
+  sockets[sockets.length - 1].send(JSON.stringify({
+    type: 'device', devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString(), validFix: true }],
+  }));
+  for (const socket of sockets) await socket.close();
+
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+
+  // The old, empty answer arrives after all of that and must change nothing.
+  await page.waitForTimeout(4_500);
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/);
 });
 
 test('a reconnect refetches, so an update missed while the socket was down is not lost', async ({ page }) => {

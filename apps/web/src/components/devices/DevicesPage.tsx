@@ -36,33 +36,43 @@ export function DevicesPage() {
   // reports, and a delta for a row that is not drawn yet would otherwise be lost.
   const seenBuffer = useRef(new DeviceSeenBuffer());
 
+  /**
+   * The one path that reads the device list, shared by the first load and every refetch.
+   *
+   * Two requests can be in flight at once - the first load, and the refetch a reconnect triggers - and
+   * they do not come back in the order they were sent. A response that started before a newer request
+   * is discarded when it lands, so an answer built before a device was registered can never remove
+   * that device, and an older "last contact" can never replace a newer one.
+   */
+  const requestId = useRef(0);
+  const readDevices = useCallback(async () => {
+    if (!isAdmin) return;
+    const generation = ++requestId.current;
+    try {
+      const fetched = await api<Device[]>('/devices');
+      // A newer request has started: its answer is the truth, and this one is stale by construction.
+      if (generation !== requestId.current) return;
+      // Only the updates for devices this response contains are applied; the rest stay buffered for
+      // the response that will bring their row.
+      const buffered = seenBuffer.current.take(fetched.map((d) => d.id));
+      setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
+    } catch { /* the socket will retry */ }
+  }, [isAdmin]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       setVehicles(await api<Vehicle[]>('/vehicles'));
       setProtocols(await api<ProtocolOption[]>('/protocols'));
-      // Reconciled, not replaced: a push that arrived while the request was in flight is newer than the
-      // answer, and must not be overwritten by it.
-      if (isAdmin) {
-        const fetched = await api<Device[]>('/devices');
-        const buffered = seenBuffer.current.drain();
-        setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
-      }
+      await readDevices();
     } finally { setLoading(false); }
-  }, [isAdmin]);
+  }, [readDevices]);
 
   useEffect(() => { void load(); }, [load]);
 
   // A device that reports updates its own row in place, and a reconnect refetches: pushes are deltas,
   // so whatever arrived while the socket was down has to be read back once.
-  const refreshDevices = useCallback(async () => {
-    if (!isAdmin) return;
-    try {
-      const fetched = await api<Device[]>('/devices');
-      const buffered = seenBuffer.current.drain();
-      setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
-    } catch { /* the socket will retry */ }
-  }, [isAdmin]);
+  const refreshDevices = readDevices;
   useRealtime((m) => {
     if (m.type !== 'device') return;
     // Kept as well as applied: if the row is not on screen yet, the buffer carries the update to the

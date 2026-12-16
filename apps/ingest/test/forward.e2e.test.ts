@@ -478,6 +478,10 @@ run('the Traccar forward endpoint', () => {
     const deviceRow = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { id: true, vehicleId: true } });
     const live = await prisma.vehicle.findUniqueOrThrow({ where: { id: deviceRow.vehicleId! } });
     expect(live.lastPositionAt).not.toBeNull();
+    // The device's own last contact before the historical record: the comparison below is against a
+    // value this test set, not against the vehicle's clock.
+    const seenBefore = (await prisma.device.findUniqueOrThrow({ where: { id: deviceRow.id }, select: { lastSeenAt: true } })).lastSeenAt;
+    expect(seenBefore).not.toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     // Then the device uploads a fix from its backlog, at a different place and speed, over the live path.
@@ -486,7 +490,9 @@ run('the Traccar forward endpoint', () => {
 
     const afterDevice = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { lastSeenAt: true } });
     expect(afterDevice.lastSeenAt).not.toBeNull();
-    expect(afterDevice.lastSeenAt!.getTime()).toBeGreaterThan(live.lastPositionAt!.getTime());
+    // The device connected again, so its own last contact moved - even though the fix it carried is a
+    // day old.
+    expect(afterDevice.lastSeenAt!.getTime()).toBeGreaterThan(seenBefore!.getTime());
 
     // The vehicle's own state is a different question, and a historical fix must not touch a single
     // field of it: the map keeps showing where the vehicle is now, not where it was yesterday.
