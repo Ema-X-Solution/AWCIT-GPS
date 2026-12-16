@@ -48,6 +48,22 @@ const LON = 29.9;
 const ALTITUDE = 10;
 const COURSE = 48;
 const ATTRIBUTES = { sat: 9, ignition: true, power: 12.4, battery: 4.1, io113: 85, motion: true };
+/**
+ * The same record as the device socket describes it.
+ *
+ * The two paths name the supply, the back-up cell and the battery level differently - Traccar's volts
+ * arrive as `power` and are stored as millivolts under `externalVoltageMv` - and the identity is built
+ * from the stored names. These are the values the forward path derives from the attributes above, so
+ * both paths hash one record the same way.
+ */
+const LIVE_ATTRIBUTES = {
+  sat: 9,
+  ignition: true,
+  motion: true,
+  externalVoltageMv: 12_400,
+  batteryVoltageMv: 4_100,
+  batteryLevelPct: 85,
+};
 
 /** One position in the shape Traccar's own storage hands back. */
 const traccarPosition = (traccarDeviceId: number, ts: Date) => ({
@@ -76,7 +92,7 @@ const liveRecord = (ts: Date): IngestRecord => ({
   satellites: 9,
   speedKmh: SPEED_KMH,
   gpsValid: true,
-  attributes: { ...ATTRIBUTES },
+  attributes: { ...LIVE_ATTRIBUTES },
 });
 
 run('where a position came from', () => {
