@@ -1,3 +1,4 @@
+import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 /**
  * The SIM and APN a device needs. Every field is optional: a device can be registered before its SIM
  * is known, and an installer without the SIM details must still be able to finish.
@@ -15,7 +16,6 @@ export class SimApnDto {
   @IsOptional() @IsString() apnPassword?: string | null;
 }
 
-import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 
 export class CreateDeviceDto extends SimApnDto {
   /**
