@@ -108,8 +108,15 @@ run('a receipt is proof, so it only exists with the row it proves', () => {
 
   it('survives two writers racing on the same record', async () => {
     const [a, b] = await Promise.all([writer.save(device, [record()]), writer.save(device, [record()])]);
-    expect(a + b).toBe(1);
+    expect(a.inserted + b.inserted).toBe(1);
+    // The receipt count comes from each insert's own result, so the race adds up to one proof, not two.
+    expect(a.receipts + b.receipts).toBe(1);
     expect(await positions()).toBe(1);
+    expect(await receipts()).toBe(1);
+    // And a third writer on the same record proves nothing new: the receipt is already there.
+    const again = await writer.save(device, [record()]);
+    expect(again.inserted).toBe(0);
+    expect(again.receipts).toBe(0);
     expect(await receipts()).toBe(1);
   });
 });

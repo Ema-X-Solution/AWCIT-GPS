@@ -409,7 +409,7 @@ run('one record delivered by both paths', () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, () => writer.save(device, [forwardRecord()])),
     );
-    expect(results.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(results.reduce((a, b) => a + b.inserted, 0)).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
   });
 
@@ -575,7 +575,9 @@ run('one record delivered by both paths', () => {
     const results = await Promise.all(
       Array.from({ length: 10 }, () => writer.save(device, [forwardRecord({ id: 900003 })])),
     );
-    expect(results.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(results.reduce((a, b) => a + b.inserted, 0)).toBe(1);
+    // Ten writers, one receipt: the count comes from each insert's own result, not from what was sent.
+    expect(results.reduce((a, b) => a + b.receipts, 0)).toBe(1);
     expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
     expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
   });
