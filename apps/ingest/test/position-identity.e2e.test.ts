@@ -482,7 +482,7 @@ run('one record delivered by both paths', () => {
     expect(first.attributes.eventIoId).toBe(239);
 
     const saved = await writer.save(device, [first, second]);
-    expect(saved).toBe(1);
+    expect(saved.inserted).toBe(1);
     const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
     expect(rows).toHaveLength(1);
     // The row that is kept is the first one and carries its own event id, not the second's.
