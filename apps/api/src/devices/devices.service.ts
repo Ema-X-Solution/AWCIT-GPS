@@ -9,6 +9,7 @@ import { ApnSecretMissingError, encryptApnPassword } from './apn-secret';
 import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
+import { ProtocolStatusReader } from './protocol-status.service';
 import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
 
 /** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
@@ -49,7 +50,10 @@ function publicDevice<T extends { apnPasswordCipher?: string | null }>(device: T
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly protocolStatus: ProtocolStatusReader,
+  ) {}
 
   async list() {
     const devices = await this.prisma.device.findMany({
@@ -98,6 +102,9 @@ export class DevicesService {
           : `protocol "${protocol}" is catalogued but not enabled, so a device of it could never report`,
       );
     }
+    // Technical support is not permission: the registry says this build can decode the protocol, and
+    // the operator's switch says whether it may receive devices today. Registration needs both.
+    await this.protocolStatus.assertActive(protocol);
     const entry = registration.entry;
     const route = entry.defaultRoute;
     const type = entry.identifierType;

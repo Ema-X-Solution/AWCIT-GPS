@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { commandSurface, enabledProtocols } from '@awcit/protocols';
 import { apiConfig } from '../config/api.config';
+import { ProtocolStatusReader } from './protocol-status.service';
 
 /**
  * The protocols a device can be registered as, for the registration dialog.
@@ -23,10 +24,16 @@ import { apiConfig } from '../config/api.config';
  */
 @Controller('protocols')
 export class ProtocolsController {
+  constructor(private readonly status: ProtocolStatusReader) {}
+
   @Get()
-  list() {
+  async list() {
     const deviceHost = apiConfig.deviceEndpointHost || null;
-    return enabledProtocols().map((entry) => ({
+    // A protocol an operator has switched off is not offered for registration: a device registered
+    // against it would be a row that can never report, which is the same dead end as a catalogued
+    // protocol. The activation screen is where it can be switched back on.
+    const active = await this.status.activeIds();
+    return enabledProtocols().filter((entry) => active.has(entry.id)).map((entry) => ({
       id: entry.id,
       name: entry.name,
       manufacturer: entry.manufacturer,

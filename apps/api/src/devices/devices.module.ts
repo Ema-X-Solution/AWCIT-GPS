@@ -6,9 +6,11 @@ import { DevicesController } from './devices.controller';
 import { ProtocolsController } from './protocols.controller';
 import { ProtocolActivationController } from './protocol-activation.controller';
 import { ProtocolActivationService } from './protocol-activation.service';
+import { ProtocolStatusReader } from './protocol-status.service';
 
 @Module({
-  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService],
+  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService, ProtocolStatusReader],
+  exports: [ProtocolStatusReader],
   controllers: [DevicesController, ProtocolsController, DeviceCatalogController, ProtocolActivationController],
 })
 export class DevicesModule {}

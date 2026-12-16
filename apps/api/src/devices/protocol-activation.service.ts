@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PROTOCOLS, protocolById } from '@awcit/protocols';
 import { PrismaService } from '../common/prisma.service';
 import { apiConfig } from '../config/api.config';
+import { ProtocolStatusReader } from './protocol-status.service';
 
 export type OperationalStatus = 'active' | 'suspended';
 
@@ -41,7 +42,10 @@ export interface ActivationView {
  */
 @Injectable()
 export class ProtocolActivationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly status: ProtocolStatusReader,
+  ) {}
 
   /** Ports this deployment publishes for device traffic, from configuration, not from the database. */
   private publishedPorts(): Set<number> {
@@ -180,6 +184,9 @@ export class ProtocolActivationService {
         },
       });
     });
+    // The readers that gate registration cache the answer for a few seconds; a change must be visible
+    // on the next request, not after the cache expires.
+    this.status.forget(protocolId);
     const [view] = (await this.list()).filter((v) => v.id === protocolId);
     return view;
   }

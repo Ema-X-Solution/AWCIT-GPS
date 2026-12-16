@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { CatalogPage, CatalogQuery, pageOf } from './device-catalog.logic';
+import { ProtocolStatusReader } from './protocol-status.service';
 
 export type { CatalogItem, CatalogPage, CatalogQuery } from './device-catalog.logic';
 
@@ -23,13 +24,19 @@ export type { CatalogItem, CatalogPage, CatalogQuery } from './device-catalog.lo
  */
 @Injectable()
 export class DeviceCatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly status: ProtocolStatusReader,
+  ) {}
 
   async page(query: CatalogQuery): Promise<CatalogPage> {
     const rows = await this.prisma.deviceModelCatalog.findMany({
       select: { id: true, displayName: true, manufacturer: true, model: true, protocolId: true },
       orderBy: [{ displayName: 'asc' }, { protocolId: 'asc' }],
     });
-    return pageOf(rows, query);
+    // A model whose protocol an operator switched off is listed and marked, not offered: the same
+    // dead end as a protocol nobody has run yet.
+    const active = await this.status.activeIds();
+    return pageOf(rows, query, (protocolId) => active.has(protocolId));
   }
 }
