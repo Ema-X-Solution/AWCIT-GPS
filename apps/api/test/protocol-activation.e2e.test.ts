@@ -31,12 +31,18 @@ run('protocol activation', () => {
   const DEVICE_IMEI = '869300000000950';
 
   beforeAll(async () => {
-    execFileSync(process.execPath, [path.join(repoRoot, 'scripts/db/sync-protocols.mjs'), '--db', process.env.DATABASE_URL!, '--apply'], { cwd: repoRoot, encoding: 'utf8' });
     await prisma.device.deleteMany({ where: { imei: DEVICE_IMEI } });
     await prisma.user.deleteMany({ where: { email: { in: [ADMIN, VIEWER] } } });
     await prisma.protocolStatusAudit.deleteMany({ where: { protocolId: 'gt06' } });
     await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'active', statusReason: null, statusChangedAt: null, statusChangedBy: null } });
     await prisma.protocol.update({ where: { id: 'teltonika' }, data: { operationalStatus: 'active', statusReason: null, statusChangedAt: null, statusChangedBy: null } });
+    // An operator decision, taken before the release runs: the sync below must leave it alone. Done in
+    // one process, in this order, so the guarantee is measured without a second script run.
+    await prisma.protocol.update({
+      where: { id: 'gt06' },
+      data: { operationalStatus: 'suspended', statusReason: 'operator decision before the release' },
+    });
+    execFileSync(process.execPath, [path.join(repoRoot, 'scripts/db/sync-protocols.mjs'), '--db', process.env.DATABASE_URL!, '--apply'], { cwd: repoRoot, encoding: 'utf8' });
     await prisma.user.create({ data: { email: ADMIN, passwordHash: await hashPassword('pw-123456'), role: 'admin' } });
     await prisma.user.create({ data: { email: VIEWER, passwordHash: await hashPassword('pw-123456'), role: 'viewer' } });
 
@@ -86,11 +92,14 @@ run('protocol activation', () => {
   });
 
   it('refuses to activate a protocol this deployment cannot receive, and says why', async () => {
+    // Suspended first, so this is an activation attempt and not a no-op on a protocol already active.
+    await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'suspended' } });
     const refused = await request(app.getHttpServer()).patch('/protocol-activation/gt06').set(admin)
       .send({ status: 'active' }).expect(400);
     expect(refused.body.message).toContain('5023');
     const row = await prisma.protocol.findUniqueOrThrow({ where: { id: 'gt06' } });
-    expect(row.operationalStatus).toBe('active');
+    expect(row.operationalStatus).toBe('suspended');
+    await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'active' } });
   });
 
   it('needs an explicit confirmation to suspend a protocol that has devices, then records who did it', async () => {
@@ -110,14 +119,16 @@ run('protocol activation', () => {
   });
 
   it('a release sync never puts an operator decision back', async () => {
-    // The sync that runs on every deploy writes the technical projection. The suspension must survive it.
-    execFileSync(process.execPath, [path.join(repoRoot, 'scripts/db/sync-protocols.mjs'), '--db', process.env.DATABASE_URL!, '--apply'], { cwd: repoRoot, encoding: 'utf8' });
+    // The sync that runs on every deploy has just written the technical projection (beforeAll). The
+    // suspension taken before it must be exactly as it was.
     const row = await prisma.protocol.findUniqueOrThrow({ where: { id: 'gt06' } });
     expect(row.operationalStatus).toBe('suspended');
-    expect(row.statusReason).toBe('maintenance');
-    // And the technical fields are still the manifest's.
+    expect(row.statusReason).toBe('operator decision before the release');
+    // And the technical fields are still the manifest's, which is what the sync does own.
     expect(row.listenerPort).toBe(5023);
     expect(row.decoder).toBe('traccar');
+    // Put it back so the switch tests below start from active.
+    await prisma.protocol.update({ where: { id: 'gt06' }, data: { operationalStatus: 'active', statusReason: null } });
   });
 
   it('records no audit row when nothing changed', async () => {
