@@ -121,13 +121,20 @@ test('a Teltonika row keeps its identity when the extra attributes are stored be
   assert.equal(contentKey({ ...RECORD, attributes: identity }), written);
 });
 
-test('a GT06 row whose battery level came from Traccar keys differently after the fact', () => {
-  // The gap this test exists to keep visible: Traccar reports `batteryLevel` for families that have no
-  // io113, and the payload puts that value in the stored map as batteryLevelPct without putting it in
-  // the identity. Rebuilding the key from the row then hashes a value the writer never hashed, so the
-  // comparison reports a content mismatch on a record that is perfectly correct.
+test('a GT06 row whose battery level came from Traccar keeps its identity', () => {
+  // Traccar reports `batteryLevel` for families that have no io113. The value is stored, but it is not
+  // an identity input: the row records which map its fingerprint came from, so the rebuild uses that
+  // map and lands on the same key the writer computed.
   const identity = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100 }; // no io113
-  const stored = { ...identity, batteryLevelPct: 85, gsmSignal: 71 };
+  const stored = { ...identity, batteryLevelPct: 85, gsmSignal: 71, v2IdentityAttributes: { ...identity } };
   const written = WRITE(identity);
-  assert.notEqual(rowKey(ROW_OF(stored), { imei: RECORD.imei }), written);
+  assert.equal(rowKey(ROW_OF(stored), { imei: RECORD.imei }), written);
+});
+
+test('a row written before the reserved key existed still rebuilds from its flat map', () => {
+  // Historical rows have no recorded identity. Their fingerprint was computed from the identity keys
+  // in the flat map, so reading those keys is the compatible rule - no bulk rewrite needed.
+  const identity = { ignition: true, externalVoltageMv: 12400, batteryVoltageMv: 4100, batteryLevelPct: 85 };
+  const written = WRITE(identity);
+  assert.equal(rowKey(ROW_OF({ ...identity, gsmSignal: 71 }), { imei: RECORD.imei }), written);
 });

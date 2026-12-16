@@ -8,6 +8,7 @@ import {
   reportedNumber,
   reportedString,
   resolveFix,
+  V2_IDENTITY_ATTRIBUTES_KEY,
 } from '@awcit/core';
 
 /**
@@ -172,7 +173,10 @@ export function toForwardRecord(
 
   // Everything a dashboard, a report or a maintenance rule reads. A key that is present is a value
   // even when it is zero; a key that is absent stays absent.
-  const attributes: Record<string, AttributeValue> = { ...identity };
+  // The identity inputs are recorded on the row under a reserved key, so the stored fingerprint can
+  // always be rebuilt from the row itself. It is not an attribute of the device: it is written here,
+  // and nothing that arrives from a device can set or change it.
+  const attributes: Record<string, AttributeValue> = { ...identity, [V2_IDENTITY_ATTRIBUTES_KEY]: { ...identity } };
   const motion = reportedBoolean(raw.motion);
   if (motion !== undefined) attributes.movement = motion;
   const gsm = reportedNumber(raw.rssi);
