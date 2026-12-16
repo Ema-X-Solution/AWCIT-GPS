@@ -88,12 +88,23 @@ export interface ForwardConfig {
     sweep: {
       enabled: boolean;
       lookbackMs: number;
+      /**
+       * How far back a reconciliation pass looks for rows that arrived behind the cursor - a device
+       * that uploads its buffer after the cursor has already walked past it. Wider than the sweep's
+       * lookback on purpose: the sweep only re-reads the recent edge, and a row committed hours behind
+       * it would otherwise have no way back in.
+       */
+      reconcileMs: number;
+      /** How often one device is reconciled. In memory: a restart simply reconciles again. */
+      reconcileEveryMs: number;
       /** How long a row may legitimately have no receipt yet: it is in flight, not late. */
       graceMs: number;
       maxPerDevice: number;
     };
   };
 }
+
+import { MAX_PAGE } from './traccar-positions-sql';
 
 const read = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
   const v = env[name];
@@ -138,8 +149,10 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       // linker has and hide the day the positions account is missing.
       dbUrl: read(env, 'TRACCAR_REPLAY_DB_URL') ?? '',
       // Rows per query. A device that uploads its whole buffer at once arrives as one instant with
-      // thousands of rows; reading it in pages keeps memory bounded and the cursor resumable.
-      pageSize: readInt(env, 'REPLAY_PAGE_SIZE', 5_000),
+      // thousands of rows; reading it in pages keeps memory bounded and the cursor resumable. Clamped
+      // to the reader's hard cap, because a page that the reader silently shortens would look like a
+      // finished chunk.
+      pageSize: Math.max(1, Math.min(readInt(env, 'REPLAY_PAGE_SIZE', 5_000), MAX_PAGE)),
       url: read(env, 'TRACCAR_URL') ?? 'http://127.0.0.1:8082',
       token,
       intervalMs: readInt(env, 'REPLAY_INTERVAL_SECONDS', 300) * 1000,
@@ -150,6 +163,8 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       sweep: {
         enabled: read(env, 'REPLAY_SWEEP_ENABLED') !== '0',
         lookbackMs: readInt(env, 'REPLAY_SWEEP_LOOKBACK_MINUTES', 360) * 60_000,
+        reconcileMs: readInt(env, 'REPLAY_RECONCILE_HOURS', 24) * 3_600_000,
+        reconcileEveryMs: readInt(env, 'REPLAY_RECONCILE_INTERVAL_SECONDS', 3_600) * 1000,
         graceMs: readInt(env, 'REPLAY_SWEEP_GRACE_SECONDS', 120) * 1000,
         maxPerDevice: readInt(env, 'REPLAY_SWEEP_MAX_PER_DEVICE', 5_000),
       },

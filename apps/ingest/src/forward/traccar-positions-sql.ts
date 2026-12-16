@@ -95,8 +95,14 @@ export class TraccarPositionsSql implements OnApplicationShutdown {
  * Traccar stores its instants as `timestamp without time zone` in UTC. The cast makes the driver
  * return the same instant regardless of the process timezone, so a cursor never shifts by an offset.
  */
-/** One page of rows is the most a query may return, whatever the caller asks for. */
-const MAX_PAGE = 20_000;
+/**
+ * One page of rows is the most a query may return, whatever the caller asks for.
+ *
+ * Exported because the service must use the same number: if it compared a page against a larger
+ * configured size, a full page would look short and a chunk would be declared finished with rows
+ * still unread.
+ */
+export const MAX_PAGE = 20_000;
 
 const POSITIONS_BY_SERVERTIME = `
   SELECT id,

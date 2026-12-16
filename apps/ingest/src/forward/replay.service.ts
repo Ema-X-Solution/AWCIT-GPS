@@ -109,6 +109,9 @@ function maxCursor(a: ReplayCursor | null, b: ReplayCursor | null): ReplayCursor
   return compareCursor(bAsPosition, a) > 0 ? b : a;
 }
 
+/** Pages one sweep window may walk before it gives up for this pass. */
+const MAX_SWEEP_PAGES = 200;
+
 /** How many records go to one database write. */
 const BATCH = 500;
 /** Devices read in parallel. Traccar is one process on the same host; this keeps it busy, not flooded. */
@@ -178,6 +181,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private running = false;
   /** The last receipt sweep's counts, kept for the metrics endpoint. */
   private lastSweep: { at: string; swept: number; missing: number; late: number; stored: number } | null = null;
+  /**
+   * When each device was last reconciled. In memory on purpose: a restart reconciles every device
+   * again, which costs one wider read and cannot skip a row.
+   */
+  private readonly reconciledAt = new Map<string, number>();
 
   constructor(
     private readonly ingest: ForwardIngest,
@@ -436,7 +444,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                   ? { serverTime: state.cursorServerTime, positionId: state.cursorPositionId }
                   : null,
               );
-              budget -= result.read;
+              budget -= result.spent;
               if (result.completedTo !== null) {
                 done.push({
                   deviceId: device.id,
@@ -537,7 +545,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
     const devices = await this.devices.listForReplay();
     const states = await this.readStates();
-    const { lookbackMs, graceMs, maxPerDevice } = this.config.replay.sweep;
+    const { lookbackMs, graceMs, maxPerDevice, reconcileMs, reconcileEveryMs } = this.config.replay.sweep;
     const graceEdge = new Date(now.getTime() - graceMs);
 
     for (let i = 0; i < devices.length; i += CONCURRENCY) {
@@ -548,39 +556,27 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           // sweeping a device that has no cursor would read its whole retention window twice.
           if (!state?.cursorServerTime) return;
           const from = new Date(state.cursorServerTime.getTime() - lookbackMs);
+          // The reconciliation window: everything behind the cursor that the sweep's short lookback
+          // cannot reach, so a row committed hours behind the cursor is still found. Run on a cadence
+          // per device, not on every pass: reading a day of history every five minutes would cost more
+          // than the recovery is worth.
+          const reconcileFrom = new Date(now.getTime() - reconcileMs);
+          const reconcile = reconcileMs > 0 && reconcileFrom < from && now.getTime() - (this.reconciledAt.get(device.id) ?? 0) >= reconcileEveryMs;
           try {
-            const positions = await this.reader().positions(device.traccarDeviceId, from, now);
-            result.devices++;
-            result.swept += positions.length;
-            // Only rows that can be receipted: a forward-path record carries id 0, and a receipt for
-            // id 0 would be a receipt for nothing.
-            const proven = positions.filter((p) => typeof p.id === 'number' && p.id > 0);
-            if (proven.length === 0) return;
-            const have = await this.prisma.traccarReceipt.findMany({
-              where: { deviceId: device.id, traccarPositionId: { in: proven.map((p) => BigInt(p.id as number)) } },
-              select: { traccarPositionId: true },
-            });
-            const known = new Set(have.map((r) => r.traccarPositionId.toString()));
-            const missing = proven.filter((p) => !known.has(String(p.id)));
-            if (missing.length === 0) return;
-            result.missing += missing.length;
-            const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
-            result.late += late.length;
-            if (late.length > 0) {
-              // Loud on purpose: a row this old with no receipt is a position that exists in Traccar
-              // and not in our database, which is exactly the loss the receipts exist to make visible.
-              this.log.warn(
-                `${device.imei}: ${late.length} position(s) older than ${Math.round(graceMs / 1000)}s have no receipt; recovering them now`,
-              );
+            // Both windows are walked in slices of one chunk: a device with a hundred thousand rows in
+            // the window would otherwise be collected into memory whole, which is exactly what paging
+            // the query was supposed to prevent.
+            for (let sliceFrom = from; sliceFrom < now; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
+              const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, now.getTime()));
+              await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, maxPerDevice, result);
             }
-            const records: ForwardRecord[] = [];
-            for (const position of missing.slice(0, maxPerDevice)) {
-              const record = toForwardRecord(position, undefined, device.imei);
-              if (typeof record !== 'string') records.push(record);
+            if (reconcile) {
+              for (let sliceFrom = reconcileFrom; sliceFrom < from; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
+                const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, from.getTime()));
+                await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, maxPerDevice, result, true);
+              }
+              this.reconciledAt.set(device.id, now.getTime());
             }
-            if (records.length === 0) return;
-            const outcome = await this.ingest.ingest(records);
-            result.stored += outcome.stored;
           } catch (err) {
             // One device's read failing is that device's problem; the next pass tries again.
             this.log.warn(`Receipt sweep could not read ${device.imei}: ${(err as Error).message}`);
@@ -596,6 +592,66 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     }
     this.lastSweep = { ...result, at: now.toISOString() };
     return result;
+  }
+
+  /**
+   * One window of one device, read in pages.
+   *
+   * The reader returns at most `pageSize` rows per query, so a window with more than one page must be
+   * walked to its end: asking once and comparing that page's receipts would leave every row after the
+   * first page unproven and unrecovered - silently, because the count would look consistent.
+   */
+  private async sweepWindow(
+    device: { id: string; imei: string; traccarDeviceId: number },
+    from: Date,
+    to: Date,
+    graceEdge: Date,
+    maxPerDevice: number,
+    result: { devices: number; swept: number; missing: number; late: number; stored: number },
+    reconcile = false,
+  ): Promise<void> {
+    if (to <= from) return;
+    const pageSize = this.config.replay.pageSize;
+    const proven: TraccarPositionJson[] = [];
+    let after: { serverTime: Date; id: number } | undefined;
+    for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
+      const rows = await this.reader().positions(device.traccarDeviceId, from, to, { limit: pageSize, after });
+      if (page === 0) result.devices++;
+      result.swept += rows.length;
+      // Only rows that can be receipted: a forward-path record carries id 0, and a receipt for id 0
+      // would be a receipt for nothing.
+      for (const row of rows) if (typeof row.id === 'number' && row.id > 0) proven.push(row);
+      const last = rows[rows.length - 1];
+      if (rows.length < pageSize || !last || typeof last.id !== 'number' || !last.serverTime) break;
+      after = { serverTime: new Date(last.serverTime), id: last.id };
+    }
+    if (proven.length === 0) return;
+    const have = await this.prisma.traccarReceipt.findMany({
+      where: { deviceId: device.id, traccarPositionId: { in: proven.map((p) => BigInt(p.id as number)) } },
+      select: { traccarPositionId: true },
+    });
+    const known = new Set(have.map((r) => r.traccarPositionId.toString()));
+    const missing = proven.filter((p) => !known.has(String(p.id)));
+    if (missing.length === 0) return;
+    result.missing += missing.length;
+    const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
+    result.late += late.length;
+    if (late.length > 0) {
+      // Loud on purpose: a row this old with no receipt is a position that exists in Traccar and not
+      // in our database, which is exactly the loss the receipts exist to make visible.
+      this.log.warn(
+        `${device.imei}: ${late.length} position(s) older than ${Math.round(this.config.replay.sweep.graceMs / 1000)}s ` +
+          `have no receipt${reconcile ? ' in the reconciliation window' : ''}; recovering them now`,
+      );
+    }
+    const records: ForwardRecord[] = [];
+    for (const position of missing.slice(0, maxPerDevice)) {
+      const record = toForwardRecord(position, undefined, device.imei);
+      if (typeof record !== 'string') records.push(record);
+    }
+    if (records.length === 0) return;
+    const outcome = await this.ingest.ingest(records);
+    result.stored += outcome.stored;
   }
 
   /** The last sweep's counts, for the metrics endpoint. */
@@ -619,13 +675,17 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     rejections: Map<string, Rejection>,
     checkpoint: (chunkTo: Date, rejections: Rejection[], cursor: ReplayCursor | null) => Promise<void>,
     cursorFrom: ReplayCursor | null,
-  ): Promise<{ completedTo: Date | null; read: number; cursor: ReplayCursor | null; error?: string }> {
+  ): Promise<{ completedTo: Date | null; read: number; spent: number; cursor: ReplayCursor | null; error?: string }> {
     let cursor = start;
     let completedTo: Date | null = null;
     let read = 0;
+    // Budget is spent on records this run actually had to look at. A page the cursor had already
+    // walked past is re-read (the overlap) and costs nothing, or a window that is mostly overlap
+    // would spend the whole budget re-reading rows it already had and never move forward.
+    let spent = 0;
     let furthest: ReplayCursor | null = cursorFrom;
     while (cursor < to) {
-      if (budget - read <= 0) break;
+      if (budget - spent <= 0) break;
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
       // A chunk is read in pages. A device that uploads its whole buffer at once lands as one instant
       // with thousands of rows; one query for all of them is what the page size exists to prevent,
@@ -647,6 +707,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
         furthest = maxCursor(furthest, outcome.cursor);
         pageRejections = pageRejections.concat(outcome.rejections);
+        spent += positions.length - outcome.alreadyRead;
         // The page balances against what Traccar returned, record by record: every position read is
         // either stored, already present, refused for good with a reason, or unreadable.
         const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
@@ -658,6 +719,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           return {
             completedTo,
             read,
+            spent,
             cursor: furthest,
             error:
               `${positions.length} position(s) read, ${accounted} accounted for ` +
@@ -670,7 +732,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           lastRead = { serverTime: new Date(last.serverTime), id: last.id };
         }
         if (positions.length < this.config.replay.pageSize) break; // the chunk is fully read
-        if (budget - read <= 0) {
+        if (budget - spent <= 0) {
           reachedChunkEnd = false;
           break;
         }
@@ -685,14 +747,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         // chunk's end, so the next run resumes exactly there instead of re-reading or skipping.
         await checkpoint(lastRead.serverTime, pageRejections, furthest);
         completedTo = lastRead.serverTime;
-        return { completedTo, read, cursor: furthest };
+        return { completedTo, read, spent, cursor: furthest };
       }
       await checkpoint(chunkTo, pageRejections, furthest);
       completedTo = chunkTo;
       cursor = chunkTo;
       tripFault('between-chunks');
     }
-    return { completedTo, read, cursor: furthest };
+    return { completedTo, read, spent, cursor: furthest };
   }
 
   /**
