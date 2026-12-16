@@ -100,7 +100,14 @@ run('registering a device from the device catalog', () => {
     expect(await prisma.device.count({ where: { imei: IMEIS[1] } })).toBe(0);
   });
 
-  /** One position row, with the origin the writer would have stored. */
+  /**
+   * One position row, shaped the way `PositionWriter` stores it: a live record carries the moment its
+   * connection delivered it (`liveReceivedAt`), a replayed one carries none.
+   *
+   * This is a fixture for the endpoint's mapping, not the proof of where a row came from. That proof is
+   * `apps/ingest/test/position-origin.e2e.test.ts`, which drives the writer and the replay job on
+   * PostgreSQL and reads back what they stored.
+   */
   const position = (deviceId: string, fields: { ts: Date; receivedAt: Date; source: 'live' | 'replay'; gpsValid?: boolean; lat?: number; lon?: number }) =>
     prisma.position.create({
       data: {
@@ -116,6 +123,7 @@ run('registering a device from the device catalog', () => {
         fingerprint: `p-${deviceId}-${fields.ts.getTime()}-${fields.source}-${fields.gpsValid ?? true}`,
         receivedAt: fields.receivedAt,
         recordSource: fields.source,
+        liveReceivedAt: fields.source === 'live' ? fields.receivedAt : null,
       },
     });
 

@@ -266,9 +266,13 @@ model Position {
   gpsValid          Boolean   @map("gps_valid")
   attributes        Json
   receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
-  /// Which path wrote the row: a live device connection (`live`) or a replay of Traccar's stored
-  /// history (`replay`). The times cannot tell the two apart; this can. Migration 0039.
-  recordSource      String    @default("live") @map("record_source")
+  /// Which path wrote the row: a live device connection (`live`), a replay of Traccar's stored history
+  /// (`replay`), or a row that predates the column (`unknown`). The times cannot tell the two apart;
+  /// this can. Migration 0039.
+  recordSource      String    @default("unknown") @map("record_source")
+  /// When a live connection delivered this row. Null means no live connection has ever confirmed it.
+  /// Kept apart from `receivedAt` because a row can be written by replay and confirmed live later.
+  liveReceivedAt    DateTime? @map("live_received_at") @db.Timestamptz(3)
   /// Content identity of the record, see packages/core/src/position-identity.ts. Part of the key: two
   /// different records inside one millisecond are two records.
   fingerprint       String

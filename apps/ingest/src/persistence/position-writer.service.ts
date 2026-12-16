@@ -96,6 +96,11 @@ export class PositionWriter {
         // 0026, which is why a row with two different times could not be explained later.
         deviceTime: p.deviceTime ?? p.timestamp,
         traccarPositionId: p.traccarPositionId ?? null,
+        // Which path wrote this row, and - for a live one - when the connection delivered it. The
+        // column has a default, and a default is what a missing value silently becomes: a replayed
+        // position stored as `live` is a device that never called, reported as connected.
+        recordSource: origin,
+        liveReceivedAt: origin === 'live' ? new Date() : null,
       })),
     })];
     let receiptIndex = -1;
@@ -157,13 +162,21 @@ export class PositionWriter {
     const attributes = JSON.stringify(p.attributes);
     return tx.$executeRaw`
       INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
-                             gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source)
+                             gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source,
+                             live_received_at)
       VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
               ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
               ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
-              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin})
+              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin},
+              ${origin === 'live' ? new Date() : null})
       ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
-         SET attributes = EXCLUDED.attributes || positions.attributes
+         SET record_source = CASE
+                               WHEN positions.record_source = 'live' OR EXCLUDED.record_source = 'live' THEN 'live'
+                               WHEN positions.record_source = 'replay' OR EXCLUDED.record_source = 'replay' THEN 'replay'
+                               ELSE positions.record_source
+                             END,
+             live_received_at = COALESCE(positions.live_received_at, EXCLUDED.live_received_at),
+             attributes = EXCLUDED.attributes || positions.attributes
                           || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
                                   THEN '{}'::jsonb
                                   WHEN positions.fingerprint LIKE 'v2:%'

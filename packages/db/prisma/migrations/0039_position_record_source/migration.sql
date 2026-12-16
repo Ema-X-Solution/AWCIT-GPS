@@ -6,11 +6,15 @@
 -- time is a guess, and this column replaces that guess with the one fact that settles it: which code
 -- path wrote the row.
 --
--- Existing rows default to 'live'. They were written by the device path before replay was switched on,
--- and replay has never inserted a row it did not find already present (its receipts show duplicates,
--- not inserts). A row whose origin is genuinely unknown would be worse served by a third value nobody
--- can act on.
-ALTER TABLE positions ADD COLUMN IF NOT EXISTS record_source text NOT NULL DEFAULT 'live';
+-- Rows that already exist are `unknown`, not `live`: nobody recorded where they came from, and calling
+-- them live would be the same guess in a new column. A device's first live contact is recorded when a
+-- live record actually arrives, in `live_received_at`.
+ALTER TABLE positions ADD COLUMN IF NOT EXISTS record_source text NOT NULL DEFAULT 'unknown';
 ALTER TABLE positions DROP CONSTRAINT IF EXISTS positions_record_source_check;
 ALTER TABLE positions ADD CONSTRAINT positions_record_source_check
-  CHECK (record_source IN ('live', 'replay'));
+  CHECK (record_source IN ('live', 'replay', 'unknown'));
+
+-- When a live connection delivered this row. Kept apart from `received_at` because the two can differ:
+-- a row first written by replay and later confirmed by a live connection keeps its original receive
+-- time, and this column is the evidence that a device was actually connected, and when.
+ALTER TABLE positions ADD COLUMN IF NOT EXISTS live_received_at timestamptz(3);

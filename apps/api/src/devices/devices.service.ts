@@ -62,7 +62,7 @@ export class DevicesService {
     const withFix = ids.length
       ? await this.prisma.$queryRaw<{ device_id: string }[]>`
           SELECT DISTINCT device_id FROM positions
-          WHERE gps_valid AND record_source = 'live' AND device_id = ANY(${ids}::uuid[])`
+          WHERE gps_valid AND live_received_at IS NOT NULL AND device_id = ANY(${ids}::uuid[])`
       : [];
     const hasFix = new Set(withFix.map((row) => row.device_id));
     return devices.map((device) => ({ ...publicDevice(device), hasValidFix: hasFix.has(device.id) }));
@@ -223,26 +223,29 @@ export class DevicesService {
       // The origin is stored by the writer, not inferred from the times: a replayed position two
       // minutes old and a live device reporting now are identical in every column.
       this.prisma.$queryRaw<{ received_at: Date }[]>`
-        SELECT received_at FROM positions
-        WHERE device_id = ${id}::uuid AND record_source = 'live'
-        ORDER BY received_at ASC LIMIT 1`,
+        SELECT live_received_at AS received_at FROM positions
+        WHERE device_id = ${id}::uuid AND live_received_at IS NOT NULL
+        ORDER BY live_received_at ASC LIMIT 1`,
+      // A row whose receive time is older than its live confirmation was written by replay first, and
+      // kept its original receive time when the device later confirmed it.
       this.prisma.$queryRaw<{ received_at: Date }[]>`
         SELECT received_at FROM positions
-        WHERE device_id = ${id}::uuid AND record_source = 'replay'
+        WHERE device_id = ${id}::uuid
+          AND (record_source = 'replay' OR received_at < live_received_at)
         ORDER BY received_at ASC LIMIT 1`,
       this.prisma.$queryRaw<{ received_at: Date }[]>`
-        SELECT received_at FROM positions
-        WHERE device_id = ${id}::uuid AND record_source = 'live'
-        ORDER BY received_at DESC LIMIT 1`,
+        SELECT live_received_at AS received_at FROM positions
+        WHERE device_id = ${id}::uuid AND live_received_at IS NOT NULL
+        ORDER BY live_received_at DESC LIMIT 1`,
       this.prisma.position.findFirst({
         where: { deviceId: id, gpsValid: true },
         orderBy: { receivedAt: 'asc' },
         select: { receivedAt: true, ts: true, lat: true, lon: true },
       }),
       this.prisma.position.findFirst({
-        where: { deviceId: id, gpsValid: true, recordSource: 'live' },
+        where: { deviceId: id, gpsValid: true, liveReceivedAt: { not: null } },
         orderBy: { receivedAt: 'asc' },
-        select: { receivedAt: true, ts: true, lat: true, lon: true },
+        select: { receivedAt: true, ts: true, lat: true, lon: true, liveReceivedAt: true },
       }),
     ]);
 
