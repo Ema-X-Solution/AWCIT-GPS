@@ -24,7 +24,15 @@ run('api end to end', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
   });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => {
+    // The fixtures this file registers are its own: a device left behind changes the fleet-wide counts
+    // another suite asserts on (the protocol-activation suite counts the devices of a protocol before
+    // it refuses a suspension), so the file that creates them takes them away again.
+    await prisma.device.deleteMany({ where: { imei: { in: ['SN-000900', '356307042441013', '869000000000123'] } } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'شاحنة' } } });
+    await app.close();
+    await prisma.$disconnect();
+  });
 
   const login = async (email: string, password = 'pw-123456') =>
     request(app.getHttpServer()).post('/auth/login').send({ email, password });

@@ -80,6 +80,11 @@ run('protocol activation', () => {
   });
 
   beforeEach(async () => {
+    // The count this suite asserts on is "devices of this protocol", so every device of the protocols
+    // under test is removed first. The suites share one database and run one at a time, so nothing
+    // else uses these rows while this runs - and a device another file forgot to delete can no longer
+    // turn a refusal that names one device into one that names two.
+    await prisma.device.deleteMany({ where: { protocol: { in: PROTOCOLS } } });
     await prisma.device.deleteMany({ where: { imei: DEVICE_IMEI } });
     await resetProtocols();
   });
@@ -126,6 +131,10 @@ run('protocol activation', () => {
 
   it('needs an explicit confirmation to suspend a protocol that has devices, then records who did it', async () => {
     await prisma.device.create({ data: { imei: DEVICE_IMEI, route: 'gateway', protocol: 'gt06' } });
+    // Checked before the assertion, so a wrong count names the rows that caused it instead of only
+    // reporting the number.
+    const gt06Devices = await prisma.device.findMany({ where: { protocol: 'gt06' }, select: { imei: true } });
+    expect(gt06Devices.map((d) => d.imei)).toEqual([DEVICE_IMEI]);
     const warned = await request(app.getHttpServer()).patch('/protocol-activation/gt06').set(admin)
       .send({ status: 'suspended', reason: 'maintenance' }).expect(400);
     expect(warned.body.message).toContain('1 registered device');
