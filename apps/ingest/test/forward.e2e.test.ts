@@ -4,7 +4,7 @@ import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { ForwardListener } from '../src/forward/forward-listener.service';
 import { parseForwardBody } from '../src/forward/traccar-payload';
-import { positionFingerprintV2, storedIdentityAttributes, unverifiedFingerprint } from '@awcit/core';
+import { AttributeValue, positionFingerprintV2, storedIdentityAttributes, unverifiedFingerprint } from '@awcit/core';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -289,7 +289,7 @@ run('the Traccar forward endpoint', () => {
     const row = await prisma.position.findFirstOrThrow({
       where: { deviceId, ts: new Date('2026-12-14T09:27:00.000Z') },
     });
-    const attrs = row.attributes as Record<string, unknown>;
+    const attrs = row.attributes as Record<string, AttributeValue>;
     const rebuilt = positionFingerprintV2({
       imei: IMEI,
       deviceTime: row.deviceTime ?? row.ts,
