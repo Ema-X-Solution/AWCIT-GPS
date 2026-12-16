@@ -177,18 +177,41 @@ log "running migrations with $NEW"
 IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
 
 # The protocol catalog is a projection of the registry this release carries, so the release writes it.
-# Run here, after the schema and before the slot switch: a release that cannot project its own catalog
-# stops with the live slot still serving, instead of leaving the database describing another version's
-# protocols until someone remembers to run the script by hand. The script is idempotent (a second run
-# writes 0 rows), and it reports drift instead of trusting the rows it finds.
+# Two runs, not one: the first projects, the second only reports, and the release continues only when
+# the second finds nothing left to write. A sync that exits 0 with rows still disagreeing is exactly
+# the state this check exists to catch.
+sync_catalog() {
+  IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
+    -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL" --apply' > /tmp/awcit-catalog-sync.out 2>&1 || return 1
+  IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
+    -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL"' > /tmp/awcit-catalog-verify.out 2>&1 || return 2
+  grep -q '"drift": 0' /tmp/awcit-catalog-verify.out || return 3
+  grep -q '"written": 0' /tmp/awcit-catalog-verify.out || return 4
+  return 0
+}
 log "syncing the protocol catalog with $NEW"
-if ! IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
-  -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL" --apply' > /tmp/awcit-catalog-sync.out 2>&1; then
-  log "the protocol catalog could not be synced; the live slot was never touched"
-  sed -n '1,40p' /tmp/awcit-catalog-sync.out | while IFS= read -r line; do log "  $line"; done
+if ! sync_catalog; then
+  log "the protocol catalog did not sync or did not verify clean; this release stops here"
+  sed -n '1,40p' /tmp/awcit-catalog-sync.out 2>/dev/null | while IFS= read -r line; do log "  $line"; done
+  sed -n '1,40p' /tmp/awcit-catalog-verify.out 2>/dev/null | while IFS= read -r line; do log "  verify: $line"; done
+  # The schema is already migrated at this point, so leaving stopped services down helps nobody: put
+  # back what this release stopped. Whether the previous slot can still serve the migrated schema is
+  # not assumed here - it is measured, and said out loud either way.
+  if [ "${WINDOW_OPENED:-0}" = "1" ]; then
+    log "restoring the services this release stopped"
+    if [ -n "$ACTIVE" ]; then "${COMPOSE[@]}" start "api-$ACTIVE" >/dev/null 2>&1 || true; fi
+    "${COMPOSE[@]}" start ingest >/dev/null 2>&1 || true
+    if [ -n "$ACTIVE" ] && wait_healthy "api-$ACTIVE" http://127.0.0.1:4000/api/health; then
+      log "service restored on api-$ACTIVE after the failed release; the catalog was not synced"
+    else
+      log "ERROR: api-$ACTIVE did not answer after the failed release; the site is down and needs a person"
+    fi
+  else
+    log "no service was stopped for this release; the live slot kept serving throughout"
+  fi
   exit 1
 fi
-grep -E '"(protocols|deviceModels|written|drift)"' /tmp/awcit-catalog-sync.out | while IFS= read -r line; do log "  $line"; done
+grep -E '"(protocols|models|written|drift)"' /tmp/awcit-catalog-verify.out | while IFS= read -r line; do log "  catalog: $line"; done
 
 # Close the window as soon as the schema is in place: the old slot comes back on its own image (docker
 # start, not compose up, so it is not recreated on the new tag), and ingest follows at step 6.
