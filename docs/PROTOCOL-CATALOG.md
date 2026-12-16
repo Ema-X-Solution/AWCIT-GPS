@@ -15,7 +15,7 @@ A protocol can be in four states, and they are never collapsed into one "support
 | `tested` | Our own tests or the simulator drive it end to end on a disposable database. No real device has reported through it. | Yes |
 | `verified` | A real device of this protocol has reported through it to the live system. | Yes |
 
-Today: 267 catalogued, 1 tested (`gt06`), 1 verified (`teltonika`). `gt06` is tested rather than
+Today: 269 catalogued, 1 tested (`gt06`), 1 verified (`teltonika`). `gt06` is tested rather than
 verified because the live check that the client's own device still reports through the gateway after
 the migration is still open (`docs/PROTOCOL-ROUTING-ACCEPTANCE.md` §2), and calling it verified before
 that would be the exact overclaim these four states exist to prevent.
@@ -81,9 +81,21 @@ registry records what each one is, so the only honest rule is the one the invent
 4. a number is chosen by hand **only when the inventory shows a conflict**, and then it must be free
    in the catalog, free on the host, and recorded in the registry so the next person sees the decision.
 
-`portInventory()` returns the assignments for every enabled protocol (port, transports, owner, public,
-lifecycle) plus the catalog protocols whose default port is the same number. Today it is two rows,
-5023/traccar and 5027/awcit-ingest, with no conflicts. The teltonika conflict with Traccar's own
+`portInventory()` returns the assignments for every enabled protocol (port, owner, public, lifecycle,
+`portSource`, `catalogTransports`, `awcitTransports`) plus the catalog protocols whose default port is
+the same number. Today it is two rows, 5023/traccar and 5027/awcit-ingest, with no conflicts.
+
+The two transport lists are separate because they answer different questions. `catalogTransports` is
+what Traccar's own source supports for the protocol; `awcitTransports` is what we accept on that port.
+For Teltonika the catalog says tcp **and** udp, and we accept **tcp only**: `apps/ingest` is a TCP
+server, so a device pointed at udp would send into a port that never answers it. A single `transports`
+field would have said "udp works here", which is false.
+
+`scripts/db/check-ports.mjs` (`npm run check:ports`, run in CI) reads `docker-compose.yml` and holds it
+against the inventory: every port we own is published, nothing else is, and Traccar's 5023 is not
+published by our compose. It reads files only. The Traccar side carries `portSource: 'traccar-config'`
+because Traccar's port is declared in Traccar's own config on the server, which this repository does
+not read: that half is labelled, not checked. The teltonika conflict with Traccar's own
 default 5027 is resolved the way it has to be: Traccar's `teltonika` row is `DISABLED`.
 
 A protocol whose only transport is `outbound` cannot be enabled at all (`validateRegistry` refuses
@@ -104,7 +116,10 @@ it): we connect out, so a customer's device has nowhere to point.
   use once it shows models instead of a free-text field.
 
 `GET /protocols` returns only the enabled protocols, with their lifecycle, models and command types.
-The 267 catalogued ones are visible in the table and in the sync report, never in the dropdown.
+The command types come back as `catalogCommands` (what Traccar's source says the protocol supports),
+next to `implementedCommands` (empty) and `canSendCommands: false`, because nothing in this repository
+sends a command to a device. The catalog's list is a fact about Traccar, not a feature here.
+The 269 catalogued ones are visible in the table and in the sync report, never in the dropdown.
 
 ## 5. Which protocol actually decoded a record
 
@@ -148,7 +163,22 @@ because a hand edit leaves the old hash behind. Measured on a disposable databas
 
 `--apply` with no `--db` used to throw (`--apply` was read as the value of a missing `--db`), which is
 why the one command that writes the projection could not be run against `DATABASE_URL` alone. Fixed
-here.
+here, and now checked by `scripts/db/test/sync-protocols-args.test.mjs`: `--apply --db`, a non-postgres
+value and `--db --apply` all stop before a connection is opened.
+
+### The counts, exactly
+
+| Number | What it counts | Where it comes from |
+| --- | --- | --- |
+| 269 | protocols Traccar 6.18.1 can decode | Traccar's source tree, one row per protocol |
+| 2 | protocols we accept devices of | the overlay: `teltonika` (verified), `gt06` (tested) |
+| 6 | device models anyone has written down | the overlay, for those two protocols only |
+
+The 6 is not a shortfall of the import: Traccar's protocol source carries no model list, so the catalog
+cannot supply models at all. Every model in this repository was typed into `overlay.ts` by a person,
+and the only ones there are the models of the two protocols in use. Importing a real model list is
+Phase 0B (`docs/protocols/phase-0b-device-models.md`), which reads the fleet's own device rows rather
+than a catalog that does not have them.
 
 ## 7. What this phase does not do
 

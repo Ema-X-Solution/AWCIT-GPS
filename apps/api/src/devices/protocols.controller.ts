@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { enabledProtocols } from '@awcit/protocols';
+import { commandSurface, enabledProtocols } from '@awcit/protocols';
 
 /**
  * The protocols a device can be registered as, for the registration dialog.
@@ -14,6 +14,11 @@ import { enabledProtocols } from '@awcit/protocols';
  * not built: a device registered against one of them would be a row that can never report. Each entry
  * carries its lifecycle, its models and the command types it accepts, so the dialog can show what is
  * known about a family without a second request.
+ *
+ * The command types are the catalog's, and they are named `catalogCommands` because that is all they
+ * are: what Traccar's source says a protocol supports. Nothing in this repository sends a command to
+ * a device, so `implementedCommands` is empty and `canSendCommands` is false. A UI that showed the
+ * catalog list as buttons would offer an action no code path can deliver.
  */
 @Controller('protocols')
 export class ProtocolsController {
@@ -27,7 +32,9 @@ export class ProtocolsController {
       defaultRoute: entry.defaultRoute,
       lifecycle: entry.lifecycle,
       models: entry.models,
-      commands: entry.commands,
+      catalogCommands: commandSurface(entry.id).catalog,
+      implementedCommands: commandSurface(entry.id).implemented,
+      canSendCommands: commandSurface(entry.id).canSend,
     }));
   }
 }

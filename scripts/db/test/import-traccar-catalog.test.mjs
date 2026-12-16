@@ -6,7 +6,7 @@
 // that --check fails when what we ship stops matching the tree it claims to come from.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -142,5 +142,31 @@ test('refuses a tree whose shape it does not understand instead of writing an em
     assert.throws(() => run(['--source', root, '--version', '9.9.9', '--out', path.join(root, 'x.tsv'), '--emit-ts', path.join(root, 'x.ts')]), (error) => error.status === 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('refuses a version label that the source tree does not carry', () => {
+  const root = fakeTree();
+  writeFileSync(path.join(root, 'build.gradle'), "version = '6.18.1'\n");
+  const out = mkdtempSync(path.join(tmpdir(), 'catalog-'));
+  try {
+    // The tree is 6.18.1; asking for the file to be labelled 6.18.2 would ship one release's rows
+    // under another release's name.
+    let err;
+    try {
+      execFileSync(process.execPath, [script, '--source', root, '--version', '6.18.2', '--out', path.join(out, 'p.tsv')], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (e) {
+      err = e;
+    }
+    assert.ok(err, 'expected the run to fail');
+    assert.equal(err.status, 2);
+    assert.match(String(err.stderr), /does not match the source tree, which is 6\.18\.1/);
+    assert.equal(existsSync(path.join(out, 'p.tsv')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
   }
 });

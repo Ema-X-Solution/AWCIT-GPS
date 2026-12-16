@@ -22,9 +22,14 @@ const apply = args.includes('--apply');
 // Only read a value when the flag is actually there: `--apply` alone used to be taken as the value of
 // a missing `--db`, so the one command that writes the projection refused to run without a URL.
 const dbIndex = args.indexOf('--db');
-const dbArg = dbIndex >= 0 ? args[dbIndex + 1] : undefined;
-if (dbArg !== undefined && !dbArg.startsWith('postgres')) throw new Error('--db needs a postgres URL');
-if (dbArg) process.env.DATABASE_URL = dbArg;
+// `--db` without a value must stop the command, not fall back to DATABASE_URL: the flag being there
+// is the operator naming a database, and silently writing the projection somewhere else is the one
+// mistake this script cannot take back. Checked before anything opens a connection.
+if (dbIndex >= 0) {
+  const value = args[dbIndex + 1];
+  if (!value || !value.startsWith('postgres')) throw new Error('--db needs a postgres URL');
+  process.env.DATABASE_URL = value;
+}
 
 /**
  * The hash covers exactly the fields the table stores.

@@ -206,12 +206,69 @@ export function resolveModel(protocolId: string, model: string | undefined | nul
 export interface PortAssignment {
   protocol: string;
   port: number;
-  transports: readonly Transport[];
+  /**
+   * The transports the protocol can use *according to Traccar's own source*. For teltonika this is
+   * tcp and udp, because Traccar's Teltonika server implements both.
+   */
+  catalogTransports: readonly Transport[];
+  /**
+   * The transports we actually accept on this port. Traccar supporting udp says nothing about our
+   * listener: `apps/ingest` is a TCP server, so teltonika on 5027 is tcp here and nowhere else.
+   * A device configured for udp would send into a port that never answers it.
+   */
+  awcitTransports: readonly Transport[];
   owner: 'awcit-ingest' | 'traccar';
   public: boolean;
   lifecycle: Lifecycle;
+  /** Where the published port is declared, so a check can go and read it. */
+  portSource: 'docker-compose.yml' | 'traccar-config';
   /** Other protocols in the catalog whose default port is this number. */
   catalogConflicts: string[];
+}
+
+/**
+ * The transports this system accepts for a protocol, which is not the same question as what the
+ * protocol can do.
+ *
+ * Our own decoder is a TCP listener (`apps/ingest`), so a protocol we decode is tcp only, whatever
+ * the catalog says. A protocol Traccar decodes is reachable on the transports Traccar opens for it,
+ * which is the catalog's own tcp/udp flags: the port we name is Traccar's port.
+ */
+export function awcitTransportsFor(entry: ProtocolEntry): readonly Transport[] {
+  if (entry.listener.kind === 'tcp') return ['tcp'];
+  return entry.transports.filter((t) => t === 'tcp' || t === 'udp');
+}
+
+/**
+ * Command types we can actually send, per protocol.
+ *
+ * Empty on purpose: nothing in this repository sends a command to a device. Traccar's catalog says
+ * which command types a protocol *supports*, and that is a fact about Traccar, not a feature here.
+ * A dropdown built from the catalog alone would offer `engineStop` on a fleet where no code path can
+ * deliver it. An entry appears here only when the send path exists and has been exercised.
+ */
+export const AWCIT_IMPLEMENTED_COMMANDS: Readonly<Record<string, { data: readonly string[]; text: readonly string[] }>> =
+  Object.freeze({});
+
+export interface CommandSurface {
+  /** What Traccar's source says the protocol accepts. Not a promise about us. */
+  catalog: { data: readonly string[]; text: readonly string[] };
+  /** What this repository can send. Empty until a send path exists. */
+  implemented: { data: readonly string[]; text: readonly string[] };
+  /** True only when something in this repository can deliver a command of this protocol. */
+  canSend: boolean;
+}
+
+/** Both halves of the command question, kept apart so a UI cannot show one as the other. */
+export function commandSurface(protocolId: string): CommandSurface {
+  const entry = BY_ID.get(protocolId);
+  if (!entry) throw new Error(`unknown protocol "${protocolId}"`);
+  const implemented = AWCIT_IMPLEMENTED_COMMANDS[protocolId] ?? { data: [], text: [] };
+  return {
+    catalog: entry.commands,
+    implemented,
+    canSend: implemented.data.length > 0 || implemented.text.length > 0,
+  };
 }
 
 /**
@@ -226,10 +283,12 @@ export function portInventory(): PortAssignment[] {
   return PROTOCOLS.filter((p) => p.enabled).map((p) => ({
     protocol: p.id,
     port: p.listener.port,
-    transports: p.transports,
+    catalogTransports: p.transports,
+    awcitTransports: awcitTransportsFor(p),
     owner: p.listener.kind === 'tcp' ? 'awcit-ingest' : 'traccar',
     public: p.listener.public,
     lifecycle: p.lifecycle,
+    portSource: p.listener.kind === 'tcp' ? 'docker-compose.yml' : 'traccar-config',
     catalogConflicts: PROTOCOLS.filter((o) => o.id !== p.id && o.defaultPort === p.listener.port).map((o) => o.id),
   }));
 }

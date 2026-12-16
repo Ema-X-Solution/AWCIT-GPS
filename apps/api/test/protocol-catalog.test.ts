@@ -4,6 +4,8 @@ import {
   PROTOCOLS,
   TRACCAR_CATALOG,
   TRACCAR_CATALOG_VERSION,
+  awcitTransportsFor,
+  commandSurface,
   enabledProtocols,
   portInventory,
   protocolById,
@@ -84,6 +86,32 @@ describe('the protocol catalog', () => {
     for (const p of ports) expect(protocolById(p.protocol)!.defaultPort).toBe(p.port);
     // No two enabled protocols claim one number, and no enabled port is another protocol's default.
     expect(ports.filter((p) => p.catalogConflicts.length > 0)).toEqual([]);
+  });
+
+  it('keeps what Traccar supports apart from what we accept', () => {
+    const teltonika = portInventory().find((p) => p.protocol === 'teltonika')!;
+    // Traccar's Teltonika server implements tcp and udp; our listener is a TCP server on 5027.
+    expect(teltonika.catalogTransports).toEqual(['tcp', 'udp']);
+    expect(teltonika.awcitTransports).toEqual(['tcp']);
+    expect(teltonika.portSource).toBe('docker-compose.yml');
+    // Nothing we decode ourselves can be reached over udp, whatever the catalog says.
+    for (const entry of PROTOCOLS.filter((p) => p.decoder === 'awcit-ingest')) {
+      expect(awcitTransportsFor(entry)).toEqual(['tcp']);
+    }
+    // Traccar's own ports are declared in Traccar's config, not in our compose file.
+    const gt06 = portInventory().find((p) => p.protocol === 'gt06')!;
+    expect(gt06.portSource).toBe('traccar-config');
+  });
+
+  it('does not present catalogued command types as commands we can send', () => {
+    const surface = commandSurface('teltonika');
+    // Traccar's source lists these; nothing in this repository sends any of them.
+    expect(surface.catalog.data.length + surface.catalog.text.length).toBeGreaterThan(0);
+    expect(surface.implemented).toEqual({ data: [], text: [] });
+    expect(surface.canSend).toBe(false);
+    for (const entry of enabledProtocols()) {
+      expect(commandSurface(entry.id).canSend).toBe(false);
+    }
   });
 
   it('refuses to register a device against a protocol that is only catalogued', () => {

@@ -47,12 +47,21 @@ for (const dir of [javaDir, protocolDir]) {
 /** The version the tree claims to be, so the file can never be regenerated from another tag by accident. */
 function versionOfTree() {
   const explicit = arg('version');
-  if (explicit) return explicit;
   const build = path.join(source, 'build.gradle');
+  let fromTree;
   if (existsSync(build)) {
     const m = readFileSync(build, 'utf8').match(/^\s*version\s*=\s*'([^']+)'/m);
-    if (m) return m[1];
+    if (m) fromTree = m[1];
   }
+  // The tree is the authority. `--version` may only confirm it: a catalog regenerated from one tag
+  // and labelled with another is a fact about the wrong release, and every row it ships inherits the
+  // mistake. A tree with no build.gradle still needs the flag, and says so.
+  if (fromTree && explicit && explicit !== fromTree) {
+    console.error(`--version ${explicit} does not match the source tree, which is ${fromTree}`);
+    process.exit(2);
+  }
+  if (fromTree) return fromTree;
+  if (explicit) return explicit;
   console.error('could not read the version from build.gradle; pass --version');
   process.exit(2);
 }
