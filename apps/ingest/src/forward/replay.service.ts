@@ -31,6 +31,8 @@ export interface ReplaySummary {
    * Nothing advanced for them: no cursor, no sweep point, no receipt. They resume where they stopped.
    */
   deferred: number;
+  /** Records deferred with them: read from Traccar, not stored, not refused for good. */
+  deferredRecords: number;
   /** Windows read, one per device per chunk. */
   chunks: number;
   /** Positions Traccar returned. */
@@ -135,6 +137,8 @@ interface SweepResult {
   remainingKnown: number;
   /** Devices left for a later pass because their protocol is not active. Nothing advanced for them. */
   deferred: number;
+  /** Records deferred with them: read from Traccar, not stored, not refused for good. */
+  deferredRecords: number;
   capReached: number;
   /** Slices that stopped because the per-device allowance ran out, cap or not. */
   allowanceStopped: number;
@@ -360,6 +364,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       pending: 0,
       unmappedDevices: 0,
       deferred: 0,
+      deferredRecords: 0,
       chunks: 0,
       read: 0,
       submitted: 0,
@@ -593,6 +598,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       receiptsWritten: 0,
       remainingKnown: 0,
       deferred: 0,
+      deferredRecords: 0,
       capReached: 0,
       allowanceStopped: 0,
       rejected: 0,
@@ -996,6 +1002,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       let lastRead: { serverTime: Date; id: number } | null = null;
       let pageRejections: Rejection[] = [];
       for (;;) {
+        // Checked before every page, not only before every chunk: one chunk can hold many pages, and a
+        // protocol switched off after the first page must stop the next one from being read, stored or
+        // checkpointed. Returning here leaves the cursor exactly where it was.
+        const stillActive = await this.protocols.isActive(device.protocol, { fresh: true });
+        if (!stillActive.active) {
+          this.log.warn(
+            `${device.imei}: replay deferred inside a chunk at ${cursor.toISOString()}, protocol ` +
+              `"${device.protocol}" is not active${stillActive.reason ? ` (${stillActive.reason})` : ''}`,
+          );
+          summary.deferred += 1;
+          return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+        }
         // A reader that does not page is asked once for the whole window: passing `after` to it would
         // return the same rows again and the loop would never finish.
         const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo, {
@@ -1009,6 +1027,24 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
         const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
         furthest = maxCursor(furthest, outcome.cursor);
+        // The switch can flip between the check above and the write. When the pipeline answers
+        // `protocol-suspended`, that is the same event as the check: the rows are not refused for
+        // good, they are deferred. Nothing is checkpointed, so they are read again next time, and the
+        // refusal is not written down as a rejection a person would read as "these rows are bad".
+        const suspendedRows = outcome.rejections
+          .filter((r) => r.reason === 'protocol-suspended')
+          .reduce((total, r) => total + r.records, 0);
+        if (suspendedRows > 0) {
+          this.log.warn(
+            `${device.imei}: replay deferred at ${cursor.toISOString()}: the protocol was switched off while a page was being stored`,
+          );
+          // The rows were counted as rejected on the way out of the pipeline; here they are moved to
+          // the deferral counters, because "the operator switched it off" is not "these rows are bad".
+          summary.rejected -= suspendedRows;
+          summary.deferred += 1;
+          summary.deferredRecords += suspendedRows;
+          return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+        }
         pageRejections = pageRejections.concat(outcome.rejections);
         spent += positions.length - outcome.alreadyRead;
         // The page balances against what Traccar returned, record by record: every position read is
