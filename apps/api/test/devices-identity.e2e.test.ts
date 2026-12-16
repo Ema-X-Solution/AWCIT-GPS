@@ -103,11 +103,28 @@ run('device update leaves identity, protocol, route and Traccar binding alone', 
   it('still keeps the identity when the model and the vehicle change in the same request', async () => {
     const other = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'Other truck', plate: 'ID-2' }).expect(201);
     await patch(deviceId, {
-      model: 'FMB920', vehicleId: other.body.id,
+      model: 'GT06N', vehicleId: other.body.id,
       imei: '869300000000903', protocol: 'teltonika', route: 'direct', traccarDeviceId: 1,
     }).expect(200);
     const device = await prisma.device.findUniqueOrThrow({ where: { id: deviceId } });
-    expect(device).toMatchObject({ imei: IMEI, protocol: 'gt06', route: 'gateway', traccarDeviceId: 4242, model: 'FMB920' });
+    expect(device).toMatchObject({ imei: IMEI, protocol: 'gt06', route: 'gateway', traccarDeviceId: 4242, model: 'GT06N' });
     expect(device.vehicleId).toBe(other.body.id);
+  });
+
+  it('refuses a model that the catalog knows under another protocol', async () => {
+    // FMB920 is a Teltonika. On a GT06 row it is a device registered against the wrong decoder, and
+    // nothing downstream could tell afterwards, so it is refused instead of stored.
+    const res = await patch(deviceId, { model: 'FMB920' }).expect(400);
+    expect(res.body.message).toContain('teltonika');
+    const device = await prisma.device.findUniqueOrThrow({ where: { id: deviceId } });
+    expect(device.model).not.toBe('FMB920');
+  });
+
+  it('refuses a protocol that is catalogued but not enabled', async () => {
+    // gl200 is in the catalog (Traccar decodes it) and has never been switched on here: a device
+    // registered against it would be a row that could never report.
+    const res = await request(app.getHttpServer())
+      .post('/devices').set(auth).send({ imei: '869300000000777', protocol: 'gl200' }).expect(400);
+    expect(res.body.message).toContain('not enabled');
   });
 });

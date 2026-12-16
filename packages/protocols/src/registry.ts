@@ -1,45 +1,38 @@
 /**
  * The protocol registry: the single source of truth for what a protocol is, who decodes it, where it
- * listens, and which route its devices take.
+ * listens, which route its devices take, and how far it has got with us.
  *
- * Everything else that needs these facts reads them from here: the device writer takes a new
- * device's default route from it, and the catalog tables in the database are a projection of it that
- * `scripts/db/sync-protocols.mjs` writes and audits. No second list of protocols, ports or routes
- * exists anywhere.
+ * The catalog it is built on (`catalog.generated.ts`) is a fact about Traccar, generated from a pinned
+ * tag's own source. The overlay (`overlay.ts`) is the part only a person can write: which protocols we
+ * accept, how a device of one names itself, which models we have seen, and what has been proven.
+ * Everything else that needs these facts reads them from here: the device writer takes a new device's
+ * default route from it, the sync script projects it into the database, and the forward path checks a
+ * gateway device against it.
  *
- * Two rules this file exists to keep:
+ * Four rules this file exists to keep:
  *  - a device's route follows from its protocol and from evidence about the device, never from
  *    `traccar_device_id` alone, which can point at a Traccar device that no longer exists;
- *  - a decoder is either ours or Traccar's, never both, and the listener follows from that.
+ *  - a decoder is either ours or Traccar's, never both, and the listener follows from that;
+ *  - being catalogued is not support: only a protocol with an overlay entry can be used to register a
+ *    device, and the four lifecycle states are never collapsed into one "supported" flag;
+ *  - a port is a fact with an owner, and two enabled protocols can never claim the same one.
  */
+import { TRACCAR_CATALOG, TRACCAR_CATALOG_VERSION } from './catalog.generated';
+import { OVERLAY, ProtocolOverlay } from './overlay';
+import {
+  Decoder,
+  DeviceModelEntry,
+  IdentifierType,
+  Lifecycle,
+  ProtocolListener,
+  Route,
+  Transport,
+} from './types';
 
-/** Who decodes the protocol. `awcit-ingest` is our own socket listener; `traccar` is the gateway. */
-export type Decoder = 'awcit-ingest' | 'traccar';
-
-/**
- * How a device of this protocol reaches us. `direct` devices are decoded by our ingest on their own
- * listener and Traccar never sees them; `gateway` devices are decoded by Traccar and delivered to us
- * on the forward endpoint. The two are exclusive: a direct device is refused by the forward path and
- * a gateway device is refused by the direct listeners.
- */
-export type Route = 'direct' | 'gateway';
-
-/** The identifier a protocol uses to name a device. Only `imei` is an IMEI; nothing is renamed to one. */
-export type IdentifierType = 'imei' | 'serial' | 'iccid';
-
-export interface ProtocolListener {
-  /** `tcp` is one of our own listeners; `traccar` is a port Traccar opens for us. */
-  kind: 'tcp' | 'traccar';
-  port: number;
-  /** True when the port is published on the host, false when it is reachable only inside the network. */
-  public: boolean;
-}
-
-export interface DeviceModelEntry {
-  manufacturer: string;
-  model: string;
-  notes?: string;
-}
+export { TRACCAR_CATALOG, TRACCAR_CATALOG_VERSION };
+export type { Decoder, DeviceModelEntry, IdentifierType, Lifecycle, ProtocolListener, Route, Transport };
+export type { ProtocolOverlay } from './overlay';
+export type { TraccarCatalogEntry } from './catalog.generated';
 
 export interface ProtocolEntry {
   /** Stable key. It is what `devices.protocol` stores and what the catalog tables reference. */
@@ -49,6 +42,11 @@ export interface ProtocolEntry {
   decoder: Decoder;
   /** The route a device of this protocol takes unless the device's own row says otherwise. */
   defaultRoute: Route;
+  lifecycle: Lifecycle;
+  /** The sockets this protocol can use, from Traccar's own source. */
+  transports: readonly Transport[];
+  /** Traccar's default port for it. 0 means it does not listen at all (an outbound client). */
+  defaultPort: number;
   listener: ProtocolListener;
   identifierType: IdentifierType;
   /**
@@ -57,48 +55,100 @@ export interface ProtocolEntry {
    */
   normalize: (raw: string) => string;
   models: DeviceModelEntry[];
+  /** Command types the protocol accepts, named the way Traccar's API names them. */
+  commands: { data: readonly string[]; text: readonly string[] };
+  /**
+   * The protocol id Traccar reports for a device of this entry, checked on every forwarded and
+   * replayed record. Equal to the id unless we ever register a family under another name.
+   */
+  traccarProtocol: string;
+  /** True when the protocol can be used to register a device today. */
+  enabled: boolean;
+  /** True when a person has written down the facts this entry needs (see overlay.ts). */
+  hasOverlay: boolean;
+  notes?: string;
 }
 
 /** Digits only, leading zeros kept. IMEI and ICCID are digit strings, never numbers. */
 const digits = (raw: string): string => raw.replace(/[^0-9]/g, '');
 
-export const PROTOCOLS: readonly ProtocolEntry[] = Object.freeze([
-  {
-    id: 'teltonika',
-    name: 'Teltonika (codec 8 / 8 extended)',
-    manufacturer: 'Teltonika',
-    decoder: 'awcit-ingest',
-    defaultRoute: 'direct',
-    listener: { kind: 'tcp', port: 5027, public: true },
-    identifierType: 'imei',
-    normalize: digits,
-    models: [
-      { manufacturer: 'Teltonika', model: 'FMB920' },
-      { manufacturer: 'Teltonika', model: 'FMB130' },
-      { manufacturer: 'Teltonika', model: 'FMC130' },
-    ],
-  },
-  {
-    id: 'gt06',
-    name: 'Concox GT06',
-    manufacturer: 'Concox',
-    decoder: 'traccar',
-    defaultRoute: 'gateway',
-    listener: { kind: 'traccar', port: 5023, public: true },
-    identifierType: 'imei',
-    normalize: digits,
-    models: [
-      { manufacturer: 'Concox', model: 'GT06N' },
-      { manufacturer: 'Concox', model: 'GT06E' },
-      { manufacturer: 'Concox', model: 'GT02' },
-    ],
-  },
-]);
+/** Trimmed and unchanged otherwise: the default for a protocol nobody has looked at yet. */
+const asIs = (raw: string): string => raw.trim();
+
+/** The lifecycle states in which a protocol may be used to register a device. */
+const REGISTRABLE: readonly Lifecycle[] = ['enabled', 'tested', 'verified'];
+
+function transportsOf(entry: (typeof TRACCAR_CATALOG)[number]): Transport[] {
+  const out: Transport[] = [];
+  if (entry.transport.tcp) out.push('tcp');
+  if (entry.transport.udp) out.push('udp');
+  if (entry.transport.http) out.push('http');
+  if (entry.transport.outbound) out.push('outbound');
+  return out;
+}
+
+function buildEntry(catalogEntry: (typeof TRACCAR_CATALOG)[number]): ProtocolEntry {
+  const overlay = OVERLAY[catalogEntry.id];
+  // A protocol with no overlay is catalogued and nothing else. Its route and listener describe what
+  // Traccar would do with it, not what we do: no device can be registered against it, and the sync
+  // script writes it as a row a person can see and decide about.
+  const lifecycle: Lifecycle = overlay?.lifecycle ?? 'catalogued';
+  const decoder: Decoder = overlay?.decoder ?? 'traccar';
+  const route: Route = overlay?.route ?? 'gateway';
+  const port = overlay?.listenerPort ?? catalogEntry.port;
+  return {
+    id: catalogEntry.id,
+    name: overlay?.name ?? catalogEntry.id,
+    manufacturer: overlay?.manufacturer ?? '',
+    decoder,
+    defaultRoute: route,
+    lifecycle,
+    transports: transportsOf(catalogEntry),
+    defaultPort: catalogEntry.port,
+    listener: { kind: decoder === 'awcit-ingest' ? 'tcp' : 'traccar', port, public: overlay?.public ?? false },
+    identifierType: overlay?.identifierType ?? 'imei',
+    normalize: overlay ? (overlay.identifierType === 'imei' || overlay.identifierType === 'iccid' ? digits : asIs) : asIs,
+    models: overlay?.models ?? [],
+    commands: { data: catalogEntry.commands.data, text: catalogEntry.commands.text },
+    traccarProtocol: catalogEntry.id,
+    enabled: REGISTRABLE.includes(lifecycle),
+    hasOverlay: Boolean(overlay),
+    notes: overlay?.notes,
+  };
+}
+
+export const PROTOCOLS: readonly ProtocolEntry[] = Object.freeze(TRACCAR_CATALOG.map(buildEntry));
 
 const BY_ID = new Map(PROTOCOLS.map((p) => [p.id, p]));
 
 export function protocolById(id: string): ProtocolEntry | undefined {
   return BY_ID.get(id);
+}
+
+/** The protocols a device may be registered as today, in the order the catalog lists them. */
+export function enabledProtocols(): ProtocolEntry[] {
+  return PROTOCOLS.filter((p) => p.enabled);
+}
+
+/** True when this protocol can be used to register a device today. */
+export function isEnabled(protocolId: string): boolean {
+  return BY_ID.get(protocolId)?.enabled ?? false;
+}
+
+/**
+ * The entry a new device may be created with, or the reason it may not.
+ *
+ * Being in the catalog is not enough: a catalogued protocol has no route we have agreed to, no
+ * identity rule anyone has checked, and no port published. Registering a device against it would
+ * produce a row that can never report, so it is refused here rather than at the first packet.
+ */
+export function protocolForRegistration(
+  protocolId: string,
+): { ok: true; entry: ProtocolEntry } | { ok: false; reason: 'unknown' | 'not-enabled'; entry?: ProtocolEntry } {
+  const entry = BY_ID.get(protocolId);
+  if (!entry) return { ok: false, reason: 'unknown' };
+  if (!entry.enabled) return { ok: false, reason: 'not-enabled', entry };
+  return { ok: true, entry };
 }
 
 /** The route a new device of this protocol takes. Throws on an unknown protocol rather than guessing. */
@@ -120,14 +170,78 @@ export function protocolsOnOwnListeners(): ProtocolEntry[] {
   return PROTOCOLS.filter((p) => p.listener.kind === 'tcp');
 }
 
+/** The protocol id Traccar reports for a device of this protocol, for the forward and replay checks. */
+export function traccarProtocolOf(protocolId: string): string {
+  return BY_ID.get(protocolId)?.traccarProtocol ?? protocolId;
+}
+
+export type ModelResolution =
+  | { status: 'known'; model: DeviceModelEntry }
+  | { status: 'unknown-to-catalog' }
+  | { status: 'belongs-to-another-protocol'; protocol: string };
+
 /**
- * The registry's own consistency rules, checked by the sync script and by its tests, so a bad entry
- * cannot reach the database or a listener.
+ * Where a model string the operator typed belongs.
+ *
+ * The catalog knows a few models per family, not every variant a manufacturer has ever shipped, so an
+ * unrecognised string is not an error: it is stored as typed and the device is still usable. What is
+ * an error is a model that the catalog knows under a *different* protocol, because that is a device
+ * registered against the wrong decoder, and nothing downstream can tell.
+ */
+export function resolveModel(protocolId: string, model: string | undefined | null): ModelResolution {
+  const wanted = (model ?? '').trim().toLowerCase();
+  if (!wanted) return { status: 'unknown-to-catalog' };
+  const own = BY_ID.get(protocolId);
+  const inOwn = own?.models.find((m) => m.model.toLowerCase() === wanted);
+  if (inOwn) return { status: 'known', model: inOwn };
+  for (const entry of PROTOCOLS) {
+    if (entry.id === protocolId) continue;
+    if (entry.models.some((m) => m.model.toLowerCase() === wanted)) {
+      return { status: 'belongs-to-another-protocol', protocol: entry.id };
+    }
+  }
+  return { status: 'unknown-to-catalog' };
+}
+
+export interface PortAssignment {
+  protocol: string;
+  port: number;
+  transports: readonly Transport[];
+  owner: 'awcit-ingest' | 'traccar';
+  public: boolean;
+  lifecycle: Lifecycle;
+  /** Other protocols in the catalog whose default port is this number. */
+  catalogConflicts: string[];
+}
+
+/**
+ * Every port this system listens on, from the registry rather than from a hand-written note.
+ *
+ * A conflict is not a mistake in itself: Traccar assigns one default port per protocol, and a port we
+ * already own (5027) is a real conflict with Traccar's own teltonika row, which is why that row stays
+ * DISABLED. What the check exists to stop is two *enabled* protocols on one number, and a number
+ * chosen by hand that a future enable would then collide with.
+ */
+export function portInventory(): PortAssignment[] {
+  return PROTOCOLS.filter((p) => p.enabled).map((p) => ({
+    protocol: p.id,
+    port: p.listener.port,
+    transports: p.transports,
+    owner: p.listener.kind === 'tcp' ? 'awcit-ingest' : 'traccar',
+    public: p.listener.public,
+    lifecycle: p.lifecycle,
+    catalogConflicts: PROTOCOLS.filter((o) => o.id !== p.id && o.defaultPort === p.listener.port).map((o) => o.id),
+  }));
+}
+
+/**
+ * The registry's own consistency rules, checked by the sync script, the API and the tests, so a bad
+ * entry cannot reach the database, a listener or a device row.
  */
 export function validateRegistry(entries: readonly ProtocolEntry[] = PROTOCOLS): string[] {
   const problems: string[] = [];
   const ids = new Set<string>();
-  const ports = new Map<number, string>();
+  const enabledPorts = new Map<number, string>();
   for (const e of entries) {
     if (ids.has(e.id)) problems.push(`duplicate protocol id "${e.id}"`);
     ids.add(e.id);
@@ -143,9 +257,24 @@ export function validateRegistry(entries: readonly ProtocolEntry[] = PROTOCOLS):
     if (e.decoder === 'awcit-ingest' && e.defaultRoute !== 'direct') {
       problems.push(`${e.id}: a protocol we decode ourselves cannot default to gateway`);
     }
-    const owner = ports.get(e.listener.port);
-    if (owner) problems.push(`port ${e.listener.port} is claimed by both ${owner} and ${e.id}`);
-    ports.set(e.listener.port, e.id);
+    // Being switched on is a decision someone wrote down, with the identity rule and the models.
+    if (e.lifecycle !== 'catalogued' && !e.hasOverlay) {
+      problems.push(`${e.id}: lifecycle "${e.lifecycle}" needs an overlay entry`);
+    }
+    if (e.enabled && e.listener.port <= 0) {
+      problems.push(`${e.id}: enabled but has no listening port`);
+    }
+    if (e.enabled && e.transports.length === 0) {
+      problems.push(`${e.id}: enabled but Traccar reports no transport for it`);
+    }
+    if (e.enabled && e.transports.length === 1 && e.transports[0] === 'outbound') {
+      problems.push(`${e.id}: outbound-only, a device cannot connect to us`);
+    }
+    if (e.enabled) {
+      const owner = enabledPorts.get(e.listener.port);
+      if (owner) problems.push(`port ${e.listener.port} is claimed by both ${owner} and ${e.id}`);
+      enabledPorts.set(e.listener.port, e.id);
+    }
     const sample = e.normalize('000123');
     if (sample !== e.normalize('000123')) problems.push(`${e.id}: normalize is not stable`);
     if (sample !== '000123') problems.push(`${e.id}: normalize does not keep leading zeros (${sample})`);

@@ -44,6 +44,13 @@ export interface ForwardConfig {
    * not fire the scheduled workers while it works. Set from MAINTENANCE=1.
    */
   maintenance: boolean;
+  /**
+   * Whether a record whose protocol Traccar reports differs from the protocol the device was
+   * registered as is refused. Off unless `PROTOCOL_ENFORCEMENT=1`, exactly like `ROUTE_ENFORCEMENT`:
+   * with the flag off the record is stored and counted, so the rule can be run against the real
+   * fleet before it is allowed to drop anything.
+   */
+  protocolEnforcement: boolean;
   replay: {
     enabled: boolean;
     /**
@@ -131,6 +138,9 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       enabled: read(env, 'LINKING_ENABLED') === '1',
     },
     maintenance: read(env, 'MAINTENANCE') === '1',
+    // Off unless `PROTOCOL_ENFORCEMENT=1`: with the flag off a mismatch is stored and counted, so the
+    // rule can be measured against the real fleet before it is allowed to refuse a record.
+    protocolEnforcement: read(env, 'PROTOCOL_ENFORCEMENT') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 0),
     replay: {

@@ -14,32 +14,81 @@ import path from 'node:path';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(repoRoot, 'package.json'));
-const { PROTOCOLS, validateRegistry } = require('@awcit/protocols');
+const { PROTOCOLS, portInventory, validateRegistry } = require('@awcit/protocols');
 const { createPrisma } = require('@awcit/db');
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
-const dbArg = args[args.indexOf('--db') + 1];
-if (dbArg && !dbArg.startsWith('postgres')) throw new Error('--db needs a postgres URL');
+// Only read a value when the flag is actually there: `--apply` alone used to be taken as the value of
+// a missing `--db`, so the one command that writes the projection refused to run without a URL.
+const dbIndex = args.indexOf('--db');
+const dbArg = dbIndex >= 0 ? args[dbIndex + 1] : undefined;
+if (dbArg !== undefined && !dbArg.startsWith('postgres')) throw new Error('--db needs a postgres URL');
 if (dbArg) process.env.DATABASE_URL = dbArg;
 
-/** The hash covers exactly the fields the table stores, so a hand-edited row cannot pass as synced. */
-const hashOf = (p) =>
+/**
+ * The hash covers exactly the fields the table stores.
+ *
+ * It is computed from the row as it is in the database, not only from the registry: hashing the
+ * registry entry and comparing it to a stored copy of itself cannot see a hand-edited row, because a
+ * hand edit leaves the old hash in place. Reading the row back and hashing that is what makes an
+ * edited `lifecycle` or a changed port show up as drift.
+ */
+const hashFields = (f) =>
   createHash('sha256')
     .update(
       JSON.stringify({
-        id: p.id,
-        name: p.name,
-        manufacturer: p.manufacturer,
-        decoder: p.decoder,
-        defaultRoute: p.defaultRoute,
-        listenerKind: p.listener.kind,
-        listenerPort: p.listener.port,
-        listenerPublic: p.listener.public,
-        identifierType: p.identifierType,
+        id: f.id,
+        name: f.name,
+        manufacturer: f.manufacturer,
+        decoder: f.decoder,
+        defaultRoute: f.defaultRoute,
+        listenerKind: f.listenerKind,
+        listenerPort: f.listenerPort,
+        listenerPublic: f.listenerPublic,
+        identifierType: f.identifierType,
+        lifecycle: f.lifecycle,
+        transports: f.transports,
+        defaultPort: f.defaultPort,
+        commands: f.commands,
+        hasOverlay: f.hasOverlay,
       }),
     )
     .digest('hex');
+
+/** The registry entry as the table stores it. */
+const wantOf = (p) => ({
+  name: p.name,
+  manufacturer: p.manufacturer,
+  decoder: p.decoder,
+  defaultRoute: p.defaultRoute,
+  listenerKind: p.listener.kind,
+  listenerPort: p.listener.port,
+  listenerPublic: p.listener.public,
+  identifierType: p.identifierType,
+  lifecycle: p.lifecycle,
+  transports: p.transports.join(','),
+  defaultPort: p.defaultPort,
+  commands: { data: [...p.commands.data], text: [...p.commands.text] },
+  hasOverlay: p.hasOverlay,
+});
+
+/** The row as the database holds it, in the same shape, so the two hashes are comparable. */
+const haveOf = (row) => ({
+  name: row.name,
+  manufacturer: row.manufacturer,
+  decoder: row.decoder,
+  defaultRoute: row.defaultRoute,
+  listenerKind: row.listenerKind,
+  listenerPort: row.listenerPort,
+  listenerPublic: row.listenerPublic,
+  identifierType: row.identifierType,
+  lifecycle: row.lifecycle,
+  transports: row.transports,
+  defaultPort: row.defaultPort,
+  commands: { data: row.commands?.data ?? [], text: row.commands?.text ?? [] },
+  hasOverlay: row.hasOverlay,
+});
 
 const problems = validateRegistry();
 if (problems.length > 0) {
@@ -54,29 +103,24 @@ let written = 0;
 
 try {
   for (const p of PROTOCOLS) {
-    const want = {
-      name: p.name,
-      manufacturer: p.manufacturer,
-      decoder: p.decoder,
-      defaultRoute: p.defaultRoute,
-      listenerKind: p.listener.kind,
-      listenerPort: p.listener.port,
-      listenerPublic: p.listener.public,
-      identifierType: p.identifierType,
-      registryHash: hashOf(p),
-    };
-    const have = await prisma.protocol.findUnique({ where: { id: p.id } });
-    if (!have) {
+    const want = wantOf(p);
+    const row = await prisma.protocol.findUnique({ where: { id: p.id } });
+    if (!row) {
       drift.push({ kind: 'missing-protocol', id: p.id, detail: 'not in the table' });
       if (apply) {
-        await prisma.protocol.create({ data: { id: p.id, ...want } });
+        await prisma.protocol.create({ data: { id: p.id, ...want, registryHash: hashFields(want) } });
         written++;
       }
-    } else if (have.registryHash !== want.registryHash) {
-      const changed = Object.keys(want).filter((k) => have[k] !== want[k]);
+    } else if (hashFields(haveOf(row)) !== hashFields(want)) {
+      const have = haveOf(row);
+      const changed = Object.keys(want).filter((k) =>
+        want[k] && typeof want[k] === 'object'
+          ? JSON.stringify(have[k]) !== JSON.stringify(want[k])
+          : have[k] !== want[k],
+      );
       drift.push({ kind: 'protocol-drift', id: p.id, detail: `differs in ${changed.join(', ')}` });
       if (apply) {
-        await prisma.protocol.update({ where: { id: p.id }, data: want });
+        await prisma.protocol.update({ where: { id: p.id }, data: { ...want, registryHash: hashFields(want) } });
         written++;
       }
     }
@@ -114,10 +158,14 @@ try {
     }
   }
 
+  const byLifecycle = PROTOCOLS.reduce((acc, p) => ({ ...acc, [p.lifecycle]: (acc[p.lifecycle] ?? 0) + 1 }), {});
   const report = {
     mode: apply ? 'apply' : 'dry-run',
     protocols: PROTOCOLS.length,
     models: PROTOCOLS.reduce((n, p) => n + p.models.length, 0),
+    byLifecycle,
+    // Every port this system listens on, from the registry: the inventory a conflict is decided on.
+    ports: portInventory(),
     drift: drift.length,
     written,
     driftRows: drift,

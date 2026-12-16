@@ -7,6 +7,7 @@ import { VehicleState } from '../persistence/vehicle-state.service';
 import { VehicleProcessor } from '../processing/vehicle-processor.service';
 import { isSaneRecord } from '../processing/record-guard';
 import { routeAllows, routeEnforcementEnabled } from './routing';
+import { protocolEnforcementEnabled, protocolVerdict } from './protocol-check';
 import { ForwardRecord } from './traccar-payload';
 
 /** How recent a record has to be for the device to count as seen now. */
@@ -41,7 +42,8 @@ export interface ForwardOutcome {
       | 'identifier-mismatch'
       | 'traccar-conflict'
       | 'traccar-id-varies'
-      | 'binding-changed';
+      | 'binding-changed'
+      | 'protocol-mismatch';
     records: number;
   }>;
   /**
@@ -50,6 +52,14 @@ export interface ForwardOutcome {
    * was reinstalled or the device was edited there, and that is worth seeing rather than assuming.
    */
   traccarIdChanged: number;
+  /**
+   * Records whose protocol Traccar reported differs from the protocol the device was registered as.
+   * Counted whether or not enforcement refused them, so a flag that is off still shows the size of
+   * what it would refuse.
+   */
+  protocolMismatch: number;
+  /** Records that named no protocol at all. Stored, and counted so a silent forwarder change shows. */
+  protocolUnknown: number;
 }
 
 /**
@@ -65,7 +75,17 @@ export class ForwardIngest {
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
    * delivering at all. Counters only: no ids, no coordinates, nothing that identifies a vehicle.
    */
-  private readonly totals = { batches: 0, received: 0, stored: 0, duplicate: 0, rejected: 0, traccarIdChanged: 0, receipts: 0 };
+  private readonly totals = {
+    batches: 0,
+    received: 0,
+    stored: 0,
+    duplicate: 0,
+    rejected: 0,
+    traccarIdChanged: 0,
+    receipts: 0,
+    protocolMismatch: 0,
+    protocolUnknown: 0,
+  };
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -76,7 +96,16 @@ export class ForwardIngest {
   ) {}
 
   async ingest(records: ForwardRecord[]): Promise<ForwardOutcome> {
-    const outcome: ForwardOutcome = { received: records.length, stored: 0, duplicate: 0, receipts: 0, rejected: [], traccarIdChanged: 0 };
+    const outcome: ForwardOutcome = {
+      received: records.length,
+      stored: 0,
+      duplicate: 0,
+      receipts: 0,
+      rejected: [],
+      traccarIdChanged: 0,
+      protocolMismatch: 0,
+      protocolUnknown: 0,
+    };
     this.totals.batches++;
     this.totals.received += records.length;
 
@@ -108,6 +137,33 @@ export class ForwardIngest {
         outcome.rejected.push({ identifier, reason: 'wrong-route', records: group.length });
         continue;
       }
+      // Which protocol Traccar says it decoded, against the one this device was registered as. A
+      // mismatch means a record is being written for a vehicle under a decoder nobody chose, and it
+      // is invisible afterwards: a position carries no protocol of its own.
+      const reportedProtocols = new Set(group.map((r) => r.reportedProtocol ?? ''));
+      const reported = reportedProtocols.size === 1 ? [...reportedProtocols][0] : '';
+      const verdict = reportedProtocols.size > 1 ? 'mismatch' : protocolVerdict(device.protocol, reported);
+      if (verdict === 'absent') {
+        // Not a mismatch, a missing fact: stored, and counted so the day a forwarder stops sending it
+        // is a number someone can see rather than a silence.
+        outcome.protocolUnknown += group.length;
+        this.totals.protocolUnknown += group.length;
+      } else if (verdict === 'mismatch') {
+        outcome.protocolMismatch += group.length;
+        this.totals.protocolMismatch += group.length;
+        const named = reportedProtocols.size > 1 ? `more than one protocol (${[...reportedProtocols].join(', ')})` : `"${reported}"`;
+        if (protocolEnforcementEnabled()) {
+          this.log.error(
+            `Refused ${group.length} forwarded record(s) from ${identifier}: registered as "${device.protocol}", the record says ${named}`,
+          );
+          outcome.rejected.push({ identifier, reason: 'protocol-mismatch', records: group.length });
+          continue;
+        }
+        this.log.warn(
+          `Stored ${group.length} forwarded record(s) from ${identifier} whose protocol ${named} does not match the registered "${device.protocol}"; PROTOCOL_ENFORCEMENT is off`,
+        );
+      }
+
       if (device.traccarUniqueId && device.traccarUniqueId !== identifier) {
         // The device was paired with a different Traccar identifier than the one this record arrived
         // under. One of the two is wrong, and storing it would put a vehicle's positions on whichever
@@ -183,7 +239,17 @@ export class ForwardIngest {
   }
 
   /** Totals since the process started, plus the outcome of the last batch. */
-  metrics(): { batches: number; received: number; stored: number; duplicate: number; rejected: number; traccarIdChanged: number; receipts: number } {
+  metrics(): {
+    batches: number;
+    received: number;
+    stored: number;
+    duplicate: number;
+    rejected: number;
+    traccarIdChanged: number;
+    receipts: number;
+    protocolMismatch: number;
+    protocolUnknown: number;
+  } {
     return { ...this.totals };
   }
 

@@ -158,6 +158,17 @@ model Protocol {
   listenerPort   Int      @map("listener_port")
   listenerPublic Boolean  @map("listener_public")
   identifierType String   @map("identifier_type")
+  /// catalogued | enabled | tested | verified. Being catalogued is not support, and only a real
+  /// device reporting through the path makes a protocol verified (migration 0035).
+  lifecycle      String   @default("enabled")
+  /// The sockets Traccar reports for it, comma separated: tcp, udp, http, outbound.
+  transports     String   @default("")
+  /// Traccar's own default port, which is not always the port we listen on.
+  defaultPort    Int      @default(0) @map("default_port")
+  /// The command types the protocol accepts, named as Traccar's API names them.
+  commands       Json     @default("{}")
+  /// True when a person has written down this protocol's facts; a row without one stays catalogued.
+  hasOverlay     Boolean  @default(false) @map("has_overlay")
   /// SHA-256 of the registry entry, so a hand-edited row is detectable.
   registryHash   String   @map("registry_hash")
   syncedAt       DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
