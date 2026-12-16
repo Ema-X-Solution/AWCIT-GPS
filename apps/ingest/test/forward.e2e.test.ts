@@ -94,7 +94,7 @@ run('the Traccar forward endpoint', () => {
     // Through the real endpoint and the real PositionWriter, because the question is what the writer
     // does with a record it has already stored: a manual INSERT proves the SQL statement, not this.
     const thin = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
-    (thin.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true };
+    (thin.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, battery: 4.1, power: 12.4 };
     const first = await post(thin);
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ received: 1, stored: 1, duplicate: 0 });
@@ -105,7 +105,7 @@ run('the Traccar forward endpoint', () => {
     // The same record again, with two attributes the first copy did not carry. The identity does not
     // use them, so it is the same record: one row, enriched, and no second receipt.
     const richer = forwarded({ ts: '2026-12-14T09:00:00.000+00:00', lat: 24.7001 });
-    (richer.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, rssi: 71, odometer: 15200 };
+    (richer.position as { attributes?: Record<string, unknown> }).attributes = { sat: 8, ignition: true, battery: 4.1, power: 12.4, rssi: 71, odometer: 15200 };
     const second = await post(richer);
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
