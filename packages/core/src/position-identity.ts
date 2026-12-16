@@ -286,5 +286,12 @@ export function v1AttributeMap(
   if (preserved && typeof preserved === 'object' && !Array.isArray(preserved)) {
     return preserved as Record<string, AttributeValue>;
   }
+  // The reserved keys are ours, not the device's: a v1 hash was built before either of them existed,
+  // so neither may leak into a v1 rebuild and make an old row unrecognisable to itself.
+  if (V2_IDENTITY_ATTRIBUTES_KEY in map) {
+    const withoutReserved: Record<string, AttributeValue> = { ...map };
+    delete withoutReserved[V2_IDENTITY_ATTRIBUTES_KEY];
+    return withoutReserved;
+  }
   return map;
 }

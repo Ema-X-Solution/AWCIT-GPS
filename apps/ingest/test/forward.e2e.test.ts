@@ -122,6 +122,27 @@ run('the Traccar forward endpoint', () => {
     expect(await prisma.traccarReceipt.count({ where: { deviceId } })).toBe(receiptsBefore);
   });
 
+  it('writes exactly one receipt for a re-sent record that carries a Traccar id', async () => {
+    // A receipt is only written for a record with a Traccar position id (the writer filters on it), so
+    // a test with id 0 proves nothing about duplicates. This one uses a real, positive id: the record
+    // is sent twice and the receipts table must hold one row for that id, not two.
+    const id = 5001;
+    const first = await post(forwarded({ id, ts: '2026-12-14T09:30:00.000+00:00', lat: 24.702 }));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ received: 1, stored: 1, duplicate: 0 });
+
+    const again = await post(forwarded({ id, ts: '2026-12-14T09:30:00.000+00:00', lat: 24.702 }));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
+
+    const receipts = await prisma.traccarReceipt.findMany({ where: { deviceId, traccarPositionId: BigInt(id) } });
+    expect(receipts).toHaveLength(1);
+    expect(Number(receipts[0].traccarPositionId)).toBe(id);
+    // And the position itself is one row, not two.
+    const rows = await prisma.position.findMany({ where: { deviceId, ts: new Date('2026-12-14T09:30:00.000Z') } });
+    expect(rows).toHaveLength(1);
+  });
+
   it('takes a batch in one request', async () => {
     const body = [
       forwarded({ ts: '2026-12-14T10:00:30.000+00:00', lat: 24.714 }),

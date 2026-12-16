@@ -5,7 +5,10 @@ import {
   isV2Fingerprint,
   positionFingerprint,
   positionFingerprintV2,
+  storedIdentityAttributes,
+  v1AttributeMap,
   v2FingerprintHash,
+  V2_IDENTITY_ATTRIBUTES_KEY,
 } from '@awcit/core';
 
 /**
@@ -146,5 +149,28 @@ describe('position identity v2', () => {
       const value = (socketAttributes as Record<string, number | boolean>)[key];
       expect(identityAttributes({ [key]: value }).includes(`${key}=`)).toBe(hashed);
     }
+  });
+});
+
+describe('the reserved identity record', () => {
+  it('does not leak into a v1 rebuild, so an old row stays recognisable to itself', () => {
+    const attributes = { ignition: true, gsmSignal: 19, 'raw.alarm': 'sos' };
+    const withReserved = { ...attributes, [V2_IDENTITY_ATTRIBUTES_KEY]: JSON.stringify({ ignition: true }) };
+    // The v1 hash was built before the reserved key existed; a row carrying it now must still produce
+    // the map that hash was computed from.
+    expect(v1AttributeMap(withReserved)).toEqual(attributes);
+    expect(v1AttributeMap(attributes)).toEqual(attributes);
+  });
+
+  it('gives the rebuild the identity inputs the row recorded', () => {
+    const identity = { ignition: true, batteryVoltageMv: 4100 };
+    const stored = { ...identity, batteryLevelPct: 85, [V2_IDENTITY_ATTRIBUTES_KEY]: JSON.stringify(identity) };
+    expect(storedIdentityAttributes(stored)).toEqual(identity);
+    // A row written before the key existed falls back to the flat identity keys - which is the exact
+    // case the reserved key exists for: a stored battery level that was never part of the identity.
+    expect(storedIdentityAttributes({ ...identity, batteryLevelPct: 85 })).toEqual({ ...identity, batteryLevelPct: 85 });
+    // A malformed record falls back to the flat identity keys instead of throwing inside a rebuild -
+    // which is the rule historical rows use, so the fallback is the same code path.
+    expect(storedIdentityAttributes({ ...identity, [V2_IDENTITY_ATTRIBUTES_KEY]: 'not json' })).toEqual(identity);
   });
 });
