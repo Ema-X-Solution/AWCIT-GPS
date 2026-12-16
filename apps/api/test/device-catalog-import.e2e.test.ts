@@ -70,8 +70,13 @@ run('the device catalog import', () => {
   }, 180000);
 
   it('leaves every published row in the database, linked where a protocol exists', async () => {
-    const total = await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices' } });
-    expect(total).toBe(2192);
+    // 2 192 published rows, of which the six the registry names by hand keep source `overlay`: they
+    // are the same six devices the published list prints, so they were adopted rather than duplicated.
+    const imported = await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices' } });
+    const curated = await prisma.deviceModelCatalog.count({ where: { source: 'overlay' } });
+    expect(imported).toBe(2186);
+    expect(curated).toBe(6);
+    expect(imported + curated).toBe(2192);
 
     const unlinked = await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices', protocolId: null } });
     expect(unlinked).toBe(24);
@@ -112,7 +117,8 @@ run('the device catalog import', () => {
     const rerun = runImport(['--apply']);
     expect(rerun.toInsert).toBe(100);
     expect(rerun.unchanged).toBe(2092);
-    expect(await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices' } })).toBe(2192);
+    expect(await prisma.deviceModelCatalog.count({ where: { source: 'traccar-devices' } })).toBe(2186);
+    expect(await prisma.deviceModelCatalog.count({ where: { source: 'overlay' } })).toBe(6);
 
     // And now the check is clean, which is what the deploy step requires before the slot switch.
     const clean = runImport(['--check']);

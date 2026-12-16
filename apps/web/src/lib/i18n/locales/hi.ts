@@ -158,6 +158,7 @@ export const hi: Strings = {
     registered: 'डिवाइस पंजीकृत', connection: 'डिवाइस कनेक्शन विवरण', server: 'सर्वर पता', port: 'पोर्ट',
     copy: 'कॉपी', copied: 'कॉपी हुआ', waiting: 'डिवाइस के पहले कनेक्शन की प्रतीक्षा',
     waitingHint: 'डिवाइस चालू करें और APN सेट करें। पहला कनेक्शन आमतौर पर 5 मिनट में आता है; 15 मिनट बाद सिम और कवरेज जांचें।',
+    firstContact: 'पहला कनेक्शन', firstFix: 'पहला वैध GPS फिक्स', waitingContact: 'अभी नहीं', waitingFix: 'जुड़ा है, पहले वैध फिक्स की प्रतीक्षा',
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
   },
   trips: {

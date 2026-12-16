@@ -67,6 +67,15 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
       created.push(body);
       return json({ id: 'dev-1', imei: body.imei, model: 'Teltonika FMB920', protocol: body.protocol, vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null });
     }
+    if (path.startsWith('/devices/') && path.endsWith('/first-contact')) {
+      const stage = Number(new URL(route.request().url()).searchParams.get('stage') ?? '0');
+      return json({
+        deviceId: 'dev-1', lastSeenAt: stage > 0 ? '2026-12-16T09:00:00.000Z' : null,
+        firstRecordAt: stage > 0 ? '2026-12-16T09:00:00.000Z' : null,
+        firstFixAt: stage > 1 ? '2026-12-16T09:01:00.000Z' : null,
+        firstFix: stage > 1 ? { lat: 31.2001, lon: 29.9187 } : null,
+      });
+    }
     if (path === '/devices') return json([]);
     return json({});
   });
@@ -145,7 +154,9 @@ test('a registrable model registers with the row it was picked from', async ({ p
   await page.goto('/devices');
   await page.getByTestId('device-activate').click();
 
-  await page.getByTestId('catalog-pick-m-teltonika-teltonika').click();
+  // One protocol, so the row itself is the choice: no second click to make.
+  await page.getByTestId('catalog-row-m-teltonika-teltonika').click();
+  await expect(page.getByTestId('activation-next')).toBeEnabled();
   await page.getByTestId('activation-next').click();
   await page.getByTestId('activation-imei').fill('869300000000456');
   await page.getByTestId('activation-save').click();
@@ -173,4 +184,18 @@ test('the search box narrows the catalog', async ({ page }) => {
   await page.getByTestId('device-activate').click();
   await page.getByTestId('catalog-search').fill('queclink');
   await expect(page.getByTestId('catalog-row-m-catalogued')).toBeVisible();
+});
+
+test('first connection and first valid fix are two states, not one', async ({ page }) => {
+  await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000999');
+  await page.getByTestId('activation-save').click();
+
+  // Nothing has arrived: both lines say so, and neither claims the device is connected.
+  await expect(page.getByTestId('activation-first-contact')).toContainText(/لم يصل|Not yet/);
+  await expect(page.getByTestId('activation-first-fix')).toBeVisible();
 });

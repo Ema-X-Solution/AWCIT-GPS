@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { CatalogItem, CatalogPage, Device, ProtocolOption, Vehicle } from '@/lib/types';
+import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
 
 const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
 const chip = 'rounded-full px-2 py-0.5 text-[11px] font-semibold';
@@ -68,7 +68,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [device, setDevice] = useState<Device | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [contact, setContact] = useState<FirstContact | null>(null);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -132,21 +132,20 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
       setDevice(created);
       setStep(3);
       onRegistered();
-      // First contact is the only proof the registration was right, so the screen waits for it
-      // instead of declaring success the moment the row exists.
+      // Two firsts, not one: the device reaching us, and the device sending a valid fix. The screen
+      // waits for both and stops only when the second arrives or the window closes.
       let ticks = 0;
-      poll.current = setInterval(async () => {
+      const check = async () => {
         ticks += 1;
         try {
-          const devices = await api<Device[]>('/devices');
-          const row = devices.find((d) => d.id === created.id);
-          if (row?.lastSeenAt) {
-            setConnected(true);
-            if (poll.current) clearInterval(poll.current);
-          }
+          const state = await api<FirstContact>(`/devices/${created.id}/first-contact`);
+          setContact(state);
+          if (state.firstFixAt && poll.current) clearInterval(poll.current);
         } catch { /* a failed poll is not a failed activation */ }
         if (ticks >= 45 && poll.current) clearInterval(poll.current);
-      }, 20000);
+      };
+      void check();
+      poll.current = setInterval(() => void check(), 20000);
     } catch (error) {
       setSaveError(serverMessage(error) ?? t.activation.saveError);
     } finally {
@@ -233,7 +232,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
               const choices = protocolChoices(item);
               const selected = picked?.item.id === item.id;
               return (
-                <li key={item.id} data-testid={`catalog-row-${item.id}`} className={`px-3 py-2 ${selected ? 'bg-shell-2' : ''}`}>
+                <li key={item.id} data-testid={`catalog-row-${item.id}`} className={`px-3 py-2 ${selected ? 'bg-shell-2' : ''}`}
+                  // A model published under one protocol needs no choice: the row is the choice.
+                  onClick={() => { if (choices.length === 1 && protocolOf(choices[0].protocolId)) pick(item, choices[0].protocolId, choices[0].modelId); }}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[13px] font-semibold text-ink" dir="ltr">{item.displayName}</span>
                     <span className="text-[11.5px] text-ink-dim">{item.manufacturer ?? '—'}</span>
@@ -332,10 +333,18 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
               <span>{t.activation.port}: <span dir="ltr" className="font-mono" data-testid="activation-port">{chosenProtocol?.listenerPort ?? '—'}</span></span>
             </div>
           </div>
-          <p className={`text-[12.5px] font-semibold ${connected ? 'text-brand' : 'text-ink-dim'}`} data-testid="activation-first-contact">
-            {connected ? `${t.activation.done} · ${t.activation.waiting.replace(/$/, '')}` : t.activation.waiting}
-          </p>
-          {!connected && <p className="text-[11.5px] text-ink-dim">{t.activation.waitingHint}</p>}
+          <div className="space-y-1 rounded-lg bg-shell-2 p-3 text-[12.5px]">
+            <p className="font-semibold text-ink-dim">{t.activation.waiting}</p>
+            <p data-testid="activation-first-contact" className={contact?.firstRecordAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
+              {contact?.firstRecordAt ? `✓ ${t.activation.firstContact}` : `· ${t.activation.firstContact}: ${t.activation.waitingContact}`}
+            </p>
+            <p data-testid="activation-first-fix" className={contact?.firstFixAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
+              {contact?.firstFixAt
+                ? `✓ ${t.activation.firstFix} · ${contact.firstFix ? `${contact.firstFix.lat.toFixed(5)}, ${contact.firstFix.lon.toFixed(5)}` : ''}`
+                : `· ${contact?.firstRecordAt ? t.activation.waitingFix : t.activation.firstFix}`}
+            </p>
+          </div>
+          {!contact?.firstFixAt && <p className="text-[11.5px] text-ink-dim">{t.activation.waitingHint}</p>}
           <div className="flex justify-end">
             <button type="button" onClick={onClose}
               className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">

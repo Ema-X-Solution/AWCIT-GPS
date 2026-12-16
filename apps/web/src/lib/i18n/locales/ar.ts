@@ -161,6 +161,7 @@ export const ar = {
     registered: 'تم تسجيل الجهاز', connection: 'بيانات الاتصال بالجهاز', server: 'عنوان السيرفر', port: 'البورت',
     copy: 'نسخ', copied: 'تم النسخ', waiting: 'في انتظار أول اتصال من الجهاز',
     waitingHint: 'شغّل الجهاز واضبط الـAPN. أول اتصال يظهر عادة خلال ٥ دقائق؛ بعد ١٥ دقيقة راجع الشريحة والتغطية.',
+    firstContact: 'أول اتصال', firstFix: 'أول GPS صالح', waitingContact: 'لم يصل بعد', waitingFix: 'متصل، وفي انتظار أول إحداثيات صالحة',
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
   },
   trips: {

@@ -158,6 +158,7 @@ export const zh: Strings = {
     registered: '设备已注册', connection: '设备连接信息', server: '服务器地址', port: '端口',
     copy: '复制', copied: '已复制', waiting: '等待设备首次连接',
     waitingHint: '请开机并设置 APN。首次连接通常在 5 分钟内到达；超过 15 分钟请检查 SIM 卡与信号。',
+    firstContact: '首次连接', firstFix: '首次有效 GPS 定位', waitingContact: '尚未', waitingFix: '已连接，等待首次有效定位',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
   trips: {

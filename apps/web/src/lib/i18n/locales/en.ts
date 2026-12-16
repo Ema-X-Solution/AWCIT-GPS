@@ -158,6 +158,7 @@ export const en: Strings = {
     registered: 'Device registered', connection: 'Device connection details', server: 'Server address', port: 'Port',
     copy: 'Copy', copied: 'Copied', waiting: 'Waiting for the device\'s first connection',
     waitingHint: 'Power the device on and set its APN. The first connection usually arrives within 5 minutes; after 15, check the SIM and coverage.',
+    firstContact: 'First connection', firstFix: 'First valid GPS fix', waitingContact: 'Not yet', waitingFix: 'Connected, waiting for the first valid fix',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   trips: {

@@ -93,6 +93,34 @@ export class DevicesService {
   async remove(id: string) { return this.prisma.device.delete({ where: { id } }); }
 
   /**
+   * The two firsts an activation waits for, kept apart because they are different facts.
+   *
+   * `firstRecordAt` is the first record of any kind: the device reached us, its SIM works and the
+   * port is right. `firstFixAt` is the first record that carried a valid GPS fix: the device is
+   * talking *and* has a position. A tracker indoors sends the first without the second for hours, and
+   * collapsing them into "connected" tells the installer the installation is finished when it is not.
+   */
+  async firstContact(id: string) {
+    const device = await this.prisma.device.findUnique({ where: { id }, select: { id: true, lastSeenAt: true } });
+    if (!device) throw new BadRequestException('device not found');
+    const [firstRecord, firstFix] = await Promise.all([
+      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { ts: 'asc' }, select: { ts: true } }),
+      this.prisma.position.findFirst({
+        where: { deviceId: id, gpsValid: true },
+        orderBy: { ts: 'asc' },
+        select: { ts: true, lat: true, lon: true },
+      }),
+    ]);
+    return {
+      deviceId: id,
+      lastSeenAt: device.lastSeenAt,
+      firstRecordAt: firstRecord?.ts ?? null,
+      firstFixAt: firstFix?.ts ?? null,
+      firstFix: firstFix ? { lat: firstFix.lat, lon: firstFix.lon } : null,
+    };
+  }
+
+  /**
    * The catalog row the activation screen picked, checked against the protocol it is being registered
    * under.
    *

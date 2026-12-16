@@ -63,6 +63,13 @@ export interface ProtocolOption {
   transports: string[];
 }
 
+/** The two firsts an activation waits for. A record is not a fix: a device indoors sends the first. */
+export interface FirstContact {
+  deviceId: string; lastSeenAt: string | null;
+  firstRecordAt: string | null; firstFixAt: string | null;
+  firstFix: { lat: number; lon: number } | null;
+}
+
 /** One model in the published device catalog, with whether a device of it can be registered today. */
 export interface CatalogItem {
   id: string; displayName: string; manufacturer: string | null; model: string;
