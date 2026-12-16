@@ -16,6 +16,9 @@ import {
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 const SECRET = 'test-forward-secret';
+// Parser output captured from base commit b1bacd0 (see the fixture's own note): the row shape and the
+// identity a deployment of that commit writes, which is what this branch has to keep recognising.
+const baseFixture = require('./fixtures/forward-base-b1bacd0.json');
 const IMEI = '860000000000901';
 
 /** One record in the shape Traccar's forwarder posts. */
@@ -319,47 +322,40 @@ run('the Traccar forward endpoint', () => {
     expect(positionFingerprintV2(base(fromStandard!, attrs))).not.toBe(fromStandard!.fingerprint);
   });
 
-  it('treats a re-send as the same record as an unverified row whose body is a v1 hash', async () => {
-    // A v1 body hashed every attribute the record carried, including ones the v2 identity ignores. The
-    // arriving record must be keyed with the same full map, or the row it is compared with is a hash no
-    // row was written with.
-    const ts = new Date('2026-12-14T09:40:00.000Z');
-    const imei = '860000000000905';
-    const vehicle = await prisma.vehicle.create({ data: { name: 'V1 truck', plate: 'V1T 001' } });
+  it('recognises a row written by the base commit, from that commit\'s own parser output', async () => {
+    // The fixture is the output of the parser at b1bacd0 - before the identity record existed and before
+    // the Phase 1 sensor map: four attributes, and a v2 fingerprint. A record re-sent by this branch must
+    // find that row, keep its fingerprint, and write one receipt.
+    const fixture = baseFixture.valid;
+    const ts = new Date(fixture.record.timestamp);
+    const imei = fixture.record.identifier;
+    const vehicle = await prisma.vehicle.create({ data: { name: 'Base truck', plate: 'BAS 001' } });
     const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
     try {
-      const body = forwarded({ id: 7301, ts: '2026-12-14T09:40:00.000+00:00', lat: 24.709, speed: 0 });
-      (body.position as { attributes?: Record<string, unknown> }).attributes = {
-        sat: 9, ignition: true, battery: 4.1, power: 12.4, batteryLevel: 78, rssi: 19, odometer: 4321, fuelLevel: 33,
-      };
-      body.device = { id: 905, uniqueId: imei, name: imei };
-      (body.position as { deviceId?: number }).deviceId = 905;
-      const parsed = parseForwardBody(body);
+      // The identity this branch computes for the same payload is the one the base commit computed:
+      // Phase 1 added stored attributes, not identity inputs.
+      const parsed = parseForwardBody(fixture.payload);
       if (typeof parsed === 'string') throw new Error(parsed);
-      const record = parsed.records[0];
+      expect(parsed.records[0].fingerprint).toBe(fixture.record.fingerprint);
+      // The map grew, which is the point: the row below has the base commit's map, not this one.
+      expect(Object.keys(parsed.records[0].position.attributes).sort()).not.toEqual(
+        Object.keys(fixture.record.attributes).sort(),
+      );
 
-      const fields = {
-        imei,
-        deviceTime: record.deviceTime!,
-        fixTime: record.position.timestamp,
-        latitude: record.position.latitude,
-        longitude: record.position.longitude,
-        speedKmh: record.position.speedKmh,
-        gpsValid: record.position.gpsValid,
-      };
-      // v1 hashed the whole map, which is what the row's body records.
-      const v1 = positionFingerprint({ ...fields, attributes: record.position.attributes });
-      const unverified = unverifiedFingerprint(v1);
       await prisma.$executeRaw`
         INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
                                gps_valid, attributes, fingerprint, device_time)
-        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.709, ${record.position.longitude}, 0, 0, 0, 9, true,
-                ${JSON.stringify(record.position.attributes)}::jsonb, ${unverified}, NULL)`;
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, ${fixture.record.latitude}, ${fixture.record.longitude},
+                ${fixture.record.speedKmh}, 0, 0, 9, ${fixture.record.gpsValid},
+                ${JSON.stringify(fixture.record.attributes)}::jsonb, ${fixture.record.fingerprint}, ${new Date(fixture.record.deviceTime)})`;
 
-      const res = await post(body);
+      const res = await post(fixture.payload);
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ received: 1, stored: 0, duplicate: 1 });
-      expect(await prisma.position.count({ where: { deviceId: device.id } })).toBe(1);
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id } });
+      expect(rows).toHaveLength(1);
+      // The historical fingerprint is preserved: nothing was rewritten.
+      expect(rows[0].fingerprint).toBe(fixture.record.fingerprint);
       expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7301n } })).toBe(1);
     } finally {
       await prisma.traccarReceipt.deleteMany({ where: { deviceId: device.id } });
@@ -369,50 +365,31 @@ run('the Traccar forward endpoint', () => {
     }
   });
 
-  it('does not swallow an invalid record with an unverified v1 row of the same position', async () => {
-    // A v1 hash does not cover the fix, so two records that differ only in gpsValid hash the same. The
-    // row is the valid one; the invalid record is a different record and must be stored, not absorbed.
-    const ts = new Date('2026-12-14T09:45:00.000Z');
-    const imei = '860000000000906';
+  it('does not swallow the invalid twin of a base-commit row', async () => {
+    // The same position from the same fixture, with the fix invalid. The base commit's fingerprint for it
+    // is a different hash, so the row is not the same record: it is stored, and receipted separately.
+    const valid = baseFixture.valid;
+    const invalid = baseFixture.invalid;
+    const ts = new Date(valid.record.timestamp);
+    const imei = valid.record.identifier;
+    expect(invalid.record.fingerprint).not.toBe(valid.record.fingerprint);
     const vehicle = await prisma.vehicle.create({ data: { name: 'Fix truck', plate: 'FIX 001' } });
     const device = await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
     try {
-      const valid = forwarded({ id: 7401, ts: '2026-12-14T09:45:00.000+00:00', lat: 24.71, speed: 0 });
-      valid.device = { id: 906, uniqueId: imei, name: imei };
-      (valid.position as { deviceId?: number }).deviceId = 906;
-      const parsed = parseForwardBody(valid);
-      if (typeof parsed === 'string') throw new Error(parsed);
-      const record = parsed.records[0];
-      const fields = {
-        imei,
-        deviceTime: record.deviceTime!,
-        fixTime: record.position.timestamp,
-        latitude: record.position.latitude,
-        longitude: record.position.longitude,
-        speedKmh: record.position.speedKmh,
-        gpsValid: true,
-      };
-      const v1Valid = positionFingerprint({ ...fields, attributes: record.position.attributes });
-      const unverified = unverifiedFingerprint(v1Valid);
       await prisma.$executeRaw`
         INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
                                gps_valid, attributes, fingerprint, device_time)
-        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, 24.71, ${record.position.longitude}, 0, 0, 0, 9, true,
-                ${JSON.stringify(record.position.attributes)}::jsonb, ${unverified}, NULL)`;
+        VALUES (${device.id}::uuid, ${vehicle.id}::uuid, ${ts}, ${valid.record.latitude}, ${valid.record.longitude},
+                ${valid.record.speedKmh}, 0, 0, 9, ${valid.record.gpsValid},
+                ${JSON.stringify(valid.record.attributes)}::jsonb, ${valid.record.fingerprint}, ${new Date(valid.record.deviceTime)})`;
 
-      // The same position, invalid, and with a speed of zero so the v1 hash still matches.
-      const invalid = forwarded({ id: 7402, ts: '2026-12-14T09:45:00.000+00:00', lat: 24.71, speed: 0 });
-      invalid.device = { id: 906, uniqueId: imei, name: imei };
-      (invalid.position as { deviceId?: number }).deviceId = 906;
-      (invalid.position as { valid?: boolean }).valid = false;
-      const res = await post(invalid);
+      const res = await post(invalid.payload);
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ received: 1, stored: 1 });
-      const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { ts: 'asc' } });
+      const rows = await prisma.position.findMany({ where: { deviceId: device.id }, orderBy: { gpsValid: 'asc' } });
       expect(rows).toHaveLength(2);
       expect(rows.map((r) => r.gpsValid).sort()).toEqual([false, true]);
-      // Two rows, and one receipt: the receipt belongs to the record this test posted. The row inserted
-      // above was written directly, the way an older version would have left it, and carries none.
+      // The invalid record has its own receipt; the row inserted above was written directly and has none.
       expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id } })).toBe(1);
       expect(await prisma.traccarReceipt.count({ where: { deviceId: device.id, traccarPositionId: 7402n } })).toBe(1);
     } finally {
@@ -423,7 +400,7 @@ run('the Traccar forward endpoint', () => {
     }
   });
 
-  it('takes a batch in one request', async () => {
+  it('takes a batch in one request', async () => {  it('takes a batch in one request', async () => {
     const body = [
       forwarded({ ts: '2026-12-14T10:00:30.000+00:00', lat: 24.714 }),
       forwarded({ ts: '2026-12-14T10:01:00.000+00:00', lat: 24.715 }),
