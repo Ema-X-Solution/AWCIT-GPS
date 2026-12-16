@@ -119,12 +119,30 @@ describe('ForwardIngest protocol check', () => {
     expect(outcome.protocolMismatch).toBe(1);
   });
 
-  it('refuses a batch whose records disagree about the protocol', async () => {
+  it('keeps the good records of a mixed batch and refuses only the one that disagrees', async () => {
+    // One replay window or one forwarder retry can hold a device's records next to a record that
+    // arrived under another decoder. Judging the batch as a unit refused the neighbours too, which
+    // left a correct position unstored and without a receipt.
     process.env.PROTOCOL_ENFORCEMENT = '1';
-    const { ingest } = build();
-    const outcome = await ingest.ingest([record('gt06'), record('h02')]);
+    const { ingest, saved } = build();
+    const outcome = await ingest.ingest([record('gt06'), record('h02'), record(undefined), record('gt06')]);
+    expect(outcome.stored).toBe(3);
+    expect(outcome.rejected).toEqual([{ identifier: device.imei, reason: 'protocol-mismatch', records: 1 }]);
+    expect(outcome.protocolMismatch).toBe(1);
+    expect(outcome.protocolUnknown).toBe(1);
+    // The refused record is the only one missing, and the stored three each produced a receipt.
+    expect(saved).toHaveLength(3);
+    expect(outcome.receipts).toBe(3);
+  });
+
+  it('refuses every record of a batch when none of them agrees with the registered protocol', async () => {
+    process.env.PROTOCOL_ENFORCEMENT = '1';
+    const { ingest, saved } = build();
+    const outcome = await ingest.ingest([record('h02'), record('teltonika')]);
     expect(outcome.stored).toBe(0);
     expect(outcome.rejected).toEqual([{ identifier: device.imei, reason: 'protocol-mismatch', records: 2 }]);
+    expect(saved).toEqual([]);
+    expect(outcome.receipts).toBe(0);
   });
 
   it('reports the new counters, so a flag that is off still shows what it would refuse', async () => {

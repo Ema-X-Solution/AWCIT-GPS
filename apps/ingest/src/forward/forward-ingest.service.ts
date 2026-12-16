@@ -140,47 +140,58 @@ export class ForwardIngest {
       // Which protocol Traccar says it decoded, against the one this device was registered as. A
       // mismatch means a record is being written for a vehicle under a decoder nobody chose, and it
       // is invisible afterwards: a position carries no protocol of its own.
-      const reportedProtocols = new Set(group.map((r) => r.reportedProtocol ?? ''));
-      const reported = reportedProtocols.size === 1 ? [...reportedProtocols][0] : '';
-      const verdict = reportedProtocols.size > 1 ? 'mismatch' : protocolVerdict(device.protocol, reported);
-      if (verdict === 'absent') {
-        // Not a mismatch, a missing fact: stored, and counted so the day a forwarder stops sending it
-        // is a number someone can see rather than a silence.
-        outcome.protocolUnknown += group.length;
-        this.totals.protocolUnknown += group.length;
-      } else if (verdict === 'mismatch') {
-        outcome.protocolMismatch += group.length;
-        this.totals.protocolMismatch += group.length;
-        const named = reportedProtocols.size > 1 ? `more than one protocol (${[...reportedProtocols].join(', ')})` : `"${reported}"`;
-        if (protocolEnforcementEnabled()) {
-          this.log.error(
-            `Refused ${group.length} forwarded record(s) from ${identifier}: registered as "${device.protocol}", the record says ${named}`,
-          );
-          outcome.rejected.push({ identifier, reason: 'protocol-mismatch', records: group.length });
-          continue;
+      //
+      // Decided per record, never per batch. A batch is whatever arrived in one page: one replay
+      // window or one forwarder retry can hold a device's good records next to a record that came
+      // from somewhere else. Judging the batch as a unit meant one bad record refused its neighbours
+      // too, which is a refused position with no receipt for a device that did nothing wrong.
+      const enforce = protocolEnforcementEnabled();
+      const verdicts = group.map((r) => protocolVerdict(device.protocol, r.reportedProtocol));
+      const refused: ForwardRecord[] = [];
+      const accepted: ForwardRecord[] = [];
+      group.forEach((r, i) => {
+        const verdict = verdicts[i];
+        if (verdict === 'absent') {
+          // Not a mismatch, a missing fact: stored, and counted so the day a forwarder stops sending
+          // it is a number someone can see rather than a silence.
+          outcome.protocolUnknown += 1;
+          this.totals.protocolUnknown += 1;
+          accepted.push(r);
+        } else if (verdict === 'match') {
+          accepted.push(r);
+        } else {
+          outcome.protocolMismatch += 1;
+          this.totals.protocolMismatch += 1;
+          (enforce ? refused : accepted).push(r);
         }
-        this.log.warn(
-          `Stored ${group.length} forwarded record(s) from ${identifier} whose protocol ${named} does not match the registered "${device.protocol}"; PROTOCOL_ENFORCEMENT is off`,
+      });
+      if (refused.length > 0) {
+        const named = [...new Set(refused.map((r) => r.reportedProtocol ?? ''))].join(', ');
+        this.log.error(
+          `Refused ${refused.length} forwarded record(s) from ${identifier}: registered as "${device.protocol}", the record says "${named}"; ` +
+            `${accepted.length} record(s) in the same batch were kept`,
         );
+        outcome.rejected.push({ identifier, reason: 'protocol-mismatch', records: refused.length });
       }
+      if (accepted.length === 0) continue;
 
       if (device.traccarUniqueId && device.traccarUniqueId !== identifier) {
         // The device was paired with a different Traccar identifier than the one this record arrived
         // under. One of the two is wrong, and storing it would put a vehicle's positions on whichever
         // device the row happens to name. Refused, and loud, until someone resolves the pairing.
         this.log.error(
-          `Refused ${group.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
+          `Refused ${accepted.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
         );
-        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: group.length });
+        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: accepted.length });
         continue;
       }
 
       // Checked record by record, not through sanitizeRecords: two records can share a timestamp and
       // the ones that survive have to keep their own fingerprint.
-      const sane = group.filter((r) => isSaneRecord(r.position));
-      if (sane.length < group.length) {
-        outcome.rejected.push({ identifier, reason: 'invalid', records: group.length - sane.length });
-        this.log.warn(`Dropped ${group.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
+      const sane = accepted.filter((r) => isSaneRecord(r.position));
+      if (sane.length < accepted.length) {
+        outcome.rejected.push({ identifier, reason: 'invalid', records: accepted.length - sane.length });
+        this.log.warn(`Dropped ${accepted.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
       }
       if (sane.length === 0) continue;
 
