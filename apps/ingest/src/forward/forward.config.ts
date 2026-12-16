@@ -163,8 +163,11 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
       sweep: {
         enabled: read(env, 'REPLAY_SWEEP_ENABLED') !== '0',
         lookbackMs: readInt(env, 'REPLAY_SWEEP_LOOKBACK_MINUTES', 360) * 60_000,
-        reconcileMs: readInt(env, 'REPLAY_RECONCILE_HOURS', 24) * 3_600_000,
-        reconcileEveryMs: readInt(env, 'REPLAY_RECONCILE_INTERVAL_SECONDS', 3_600) * 1000,
+        // Defaults to the whole recoverable window, not a day: a row committed two days behind the
+        // cursor is still in Traccar, and a reconciliation that cannot reach it is a loss with a
+        // longer fuse. The cadence, not the window, is what bounds the cost.
+        reconcileMs: readInt(env, 'REPLAY_RECONCILE_HOURS', readInt(env, 'REPLAY_RETENTION_HOURS', 168)) * 3_600_000,
+        reconcileEveryMs: readInt(env, 'REPLAY_RECONCILE_INTERVAL_SECONDS', 21_600) * 1000,
         graceMs: readInt(env, 'REPLAY_SWEEP_GRACE_SECONDS', 120) * 1000,
         maxPerDevice: readInt(env, 'REPLAY_SWEEP_MAX_PER_DEVICE', 5_000),
       },
