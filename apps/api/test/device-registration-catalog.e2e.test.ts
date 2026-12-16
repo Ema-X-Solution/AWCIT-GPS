@@ -30,6 +30,7 @@ run('registering a device from the device catalog', () => {
   const IMEIS = [
     '869300000000801', '869300000000802', '869300000000803', '869300000000804',
     '869300000000805', '869300000000806', '869300000000807', '869300000000808', '869300000000809',
+    '869300000000810', '869300000000811',
   ];
 
   beforeAll(async () => {
@@ -166,6 +167,29 @@ run('registering a device from the device catalog', () => {
     const after = await firstContact(created.body.id);
     expect(after.hasValidFix).toBe(true);
     expect(after.firstFixReceivedAt).not.toBeNull();
+  });
+
+  it('refuses a concurrent PATCH and POST on the same vehicle, and leaves one device on it', async () => {
+    const [vehicleA, vehicleB] = await Promise.all(
+      ['Patch truck A', 'Patch truck B'].map((name) => request(app.getHttpServer()).post('/vehicles').set(auth).send({ name }).expect(201)),
+    );
+    const parked = await request(app.getHttpServer()).post('/devices').set(auth)
+      .send({ imei: '869300000000810', protocol: 'gt06', modelId: gt06RowId, vehicleId: vehicleA.body.id }).expect(201);
+
+    // A PATCH moving a device onto a free vehicle and a POST creating one on the same vehicle, at the
+    // same moment: the vehicle lock serialises them, so exactly one wins.
+    const [patched, posted] = await Promise.all([
+      request(app.getHttpServer()).patch(`/devices/${parked.body.id}`).set(auth).send({ vehicleId: vehicleB.body.id }),
+      request(app.getHttpServer()).post('/devices').set(auth)
+        .send({ imei: '869300000000811', protocol: 'gt06', modelId: gt06RowId, vehicleId: vehicleB.body.id }),
+    ]);
+    expect([patched.status, posted.status].sort()).toEqual([201, 400]);
+    expect(await prisma.device.count({ where: { vehicleId: vehicleB.body.id } })).toBe(1);
+    // Nothing half-applied: the loser left no device and no history pointing anywhere odd.
+    expect(await prisma.device.count({ where: { imei: '869300000000811' } })).toBe(posted.status === 201 ? 1 : 0);
+
+    await prisma.device.updateMany({ where: { vehicleId: { in: [vehicleA.body.id, vehicleB.body.id] } }, data: { vehicleId: null } });
+    await prisma.vehicle.deleteMany({ where: { id: { in: [vehicleA.body.id, vehicleB.body.id] } } });
   });
 
   it('refuses a row that names no protocol at all', async () => {

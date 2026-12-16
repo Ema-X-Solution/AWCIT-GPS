@@ -146,12 +146,18 @@ export class DevicesService {
       if (!device) throw new BadRequestException('device not found');
       data.modelId = await this.modelIdFor(device.protocol, dto.model);
     }
-    if (dto.vehicleId) await this.claimVehicle(this.prisma, dto.vehicleId, id);
-    const updated = await this.prisma.device.update({ where: { id }, data });
-    if (dto.vehicleId !== undefined) {
-      // Keep history rows pointing at the vehicle the device is on now.
-      await this.prisma.$executeRaw`UPDATE positions SET vehicle_id = ${dto.vehicleId}::uuid WHERE device_id = ${id}::uuid AND vehicle_id IS NULL`;
-    }
+    // One transaction for all three writes. Taking the vehicle without moving the device in the same
+    // transaction leaves a window where the vehicle looks free, and re-pointing history outside it
+    // leaves a device on one vehicle with its positions on another if the write fails between them.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.vehicleId) await this.claimVehicle(tx, dto.vehicleId, id);
+      const row = await tx.device.update({ where: { id }, data });
+      if (dto.vehicleId !== undefined) {
+        // Keep history rows pointing at the vehicle the device is on now.
+        await tx.$executeRaw`UPDATE positions SET vehicle_id = ${dto.vehicleId}::uuid WHERE device_id = ${id}::uuid AND vehicle_id IS NULL`;
+      }
+      return row;
+    });
     return publicDevice(updated);
   }
 
