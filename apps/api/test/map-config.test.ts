@@ -3,7 +3,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.ESRI_API_KEY = 'test-esri-key';
@@ -11,7 +12,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 /** The map key is for signed-in sessions only: the web route that answered anyone is gone. */
 run('map config', () => {
-  const prisma = createPrisma();
+  const prisma = createTestPrisma();
   let app: INestApplication;
   let auth: { Authorization: string };
 

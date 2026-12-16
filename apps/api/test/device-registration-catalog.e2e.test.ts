@@ -5,7 +5,8 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import path from 'node:path';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.AWCIT_TEST_DATABASE_URL || process.env.DATABASE_URL ? describe : describe.skip;
@@ -21,7 +22,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
  * rather than store it and hope.
  */
 run('registering a device from the device catalog', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplication;
   let auth: { Authorization: string };
   let gt02RowId: string;

@@ -32,6 +32,31 @@ export interface ManifestEvidence {
   testedAt: string;
   /** What was observed, in one line ("273 positions decoded and acknowledged"). */
   result: string;
+  /**
+   * What kind of proof this is, and it decides what the claim may be:
+   * - `simulator`: our own tool sent the bytes. Proves the decoder, not the device.
+   * - `capture`: a recorded byte stream from a device, replayed. Proves the decoder against real
+   *   bytes, still not that the device reports here.
+   * - `physical`: a real device of the protocol connected to this deployment and its positions
+   *   arrived. This is the only kind that may be called `verified`.
+   */
+  kind: EvidenceKind;
+}
+
+export const EVIDENCE_KINDS = ['simulator', 'capture', 'physical'] as const;
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+
+/**
+ * A calendar date that exists.
+ *
+ * A regex accepts `2026-02-31` and `2025-02-29`; the only way to know a date is real is to build it
+ * and check the parts come back unchanged, which is what a leap year needs.
+ */
+export function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const at = new Date(Date.UTC(year, month - 1, day));
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
 }
 
 export interface ProtocolManifest {
@@ -114,12 +139,17 @@ export function validateManifest(manifest: Partial<ProtocolManifest> & { id?: st
       problems.push(`${id}: lifecycle "verified" needs structured evidence (deviceRef, testedAt, result)`);
     } else {
       if (!filled(evidence.deviceRef)) problems.push(`${id}: evidence.deviceRef is required`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(evidence.testedAt ?? '')) {
-        problems.push(`${id}: evidence.testedAt must be a YYYY-MM-DD date`);
-      } else if (Number.isNaN(Date.parse(`${evidence.testedAt}T00:00:00Z`))) {
-        problems.push(`${id}: evidence.testedAt "${evidence.testedAt}" is not a real date`);
+      if (!isRealDate(evidence.testedAt ?? '')) {
+        problems.push(`${id}: evidence.testedAt must be a real YYYY-MM-DD date`);
       }
       if (!filled(evidence.result)) problems.push(`${id}: evidence.result is required`);
+      if (!EVIDENCE_KINDS.includes(evidence.kind)) {
+        problems.push(`${id}: evidence.kind must be one of ${EVIDENCE_KINDS.join(', ')}`);
+      } else if (evidence.kind !== 'physical') {
+        // A simulator or a replay proves the decoder; only a real device proves the protocol works
+        // here, and `verified` is exactly that claim.
+        problems.push(`${id}: "verified" needs physical evidence; "${evidence.kind}" proves the decoder only`);
+      }
     }
   }
   return problems;

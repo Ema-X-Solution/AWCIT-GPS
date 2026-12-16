@@ -3,7 +3,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 // Read once, when the config module loads, so it is set before anything imports it.
 process.env.JWT_SECRET = 'test-secret-test-secret';
@@ -19,7 +20,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
  *    added. Anything else is refused, which is the whole point of the check.
  */
 run('cookie writes and the origin they come from', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplication;
   let cookie: string;
   let token: string;

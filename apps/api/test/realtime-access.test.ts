@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { WebSocket } from 'ws';
-import { createPrisma } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -9,7 +9,7 @@ process.env.JWT_SECRET = 'local-session-test-key';
 const run = process.env.DATABASE_URL ? test : test.skip;
 
 run('vehicle and alert recipients follow current grants on live connections', async () => {
-  const prisma = createPrisma();
+  const prisma = createTestPrisma();
   const { AppModule } = await import('../src/app.module');
   const { AuthService } = await import('../src/auth/auth.service');
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();

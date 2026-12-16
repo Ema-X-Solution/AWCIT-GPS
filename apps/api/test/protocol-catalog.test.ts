@@ -53,7 +53,7 @@ describe('the protocol catalog', () => {
       acc[p.lifecycle] = (acc[p.lifecycle] ?? 0) + 1;
       return acc;
     }, {});
-    expect(byLifecycle).toEqual({ catalogued: 267, tested: 1, verified: 1 });
+    expect(byLifecycle).toEqual({ catalogued: 267, tested: 2 });
     expect(PROTOCOLS.filter((p) => p.enabled).map((p) => p.id).sort()).toEqual(['gt06', 'teltonika']);
   });
 
@@ -66,7 +66,9 @@ describe('the protocol catalog', () => {
     expect(teltonika.listener).toEqual({ kind: 'tcp', port: 5027, public: true });
     expect(teltonika.defaultRoute).toBe('direct');
     expect(teltonika.decoder).toBe('awcit-ingest');
-    expect(teltonika.lifecycle).toBe('verified');
+    // `tested`, not `verified`: the decoder is proven by our simulator and by captured frames, and no
+    // physical Teltonika device has been shown reporting to this deployment yet.
+    expect(teltonika.lifecycle).toBe('tested');
 
     const gt06 = protocolById('gt06')!;
     expect(gt06.listener).toEqual({ kind: 'traccar', port: 5023, public: true });

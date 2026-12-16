@@ -47,4 +47,64 @@ describe('protocol manifests', () => {
     expect(manifests.find((m) => m.id === 'gt06')!.listenerPort).toBe(5023);
     for (const manifest of manifests) expect(validateManifest(manifest)).toEqual([]);
   });
-});
+
+  it('refuses a decoder key that only exists on the prototype chain', () => {
+    // `in` used to accept these: every object has them, none of them is a decoder.
+    for (const key of ['constructor', 'toString', 'hasOwnProperty']) {
+      const problems = validateManifest({ ...base, decoder: 'awcit-ingest', route: 'direct', decoderModule: key as never });
+      expect(problems.join(' ')).toContain('decoderModule');
+    }
+  });
+
+  it('treats a field of spaces as a missing field', () => {
+    expect(validateManifest({ ...base, name: '   ' }).join(' ')).toContain('name is required');
+    expect(validateManifest({ ...base, lifecycle: 'enabled', notes: '  ' }).join(' ')).toContain('needs notes');
+  });
+
+  it('refuses a decoder of ours on the gateway route, and Traccar on the direct one', () => {
+    const ours = { ...base, decoder: 'awcit-ingest' as const, decoderModule: 'teltonika' as const, route: 'gateway' as const };
+    expect(validateManifest(ours).join(' ')).toContain('must use the direct route');
+    const theirs = { ...base, route: 'direct' as const };
+    expect(validateManifest(theirs).join(' ')).toContain('must use the gateway route');
+  });
+
+  it('needs structured evidence for verified, and only a physical device counts', () => {
+    const verified = { ...base, route: 'direct' as const, decoder: 'awcit-ingest' as const, decoderModule: 'teltonika' as const, lifecycle: 'verified' as const, notes: 'proven' };
+    expect(validateManifest(verified).join(' ')).toContain('structured evidence');
+
+    const simulator = {
+      ...verified,
+      evidence: { deviceRef: 'IMEI 1', testedAt: '2026-12-15', result: 'positions arrived', kind: 'simulator' as const },
+    };
+    expect(validateManifest(simulator).join(' ')).toContain('physical evidence');
+
+    const physical = { ...simulator, evidence: { ...simulator.evidence, kind: 'physical' as const } };
+    expect(validateManifest(physical)).toEqual([]);
+  });
+
+  it('refuses a date that is not on the calendar', () => {
+    const withDate = (testedAt: string) =>
+      validateManifest({
+        ...base,
+        route: 'direct' as const,
+        decoder: 'awcit-ingest' as const,
+        decoderModule: 'teltonika' as const,
+        lifecycle: 'verified' as const,
+        notes: 'proven',
+        evidence: { deviceRef: 'IMEI 1', testedAt, result: 'positions arrived', kind: 'physical' as const },
+      }).join(' ');
+
+    // Impossible dates a regex happily accepts.
+    expect(withDate('2026-02-31')).toContain('real YYYY-MM-DD');
+    expect(withDate('2025-02-29')).toContain('real YYYY-MM-DD');
+    expect(withDate('2026-13-01')).toContain('real YYYY-MM-DD');
+    expect(withDate('2026-04-31')).toContain('real YYYY-MM-DD');
+    expect(withDate('2026-12-15T00:00:00Z')).toContain('real YYYY-MM-DD');
+    // Leap years: 2024 and 2000 have a 29 February, 1900 and 2100 do not.
+    expect(withDate('2024-02-29')).not.toContain('real YYYY-MM-DD');
+    expect(withDate('2000-02-29')).not.toContain('real YYYY-MM-DD');
+    expect(withDate('1900-02-29')).toContain('real YYYY-MM-DD');
+    expect(withDate('2100-02-29')).toContain('real YYYY-MM-DD');
+    expect(withDate('2026-12-15')).not.toContain('real YYYY-MM-DD');
+  });
+})

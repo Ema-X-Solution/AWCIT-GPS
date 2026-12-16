@@ -138,13 +138,6 @@ export class ProtocolActivationService {
     if (status === 'active') {
       const reach = this.receivable(protocolId);
       if (!reach.ok) throw new BadRequestException(`cannot activate: ${reach.reason}`);
-    } else {
-      const devices = await this.prisma.device.count({ where: { protocol: protocolId } });
-      if (devices > 0 && options.confirm !== true) {
-        throw new BadRequestException(
-          `suspending ${protocolId} stops ${devices} registered device(s); send confirm: true to proceed`,
-        );
-      }
     }
     if (row.operationalStatus === status) {
       // Idempotent, and no audit row for a change that did not happen.
@@ -164,6 +157,18 @@ export class ProtocolActivationService {
         SELECT operational_status FROM protocols WHERE id = ${protocolId} FOR UPDATE`;
       const from = (locked[0]?.operational_status ?? row.operationalStatus) as OperationalStatus;
       if (from === status) return;
+      // The device count is read after the lock, not before it. A registration holds a share lock on
+      // this row for the length of its transaction, so by the time this `FOR UPDATE` is granted every
+      // registration that was in flight has committed - and the count the warning names is the count
+      // the suspension is about to stop.
+      if (status === 'suspended') {
+        const devices = await tx.device.count({ where: { protocol: protocolId } });
+        if (devices > 0 && options.confirm !== true) {
+          throw new BadRequestException(
+            `suspending ${protocolId} stops ${devices} registered device(s); send confirm: true to proceed`,
+          );
+        }
+      }
       await tx.protocol.update({
         where: { id: protocolId },
         data: {

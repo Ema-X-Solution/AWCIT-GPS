@@ -5,7 +5,8 @@ import { Test } from '@nestjs/testing';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.PUBLISHED_DEVICE_PORTS = '5027,5023';
@@ -21,7 +22,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
  * registration dialog asks for, and the catalog that dialog searches - and require all three to say no.
  */
 run('protocol operational enforcement', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplication;
   let admin: { Authorization: string };
   const ADMIN = 'enforcement-admin@awcit.test';

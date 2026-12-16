@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { createPrisma, PrismaClient } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 /**
  * The import, run against a real PostgreSQL.
@@ -17,7 +18,7 @@ const run = process.env.AWCIT_TEST_DATABASE_URL || process.env.DATABASE_URL ? de
 const repoRoot = path.resolve(__dirname, '../../..');
 
 run('the device catalog import', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   const script = path.join(repoRoot, 'scripts/db/import-device-catalog.mjs');
   const dbUrl = process.env.DATABASE_URL!;
 

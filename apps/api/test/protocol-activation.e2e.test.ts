@@ -5,7 +5,8 @@ import { Test } from '@nestjs/testing';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 // The deployment in this test publishes only the Teltonika port: activating a protocol whose port is
@@ -28,7 +29,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
  * it passes alone and it passes in the suite.
  */
 run('protocol activation', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplication;
   let admin: { Authorization: string };
   let viewer: { Authorization: string };

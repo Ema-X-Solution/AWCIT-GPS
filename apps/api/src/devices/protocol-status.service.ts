@@ -24,7 +24,11 @@ export class ProtocolStatusReader {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The current status, or `active` when the protocol has no row yet (nothing to suspend). */
+  /**
+   * The current status. A protocol with no row is **suspended**, not active: the deploy's projection
+   * writes these rows, so a missing row means this deployment cannot say the protocol may receive
+   * devices, and guessing "active" is how a switched-off protocol starts accepting them again.
+   */
   async status(protocolId: string): Promise<{ status: OperationalStatus; reason: string | null }> {
     const hit = this.cache.get(protocolId);
     if (hit && Date.now() - hit.at < TTL_MS) return { status: hit.status, reason: hit.reason };
@@ -33,8 +37,8 @@ export class ProtocolStatusReader {
       select: { operationalStatus: true, statusReason: true },
     });
     const answer = {
-      status: (row?.operationalStatus as OperationalStatus | undefined) ?? 'active',
-      reason: row?.statusReason ?? null,
+      status: (row?.operationalStatus as OperationalStatus | undefined) ?? 'suspended',
+      reason: row ? row.statusReason : 'this deployment has no operational record for the protocol',
     };
     this.cache.set(protocolId, { ...answer, at: Date.now() });
     return answer;
