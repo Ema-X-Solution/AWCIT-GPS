@@ -221,8 +221,9 @@ run('the Traccar forward endpoint', () => {
         gpsValid: record.position.gpsValid,
         attributes: record.position.attributes,
       });
-      // An unverified row: the identity body is the hash without its version prefix.
-      const unverified = unverifiedFingerprint(v2.slice('v2:'.length));
+      // An unverified row records the identity body it assumed, version prefix included: the writer
+      // compares that body with the arriving record's own v2 identity, prefix and all.
+      const unverified = unverifiedFingerprint(v2);
       await prisma.$executeRaw`
         INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
                                gps_valid, attributes, fingerprint, device_time)
