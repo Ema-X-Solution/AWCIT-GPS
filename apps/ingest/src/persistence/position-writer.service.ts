@@ -10,6 +10,7 @@ import {
   previousPositionFingerprint,
   unverifiedIdentityBody,
   v1AttributeMap,
+  storedIdentityAttributes,
   PRESERVED_ATTRIBUTES_KEY,
 } from '@awcit/core';
 import { Prisma } from '@awcit/db';
@@ -283,7 +284,12 @@ function sameContent(
   // here is what stops a valid record being swallowed by an invalid row at the same instant, which is
   // the case a v1 row could not tell apart on its own.
   if (row.gpsValid !== record.gpsValid) return false;
-  const stored = identityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>);
+  // The row's identity inputs, not every attribute it stores. A GT06 row carries a battery level that
+  // came from Traccar's own `batteryLevel` and was never part of its identity; reading the flat map
+  // here made the same record look different and stored it a second time.
+  const stored = identityAttributes(
+    storedIdentityAttributes((row.attributes ?? {}) as Record<string, AttributeValue>),
+  );
   return stored === identityAttributes(record.attributes);
 }
 
