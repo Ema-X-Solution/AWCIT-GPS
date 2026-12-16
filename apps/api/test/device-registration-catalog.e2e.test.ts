@@ -146,7 +146,7 @@ run('registering a device from the device catalog', () => {
     const state = await firstContact(created.body.id);
     expect(state.firstLiveReceivedAt).not.toBeNull();
     expect(state.hasValidFix).toBe(true);
-    expect(state.firstFixAt.getTime()).toBeLessThan(now.getTime() - 3_000_000);
+    expect(new Date(state.firstFixAt).getTime()).toBeLessThan(now.getTime() - 3_000_000);
   });
 
   it('keeps replay with a valid fix apart from a live connection that has none yet', async () => {
@@ -183,10 +183,13 @@ run('registering a device from the device catalog', () => {
       request(app.getHttpServer()).post('/devices').set(auth)
         .send({ imei: '869300000000811', protocol: 'gt06', modelId: gt06RowId, vehicleId: vehicleB.body.id }),
     ]);
-    expect([patched.status, posted.status].sort()).toEqual([201, 400]);
+    // The PATCH answers 200 when it wins, the POST answers 201; the loser is refused with 400.
+    expect([patched.status, posted.status].sort()).toEqual([200, 400]);
     expect(await prisma.device.count({ where: { vehicleId: vehicleB.body.id } })).toBe(1);
     // Nothing half-applied: the loser left no device and no history pointing anywhere odd.
     expect(await prisma.device.count({ where: { imei: '869300000000811' } })).toBe(posted.status === 201 ? 1 : 0);
+    // The winner is the only one on the vehicle, whichever it was.
+    expect(patched.status === 200 || posted.status === 201).toBe(true);
 
     await prisma.device.updateMany({ where: { vehicleId: { in: [vehicleA.body.id, vehicleB.body.id] } }, data: { vehicleId: null } });
     await prisma.vehicle.deleteMany({ where: { id: { in: [vehicleA.body.id, vehicleB.body.id] } } });

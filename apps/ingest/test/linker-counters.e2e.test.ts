@@ -42,8 +42,9 @@ run('the linker counts a refused binding as refused', () => {
         await prisma.device.delete({ where: { id: existing.id } });
       }
     }
-    const vehicle = await prisma.vehicle.create({ data: { name: 'Linker counter truck' } });
+    // One vehicle per device: a vehicle carries one device at a time (migration 0038).
     for (const imei of [OK_IMEI, REFUSED_IMEI]) {
+      const vehicle = await prisma.vehicle.create({ data: { name: `Linker counter truck ${imei}` } });
       await prisma.device.create({ data: { imei, vehicleId: vehicle.id, route: 'gateway', protocol: 'gt06' } });
     }
 
@@ -71,7 +72,7 @@ run('the linker counts a refused binding as refused', () => {
   afterAll(async () => {
     await app?.close();
     await prisma.device.deleteMany({ where: { imei: { in: [OK_IMEI, REFUSED_IMEI] } } });
-    await prisma.vehicle.deleteMany({ where: { name: 'Linker counter truck' } });
+    await prisma.vehicle.deleteMany({ where: { name: { startsWith: 'Linker counter truck' } } });
     await prisma.$disconnect();
   });
 
