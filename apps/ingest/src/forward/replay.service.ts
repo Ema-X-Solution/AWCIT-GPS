@@ -614,24 +614,63 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
               ? { serverTime: stored.afterServerTime, id: Number(stored.afterPositionId) }
               : undefined;
           const persist = async (after: { serverTime: Date; id: number } | null, completed: boolean): Promise<void> => {
-            await this.prisma.deviceSweepState.upsert({
-              where: { deviceId_window: { deviceId: device.id, window: 'recent' } },
-              create: {
+            const at = new Date();
+            // A first row for this device and window, and nothing else: an existing position is only ever
+            // moved forward by the guarded update below, never overwritten by whoever wrote last.
+            await this.prisma.deviceSweepState.createMany({
+              data: [
+                {
+                  deviceId: device.id,
+                  window: 'recent',
+                  afterServerTime: after?.serverTime ?? null,
+                  afterPositionId: after ? BigInt(after.id) : null,
+                  windowFrom: from,
+                  windowTo: now,
+                  completedAt: completed ? at : null,
+                },
+              ],
+              skipDuplicates: true,
+            });
+            if (after) {
+              // Conditional on the stored position being older: a worker that was slower cannot move the
+              // position back, and cannot erase a newer worker's progress with its own stale page.
+              await this.prisma.deviceSweepState.updateMany({
+                where: {
+                  deviceId: device.id,
+                  window: 'recent',
+                  OR: [
+                    { afterServerTime: null },
+                    { afterServerTime: { lt: after.serverTime } },
+                    { afterServerTime: after.serverTime, afterPositionId: { lt: BigInt(after.id) } },
+                  ],
+                },
+                data: {
+                  afterServerTime: after.serverTime,
+                  afterPositionId: BigInt(after.id),
+                  windowFrom: from,
+                  windowTo: now,
+                  updatedAt: at,
+                  completedAt: null,
+                },
+              });
+              return;
+            }
+            if (!completed) return;
+            // Completion clears the position only when the stored one belongs to this window: a later
+            // slice finishing must not wipe the progress of an earlier slice that is still unfinished.
+            await this.prisma.deviceSweepState.updateMany({
+              where: {
                 deviceId: device.id,
                 window: 'recent',
-                afterServerTime: after?.serverTime ?? null,
-                afterPositionId: after ? BigInt(after.id) : null,
-                windowFrom: from,
-                windowTo: now,
-                completedAt: completed ? now : null,
+                afterServerTime: { gte: from, lte: now },
               },
-              update: {
-                afterServerTime: after?.serverTime ?? null,
-                afterPositionId: after ? BigInt(after.id) : null,
+              data: {
+                afterServerTime: null,
+                afterPositionId: null,
                 windowFrom: from,
                 windowTo: now,
-                updatedAt: now,
-                completedAt: completed ? now : null,
+                updatedAt: at,
+                completedAt: at,
               },
             });
           };
