@@ -27,7 +27,7 @@ run('registering a device from the device catalog', () => {
   let gt02RowId: string;
   let gt06RowId: string;
   const EMAIL = 'catalog@awcit.test';
-  const IMEIS = ['869300000000801', '869300000000802', '869300000000803'];
+  const IMEIS = ['869300000000801', '869300000000802', '869300000000803', '869300000000804'];
 
   beforeAll(async () => {
     // The order a deployment runs in: the registry is projected first, then the published list.
@@ -40,6 +40,7 @@ run('registering a device from the device catalog', () => {
     gt06RowId = rows.find((r) => r.protocolId === 'gt06')!.id;
     expect(gt02RowId).not.toBe(gt06RowId);
 
+    await prisma.position.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.deviceIdentifier.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
@@ -56,6 +57,7 @@ run('registering a device from the device catalog', () => {
   }, 240000);
 
   afterAll(async () => {
+    await prisma.position.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.deviceIdentifier.deleteMany({ where: { device: { imei: { in: IMEIS } } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
@@ -90,10 +92,42 @@ run('registering a device from the device catalog', () => {
     expect(await prisma.device.count({ where: { imei: IMEIS[1] } })).toBe(0);
   });
 
+  it('does not present a replayed ten-day-old fix as the connection time', async () => {
+    // What replay does: a record whose fix time is ten days old reaches us now. The connection
+    // happened now; the fix happened ten days ago. A screen that reads one clock for both shows a
+    // device as connected ten days ago - or as a live device that never moved.
+    const device = await request(app.getHttpServer()).post('/devices').set(auth)
+      .send({ imei: IMEIS[2], protocol: 'gt06', modelId: gt06RowId })
+      .expect(201);
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600 * 1000);
+    await prisma.position.create({
+      data: {
+        deviceId: device.body.id,
+        ts: tenDaysAgo,
+        lat: 31.2,
+        lon: 29.9,
+        speedKmh: 0,
+        heading: 0,
+        altitude: 10,
+        gpsValid: true,
+        attributes: {},
+        fingerprint: 'replayed-old-fix-' + device.body.id,
+        receivedAt: new Date(),
+      },
+    });
+
+    const state = (await request(app.getHttpServer()).get(`/devices/${device.body.id}/first-contact`).set(auth).expect(200)).body;
+    // The device connected now, and the fix it carried is ten days old.
+    expect(new Date(state.firstReceivedAt).getTime()).toBeGreaterThan(Date.now() - 120000);
+    expect(new Date(state.firstFixAt).getTime()).toBeLessThan(Date.now() - 9 * 24 * 3600 * 1000);
+    expect(new Date(state.firstFixReceivedAt).getTime()).toBeGreaterThan(Date.now() - 120000);
+    expect(state.secondsSinceRegistration).toBeLessThan(120);
+  });
+
   it('refuses a row that names no protocol at all', async () => {
     const unlinked = await prisma.deviceModelCatalog.findFirst({ where: { protocolId: null }, select: { id: true } });
     const refused = await request(app.getHttpServer()).post('/devices').set(auth)
-      .send({ imei: IMEIS[2], protocol: 'gt06', modelId: unlinked!.id })
+      .send({ imei: '869300000000804', protocol: 'gt06', modelId: unlinked!.id })
       .expect(400);
     expect(refused.body.message).toContain('names no protocol');
   });

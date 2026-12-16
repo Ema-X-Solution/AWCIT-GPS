@@ -159,6 +159,10 @@ export const zh: Strings = {
     copy: '复制', copied: '已复制', waiting: '等待设备首次连接',
     waitingHint: '请开机并设置 APN。首次连接通常在 5 分钟内到达；超过 15 分钟请检查 SIM 卡与信号。',
     firstContact: '首次连接', firstFix: '首次有效 GPS 定位', waitingContact: '尚未', waitingFix: '已连接，等待首次有效定位',
+    phaseWait: '等待首次连接 - 通常在 5 分钟内',
+    phaseGuide: '尚未收到。请检查设备已通电、SIM 卡已激活、APN 正确并且有信号覆盖。',
+    phaseStalled: '设备已注册但尚未连接。常见原因：SIM 卡未激活、APN 错误、设备未开机，或运营商网络封了该端口。',
+    resume: '继续激活', registeredNotConnected: '已注册，未连接',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
   trips: {

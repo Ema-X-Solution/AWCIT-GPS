@@ -159,6 +159,10 @@ export const en: Strings = {
     copy: 'Copy', copied: 'Copied', waiting: 'Waiting for the device\'s first connection',
     waitingHint: 'Power the device on and set its APN. The first connection usually arrives within 5 minutes; after 15, check the SIM and coverage.',
     firstContact: 'First connection', firstFix: 'First valid GPS fix', waitingContact: 'Not yet', waitingFix: 'Connected, waiting for the first valid fix',
+    phaseWait: 'Waiting for the first connection - usually within 5 minutes',
+    phaseGuide: 'Nothing yet. Check that the device is powered, the SIM is active, the APN is right and there is coverage.',
+    phaseStalled: 'The device is registered and has not connected. Common causes: an inactive SIM, a wrong APN, a device that is switched off, or a blocked port on the mobile network.',
+    resume: 'Resume activation', registeredNotConnected: 'Registered, not connected',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   trips: {

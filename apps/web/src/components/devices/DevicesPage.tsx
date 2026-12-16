@@ -26,6 +26,9 @@ export function DevicesPage() {
   // The activation flow replaces the table while it is open: registering a device is a task of its
   // own, and a modal over a list hides the catalog the operator needs to search.
   const [activating, setActivating] = useState(false);
+  // A device that was registered and has not connected keeps a way back to its waiting state: the
+  // phase is measured from its registration, so reopening does not restart the clock.
+  const [resuming, setResuming] = useState<Device | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -55,6 +58,7 @@ export function DevicesPage() {
   }
 
   const menu = (d: Device): MenuAction[] => [
+    ...(d.lastSeenAt ? [] : [{ key: 'resume', label: t.activation.resume, onSelect: () => { setResuming(d); setActivating(true); } }]),
     { key: 'edit', label: t.settings.edit, onSelect: () => setDialog({ open: true, device: d }) },
     { key: 'delete', label: t.settings.remove, onSelect: () => setPending(d) },
   ];
@@ -80,7 +84,8 @@ export function DevicesPage() {
 
       {activating && (
         <div className="mb-3">
-          <ActivationFlow protocols={protocols} vehicles={vehicles} onClose={() => setActivating(false)}
+          <ActivationFlow protocols={protocols} vehicles={vehicles} resumeDevice={resuming}
+            onClose={() => { setActivating(false); setResuming(null); }}
             onRegistered={() => void load()} />
         </div>
       )}
@@ -114,7 +119,7 @@ export function DevicesPage() {
                       {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.common.never}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.activation.registeredNotConnected}</td>
                   <td className="px-2 py-1.5">
                     <RowMenu label={t.settings.deviceMenu} soonLabel={t.nav.soon} items={menu(d)} className="ms-auto" />
                   </td>

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
 
@@ -12,6 +13,8 @@ interface Props {
   vehicles: Vehicle[];
   onClose: () => void;
   onRegistered: () => void;
+  /** A device registered earlier that has not connected: the screen resumes at its waiting state. */
+  resumeDevice?: Device | null;
 }
 
 /**
@@ -50,9 +53,9 @@ function serverMessage(error: unknown): string | null {
   }
 }
 
-export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: Props) {
+export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, resumeDevice }: Props) {
   const t = useT();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(resumeDevice ? 3 : 1);
   const [query, setQuery] = useState('');
   const [manufacturer, setManufacturer] = useState('');
   const [protocolFilter, setProtocolFilter] = useState('');
@@ -67,7 +70,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
   const [vehicleId, setVehicleId] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [device, setDevice] = useState<Device | null>(null);
+  const [device, setDevice] = useState<Device | null>(resumeDevice ?? null);
   const [contact, setContact] = useState<FirstContact | null>(null);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -95,6 +98,24 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
   }, [load]);
 
   useEffect(() => () => { if (poll.current) clearInterval(poll.current); }, []);
+
+  /** Ask the server where this activation stands, and keep asking while it is not finished. */
+  const refreshContact = useCallback(async (id: string) => {
+    try {
+      const state = await api<FirstContact>(`/devices/${id}/first-contact`);
+      setContact(state);
+      if (state.firstFixReceivedAt && poll.current) clearInterval(poll.current);
+    } catch { /* a failed poll is not a failed activation */ }
+  }, []);
+
+  // Resuming: the waiting state is measured from the registration, not from opening this screen, so
+  // the phase is right on the first render and closing the screen never restarts the clock.
+  useEffect(() => {
+    if (!resumeDevice) return;
+    void refreshContact(resumeDevice.id);
+    poll.current = setInterval(() => void refreshContact(resumeDevice.id), 20000);
+    return () => { if (poll.current) clearInterval(poll.current); };
+  }, [resumeDevice, refreshContact]);
 
   const protocolOf = useCallback(
     (id: string) => protocols.find((p) => p.id === id),
@@ -137,11 +158,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
       let ticks = 0;
       const check = async () => {
         ticks += 1;
-        try {
-          const state = await api<FirstContact>(`/devices/${created.id}/first-contact`);
-          setContact(state);
-          if (state.firstFixAt && poll.current) clearInterval(poll.current);
-        } catch { /* a failed poll is not a failed activation */ }
+        await refreshContact(created.id);
         if (ticks >= 45 && poll.current) clearInterval(poll.current);
       };
       void check();
@@ -335,16 +352,27 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
           </div>
           <div className="space-y-1 rounded-lg bg-shell-2 p-3 text-[12.5px]">
             <p className="font-semibold text-ink-dim">{t.activation.waiting}</p>
-            <p data-testid="activation-first-contact" className={contact?.firstRecordAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
-              {contact?.firstRecordAt ? `✓ ${t.activation.firstContact}` : `· ${t.activation.firstContact}: ${t.activation.waitingContact}`}
+            <p data-testid="activation-first-contact" className={contact?.firstReceivedAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
+              {contact?.firstReceivedAt
+                ? `✓ ${t.activation.firstContact} · ${formatTime(contact.firstReceivedAt, t.dateLocale)}`
+                : `· ${t.activation.firstContact}: ${t.activation.waitingContact}`}
             </p>
-            <p data-testid="activation-first-fix" className={contact?.firstFixAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
-              {contact?.firstFixAt
-                ? `✓ ${t.activation.firstFix} · ${contact.firstFix ? `${contact.firstFix.lat.toFixed(5)}, ${contact.firstFix.lon.toFixed(5)}` : ''}`
-                : `· ${contact?.firstRecordAt ? t.activation.waitingFix : t.activation.firstFix}`}
+            <p data-testid="activation-first-fix" className={contact?.firstFixReceivedAt ? 'font-semibold text-brand' : 'text-ink-dim'}>
+              {contact?.firstFixReceivedAt
+                ? `✓ ${t.activation.firstFix} · ${formatTime(contact.firstFixAt!, t.dateLocale)}${contact.firstFix ? ` · ${contact.firstFix.lat.toFixed(5)}, ${contact.firstFix.lon.toFixed(5)}` : ''}`
+                : `· ${contact?.firstReceivedAt ? t.activation.waitingFix : t.activation.firstFix}`}
             </p>
           </div>
-          {!contact?.firstFixAt && <p className="text-[11.5px] text-ink-dim">{t.activation.waitingHint}</p>}
+          {/* Three phases measured from the registration, so they survive closing the screen. */}
+          {!contact?.firstFixReceivedAt && (
+            <p className="text-[11.5px] text-ink-dim" data-testid="activation-phase">
+              {(contact?.secondsSinceRegistration ?? 0) < 300
+                ? t.activation.phaseWait
+                : (contact?.secondsSinceRegistration ?? 0) < 900
+                  ? t.activation.phaseGuide
+                  : t.activation.phaseStalled}
+            </p>
+          )}
           <div className="flex justify-end">
             <button type="button" onClick={onClose}
               className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">

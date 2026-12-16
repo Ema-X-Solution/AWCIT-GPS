@@ -63,11 +63,24 @@ export interface ProtocolOption {
   transports: string[];
 }
 
-/** The two firsts an activation waits for. A record is not a fix: a device indoors sends the first. */
+/**
+ * What an activation waits for, each with the clock it belongs to: the device's own fix time, the time
+ * the record reached us, and when the operator registered it.
+ */
 export interface FirstContact {
-  deviceId: string; lastSeenAt: string | null;
-  firstRecordAt: string | null; firstFixAt: string | null;
+  deviceId: string;
+  registeredAt: string;
+  lastSeenAt: string | null;
+  /** When the first record reached us. Null means the device never connected. */
+  firstReceivedAt: string | null;
+  /** When the most recent record reached us: what "connected now" means. */
+  lastReceivedAt: string | null;
+  /** The first valid fix in the device's own time, and when that fix reached us. */
+  firstFixAt: string | null;
+  firstFixReceivedAt: string | null;
   firstFix: { lat: number; lon: number } | null;
+  /** Seconds since registration, so the waiting states survive closing the screen. */
+  secondsSinceRegistration: number;
 }
 
 /** One model in the published device catalog, with whether a device of it can be registered today. */

@@ -52,6 +52,20 @@ const CATALOG = {
 };
 
 /** Every /api call the screen makes, answered from the fixtures above. */
+/** The three waiting phases are decided by the server's own clock, not by the browser. */
+let seconds = 60;
+const firstContact = (sinceRegistration: number) => ({
+  deviceId: 'dev-1',
+  registeredAt: new Date(Date.now() - sinceRegistration * 1000).toISOString(),
+  lastSeenAt: null,
+  firstReceivedAt: null,
+  lastReceivedAt: null,
+  firstFixAt: null,
+  firstFixReceivedAt: null,
+  firstFix: null,
+  secondsSinceRegistration: sinceRegistration,
+});
+
 async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
   const created: { imei: string; modelId?: string; protocol?: string }[] = [];
   await page.route('**/api/**', async (route: Route) => {
@@ -67,15 +81,7 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
       created.push(body);
       return json({ id: 'dev-1', imei: body.imei, model: 'Teltonika FMB920', protocol: body.protocol, vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null });
     }
-    if (path.startsWith('/devices/') && path.endsWith('/first-contact')) {
-      const stage = Number(new URL(route.request().url()).searchParams.get('stage') ?? '0');
-      return json({
-        deviceId: 'dev-1', lastSeenAt: stage > 0 ? '2026-12-16T09:00:00.000Z' : null,
-        firstRecordAt: stage > 0 ? '2026-12-16T09:00:00.000Z' : null,
-        firstFixAt: stage > 1 ? '2026-12-16T09:01:00.000Z' : null,
-        firstFix: stage > 1 ? { lat: 31.2001, lon: 29.9187 } : null,
-      });
-    }
+    if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact(seconds));
     if (path === '/devices') return json([]);
     return json({});
   });
@@ -176,6 +182,20 @@ test('without a named device host, the address is the host the operator is on', 
   await page.getByTestId('activation-imei').fill('869300000000789');
   await page.getByTestId('activation-save').click();
   await expect(page.getByTestId('activation-server')).toHaveText('127.0.0.1');
+});
+
+test('the waiting state changes with time, and is measured from the registration', async ({ page }) => {
+  await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000555');
+
+  // A minute in: waiting, with the usual five-minute expectation.
+  seconds = 60;
+  await page.getByTestId('activation-save').click();
+  await expect(page.getByTestId('activation-phase')).toContainText(/٥ دقائق|5 minutes/);
 });
 
 test('the search box narrows the catalog', async ({ page }) => {

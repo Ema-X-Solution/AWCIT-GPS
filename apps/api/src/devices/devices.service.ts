@@ -93,30 +93,53 @@ export class DevicesService {
   async remove(id: string) { return this.prisma.device.delete({ where: { id } }); }
 
   /**
-   * The two firsts an activation waits for, kept apart because they are different facts.
+   * The facts an activation waits for, each with the clock it belongs to.
    *
-   * `firstRecordAt` is the first record of any kind: the device reached us, its SIM works and the
-   * port is right. `firstFixAt` is the first record that carried a valid GPS fix: the device is
-   * talking *and* has a position. A tracker indoors sends the first without the second for hours, and
-   * collapsing them into "connected" tells the installer the installation is finished when it is not.
+   * Three times are easy to confuse and expensive to conflate:
+   *
+   *   - the **device's own time** (`ts`, the fix time): what the tracker says happened, which after a
+   *     replay can be ten days old;
+   *   - the **receive time** (`received_at`): when the record reached us, which is the only honest
+   *     answer to "did the device connect?";
+   *   - the **registration time** (`devices.created_at`): when the operator finished the form, which
+   *     is what the waiting states are measured from, so closing the screen does not restart them.
+   *
+   * A replayed position with a ten-day-old fix time and a receive time of a minute ago is a device
+   * that connected a minute ago carrying an old fix - not a live device from ten days ago, and not a
+   * device that never connected.
    */
   async firstContact(id: string) {
-    const device = await this.prisma.device.findUnique({ where: { id }, select: { id: true, lastSeenAt: true } });
+    const device = await this.prisma.device.findUnique({
+      where: { id },
+      select: { id: true, createdAt: true, lastSeenAt: true },
+    });
     if (!device) throw new BadRequestException('device not found');
-    const [firstRecord, firstFix] = await Promise.all([
-      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { ts: 'asc' }, select: { ts: true } }),
+
+    const [firstRecord, lastRecord, firstFix] = await Promise.all([
+      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { receivedAt: 'asc' }, select: { receivedAt: true, ts: true } }),
+      this.prisma.position.findFirst({ where: { deviceId: id }, orderBy: { receivedAt: 'desc' }, select: { receivedAt: true } }),
       this.prisma.position.findFirst({
         where: { deviceId: id, gpsValid: true },
-        orderBy: { ts: 'asc' },
-        select: { ts: true, lat: true, lon: true },
+        orderBy: { receivedAt: 'asc' },
+        select: { receivedAt: true, ts: true, lat: true, lon: true },
       }),
     ]);
+
+    const now = Date.now();
     return {
       deviceId: id,
+      registeredAt: device.createdAt,
       lastSeenAt: device.lastSeenAt,
-      firstRecordAt: firstRecord?.ts ?? null,
+      /** When the first record of any kind reached us. Null means the device never connected. */
+      firstReceivedAt: firstRecord?.receivedAt ?? null,
+      /** When the most recent record reached us, which is what "connected now" means. */
+      lastReceivedAt: lastRecord?.receivedAt ?? null,
+      /** The first valid fix: the device's own time, and when that fix reached us. */
       firstFixAt: firstFix?.ts ?? null,
+      firstFixReceivedAt: firstFix?.receivedAt ?? null,
       firstFix: firstFix ? { lat: firstFix.lat, lon: firstFix.lon } : null,
+      /** Seconds between registration and the first record: the number the waiting states use. */
+      secondsSinceRegistration: Math.round((now - device.createdAt.getTime()) / 1000),
     };
   }
 
