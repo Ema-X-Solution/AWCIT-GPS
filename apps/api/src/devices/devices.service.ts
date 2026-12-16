@@ -4,16 +4,59 @@ import {
   normalizeDeviceIdentifier,
 } from '@awcit/core';
 import { protocolForRegistration, resolveModel } from '@awcit/protocols';
+import { ApnSecretMissingError, encryptApnPassword } from './apn-secret';
 import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
-import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
+import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
+
+/** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
+function simFields(dto: SimApnDto) {
+  const fields: Record<string, unknown> = {};
+  for (const key of ['simNumber', 'simIccid', 'simCarrier', 'simCountry', 'apn', 'apnUsername'] as const) {
+    if (dto[key] !== undefined) fields[key] = dto[key];
+  }
+  if (dto.apnPassword !== undefined) {
+    if (dto.apnPassword === null || dto.apnPassword === '') {
+      // Clearing the password is a plain write: there is nothing to encrypt.
+      fields.apnPasswordCipher = null;
+    } else {
+      try {
+        fields.apnPasswordCipher = encryptApnPassword(dto.apnPassword);
+      } catch (error) {
+        // A deployment with no key refuses the password instead of storing it in the clear. The rest
+        // of the registration still goes through, which is what "optional" has to mean.
+        if (error instanceof ApnSecretMissingError) throw new BadRequestException(error.message);
+        throw error;
+      }
+    }
+  }
+  return fields;
+}
+
+/**
+ * A device as any route may return it: the APN password ciphertext never leaves the service.
+ *
+ * The row carries the encrypted password so the device can be configured; returning it would put a
+ * credential in a browser payload, a log line and a screenshot. The caller gets `hasApnPassword`
+ * instead, which is all a screen needs to show that one is set.
+ */
+function publicDevice<T extends { apnPasswordCipher?: string | null }>(device: T) {
+  const { apnPasswordCipher, ...rest } = device;
+  return { ...rest, hasApnPassword: Boolean(apnPasswordCipher) };
+}
 
 @Injectable()
 export class DevicesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list() { return this.prisma.device.findMany({ orderBy: { createdAt: 'desc' }, include: { vehicle: { select: { id: true, name: true } } } }); }
+  async list() {
+    const devices = await this.prisma.device.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { vehicle: { select: { id: true, name: true } } },
+    });
+    return devices.map(publicDevice);
+  }
 
   /**
    * Registers a device and the identifier it answers to, in one transaction.
@@ -58,15 +101,17 @@ export class DevicesService {
     const model = picked ? picked.displayName : dto.model;
     const modelId = picked?.id ?? (await this.modelIdFor(protocol, dto.model));
 
+    // Built before the transaction so a missing key refuses the password before anything is written.
+    const sim = simFields(dto);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const device = await tx.device.create({
-          data: { imei: value, model, modelId, protocol, route, vehicleId: dto.vehicleId },
+          data: { imei: value, model, modelId, protocol, route, vehicleId: dto.vehicleId, ...sim },
         });
         await tx.deviceIdentifier.create({
           data: { deviceId: device.id, type, value, normalized, isPrimary: true },
         });
-        return device;
+        return publicDevice(device);
       });
     } catch (error) {
       mapPrismaError(error, { unique: 'Identifier already registered' });
@@ -74,7 +119,9 @@ export class DevicesService {
   }
 
   async update(id: string, dto: UpdateDeviceDto) {
-    const data: { model?: string; enabled?: boolean; vehicleId?: string | null; modelId?: string | null } = { ...dto };
+    // The SIM block travels with the device; the password is the one field that needs work first.
+    const { apnPassword, ...rest } = dto;
+    const data: Record<string, unknown> = { ...rest, ...simFields(dto) };
     if (dto.model !== undefined) {
       // The protocol of a device never changes here, so a model that belongs to another protocol is
       // a device registered against the wrong decoder. It is refused, not stored and hoped about.
@@ -87,7 +134,7 @@ export class DevicesService {
       // Keep history rows pointing at the vehicle the device is on now.
       await this.prisma.$executeRaw`UPDATE positions SET vehicle_id = ${dto.vehicleId}::uuid WHERE device_id = ${id}::uuid AND vehicle_id IS NULL`;
     }
-    return updated;
+    return publicDevice(updated);
   }
 
   async remove(id: string) { return this.prisma.device.delete({ where: { id } }); }

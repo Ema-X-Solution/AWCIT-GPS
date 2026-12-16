@@ -1,6 +1,23 @@
+/**
+ * The SIM and APN a device needs. Every field is optional: a device can be registered before its SIM
+ * is known, and an installer without the SIM details must still be able to finish.
+ *
+ * `apnPassword` is write-only. It is encrypted before it reaches the database and no route returns it.
+ */
+export class SimApnDto {
+  @IsOptional() @IsString() simNumber?: string | null;
+  @IsOptional() @IsString() simIccid?: string | null;
+  @IsOptional() @IsString() simCarrier?: string | null;
+  @IsOptional() @IsString() simCountry?: string | null;
+  @IsOptional() @IsString() apn?: string | null;
+  @IsOptional() @IsString() apnUsername?: string | null;
+  /** Write-only: sent once, stored encrypted, never read back. */
+  @IsOptional() @IsString() apnPassword?: string | null;
+}
+
 import { IsBoolean, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
 
-export class CreateDeviceDto {
+export class CreateDeviceDto extends SimApnDto {
   /**
    * The identifier the device answers to. Usually a 15-digit IMEI, but a gateway tracker may be
    * registered under a serial, so this is text and not a number: leading zeros are part of the value.
@@ -21,7 +38,7 @@ export class CreateDeviceDto {
   @IsOptional() @IsUUID() vehicleId?: string;
 }
 
-export class UpdateDeviceDto {
+export class UpdateDeviceDto extends SimApnDto {
   @IsOptional() @IsString() model?: string;
   /** Switching a device off takes its vehicle out of the active ones (the "inactive" state). */
   @IsOptional() @IsBoolean() enabled?: boolean;

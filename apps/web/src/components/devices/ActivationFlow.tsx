@@ -68,6 +68,10 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
   const [picked, setPicked] = useState<{ item: CatalogItem; protocol: string; modelId: string } | null>(null);
   const [imei, setImei] = useState('');
   const [vehicleId, setVehicleId] = useState('');
+  // Optional, and collapsed by default: an installer who does not have the SIM to hand must not be
+  // blocked from finishing the activation.
+  const [simOpen, setSimOpen] = useState(false);
+  const [sim, setSim] = useState({ simNumber: '', simIccid: '', simCarrier: '', simCountry: '', apn: '', apnUsername: '', apnPassword: '' });
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [device, setDevice] = useState<Device | null>(resumeDevice ?? null);
@@ -147,6 +151,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
           imei: imei.trim(),
           protocol: picked.protocol,
           modelId: picked.modelId,
+          ...Object.fromEntries(Object.entries(sim).filter(([, v]) => v.trim() !== '')),
           vehicleId: vehicleId || undefined,
         }),
       });
@@ -326,6 +331,34 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </label>
+          <details open={simOpen} onToggle={(e) => setSimOpen((e.target as HTMLDetailsElement).open)}
+            className="rounded-lg bg-shell-2 p-2.5" data-testid="activation-sim">
+            <summary className="cursor-pointer text-[12px] font-semibold text-ink-dim">{t.activation.simTitle}</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {([
+                ['simNumber', t.activation.simNumber],
+                ['simIccid', t.activation.simIccid],
+                ['simCarrier', t.activation.simCarrier],
+                ['simCountry', t.activation.simCountry],
+                ['apn', t.activation.apn],
+                ['apnUsername', t.activation.apnUsername],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-ink-dim">{label}</span>
+                  <input className={field} dir="ltr" data-testid={`activation-${key}`} value={sim[key]}
+                    onChange={(e) => setSim((s) => ({ ...s, [key]: e.target.value }))} />
+                </label>
+              ))}
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-ink-dim">{t.activation.apnPassword}</span>
+                <input className={field} dir="ltr" type="password" autoComplete="new-password"
+                  data-testid="activation-apnPassword" value={sim.apnPassword}
+                  onChange={(e) => setSim((s) => ({ ...s, apnPassword: e.target.value }))} />
+                <span className="block text-[10.5px] text-ink-dim">{t.activation.apnPasswordHint}</span>
+              </label>
+            </div>
+          </details>
+
           {saveError && <p className="text-[12px] font-semibold text-danger" data-testid="activation-error">{saveError}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setStep(1)}

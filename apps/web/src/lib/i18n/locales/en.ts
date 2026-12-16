@@ -163,6 +163,9 @@ export const en: Strings = {
     phaseGuide: 'Nothing yet. Check that the device is powered, the SIM is active, the APN is right and there is coverage.',
     phaseStalled: 'The device is registered and has not connected. Common causes: an inactive SIM, a wrong APN, a device that is switched off, or a blocked port on the mobile network.',
     resume: 'Resume activation', registeredNotConnected: 'Registered, not connected',
+    simTitle: 'SIM and APN (optional)', simNumber: 'SIM number', simIccid: 'ICCID', simCarrier: 'Carrier',
+    simCountry: 'Country', apn: 'APN', apnUsername: 'APN username', apnPassword: 'APN password',
+    apnPasswordHint: 'Stored encrypted and never returned by any API.',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   trips: {

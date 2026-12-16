@@ -184,6 +184,24 @@ test('without a named device host, the address is the host the operator is on', 
   await expect(page.getByTestId('activation-server')).toHaveText('127.0.0.1');
 });
 
+test('the SIM block is optional and its password is typed once', async ({ page }) => {
+  const created = await stubApi(page);
+  await page.goto('/devices');
+  await page.getByTestId('device-activate').click();
+  await page.getByTestId('catalog-row-m-teltonika').click();
+  await page.getByTestId('activation-next').click();
+  await page.getByTestId('activation-imei').fill('869300000000444');
+
+  // Closed by default: nothing about the SIM is required to finish.
+  await expect(page.getByTestId('activation-sim')).not.toHaveAttribute('open', '');
+  await page.getByTestId('activation-sim').locator('summary').click();
+  await page.getByTestId('activation-apn').fill('internet');
+  await page.getByTestId('activation-apnPassword').fill('apn-pw');
+  await page.getByTestId('activation-save').click();
+  await expect(page.getByTestId('activation-result')).toBeVisible();
+  expect(created[0]).toMatchObject({ imei: '869300000000444', apn: 'internet', apnPassword: 'apn-pw' });
+});
+
 test('the waiting state changes with time, and is measured from the registration', async ({ page }) => {
   await stubApi(page);
   await page.goto('/devices');

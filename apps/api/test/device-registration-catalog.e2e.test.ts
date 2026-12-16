@@ -27,7 +27,7 @@ run('registering a device from the device catalog', () => {
   let gt02RowId: string;
   let gt06RowId: string;
   const EMAIL = 'catalog@awcit.test';
-  const IMEIS = ['869300000000801', '869300000000802', '869300000000803', '869300000000804'];
+  const IMEIS = ['869300000000801', '869300000000802', '869300000000803', '869300000000804', '869300000000805', '869300000000806'];
 
   beforeAll(async () => {
     // The order a deployment runs in: the registry is projected first, then the published list.
@@ -122,6 +122,60 @@ run('registering a device from the device catalog', () => {
     expect(new Date(state.firstFixAt).getTime()).toBeLessThan(Date.now() - 9 * 24 * 3600 * 1000);
     expect(new Date(state.firstFixReceivedAt).getTime()).toBeGreaterThan(Date.now() - 120000);
     expect(state.secondsSinceRegistration).toBeLessThan(120);
+  });
+
+  it('stores an APN password encrypted and never returns it', async () => {
+    const previous = process.env.APN_SECRET;
+    process.env.APN_SECRET = 'e2e-apn-key';
+    try {
+      const created = await request(app.getHttpServer()).post('/devices').set(auth)
+        .send({
+          imei: '869300000000805', protocol: 'gt06', modelId: gt06RowId,
+          simNumber: '+201000000001', simIccid: '602010000000000001', simCarrier: 'Vodafone', simCountry: 'EG',
+          apn: 'internet.vodafone.net', apnUsername: 'web', apnPassword: 'apn-secret-pw',
+        })
+        .expect(201);
+
+      // The route answers with the fact, not the password.
+      expect(created.body.hasApnPassword).toBe(true);
+      expect(JSON.stringify(created.body)).not.toContain('apn-secret-pw');
+      expect(created.body.apnPasswordCipher).toBeUndefined();
+      expect(created.body.apn).toBe('internet.vodafone.net');
+
+      const row = await prisma.device.findUniqueOrThrow({ where: { id: created.body.id }, select: { apnPasswordCipher: true } });
+      expect(row.apnPasswordCipher).not.toBeNull();
+      expect(row.apnPasswordCipher).not.toContain('apn-secret-pw');
+      // It decrypts with the deployment's key, which is what configuring the device needs.
+      const { decryptApnPassword } = await import('../src/devices/apn-secret');
+      expect(decryptApnPassword(row.apnPasswordCipher!, 'e2e-apn-key')).toBe('apn-secret-pw');
+
+      // The list does not carry it either.
+      const list = await request(app.getHttpServer()).get('/devices').set(auth).expect(200);
+      expect(JSON.stringify(list.body)).not.toContain('apn-secret-pw');
+    } finally {
+      if (previous === undefined) delete process.env.APN_SECRET;
+      else process.env.APN_SECRET = previous;
+    }
+  });
+
+  it('refuses a password when the deployment has no key, and still saves the rest of the SIM', async () => {
+    const previous = process.env.APN_SECRET;
+    delete process.env.APN_SECRET;
+    try {
+      const created = await request(app.getHttpServer()).post('/devices').set(auth)
+        .send({ imei: '869300000000806', protocol: 'gt06', modelId: gt06RowId, simNumber: '+201000000002', apn: 'internet', apnPassword: 'apn-secret-pw' })
+        .expect(400);
+      expect(created.body.message).toContain('APN_SECRET');
+
+      // Without the password the same registration goes through: the field is optional.
+      const ok = await request(app.getHttpServer()).post('/devices').set(auth)
+        .send({ imei: '869300000000806', protocol: 'gt06', modelId: gt06RowId, simNumber: '+201000000002', apn: 'internet' })
+        .expect(201);
+      expect(ok.body.hasApnPassword).toBe(false);
+      expect(ok.body.simNumber).toBe('+201000000002');
+    } finally {
+      if (previous !== undefined) process.env.APN_SECRET = previous;
+    }
   });
 
   it('refuses a row that names no protocol at all', async () => {

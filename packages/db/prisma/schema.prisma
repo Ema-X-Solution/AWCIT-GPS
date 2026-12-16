@@ -128,6 +128,18 @@ model Device {
   linkAttemptedAt DateTime? @map("link_attempted_at") @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  /// The SIM and APN a device needs. All optional: a device can be registered before its SIM is known.
+  /// Migration 0037.
+  simNumber          String? @map("sim_number")
+  simIccid           String? @map("sim_iccid")
+  simCarrier         String? @map("sim_carrier")
+  simCountry         String? @map("sim_country")
+  apn                String?
+  apnUsername        String? @map("apn_username")
+  /// AES-256-GCM ciphertext under APN_SECRET, base64 of iv | tag | ciphertext. Never returned by the
+  /// api and never logged; NULL means no password is set. Migration 0037.
+  apnPasswordCipher  String? @map("apn_password_cipher")
+
   vehicle          Vehicle?            @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   modelEntry       DeviceModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   identifiers      DeviceIdentifier[]

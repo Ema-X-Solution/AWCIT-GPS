@@ -163,6 +163,9 @@ export const hi: Strings = {
     phaseGuide: 'अभी कुछ नहीं आया। जांचें कि डिवाइस चालू है, सिम सक्रिय है, APN सही है और कवरेज है।',
     phaseStalled: 'डिवाइस पंजीकृत है और जुड़ा नहीं है। सामान्य कारण: निष्क्रिय सिम, गलत APN, बंद डिवाइस, या नेटवर्क पर अवरुद्ध पोर्ट।',
     resume: 'सक्रियण जारी रखें', registeredNotConnected: 'पंजीकृत, जुड़ा नहीं',
+    simTitle: 'सिम और APN (वैकल्पिक)', simNumber: 'सिम नंबर', simIccid: 'ICCID', simCarrier: 'कैरियर',
+    simCountry: 'देश', apn: 'APN', apnUsername: 'APN उपयोगकर्ता नाम', apnPassword: 'APN पासवर्ड',
+    apnPasswordHint: 'एन्क्रिप्ट करके संग्रहीत, किसी API से वापस नहीं।',
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
   },
   trips: {
