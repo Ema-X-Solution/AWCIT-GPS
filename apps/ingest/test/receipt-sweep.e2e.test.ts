@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
@@ -20,7 +21,7 @@ const TRACCAR_ID = 900;
  *  - a row with position id 0, which must never get a receipt, because there is nothing to prove.
  */
 run('replay cursor and receipt sweep', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let replay: ReplayService;
   let deviceId: string;

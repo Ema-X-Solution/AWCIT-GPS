@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
@@ -24,7 +25,7 @@ const TRACCAR_ID = 902;
  * that stored the copy again would give the operator two records for one fix.
  */
 run('one duplicated fix: 27 Traccar positions, 26 records, 27 receipts', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let replay: ReplayService;
   let deviceId: string;

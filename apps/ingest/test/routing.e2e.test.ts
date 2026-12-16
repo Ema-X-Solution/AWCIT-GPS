@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { Socket } from 'node:net';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { DeviceLinker } from '../src/forward/device-linker.service';
 import { ForwardListener } from '../src/forward/forward-listener.service';
@@ -58,7 +59,7 @@ function login(port: number, identifier: string): Promise<{ acked: boolean; clos
 }
 
 run('routing: one decoder per device', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let base: string;
   let tcpPort: number;

@@ -8,6 +8,7 @@ import { VehicleProcessor } from '../processing/vehicle-processor.service';
 import { isSaneRecord } from '../processing/record-guard';
 import { routeAllows, routeEnforcementEnabled } from './routing';
 import { protocolEnforcementEnabled, protocolVerdict } from './protocol-check';
+import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { ForwardRecord } from './traccar-payload';
 
 /**
@@ -48,7 +49,8 @@ export interface ForwardOutcome {
       | 'traccar-conflict'
       | 'traccar-id-varies'
       | 'binding-changed'
-      | 'protocol-mismatch';
+      | 'protocol-mismatch'
+      | 'protocol-suspended';
     records: number;
   }>;
   /**
@@ -98,6 +100,7 @@ export class ForwardIngest {
     private readonly state: VehicleState,
     private readonly notifier: Notifier,
     private readonly processor: VehicleProcessor,
+    private readonly protocols: ProtocolStatus,
   ) {}
 
   async ingest(records: ForwardRecord[], origin: RecordOrigin = 'live'): Promise<ForwardOutcome> {
@@ -133,6 +136,18 @@ export class ForwardIngest {
       }
       if (!device.enabled) {
         outcome.rejected.push({ identifier, reason: 'disabled', records: group.length });
+        continue;
+      }
+      // The operator's switch: a suspended protocol does not receive live records, whatever Traccar
+      // forwarded. The refusal is counted and named, so a forwarder sending into a switched-off
+      // protocol is a number in the log rather than a silent write.
+      const permission = await this.protocols.isActive(device.protocol);
+      if (!permission.active) {
+        this.log.warn(
+          `Refused ${group.length} forwarded record(s) from ${identifier}: protocol "${device.protocol}" is suspended` +
+            (permission.reason ? ` (${permission.reason})` : ''),
+        );
+        outcome.rejected.push({ identifier, reason: 'protocol-suspended', records: group.length });
         continue;
       }
       if (routeEnforcementEnabled() && !routeAllows(device.route, 'gateway')) {

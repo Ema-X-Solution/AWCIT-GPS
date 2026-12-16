@@ -500,6 +500,7 @@ run('one record delivered by both paths', () => {
       { vehicleUpdated: async () => {} } as never,
       rawPackets,
       { process: async () => {} } as never,
+      { isActive: async () => ({ active: true, reason: null }) } as never,
     );
     const known = await devices.findByImei(IMEI_FORWARD);
     if (!known) throw new Error('the device is not registered');

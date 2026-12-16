@@ -1,4 +1,5 @@
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarPositionsSql } from '../src/forward/traccar-positions-sql';
 import { ForwardIngest } from '../src/forward/forward-ingest.service';
@@ -28,7 +29,7 @@ const HOUR_MS = 3_600_000;
  * no timers, no HTTP client, no pool for the reader, so the process exits when the suite ends.
  */
 run('reconciliation window resumes past the page cap', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let service: ReplayService;
   let deviceId: string;
 

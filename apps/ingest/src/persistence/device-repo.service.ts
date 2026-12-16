@@ -237,9 +237,25 @@ export class DeviceRepo {
    * Every enabled gateway device Traccar has an id for: the replay job's work list, keyed by our own
    * id. A direct device is not Traccar's to hold, so its positions are never read back from there.
    */
+  /** The protocols an operator has switched off, by id. Empty when none is, which is the normal case. */
+  private async suspendedProtocols(): Promise<string[]> {
+    const rows = await this.prisma.protocol.findMany({
+      where: { operationalStatus: 'suspended' },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
+
   async listForReplay(): Promise<Array<{ id: string; imei: string; traccarDeviceId: number }>> {
     const rows = await this.prisma.device.findMany({
-      where: { enabled: true, route: 'gateway', traccarDeviceId: { not: null } },
+      // A protocol an operator switched off is not replayed. Replay is the historical recovery path,
+      // and it must not put a suspended family's rows into the live tables, nor write receipts that
+      // claim a row was processed while the protocol is off. The device keeps its cursor exactly
+      // where it was, so switching the protocol back on resumes from the same place - nothing is
+      // skipped, and nothing is marked as done. A protocol with no row at all keeps replaying: an
+      // absent row is a deployment that has not run its projection yet, and stopping historical
+      // recovery over it would look like data loss rather than a decision.
+      where: { enabled: true, route: 'gateway', traccarDeviceId: { not: null }, protocol: { notIn: await this.suspendedProtocols() } },
       select: { id: true, imei: true, traccarDeviceId: true },
     });
     return rows.map((r) => ({ id: r.id, imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
@@ -252,7 +268,9 @@ export class DeviceRepo {
    */
   async listUnmapped(): Promise<Array<{ id: string; imei: string }>> {
     return this.prisma.device.findMany({
-      where: { enabled: true, route: 'gateway', traccarDeviceId: null },
+      // Same rule as `listForReplay`: linking a device to Traccar for a switched-off protocol would
+      // register it there and start pulling its history for a family that may not report.
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null, protocol: { notIn: await this.suspendedProtocols() } },
       select: { id: true, imei: true },
       orderBy: { createdAt: 'asc' },
     });

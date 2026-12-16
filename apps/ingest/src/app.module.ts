@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeviceRepo } from './persistence/device-repo.service';
+import { ProtocolStatus } from './persistence/protocol-status.service';
 import { DeviceSeenNotifier } from './persistence/device-seen-notifier.service';
 import { Notifier } from './persistence/notifier.service';
 import { PositionWriter } from './persistence/position-writer.service';
@@ -23,7 +24,7 @@ import { TraccarClient } from './forward/traccar-client';
 import { TraccarPositionsSql } from './forward/traccar-positions-sql';
 
 @Module({
-  providers: [
+  providers: [ProtocolStatus, 
     PrismaService,
     DeviceRepo,
     DeviceSeenNotifier,

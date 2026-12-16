@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
 import { normalizeDeviceIdentifier } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ForwardListener } from '../src/forward/forward-listener.service';
 import { DeviceRepo } from '../src/persistence/device-repo.service';
@@ -45,7 +46,7 @@ function forwarded(uniqueId: string, lat = 24.7139022, ts = '2026-12-14T11:00:00
 }
 
 run('device identifiers', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let base: string;
   let repo: DeviceRepo;
