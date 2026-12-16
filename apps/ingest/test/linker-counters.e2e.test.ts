@@ -4,6 +4,7 @@ import { createPrisma, PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { DeviceLinker } from '../src/forward/device-linker.service';
 import { DeviceRepo } from '../src/persistence/device-repo.service';
+import { DeviceSeenNotifier } from '../src/persistence/device-seen-notifier.service';
 import { PrismaService } from '../src/persistence/prisma.service';
 import { TraccarClient } from '../src/forward/traccar-client';
 import { TraccarDirectory } from '../src/forward/traccar-directory';
@@ -65,7 +66,7 @@ run('the linker counts a refused binding as refused', () => {
       })
       .compile();
     app = await moduleRef.init();
-    realRepo = new DeviceRepo(app.get(PrismaService));
+    realRepo = new DeviceRepo(app.get(PrismaService), app.get(DeviceSeenNotifier));
     linker = app.get(DeviceLinker);
   });
 

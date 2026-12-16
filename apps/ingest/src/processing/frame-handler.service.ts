@@ -76,7 +76,9 @@ export class FrameHandler {
           // Nothing usable left: ack so the device drops its buffer instead of resending the same junk.
           if (kept.length === 0) return { reply: frame.ack() };
           await this.writer.save(fresh, kept);
-          await this.devices.touch(fresh.id);
+          // A live socket delivered this: the device is connected, and a valid fix among the records is
+          // what completes its activation.
+          await this.devices.touch(fresh.id, { validFix: kept.some((r) => r.gpsValid) });
           const latest = await this.state.update(fresh.vehicleId, kept);
           if (latest && fresh.vehicleId) await this.notifier.vehicleUpdated(fresh.vehicleId);
           // Trip and alert rules must never block the ack: data is already safe in the database.

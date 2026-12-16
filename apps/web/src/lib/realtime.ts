@@ -2,8 +2,13 @@
 import { useEffect, useRef } from 'react';
 import { api } from './api';
 import { Alert, Vehicle } from './types';
+import { DeviceSeenUpdate } from './device-updates';
 
-export type RealtimeMessage = { type: 'vehicle'; vehicle: Vehicle } | { type: 'alert'; alert: Alert };
+export type RealtimeMessage =
+  | { type: 'vehicle'; vehicle: Vehicle }
+  | { type: 'alert'; alert: Alert }
+  /** Devices that just reported. Sent to admins only, at most once a second. */
+  | { type: 'device'; devices: DeviceSeenUpdate[] };
 
 function wsBase(): string {
   return process.env.NEXT_PUBLIC_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
@@ -22,10 +27,18 @@ async function wsTicket(): Promise<string | null> {
   }
 }
 
-/** Keeps a WebSocket open (reconnects on loss) and calls onMessage for each push. */
-export function useRealtime(onMessage: (m: RealtimeMessage) => void): void {
+/**
+ * Keeps a WebSocket open (reconnects on loss) and calls onMessage for each push.
+ *
+ * `onOpen` runs after every successful connection, including a reconnect. A screen that patches pushed
+ * updates into a list has to refetch when the socket comes back: whatever arrived while it was down was
+ * never delivered, and the pushes only ever carry deltas.
+ */
+export function useRealtime(onMessage: (m: RealtimeMessage) => void, onOpen?: () => void): void {
   const handler = useRef(onMessage);
   handler.current = onMessage;
+  const open = useRef(onOpen);
+  open.current = onOpen;
 
   useEffect(() => {
     let socket: WebSocket | undefined;
@@ -37,6 +50,7 @@ export function useRealtime(onMessage: (m: RealtimeMessage) => void): void {
       if (closed) return;
       if (!ticket) { timer = setTimeout(connect, 5000); return; }
       socket = new WebSocket(`${wsBase()}/ws?token=${encodeURIComponent(ticket)}`);
+      socket.onopen = () => open.current?.();
       socket.onmessage = (e) => handler.current(JSON.parse(e.data));
       // The server closes the socket when the ticket expires, so a reconnect is the normal path.
       socket.onclose = () => { if (!closed) timer = setTimeout(connect, 3000); };

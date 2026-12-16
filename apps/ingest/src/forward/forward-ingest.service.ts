@@ -10,9 +10,6 @@ import { routeAllows, routeEnforcementEnabled } from './routing';
 import { protocolEnforcementEnabled, protocolVerdict } from './protocol-check';
 import { ForwardRecord } from './traccar-payload';
 
-/** How recent a record has to be for the device to count as seen now. */
-const RECENT_MS = 5 * 60_000;
-
 /**
  * Which path wrote a record: a live device connection, or a replay of Traccar's stored history.
  *
@@ -291,11 +288,12 @@ export class ForwardIngest {
     // indistinguishable: a replayed position two minutes old and a live device reporting now look the
     // same in every column, and so do a live device's hour-old upload and a replay.
     const { inserted, receipts } = await this.writer.save(device, data, origin);
-    // "Last seen" means the device is reporting now. A device whose hour-old positions are being
-    // replayed is still offline, and must not show as online because its history was recovered.
-    const freshest = sane.reduce((a, b) => (b.position.timestamp > a.position.timestamp ? b : a));
-    if (origin === 'live' && Date.now() - freshest.position.timestamp.getTime() <= RECENT_MS) {
-      await this.devices.touch(device.id);
+    // "Last seen" means the device connected, and the path is what says so - not the age of the fix it
+    // carried. A GT06 that calls now and uploads positions from an hour ago is connected now; a replay
+    // of a position from a minute ago is not connected at all. Judging this by the gap between the fix
+    // time and now was the same mistake the record origin replaced, in the other direction.
+    if (origin === 'live') {
+      await this.devices.touch(device.id, { validFix: sane.some((r) => r.position.gpsValid) });
     }
     return { inserted, duplicate: data.length - inserted, receipts };
   }

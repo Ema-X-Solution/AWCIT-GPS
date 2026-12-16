@@ -28,7 +28,7 @@ function repoWith(written: number, fresh: Fresh) {
       },
     },
   } as unknown as PrismaService;
-  return { repo: new DeviceRepo(prisma), calls };
+  return { repo: new DeviceRepo(prisma, { mark: () => undefined } as never), calls };
 }
 
 const unbound = (): KnownDevice => ({

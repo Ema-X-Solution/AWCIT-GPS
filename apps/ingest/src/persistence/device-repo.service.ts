@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { inferIdentifierType, normalizeDeviceIdentifier } from '@awcit/core';
 import { PrismaService } from './prisma.service';
+import { DeviceSeenNotifier } from './device-seen-notifier.service';
 
 export interface KnownDevice {
   id: string;
@@ -38,7 +39,10 @@ const SELECT = {
 
 @Injectable()
 export class DeviceRepo {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly seen: DeviceSeenNotifier,
+  ) {}
 
   /** Returns the registered device for this identifier, or null (unregistered devices are rejected). */
   async findByImei(imei: string): Promise<KnownDevice | null> {
@@ -254,7 +258,27 @@ export class DeviceRepo {
     });
   }
 
-  async touch(deviceId: string): Promise<void> {
-    await this.prisma.device.update({ where: { id: deviceId }, data: { lastSeenAt: new Date() } });
+  /**
+   * Marks a device as reporting now, and tells the open screens.
+   *
+   * This is the only place a device becomes "seen", so it is also the only place that announces it:
+   * every live path goes through here, and the replay path never does. A device with no vehicle is
+   * marked the same way - the column is about the device, not about where its positions are shown.
+   *
+   * The write is conditional, not a plain assignment: two records can arrive out of order, and a
+   * slower write carrying an earlier moment must not move "last contact" backwards. `GREATEST` keeps
+   * the later of the two in one statement, so there is no read-then-write window, and the value the
+   * database actually holds is what the screens are told.
+   */
+  async touch(deviceId: string, options: { validFix?: boolean } = {}): Promise<void> {
+    const at = new Date();
+    const rows = await this.prisma.$queryRaw<Array<{ last_seen_at: Date | null }>>`
+      UPDATE devices
+         SET last_seen_at = GREATEST(last_seen_at, ${at})
+       WHERE id = ${deviceId}::uuid
+      RETURNING last_seen_at`;
+    const stored = rows[0]?.last_seen_at ?? null;
+    // No row means the device was deleted while its record was being stored: nothing to announce.
+    if (stored) this.seen.mark(deviceId, stored, options.validFix === true);
   }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Route } from '@playwright/test';
+import type { Page, Route, WebSocketRoute } from '@playwright/test';
 
 /**
  * The activation screen, driven in a browser.
@@ -77,6 +77,22 @@ const firstContact = () => ({
   secondsSinceRegistration: contact.seconds,
 });
 
+/**
+ * One tracker on the devices screen, registered and not yet connected. The row is what the push below
+ * updates.
+ */
+/** Delay before the device list answers, so a test can make a push beat the fetch. */
+let devicesDelayMs = 0;
+/**
+ * Scripted answers for the device list, in request order: a test can make one request slow and old
+ * while the next one is fast and current, which is the race two fetches in flight create.
+ */
+let deviceAnswers: Array<{ rows: unknown[]; delayMs: number }> = [];
+let deviceRows = [{
+  id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
+  vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
+}];
+
 async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
   const created: { imei: string; modelId?: string; protocol?: string }[] = [];
   await page.route('**/api/**', async (route: Route) => {
@@ -93,13 +109,24 @@ async function stubApi(page: Page, deviceHost: string | null = 'awcit.tech') {
       return json({ id: 'dev-1', imei: body.imei, model: 'Teltonika FMB920', protocol: body.protocol, vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null });
     }
     if (path.startsWith('/devices/') && path.endsWith('/first-contact')) return json(firstContact());
-    if (path === '/devices') return json([]);
+    if (path === '/auth/ws-ticket') return json({ ticket: 'stub-ticket' });
+    if (path === '/devices') {
+      const scripted = deviceAnswers.shift();
+      if (scripted) {
+        if (scripted.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, scripted.delayMs));
+        return json(scripted.rows);
+      }
+      if (devicesDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, devicesDelayMs));
+      return json(deviceRows);
+    }
     return json({});
   });
   return created;
 }
 
 test.beforeEach(async ({ context, baseURL }) => {
+  devicesDelayMs = 0;
+  deviceAnswers = [];
   // The session markers are readable cookies by design (the token itself is HttpOnly), so a test can
   // stand where a signed-in admin stands without a login round trip.
   await context.addCookies([
@@ -286,6 +313,139 @@ test('a fix of unknown origin is not reported as a replay', async ({ page }) => 
   await expect(page.getByTestId('activation-unproven-only')).not.toContainText(/جاية من Replay|replay wrote it|来自回放|रीप्ले से आया/);
   // And the replay sentence is not shown for it.
   await expect(page.getByTestId('activation-historical-only')).toHaveCount(0);
+});
+
+test('a device that reports updates its last-contact row without a reload', async ({ page }) => {
+  await stubApi(page);
+  // The socket the screen opens, held open by the test so it can push one message through it.
+  let socket: WebSocketRoute | undefined;
+  const opened = new Promise<void>((resolve) => {
+    void page.routeWebSocket(/\/ws/, (ws) => { socket = ws; resolve(); });
+  });
+  await page.goto('/devices');
+  await opened;
+
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toContainText(/مسجّل، لم يتصل|registered and has not connected/);
+
+  // The server pushes the moment a live connection delivered a record: the cell fills in place.
+  socket!.send(JSON.stringify({ type: 'device', devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString() }] }));
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+});
+
+test('a push that arrives before the device list is not lost', async ({ page }) => {
+  await stubApi(page);
+  // The device is not in the list yet - a registration that has not been refetched, or a fetch already
+  // in flight - and it reports. The update has nowhere to land, so it must be kept.
+  deviceRows = [];
+  const sockets: WebSocketRoute[] = [];
+  let openSocket: (() => void) | undefined;
+  const opened = new Promise<void>((resolve) => { openSocket = resolve; });
+  await page.routeWebSocket(/\/ws/, (ws) => { sockets.push(ws); openSocket?.(); });
+  await page.goto('/devices');
+  await expect(page.getByTestId('device-row-869300000000999')).toHaveCount(0);
+  // Wait for the screen's socket, and give it a moment to finish opening: a message sent into a socket
+  // the page has not opened yet is not delivered.
+  await opened;
+  await page.waitForTimeout(300);
+
+  const at = new Date().toISOString();
+  sockets[sockets.length - 1].send(JSON.stringify({ type: 'device', devices: [{ id: 'dev-1', lastSeenAt: at, validFix: true }] }));
+  await page.waitForTimeout(300);
+  // Still nothing to draw: the list has no such row.
+  await expect(page.getByTestId('device-row-869300000000999')).toHaveCount(0);
+
+  // The list arrives, without any connection recorded for the device. The kept update is applied to it.
+  deviceRows = [{ ...deviceRows[0] ?? {
+    id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
+    vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
+  }, lastSeenAt: null, hasValidFix: false }];
+  for (const socket of sockets) await socket.close();
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+  // The valid fix came with it, so the resume action is not offered.
+  await row.getByRole('button').last().click();
+  await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toHaveCount(0);
+});
+
+test('a stale response that lands last does not remove a device registered after it', async ({ page }) => {
+  await stubApi(page);
+  // The first request was sent before the device existed and answers late with an empty list; the
+  // refetch a reconnect triggers answers immediately with the device.
+  deviceAnswers = [{ rows: [], delayMs: 4_000 }];
+  deviceRows = [{
+    id: 'dev-1', imei: '869300000000999', model: 'Teltonika FMB920', protocol: 'teltonika', route: 'direct',
+    vehicleId: null, lastSeenAt: null, enabled: true, vehicle: null, hasValidFix: false,
+  }];
+  const sockets: WebSocketRoute[] = [];
+  let openSocket: (() => void) | undefined;
+  const opened = new Promise<void>((resolve) => { openSocket = resolve; });
+  await page.routeWebSocket(/\/ws/, (ws) => { sockets.push(ws); openSocket?.(); });
+  await page.goto('/devices');
+  await opened;
+  await page.waitForTimeout(300);
+
+  // The device reports, then the socket drops and reconnects: the refetch brings the row.
+  sockets[sockets.length - 1].send(JSON.stringify({
+    type: 'device', devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString(), validFix: true }],
+  }));
+  for (const socket of sockets) await socket.close();
+
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+
+  // The old, empty answer arrives after all of that and must change nothing.
+  await page.waitForTimeout(4_500);
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/);
+});
+
+test('a reconnect refetches, so an update missed while the socket was down is not lost', async ({ page }) => {
+  await stubApi(page);
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: null, hasValidFix: false }];
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/ws/, (ws) => { sockets.push(ws); });
+  await page.goto('/devices');
+  const row = page.getByTestId('device-row-869300000000999');
+  await expect(row).toContainText(/مسجّل، لم يتصل|registered and has not connected/);
+
+  // While the socket is down the device connects: the server records it, and no push can arrive.
+  const at = new Date().toISOString();
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: at, hasValidFix: true }];
+  // Every socket the page opened, not just the first: a development render can open and abandon one
+  // before the screen settles, and closing the abandoned one would simulate nothing.
+  for (const socket of sockets) await socket.close();
+
+  // The client reconnects on its own and refetches on open, which is what fills the gap.
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 20_000 });
+});
+
+test('the resume action disappears when a live fix arrives', async ({ page }) => {
+  await stubApi(page);
+  deviceRows = [{ ...deviceRows[0], lastSeenAt: null, hasValidFix: false }];
+  let socket: WebSocketRoute | undefined;
+  const opened = new Promise<void>((resolve) => {
+    void page.routeWebSocket(/\/ws/, (ws) => { socket = ws; resolve(); });
+  });
+  await page.goto('/devices');
+  await opened;
+
+  const row = page.getByTestId('device-row-869300000000999');
+  // A registered device with no fix yet can be resumed from the menu.
+  await row.getByRole('button').last().click();
+  await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The device connects and delivers a valid fix: the action is no longer offered.
+  socket!.send(JSON.stringify({
+    type: 'device',
+    devices: [{ id: 'dev-1', lastSeenAt: new Date().toISOString(), validFix: true }],
+  }));
+  await expect(row).not.toContainText(/مسجّل، لم يتصل|registered and has not connected/, { timeout: 10_000 });
+  await row.getByRole('button').last().click();
+  await expect(page.getByRole('menuitem', { name: /متابعة|Resume/ })).toHaveCount(0);
 });
 
 test('a replayed record is not reported as a live connection', async ({ page }) => {
