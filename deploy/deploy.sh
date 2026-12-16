@@ -176,6 +176,20 @@ esac
 log "running migrations with $NEW"
 IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
 
+# The protocol catalog is a projection of the registry this release carries, so the release writes it.
+# Run here, after the schema and before the slot switch: a release that cannot project its own catalog
+# stops with the live slot still serving, instead of leaving the database describing another version's
+# protocols until someone remembers to run the script by hand. The script is idempotent (a second run
+# writes 0 rows), and it reports drift instead of trusting the rows it finds.
+log "syncing the protocol catalog with $NEW"
+if ! IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint sh migrate \
+  -lc 'node scripts/db/sync-protocols.mjs --db "$DATABASE_URL" --apply' > /tmp/awcit-catalog-sync.out 2>&1; then
+  log "the protocol catalog could not be synced; the live slot was never touched"
+  sed -n '1,40p' /tmp/awcit-catalog-sync.out | while IFS= read -r line; do log "  $line"; done
+  exit 1
+fi
+grep -E '"(protocols|deviceModels|written|drift)"' /tmp/awcit-catalog-sync.out | while IFS= read -r line; do log "  $line"; done
+
 # Close the window as soon as the schema is in place: the old slot comes back on its own image (docker
 # start, not compose up, so it is not recreated on the new tag), and ingest follows at step 6.
 if [ "${PREFLIGHT_CODE:-0}" = "0" ] && [ "${WINDOW_OPENED:-0}" = "1" ] && [ -n "$ACTIVE" ]; then
