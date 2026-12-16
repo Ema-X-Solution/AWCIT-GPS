@@ -122,6 +122,34 @@ describe('announcing that a device reported', () => {
     expect(notifier.waiting()).toBe(1);
   });
 
+  it('sends a mark that arrived during a slow flush, with no further mark to trigger it', async () => {
+    // A send that takes longer than the collection window: the second device reports while the first
+    // message is still in flight, and its own timer fires into a flush that is already running.
+    let release: (() => void) | undefined;
+    const sent: string[] = [];
+    const prisma = {
+      $executeRaw: (_strings: TemplateStringsArray, ...values: unknown[]) => {
+        sent.push(String(values[0] ?? ''));
+        if (sent.length === 1) return new Promise<void>((resolve) => { release = () => resolve(); });
+        return Promise.resolve(1);
+      },
+    };
+    const notifier = new DeviceSeenNotifier(prisma as never);
+    notifier.mark('a', new Date('2026-12-16T12:00:00.000Z'));
+    const first = notifier.flush();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The device reports while the send is blocked; nothing will mark again after this.
+    notifier.mark('b', new Date('2026-12-16T12:00:02.000Z'));
+    release!();
+    await first;
+
+    // No further mark: the flush's own reschedule has to carry 'b'.
+    for (let i = 0; i < 60 && sent.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent).toHaveLength(2);
+    expect(devices(sent[1]).map((d) => d.id)).toEqual(['b']);
+    expect(notifier.waiting()).toBe(0);
+  });
+
   it('flushes on its own after the window closes', async () => {
     const { prisma, sent } = fakePrisma();
     const notifier = new DeviceSeenNotifier(prisma as never);

@@ -1,4 +1,4 @@
-import { applyDeviceSeen, reconcileDevices } from '../src/lib/device-updates';
+import { DeviceSeenBuffer, MAX_BUFFERED_DEVICES, applyDeviceSeen, reconcileDevices } from '../src/lib/device-updates';
 import { Device } from '../src/lib/types';
 
 const device = (id: string, lastSeenAt: string | null): Device => ({
@@ -67,6 +67,41 @@ describe('applying pushed last-contact updates', () => {
     expect(reconciled[0].lastSeenAt).toBe('2026-12-16T17:12:00.000Z');
     // A fix the screen already knows about is not forgotten because the fetch predates it.
     expect(reconciled[0].hasValidFix).toBe(true);
+  });
+
+  it('keeps a push for a device the list does not have yet, and applies it when the list arrives', () => {
+    const buffer = new DeviceSeenBuffer();
+    const at = '2026-12-16T18:00:00.000Z';
+    // The push beats the fetch that would have brought the row.
+    buffer.record([{ id: 'new', lastSeenAt: at, validFix: true }]);
+    expect(buffer.size()).toBe(1);
+
+    const fetched = [device('new', null)];
+    const applied = applyDeviceSeen(fetched, buffer.drain());
+    expect(applied[0].lastSeenAt).toBe(at);
+    expect(applied[0].hasValidFix).toBe(true);
+    // Drained: the next fetch does not reapply a stale delta.
+    expect(buffer.size()).toBe(0);
+    expect(buffer.drain()).toEqual([]);
+  });
+
+  it('keeps the later time per device in the buffer and never loses a valid fix', () => {
+    const buffer = new DeviceSeenBuffer();
+    buffer.record([{ id: 'a', lastSeenAt: '2026-12-16T18:00:00.000Z', validFix: true }]);
+    buffer.record([{ id: 'a', lastSeenAt: '2026-12-16T17:59:00.000Z' }]);
+    expect(buffer.drain()).toEqual([{ id: 'a', lastSeenAt: '2026-12-16T18:00:00.000Z', validFix: true }]);
+  });
+
+  it('bounds the buffer so a busy fleet cannot grow it without limit', () => {
+    const buffer = new DeviceSeenBuffer();
+    for (let i = 0; i < MAX_BUFFERED_DEVICES + 25; i++) {
+      buffer.record([{ id: `device-${i}`, lastSeenAt: '2026-12-16T18:00:00.000Z' }]);
+    }
+    expect(buffer.size()).toBe(MAX_BUFFERED_DEVICES);
+    const drained = buffer.drain();
+    // The oldest are the ones dropped; the newest are the ones still on screen.
+    expect(drained.some((u) => u.id === 'device-0')).toBe(false);
+    expect(drained.some((u) => u.id === `device-${MAX_BUFFERED_DEVICES + 24}`)).toBe(true);
   });
 
   it('applies a batch in one pass', () => {

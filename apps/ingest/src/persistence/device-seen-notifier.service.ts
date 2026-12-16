@@ -76,18 +76,29 @@ export class DeviceSeenNotifier implements OnApplicationShutdown {
    * next attempt carries it.
    */
   async flush(): Promise<void> {
+    // A second caller (the timer firing while a slow send is still in flight) must not start a second
+    // walk over the same marks. It does not lose them either: the `finally` below reschedules whatever
+    // is still waiting, so a device that reports during a slow flush is not stranded until the next one.
     if (this.flushing) return;
     this.flushing = true;
+    try {
+      await this.sendPending();
+    } finally {
+      this.flushing = false;
+      // Marks that arrived while the batch was in flight, or a batch that could not be sent, get their
+      // own timer here. Without this the only thing that would send them is another mark.
+      if (this.waiting() > 0) this.schedule(this.attempts > 0 ? this.retryDelayMs() : SEEN_FLUSH_MS);
+    }
+  }
+
+  private async sendPending(): Promise<void> {
     // Everything waiting, with the latest time per device: a retry is not a second copy of a mark.
     const batch = new Map<string, DeviceSeen>();
     for (const [id, seen] of this.unsent) mergeInto(batch, id, seen);
     for (const [id, seen] of this.pending) mergeInto(batch, id, seen);
     this.unsent.clear();
     this.pending.clear();
-    if (batch.size === 0) {
-      this.flushing = false;
-      return;
-    }
+    if (batch.size === 0) return;
     const entries = [...batch.entries()];
     try {
       for (let i = 0; i < entries.length; i += SEEN_MAX_PER_MESSAGE) {
@@ -108,9 +119,6 @@ export class DeviceSeenNotifier implements OnApplicationShutdown {
         `could not announce ${this.unsent.size} device update(s) (attempt ${this.attempts}): ${(err as Error).message}; ` +
           'they are kept and retried, and positions are unaffected',
       );
-      this.schedule(this.retryDelayMs());
-    } finally {
-      this.flushing = false;
     }
   }
 

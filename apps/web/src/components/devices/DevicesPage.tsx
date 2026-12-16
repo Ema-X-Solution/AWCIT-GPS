@@ -1,7 +1,7 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { applyDeviceSeen, reconcileDevices } from '@/lib/device-updates';
+import { DeviceSeenBuffer, applyDeviceSeen, reconcileDevices } from '@/lib/device-updates';
 import { useRealtime } from '@/lib/realtime';
 import { tokenRole } from '@/lib/auth';
 import { formatTime } from '@/lib/format';
@@ -32,6 +32,9 @@ export function DevicesPage() {
   // phase is measured from its registration, so reopening does not restart the clock.
   const [resuming, setResuming] = useState<Device | null>(null);
   const [busy, setBusy] = useState(false);
+  // Pushes that arrive before the list that explains them: a fetch can be in flight when a device
+  // reports, and a delta for a row that is not drawn yet would otherwise be lost.
+  const seenBuffer = useRef(new DeviceSeenBuffer());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,7 +45,8 @@ export function DevicesPage() {
       // answer, and must not be overwritten by it.
       if (isAdmin) {
         const fetched = await api<Device[]>('/devices');
-        setDevices((rows) => reconcileDevices(rows, fetched));
+        const buffered = seenBuffer.current.drain();
+        setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
       }
     } finally { setLoading(false); }
   }, [isAdmin]);
@@ -55,10 +59,17 @@ export function DevicesPage() {
     if (!isAdmin) return;
     try {
       const fetched = await api<Device[]>('/devices');
-      setDevices((rows) => reconcileDevices(rows, fetched));
+      const buffered = seenBuffer.current.drain();
+      setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
     } catch { /* the socket will retry */ }
   }, [isAdmin]);
-  useRealtime((m) => { if (m.type === 'device') setDevices((rows) => applyDeviceSeen(rows, m.devices)); }, refreshDevices);
+  useRealtime((m) => {
+    if (m.type !== 'device') return;
+    // Kept as well as applied: if the row is not on screen yet, the buffer carries the update to the
+    // list that will contain it.
+    seenBuffer.current.record(m.devices);
+    setDevices((rows) => applyDeviceSeen(rows, m.devices));
+  }, refreshDevices);
 
   async function remove() {
     if (!pending) return;

@@ -41,6 +41,58 @@ export function applyDeviceSeen(devices: Device[], updates: DeviceSeenUpdate[]):
 }
 
 /**
+ * How many devices a buffer may hold. A push for a device the list does not contain yet is either a
+ * device registered a moment ago or a row the list will bring with it; either way it is worth keeping,
+ * but an unbounded map fed by a busy fleet is not.
+ */
+export const MAX_BUFFERED_DEVICES = 500;
+
+/**
+ * Updates that arrived before the list that explains them.
+ *
+ * A push can beat the first fetch, or the fetch that follows a registration, and a delta for a row that
+ * is not drawn yet would otherwise be dropped: the screen would then show a device as never connected
+ * even though the server had already said it reported. The update is kept here and merged into the row
+ * the moment the list arrives.
+ */
+export class DeviceSeenBuffer {
+  private readonly pending = new Map<string, DeviceSeenUpdate>();
+
+  record(updates: DeviceSeenUpdate[]): void {
+    for (const update of updates) {
+      const existing = this.pending.get(update.id);
+      if (existing && !isLater(update.lastSeenAt, existing.lastSeenAt)) {
+        // Keep the later time, but a valid fix learned from the older message is still true.
+        if (update.validFix) this.pending.set(update.id, { ...existing, validFix: true });
+        continue;
+      }
+      this.pending.set(update.id, {
+        id: update.id,
+        lastSeenAt: update.lastSeenAt,
+        validFix: Boolean(update.validFix) || Boolean(existing?.validFix),
+      });
+    }
+    // Oldest first out: a Map keeps insertion order, and the newest devices are the ones on screen.
+    while (this.pending.size > MAX_BUFFERED_DEVICES) {
+      const oldest = this.pending.keys().next().value;
+      if (oldest === undefined) break;
+      this.pending.delete(oldest);
+    }
+  }
+
+  /** Empties the buffer and returns what it held, so a fetch can apply it in one pass. */
+  drain(): DeviceSeenUpdate[] {
+    const updates = [...this.pending.values()];
+    this.pending.clear();
+    return updates;
+  }
+
+  size(): number {
+    return this.pending.size;
+  }
+}
+
+/**
  * Reconciles a freshly fetched list with what is already on screen.
  *
  * The fetch is authoritative for every field except "last contact", which may have moved on through a

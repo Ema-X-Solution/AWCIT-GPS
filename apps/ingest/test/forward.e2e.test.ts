@@ -470,17 +470,37 @@ run('the Traccar forward endpoint', () => {
     // A GT06 that calls now and sends its buffer is connected now. The age of the fix is a fact about
     // the device's clock and its backlog, not about whether it is on the network - which is why the
     // path decides this and not the gap between the fix time and now.
-    await prisma.device.update({ where: { imei: IMEI }, data: { lastSeenAt: null } });
-    const old = forwarded({ ts: '2026-12-13T08:00:00.000+00:00' });
-    const before = Date.now();
-    expect(await (await post(old)).json()).toMatchObject({ stored: 1 });
-    const device = await prisma.device.findUnique({ where: { imei: IMEI } });
-    expect(device?.lastSeenAt).not.toBeNull();
-    expect(device!.lastSeenAt!.getTime()).toBeGreaterThanOrEqual(before);
-    // The vehicle's own last state is a different question: a historical fix must not move it.
-    const device2 = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { vehicleId: true } });
-    const vehicle = await prisma.vehicle.findUniqueOrThrow({ where: { id: device2.vehicleId! } });
-    expect(vehicle.lastPositionAt?.getTime() ?? 0).toBeLessThan(before);
+    const now = new Date().toISOString();
+    // A known current state first, so "did not change" is a comparison against real values rather than
+    // against a null that a broken update could not tell apart.
+    expect(await (await post(forwarded({ ts: now, lat: 24.7139022, lon: 46.6756658, speed: 32.39742 }))).json())
+      .toMatchObject({ stored: 1 });
+    const deviceRow = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { id: true, vehicleId: true } });
+    const live = await prisma.vehicle.findUniqueOrThrow({ where: { id: deviceRow.vehicleId! } });
+    expect(live.lastPositionAt).not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    // Then the device uploads a fix from its backlog, at a different place and speed, over the live path.
+    const historical = forwarded({ ts: '2026-12-13T08:00:00.000+00:00', lat: 24.60, lon: 46.50, speed: 5 });
+    expect(await (await post(historical)).json()).toMatchObject({ stored: 1 });
+
+    const afterDevice = await prisma.device.findUniqueOrThrow({ where: { imei: IMEI }, select: { lastSeenAt: true } });
+    expect(afterDevice.lastSeenAt).not.toBeNull();
+    expect(afterDevice.lastSeenAt!.getTime()).toBeGreaterThan(live.lastPositionAt!.getTime());
+
+    // The vehicle's own state is a different question, and a historical fix must not touch a single
+    // field of it: the map keeps showing where the vehicle is now, not where it was yesterday.
+    const after = await prisma.vehicle.findUniqueOrThrow({ where: { id: live.id } });
+    expect(after.lastPositionAt?.toISOString()).toBe(live.lastPositionAt?.toISOString());
+    expect(after.lastLat).toBe(live.lastLat);
+    expect(after.lastLon).toBe(live.lastLon);
+    expect(after.lastSpeedKmh).toBe(live.lastSpeedKmh);
+    expect(after.lastHeading).toBe(live.lastHeading);
+    expect(after.ignition).toBe(live.ignition);
+    expect(after.lastAttributes).toEqual(live.lastAttributes);
+    // And the historical row is stored, which is the point of accepting it at all.
+    const stored = await prisma.position.count({ where: { deviceId: deviceRow.id } });
+    expect(stored).toBeGreaterThanOrEqual(2);
   });
 
   it('answers 401 and writes nothing when the secret is wrong', async () => {
