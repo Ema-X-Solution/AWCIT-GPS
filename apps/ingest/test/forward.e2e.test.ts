@@ -301,7 +301,9 @@ run('the Traccar forward endpoint', () => {
     });
     const fromStandard = rows.find((row) => {
       const attrs = row.attributes as Record<string, AttributeValue>;
-      return !('raw.io113' in attrs) && attrs.batteryLevelPct === 78 && !('io113' in attrs);
+      // The row whose displayed battery level is NOT an identity input: that is the one whose flat map
+      // and recorded identity disagree, and the one this test is about.
+      return attrs.batteryLevelPct === 78 && !('batteryLevelPct' in storedIdentityAttributes(attrs));
     });
     expect(fromStandard).toBeDefined();
     const attrs = fromStandard!.attributes as Record<string, AttributeValue>;
