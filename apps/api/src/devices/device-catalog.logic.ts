@@ -28,8 +28,14 @@ export interface CatalogItem {
   unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | null;
   /** The protocol's lifecycle: catalogued | enabled | tested | verified. Null when unlinked. */
   testLevel: string | null;
-  /** Every protocol this same published name appears under, when it appears under more than one. */
-  alsoPublishedUnder: { protocolId: string; available: boolean }[];
+  /**
+   * Every other protocol this same published name appears under, with the catalog row for each one.
+   *
+   * The row id travels with the protocol because they are one choice, not two: "Concox GT02" is a gt02
+   * row and a gt06 row, and registering the gt06 device with the gt02 row's id is a device registered
+   * against the wrong decoder. The screen sends the pair; the api checks the pair.
+   */
+  alsoPublishedUnder: { protocolId: string; modelId: string; available: boolean }[];
 }
 
 export interface CatalogQuery {
@@ -67,16 +73,16 @@ export function countBy(values: string[]): [string, number][] {
 
 /** One row per protocol, each carrying the other protocols its published name appears under. */
 export function buildItems(rows: CatalogRow[]): CatalogItem[] {
-  const protocolsByName = new Map<string, string[]>();
+  const rowsByName = new Map<string, { id: string; protocolId: string }[]>();
   for (const row of rows) {
     const key = row.displayName.toLowerCase();
-    const list = protocolsByName.get(key) ?? [];
-    if (row.protocolId) list.push(row.protocolId);
-    protocolsByName.set(key, list);
+    const list = rowsByName.get(key) ?? [];
+    if (row.protocolId) list.push({ id: row.id, protocolId: row.protocolId });
+    rowsByName.set(key, list);
   }
   return rows.map((row) => {
     const protocol = row.protocolId ? protocolById(row.protocolId) : undefined;
-    const others = (protocolsByName.get(row.displayName.toLowerCase()) ?? []).filter((p) => p !== row.protocolId);
+    const others = (rowsByName.get(row.displayName.toLowerCase()) ?? []).filter((o) => o.id !== row.id);
     return {
       id: row.id,
       displayName: row.displayName,
@@ -93,7 +99,11 @@ export function buildItems(rows: CatalogRow[]): CatalogItem[] {
           : 'unknown-protocol'
         : 'no-protocol',
       testLevel: protocol?.lifecycle ?? null,
-      alsoPublishedUnder: others.map((protocolId) => ({ protocolId, available: isRegistrable(protocolId) })),
+      alsoPublishedUnder: others.map((other) => ({
+        protocolId: other.protocolId,
+        modelId: other.id,
+        available: isRegistrable(other.protocolId),
+      })),
     };
   });
 }

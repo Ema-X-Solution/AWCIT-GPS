@@ -70,7 +70,7 @@ export interface CatalogItem {
   available: boolean; unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | null;
   testLevel: string | null;
   /** Every other protocol this same published name appears under: the operator has to choose one. */
-  alsoPublishedUnder: { protocolId: string; available: boolean }[];
+  alsoPublishedUnder: { protocolId: string; modelId: string; available: boolean }[];
 }
 
 export interface CatalogPage {

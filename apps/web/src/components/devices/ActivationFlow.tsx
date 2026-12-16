@@ -60,7 +60,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
   const [page, setPage] = useState<CatalogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [picked, setPicked] = useState<{ item: CatalogItem; protocol: string } | null>(null);
+  // The row and the protocol are one choice: a name published twice has a row per protocol, and the
+  // id that travels with the registration has to be the row of the protocol that was chosen.
+  const [picked, setPicked] = useState<{ item: CatalogItem; protocol: string; modelId: string } | null>(null);
   const [imei, setImei] = useState('');
   const [vehicleId, setVehicleId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,14 +101,18 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
     [protocols],
   );
 
-  /** Every protocol this model is published under, in the catalog's order. */
+  /** Every protocol this model is published under, with the catalog row that goes with each one. */
   const protocolChoices = useCallback(
-    (item: CatalogItem) => [item.protocolId, ...item.alsoPublishedUnder.map((o) => o.protocolId)].filter((p): p is string => Boolean(p)),
+    (item: CatalogItem) =>
+      [
+        ...(item.protocolId ? [{ protocolId: item.protocolId, modelId: item.id }] : []),
+        ...item.alsoPublishedUnder.map((o) => ({ protocolId: o.protocolId, modelId: o.modelId })),
+      ],
     [],
   );
 
-  function pick(item: CatalogItem, protocol: string) {
-    setPicked({ item, protocol });
+  function pick(item: CatalogItem, protocol: string, modelId: string) {
+    setPicked({ item, protocol, modelId });
   }
 
   async function register() {
@@ -119,7 +125,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
         body: JSON.stringify({
           imei: imei.trim(),
           protocol: picked.protocol,
-          modelId: picked.item.id,
+          modelId: picked.modelId,
           vehicleId: vehicleId || undefined,
         }),
       });
@@ -244,21 +250,21 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered }: P
                       {choices.length > 1 ? (
                         <span className="text-[11.5px] text-ink-dim">{t.activation.chooseProtocol}</span>
                       ) : null}
-                      {choices.map((protocolId) => {
-                        const protocol = protocolOf(protocolId);
+                      {choices.map((choice) => {
+                        const protocol = protocolOf(choice.protocolId);
                         const available = Boolean(protocol);
                         return (
-                          <button key={protocolId} type="button" disabled={!available}
-                            data-testid={`catalog-pick-${item.id}-${protocolId}`}
-                            onClick={() => pick(item, protocolId)}
+                          <button key={choice.protocolId} type="button" disabled={!available}
+                            data-testid={`catalog-pick-${item.id}-${choice.protocolId}`}
+                            onClick={() => pick(item, choice.protocolId, choice.modelId)}
                             className={`rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition ${
-                              selected && picked?.protocol === protocolId
+                              selected && picked?.protocol === choice.protocolId
                                 ? 'bg-brand text-white'
                                 : available
                                   ? 'bg-shell-2 text-ink ring-1 ring-line hover:bg-shell-3'
                                   : 'cursor-not-allowed bg-shell-2 text-ink-dim/60'
                             }`}>
-                            {protocol?.name ?? protocolId}
+                            {protocol?.name ?? choice.protocolId}
                           </button>
                         );
                       })}

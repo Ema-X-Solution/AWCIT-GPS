@@ -46,8 +46,9 @@ describe('the device catalog', () => {
     const { items } = all();
     const gt02 = items.find((i) => i.id === '2')!;
     const gt06 = items.find((i) => i.id === '3')!;
-    expect(gt02.alsoPublishedUnder).toEqual([{ protocolId: 'gt06', available: true }]);
-    expect(gt06.alsoPublishedUnder).toEqual([{ protocolId: 'gt02', available: false }]);
+    // The id travels with the protocol: the screen sends the pair, and the api checks the pair.
+    expect(gt02.alsoPublishedUnder).toEqual([{ protocolId: 'gt06', modelId: '3', available: true }]);
+    expect(gt06.alsoPublishedUnder).toEqual([{ protocolId: 'gt02', modelId: '2', available: false }]);
     // A name published once carries nothing extra.
     expect(items.find((i) => i.id === '1')!.alsoPublishedUnder).toEqual([]);
   });

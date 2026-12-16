@@ -27,7 +27,7 @@ const CATALOG = {
     {
       id: 'm-gt02-gt06', displayName: 'Concox GT02', manufacturer: 'Concox', model: 'GT02',
       protocolId: 'gt06', protocolName: 'Concox GT06', available: true, unavailableReason: null,
-      testLevel: 'tested', alsoPublishedUnder: [{ protocolId: 'gt02', available: false }],
+      testLevel: 'tested', alsoPublishedUnder: [{ protocolId: 'gt02', modelId: 'm-gt02-gt02', available: false }],
     },
     {
       id: 'm-catalogued', displayName: 'Queclink GV300', manufacturer: 'Queclink', model: 'GV300',
