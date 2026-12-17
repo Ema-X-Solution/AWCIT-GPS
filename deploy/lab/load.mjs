@@ -97,6 +97,15 @@ const LEDGER_PATH = arg('ledger', '');
 const RUN_ID = arg('run-id', `run-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 const ledgerStream = LEDGER_PATH ? createWriteStream(LEDGER_PATH, { flags: 'w' }) : null;
 const frameSeq = new Map();
+// A socket number per connection, so a ledger line can be traced to the connection it went out on:
+// two frames for the same device on different sockets are two facts, not one repeated.
+const socketIds = new WeakMap();
+let nextSocketId = 0;
+const socketIdOf = (socket) => {
+  if (!socket) return null;
+  if (!socketIds.has(socket)) socketIds.set(socket, (nextSocketId += 1));
+  return socketIds.get(socket);
+};
 const TRACCAR = arg('traccar', 'http://traccar:8082');
 const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-service-token-not-used-anywhere-else');
 
@@ -367,6 +376,7 @@ async function main() {
           ms: result.ms,
           ackMs: result.ackMs ?? null,
           intervalS: device.interval,
+          socketId: socketIdOf(socket),
         }) + '\n');
       }
       ledger.get(device.imei).push({
