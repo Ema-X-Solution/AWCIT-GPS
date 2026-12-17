@@ -22,6 +22,37 @@ export class TraccarRequestError extends Error {
   }
 }
 
+/**
+ * A call that never got an answer: DNS, connection, TLS, or the deadline running out.
+ *
+ * `fetch` throws a bare `TypeError: fetch failed` and hides the reason one level down in `cause`,
+ * which is where undici keeps `code` (ENOTFOUND, ECONNREFUSED, UND_ERR_CONNECT_TIMEOUT, ...). A link
+ * that fails with only "fetch failed" says nothing about what to fix, so this error carries the cause
+ * code, the cause message and how long the call waited. It carries no request or response body: the
+ * device's own payload never belongs in a log line about a network fault.
+ */
+export class TraccarTransportError extends Error {
+  constructor(
+    readonly call: string,
+    readonly elapsedMs: number,
+    readonly causeCode: string | null,
+    cause: unknown,
+  ) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    super(
+      `Traccar ${call} got no answer after ${elapsedMs} ms ` +
+        `(${causeCode ?? 'no cause code'}: ${detail})`,
+    );
+    this.name = 'TraccarTransportError';
+  }
+}
+
+/** The code undici puts on the reason a connection failed, when it puts one there at all. */
+const causeCodeOf = (err: unknown): string | null => {
+  const cause = (err as { cause?: { code?: unknown } }).cause;
+  return typeof cause?.code === 'string' ? cause.code : null;
+};
+
 /** The one constraint whose violation means "this device is already in Traccar". */
 const UNIQUE_IDENTIFIER_CONSTRAINT = 'tc_devices_uniqueid_key';
 
@@ -118,7 +149,7 @@ export class TraccarClient {
    * because an unexplained 400 must not be read as "already there".
    */
   async createDevice(uniqueId: string, name: string): Promise<number | null> {
-    const res = await fetch(`${this.config.replay.url}/api/devices`, {
+    const res = await this.request(`${this.config.replay.url}/api/devices`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${this.config.replay.token}`,
@@ -127,7 +158,7 @@ export class TraccarClient {
       },
       body: JSON.stringify({ name, uniqueId }),
       signal: AbortSignal.timeout(30_000),
-    });
+    }, 'create device');
     if (res.ok) {
       const body = (await res.json()) as { id?: number };
       if (typeof body.id === 'number') return body.id;
@@ -166,12 +197,28 @@ export class TraccarClient {
     }
   }
 
+  /**
+   * The one place a call to Traccar leaves this class.
+   *
+   * It exists so a transport failure is reported as one: how long the call waited and why the
+   * connection did not answer, rather than undici's bare "fetch failed". Nothing about the request
+   * or the device is added to the message - only the call's name.
+   */
+  private async request(url: string, init: RequestInit, call: string): Promise<Response> {
+    const started = Date.now();
+    try {
+      return await fetch(url, init);
+    } catch (err) {
+      throw new TraccarTransportError(call, Date.now() - started, causeCodeOf(err), err);
+    }
+  }
+
   private async get(path: string): Promise<unknown> {
     const url = `${this.config.replay.url}${path}`;
-    const res = await fetch(url, {
+    const res = await this.request(url, {
       headers: { authorization: `Bearer ${this.config.replay.token}`, accept: 'application/json' },
       signal: AbortSignal.timeout(120_000),
-    });
+    }, path.split('?')[0]);
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       // The token is never logged; the path without its query is enough to find the call.
