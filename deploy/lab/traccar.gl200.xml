@@ -18,6 +18,10 @@
 
     <entry key='web.address'>0.0.0.0</entry>
     <entry key='web.port'>8082</entry>
+    <!-- The service-account token our replay job reads Traccar's positions with. Without it the job
+         authenticates as nobody and every device fails with `auth (HTTP 400)`, which is what the lab
+         measured before this line existed. Lab-only value, on a network with no route out. -->
+    <entry key='web.serviceAccountToken'>lab-service-token-not-used-anywhere-else</entry>
 
     <entry key='geocoder.enable'>false</entry>
     <entry key='filter.enable'>false</entry>
