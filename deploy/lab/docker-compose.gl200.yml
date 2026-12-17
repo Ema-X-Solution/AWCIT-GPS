@@ -133,7 +133,9 @@ services:
   # Traccar's behaviour has to be the deployment's shape, not the default one.
   traccar:
     image: traccar/traccar:6.18.1
-    restart: "no"
+    # on-failure, not "no": a lab gateway that dies must come back and show itself doing it, or the
+    # outage reads as a protocol that stopped decoding.
+    restart: on-failure
     volumes:
       - ./traccar.gl200.xml:/opt/traccar/conf/traccar.xml:ro
     # Every gateway port on loopback, each on a host number of its own so nothing collides with the
@@ -151,8 +153,16 @@ services:
       - "127.0.0.1:28082:8082"
     environment:
       TZ: UTC
-      JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
-    mem_limit: 400m
+      # Production's own JVM flags and cap, so the load test answers "does the production setting
+      # hold", not "does a bigger one hold". Measured before any larger value is tried.
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m -Duser.timezone=UTC
+    # 400m was measured too small: a 200-device run killed the gateway at 2026-12-17T05:18:24Z with
+    # exit 137 and OOMKilled=true, and with no restart policy it then stayed down - which upstream
+    # looks exactly like a DNS or network fault. 1g and a restart policy make a memory fault a visible
+    # restart instead of a silent outage. Production runs 640m with restart: unless-stopped; this lab
+    # value is the headroom the load test needs, not a proposal for production.
+    mem_limit: 640m
+    mem_reservation: 256m
     depends_on: { traccar-db: { condition: service_healthy } }
     networks: [lab]
 

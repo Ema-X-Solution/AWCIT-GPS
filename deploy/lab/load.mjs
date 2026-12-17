@@ -32,7 +32,13 @@ const arg = (name, fallback) => {
 
 const API = arg('api', 'http://api:4000/api');
 const DEVICES = Number(arg('devices', '200'));
-const INTERVALS = arg('interval-set', '30,10,5').split(',').map(Number);
+const INTERVALS = arg('interval-set', '').split(',').filter(Boolean).map(Number);
+// One rate per round is the acceptance shape: 30 s, then 10 s, then 5 s, each measured on its own,
+// because a mixed set cannot say which rate the server struggled at.
+const SINGLE = arg('interval', '');
+const RATE = SINGLE ? [Number(SINGLE)] : INTERVALS.length ? INTERVALS : [30];
+const MODE = arg('mode', 'per-frame');
+const RECONNECT = args.includes('--reconnect');
 const DURATION_S = Number(arg('duration', '120'));
 const LINK_DEADLINE_S = Number(arg('link-deadline', '300'));
 // A second run of the same size needs its own identifiers, or every create answers 'already exists'.
@@ -154,20 +160,55 @@ function frame(protocol, imei, at, shape) {
   }
 }
 
-/** One send on a fresh connection, the way a device reconnects. Resolves with how it ended. */
-const sendOnce = (port, buf) =>
+/**
+ * One connection, and what it cost to open.
+ *
+ * The connect time is part of the measurement: a fleet that connects and disconnects per frame puts
+ * 200 handshakes on the gateway every interval, and that cost is invisible in a row count.
+ */
+const connect = (port) =>
   new Promise((resolve) => {
     const started = Date.now();
-    const socket = net.connect({ host: 'traccar', port }, () => socket.write(buf));
-    socket.setTimeout(3000, () => socket.destroy());
-    socket.on('error', (err) => resolve({ outcome: 'error', code: err.code ?? err.message, ms: Date.now() - started }));
-    socket.on('close', () => resolve({ outcome: 'sent', ms: Date.now() - started }));
+    const socket = net.connect({ host: 'traccar', port });
+    const done = (result) => resolve(result);
+    socket.once('connect', () => done({ socket, connectMs: Date.now() - started }));
+    socket.once('error', (err) => done({ error: err.code ?? err.message, connectMs: Date.now() - started }));
+    socket.setTimeout(5000, () => socket.destroy());
     socket.resume();
   });
 
+/** Write one frame and wait for the first byte back, which is the acknowledgement when there is one. */
+const deliver = (socket, buf, waitMs = 3000) =>
+  new Promise((resolve) => {
+    const started = Date.now();
+    let settled = false;
+    const finish = (outcome, extra = {}) => {
+      if (settled) return;
+      settled = true;
+      socket.removeListener('data', onData);
+      socket.removeListener('error', onError);
+      socket.removeListener('close', onClose);
+      resolve({ outcome, ms: Date.now() - started, ...extra });
+    };
+    const onData = () => finish('sent', { ackMs: Date.now() - started });
+    const onError = (err) => finish('error', { code: err.code ?? err.message });
+    const onClose = () => finish('sent');
+    socket.once('data', onData);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+    socket.write(buf);
+    setTimeout(() => finish('sent'), waitMs);
+  });
+
 const shape = { lat: 31.2001, lon: 29.9187, speed: 44, heading: 132 };
+const percentile = (values, p) => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+};
 
 async function main() {
+  const phases = { startedAt: new Date().toISOString() };
   const login = await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD });
   if (login.status >= 400) throw new Error(`login failed: ${login.status}`);
 
@@ -182,10 +223,11 @@ async function main() {
       if (!vehicle.json?.id) throw new Error(`vehicle ${protocol} ${i}: ${vehicle.status}`);
       const device = await call('POST', '/devices', { imei, protocol, vehicleId: vehicle.json.id });
       if (!device.json?.id) throw new Error(`device ${imei}: ${device.status}`);
-      devices.push({ protocol, imei, deviceId: device.json.id, interval: INTERVALS[i % INTERVALS.length] });
+      devices.push({ protocol, imei, deviceId: device.json.id, interval: RATE[i % RATE.length] });
     }
   }
-  const registeredMs = Date.now() - registeredAt;
+  phases.registeredAt = new Date().toISOString();
+  phases.registeredMs = Date.now() - registeredAt;
 
   // 2. link: a device Traccar has not been told about cannot store anything, so the load waits for
   // every one of them to hold a Traccar id, and records when each one got it.
@@ -207,48 +249,123 @@ async function main() {
     }
     await new Promise((r) => setTimeout(r, 2000));
   }
-  const linkMs = Date.now() - linkStarted;
+  phases.linkedAt = new Date().toISOString();
+  phases.linkMs = Date.now() - linkStarted;
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, sent: 0, error: 0, pendingAtExit: 0, byCode: {} };
+  const stats = { attempted: 0, sent: 0, error: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
-  const tick = async (device) => {
+  const sockets = new Map();
+  const persistent = MODE === 'persistent';
+
+  if (persistent) {
+    // One connection per device, opened up front: the fleet shape a real deployment has.
+    const opened = await Promise.all(devices.map(async (device) => ({ device, result: await connect(PROTOCOLS[device.protocol].port) })));
+    for (const { device, result } of opened) {
+      if (result.socket) {
+        sockets.set(device.imei, result.socket);
+        stats.connectMs.push(result.connectMs);
+      } else {
+        stats.error += 1;
+        stats.byCode[result.error] = (stats.byCode[result.error] ?? 0) + 1;
+      }
+    }
+    phases.connectedAt = new Date().toISOString();
+  }
+
+  const tick = (device) => {
     const at = new Date();
     const buf = frame(device.protocol, device.imei, at, shape);
-    const key = `${device.imei}@${at.toISOString().slice(0, 19)}`;
+    const second = at.toISOString().slice(0, 19);
     stats.attempted += 1;
-    const promise = sendOnce(PROTOCOLS[device.protocol].port, buf).then((result) => {
-      ledger.get(device.imei).push({ second: at.toISOString().slice(0, 19), ...result, key });
+    const run = async () => {
+      let socket = sockets.get(device.imei);
+      if (!socket) {
+        const result = await connect(PROTOCOLS[device.protocol].port);
+        if (!result.socket) {
+          stats.error += 1;
+          stats.byCode[result.error] = (stats.byCode[result.error] ?? 0) + 1;
+          ledger.get(device.imei).push({ second, outcome: 'error', code: result.error });
+          return;
+        }
+        stats.connectMs.push(result.connectMs);
+        socket = result.socket;
+        if (persistent) sockets.set(device.imei, socket);
+      }
+      const result = await deliver(socket, buf);
+      if (!persistent) socket.destroy();
+      if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
       if (result.outcome === 'sent') stats.sent += 1;
       else {
         stats.error += 1;
         stats.byCode[result.code] = (stats.byCode[result.code] ?? 0) + 1;
       }
-      inflight.delete(promise);
-    });
+      ledger.get(device.imei).push({ second, outcome: result.outcome, ms: result.ms, ackMs: result.ackMs ?? null });
+    };
+    const promise = run().finally(() => inflight.delete(promise));
     inflight.add(promise);
   };
 
-  const timers = devices.map((device) => setInterval(() => void tick(device), device.interval * 1000));
-  const startedAt = new Date().toISOString();
+  const timers = devices.map((device) => setInterval(() => tick(device), device.interval * 1000));
+  phases.sendStartedAt = new Date().toISOString();
   await new Promise((r) => setTimeout(r, DURATION_S * 1000));
   timers.forEach(clearInterval);
   // Sends still on the wire when the run ends are counted, not silently dropped: that is the one gap
   // a total cannot show.
   stats.pendingAtExit = inflight.size;
   await Promise.all([...inflight].slice(0, 5000));
+  phases.sendEndedAt = new Date().toISOString();
+
+  // 4. mass reconnect: every socket dropped, then every device back at once with one frame each. A
+  // gateway that survives steady traffic and falls over when the fleet reconnects has not been tested.
+  let reconnect = null;
+  if (RECONNECT) {
+    for (const socket of sockets.values()) socket.destroy();
+    sockets.clear();
+    const started = Date.now();
+    const results = await Promise.all(
+      devices.map(async (device) => {
+        const opened = await connect(PROTOCOLS[device.protocol].port);
+        if (!opened.socket) return { ok: false, code: opened.error, connectMs: opened.connectMs };
+        const delivered = await deliver(opened.socket, frame(device.protocol, device.imei, new Date(), shape));
+        opened.socket.destroy();
+        return { ok: delivered.outcome === 'sent', connectMs: opened.connectMs, ms: delivered.ms };
+      }),
+    );
+    reconnect = {
+      devices: results.length,
+      connected: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      codes: results.reduce((acc, r) => (r.code ? { ...acc, [r.code]: (acc[r.code] ?? 0) + 1 } : acc), {}),
+      connectMsP50: percentile(results.map((r) => r.connectMs), 50),
+      connectMsP95: percentile(results.map((r) => r.connectMs), 95),
+      wallMs: Date.now() - started,
+    };
+    phases.reconnectAt = new Date().toISOString();
+  }
 
   const report = {
-    startedAt,
+    phases,
     durationSeconds: DURATION_S,
-    intervals: INTERVALS,
+    intervals: RATE,
+    mode: MODE,
     devices: devices.length,
-    registeredMs,
-    linkMs,
     linked: linkTimes.size,
     linkDeadlineSeconds: LINK_DEADLINE_S,
-    stats,
+    stats: {
+      ...stats,
+      connectMs: undefined,
+      ackMs: undefined,
+      connectMsP50: percentile(stats.connectMs, 50),
+      connectMsP95: percentile(stats.connectMs, 95),
+      connectMsP99: percentile(stats.connectMs, 99),
+      ackMsP50: percentile(stats.ackMs, 50),
+      ackMsP95: percentile(stats.ackMs, 95),
+      ackMsP99: percentile(stats.ackMs, 99),
+      ackSamples: stats.ackMs.length,
+    },
+    reconnect,
     perDevice: devices.map((device) => {
       const sends = ledger.get(device.imei);
       const seconds = new Set(sends.map((s) => s.second));
