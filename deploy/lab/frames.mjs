@@ -71,6 +71,26 @@ const crc16X25 = (buf) => {
   return (~crc) & 0xffff;
 };
 
+/**
+ * GPS103 (Coban), a text protocol. The fields are the official sample's order:
+ * `imei:<id>,<event>,<ddmmyyhhmmss>,,<F|L>,<hhmmss.mmm>,<A|V>,<lat ddmm.mmmmm>,<N|S>,<lon dddmm.mmmmm>,<E|W>,<knots>,<course>;`
+ */
+const gps103Frame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}.000`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    const minutes = (abs - degrees) * 60;
+    return `${String(degrees).padStart(degWidth, '0')}${minutes.toFixed(5).padStart(8, '0')}`;
+  };
+  // The frame carries knots; the product stores km/h.
+  const knots = (speed / 1.852).toFixed(2);
+  return `imei:${imei},tracker,${date},,F,${time},A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},` +
+    `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},${knots},${heading.toFixed(1)};`;
+};
+
 const crc16Ibm = (buf) => {
   let crc = 0;
   for (const byte of buf) {
@@ -144,6 +164,7 @@ const shape = {
 const out = {
   at: at.toISOString(),
   gl200: { imei: arg('imei', '351564056291499'), frame: GL200(arg('imei', '351564056291499'), at, shape) },
+  gps103: { imei: arg('gps103-imei', '869000000000777'), frame: gps103Frame(arg('gps103-imei', '869000000000777'), at, shape) },
   gt06: {
     imei: arg('gt06-imei', '864717003283581'),
     login: GT06_LOGIN.toString('base64'),
@@ -161,6 +182,7 @@ if (args.includes('--json')) {
 } else {
   console.log(`# at ${out.at}`);
   console.log(`gl200      ${out.gl200.frame}`);
+  console.log(`gps103     ${out.gps103.frame}`);
   console.log(`gt06       login ${out.gt06.login}  location ${out.gt06.location}`);
   console.log(`teltonika  login ${out.teltonika.login}  packet ${out.teltonika.packet}`);
 }
