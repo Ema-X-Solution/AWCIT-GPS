@@ -89,8 +89,15 @@ test('three batches in one directory, verified after each, with no invented prot
     assert.equal(verify.code, 0, verify.stderr);
   }
   const generated = config(out);
-  // Every protocol named exactly once, no `undefined` key, and nothing nobody asked for.
-  const wanted = ['gl200', 'gt06', 'teltonika', ...Object.keys(expected)].sort();
+  // Every protocol named exactly once, no `undefined` key, and nothing nobody asked for. The
+  // published directory is what the configuration has to keep, so the expectation is read from it
+  // rather than restated here: a list written by hand goes stale the moment a batch is published
+  // and then fails on a legitimate addition instead of on an invented protocol.
+  const publishedDir = path.join(repoRoot, 'packages/protocols/protocols');
+  const published = readdirSync(publishedDir)
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => JSON.parse(readFileSync(path.join(publishedDir, file), 'utf8')).id);
+  const wanted = [...new Set([...published, ...Object.keys(expected)])].sort();
   assert.deepEqual(Object.keys(generated.ports).sort(), wanted);
   assert.equal(Object.values(generated.ports).filter((p) => typeof p !== 'number').length, 0);
   for (const [id, port] of Object.entries(expected)) assert.equal(generated.ports[id], port);
