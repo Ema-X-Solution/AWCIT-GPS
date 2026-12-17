@@ -35,11 +35,12 @@ const gt06Frame = (at, { lat, lon, speed, heading }) => {
   const lonRaw = Math.round(Math.abs(lon) * 60 * 30000);
   // Bit 10 set means a positive latitude, bit 11 set a negative longitude, bit 12 a valid fix.
   const flags = (heading & 0x3ff) | (lat >= 0 ? 0x400 : 0) | (lon < 0 ? 0x800 : 0) | 0x1000;
-  const lbs = [0x08, 0x02, 0x5a, 0x01, 0x04, 0xd2, 0x00, 0xdd, 0xd5]; // length 8, one cell: mcc 602, mnc 1, lac 1234, cid 56789
+  // No length byte before the GPS block and none before the cell: Traccar's decoder calls
+  // decodeGps(..., hasLength=false) and decodeLbs(..., hasLength=false) for a 0x12 frame.
+  const lbs = [0x02, 0x5a, 0x01, 0x04, 0xd2, 0x00, 0xdd, 0xd5]; // one cell: mcc 602, mnc 1, lac 1234, cid 56789
   const body = [
     0x12,
     ...date,
-    0x01,
     9,
     (latRaw >>> 24) & 0xff, (latRaw >>> 16) & 0xff, (latRaw >>> 8) & 0xff, latRaw & 0xff,
     (lonRaw >>> 24) & 0xff, (lonRaw >>> 16) & 0xff, (lonRaw >>> 8) & 0xff, lonRaw & 0xff,
@@ -70,7 +71,7 @@ const put = (value, size) => {
   return b;
 };
 const teltonikaLogin = (imei) => Buffer.concat([Buffer.from([0, 15]), Buffer.from(imei, 'ascii')]);
-const teltonikaPacket = (at, { lat, lon, speed }) => {
+const teltonikaPacket = (at, { lat, lon, speed, heading }) => {
   const ts = Buffer.alloc(8);
   ts.writeBigUInt64BE(BigInt(at.getTime()));
   const coord = (v) => {
@@ -89,7 +90,7 @@ const teltonikaPacket = (at, { lat, lon, speed }) => {
     coord(lon),
     coord(lat),
     put(10, 2),
-    put(90, 2),
+    put(heading, 2),
     Buffer.from([9]),
     put(Math.round(speed), 2),
     put(0, 1),
