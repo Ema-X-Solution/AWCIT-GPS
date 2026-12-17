@@ -4,6 +4,7 @@ import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { TraccarClient } from './traccar-client';
 import { TraccarDirectory } from './traccar-directory';
+import { CapacityBand, capacityBand, capacityMessage } from './capacity';
 
 export interface LinkSummary {
   /** Devices that had no Traccar id when the run started (one batch at most). */
@@ -64,6 +65,8 @@ const BATCH = 100;
 @Injectable()
 export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(DeviceLinker.name);
+  /** The band reported last, so a warning is written when a line is crossed, not on every pass. */
+  private lastCapacityBand: CapacityBand | null = null;
   private readonly config: ForwardConfig = forwardConfig();
   private firstRun?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
@@ -241,6 +244,38 @@ export class DeviceLinker implements OnModuleInit, OnApplicationShutdown {
       return summary;
     } finally {
       this.running = false;
+      await this.reportCapacity();
     }
+  }
+
+  /**
+   * Say where the account stands against its device allowance, once per band.
+   *
+   * The allowance is what turns a working installation into a silently broken one: our API accepts a
+   * device, Traccar refuses it, and the operator sees a success. Warning at 80% and 90% is the only
+   * point where the fix is a decision rather than an incident. When the count cannot be read the band
+   * is `unknown` and nothing is claimed - on a Traccar build whose device list answers 400 this stays
+   * quiet rather than guessing.
+   */
+  private async reportCapacity(): Promise<void> {
+    const limit = this.config.traccarDeviceLimit;
+    if (limit <= 0) return;
+    let used: number;
+    try {
+      used = (await this.client.devices()).size;
+    } catch (err) {
+      if (this.lastCapacityBand !== 'unknown') {
+        this.lastCapacityBand = 'unknown';
+        this.log.warn(`Device allowance ${limit}: the device count could not be read (${(err as Error).message})`);
+      }
+      return;
+    }
+    const band = capacityBand(used, limit);
+    if (band === this.lastCapacityBand) return;
+    this.lastCapacityBand = band;
+    const message = capacityMessage(used, limit, band);
+    if (!message) return;
+    if (band === 'full') this.log.error(message);
+    else this.log.warn(message);
   }
 }
