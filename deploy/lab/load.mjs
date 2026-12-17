@@ -22,6 +22,7 @@
  * `traccar` resolve. Nothing here talks to production.
  */
 import net from 'node:net';
+import { createWriteStream } from 'node:fs';
 import fs from 'node:fs';
 import { connect, deliver, percentile } from './socket-probe.mjs';
 
@@ -88,6 +89,14 @@ const BASE = Number(arg('base', '0'));
 const EMAIL = arg('email', 'lab-admin@awcit.test');
 const PASSWORD = arg('password', 'lab-only-password');
 const REPORT = arg('report', '/tmp/load-report.json');
+// The per-frame ledger Amr asked for: one line per frame, so a round can be reconciled frame by frame
+// instead of subtracting one total from another. The identifiers that only the databases hold
+// (traccar_position_id, awcit position id, fingerprint) are filled in by the enrichment pass that
+// reads this file and the two databases; the tool itself never guesses them.
+const LEDGER_PATH = arg('ledger', '');
+const RUN_ID = arg('run-id', `run-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+const ledgerStream = LEDGER_PATH ? createWriteStream(LEDGER_PATH, { flags: 'w' }) : null;
+const frameSeq = new Map();
 const TRACCAR = arg('traccar', 'http://traccar:8082');
 const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-service-token-not-used-anywhere-else');
 
@@ -343,6 +352,22 @@ async function main() {
       else {
         stats.writeFailed += 1;
         stats.byCode[result.code] = (stats.byCode[result.code] ?? 0) + 1;
+      }
+      const seq = (frameSeq.get(device.imei) ?? 0) + 1;
+      frameSeq.set(device.imei, seq);
+      if (ledgerStream) {
+        ledgerStream.write(JSON.stringify({
+          runId: RUN_ID,
+          device: device.imei,
+          protocol: device.protocol,
+          seq,
+          second,
+          writtenAt: at.toISOString(),
+          outcome: result.outcome,
+          ms: result.ms,
+          ackMs: result.ackMs ?? null,
+          intervalS: device.interval,
+        }) + '\n');
       }
       ledger.get(device.imei).push({
         second,
