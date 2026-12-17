@@ -99,34 +99,17 @@ describe('accuracy tab settings reach the rules', () => {
     expect(runWith(parked, { movingByIgnition: true }).events).toEqual(['started']);
   });
 
-  test('a batch of duplicates does not change the trip a mixed batch produces', () => {
-    // A device that re-uploads its buffer sends the same records again, and the forward path hands the
-    // whole batch to the rules even when only one record is new (forward-ingest.service.ts:267 keeps
-    // the batch, :322 passes all of it). The average-speed window is updated for every record, before
-    // advanceTrip skips a duplicate time (vehicle-processor.service.ts:87, trip-tracker.ts:32), so the
-    // question is whether the duplicates can move a trip. Measured here: they do not.
-    const window = (speeds: number[]) => {
-      const w = speeds.slice(-3);
-      return w.reduce((a, b) => a + b, 0) / w.length;
-    };
-    const withAverage = (speeds: number[], duplicateEveryMoving: boolean) => {
-      const seen: number[] = [];
-      const points: Point[] = [];
-      for (const speed of speeds) {
-        const copies = duplicateEveryMoving && speed > 0 ? 99 : 1;
-        for (let i = 0; i < copies; i += 1) {
-          seen.push(speed);
-          points.push({ ...pt(points.length * 10, speed, 31.2 + points.length * 0.0005), avgSpeedKmh: window(seen) });
-        }
-      }
-      return points;
-    };
-    const speeds = [...Array.from({ length: 13 }, () => 60), ...Array.from({ length: 40 }, () => 0)];
-    const clean = run(withAverage(speeds, false));
-    const mixed = run(withAverage(speeds, true));
-    expect(clean.events).toEqual(['started', 'ended']);
-    expect(mixed.events).toEqual(clean.events);
-    expect(mixed.state.trip).toBeNull();
+  test('a duplicate instant is skipped, whatever the batch repeats', () => {
+    // The trip tracker's own guard: a record whose time is not later than the one before it adds
+    // nothing. This is the unit-level half; the half that used to be wrong - a duplicate weighing on
+    // the average-speed window before this guard ran - is proved against the real processor in
+    // duplicate-batch-trips.test.ts, where the failing case lives.
+    const moving = Array.from({ length: 13 }, (_, i) => ({ ...pt(i * 10, 40, 31.2 + i * 0.0005), avgSpeedKmh: 40 }));
+    const clean = run(moving);
+    const repeated = run([...moving.slice(0, 12), ...Array.from({ length: 99 }, () => ({ ...moving[12] }))]);
+    expect(clean.events).toEqual(['started']);
+    expect(repeated.events).toEqual(clean.events);
+    expect(repeated.state.trip!.startedAt).toBe(clean.state.trip!.startedAt);
   });
 
   test('validate by average speed: one 60 km/h reading does not start a trip', () => {

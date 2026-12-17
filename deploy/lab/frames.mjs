@@ -50,12 +50,26 @@ const gt06Frame = (at, { lat, lon, speed, heading }) => {
     0x00, 0x01,
   ];
   const length = body.length + 2; // protocol through checksum
-  const checksum = [...[length], ...body].reduce((a, b) => a + b, 0) & 0xffff;
-  return Buffer.from([0x78, 0x78, length, ...body, (checksum >>> 8) & 0xff, checksum & 0xff, 0x0d, 0x0a]);
+  // GT06 signs a frame with CRC-16/X25 over the length byte through the serial number - not the byte
+  // sum it is often described as. Traccar does not verify it on the way in, so a wrong checksum still
+  // decodes there and only a real device would reject it; the reference is the login frame in
+  // Traccar's own test, whose 3F04 this function reproduces.
+  const crc = crc16X25(Buffer.from([length, ...body]));
+  return Buffer.from([0x78, 0x78, length, ...body, (crc >>> 8) & 0xff, crc & 0xff, 0x0d, 0x0a]);
 };
 
 /** The official GT06 login frame from the same test; its terminal id is 864717003283581. */
 const GT06_LOGIN = Buffer.from('78780D01086471700328358100093F040D0A', 'hex');
+
+/** CRC-16/X25, the checksum a GT06 frame carries. */
+const crc16X25 = (buf) => {
+  let crc = 0xffff;
+  for (const byte of buf) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i += 1) crc = crc & 1 ? (crc >> 1) ^ 0x8408 : crc >> 1;
+  }
+  return (~crc) & 0xffff;
+};
 
 const crc16Ibm = (buf) => {
   let crc = 0;

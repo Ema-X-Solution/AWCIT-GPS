@@ -82,6 +82,14 @@ export class VehicleProcessor {
 
     for (const r of valid) {
       const ts = r.timestamp.getTime();
+      // A record whose time the trip tracker would skip is not a new reading, and it must not weigh on
+      // the average either. `advanceTrip` returns early for a repeated instant (trip-tracker.ts:32),
+      // but the average window is updated before that call - so a device that re-uploads its buffer
+      // used to change the average that decides whether the *next* record counts as movement. Measured
+      // on the real processor: five readings at 12 km/h, a stop, then 6, with the stop repeated once,
+      // opened no trip at all (the last average was 2 instead of 6). The duplicate is dropped here
+      // before it can be counted, and the trip tracker keeps its own guard for any other caller.
+      if (tripState.prev && ts <= tripState.prev.ts) continue;
       const point: Point = { ts, lat: r.latitude, lon: r.longitude, speedKmh: r.speedKmh,
         ignition: typeof r.attributes.ignition === 'boolean' ? r.attributes.ignition : null,
         avgSpeedKmh: this.averageSpeed(vehicleId, r.speedKmh) };
