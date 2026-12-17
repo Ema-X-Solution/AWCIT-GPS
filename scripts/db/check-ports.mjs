@@ -101,6 +101,13 @@ export function comparePorts(inventory, sources) {
         continue;
       }
       seen.add(row.protocol);
+      if (row.public !== true) {
+        // The other direction of the same rule: a protocol this deployment does not publish must not
+        // appear in a compose file at all. Publishing one by accident opens a port for a family nobody
+        // approved, and the manifest's `public: false` is the record of that decision.
+        problems.push(`${where} publishes ${row.protocol}, which this deployment does not declare public`);
+        continue;
+      }
       if (row.owner !== source.owner) {
         problems.push(`${where} publishes ${row.protocol}'s port, which belongs to ${row.owner}, not to this file`);
       }

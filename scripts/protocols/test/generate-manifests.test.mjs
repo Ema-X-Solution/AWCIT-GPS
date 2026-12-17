@@ -1,4 +1,4 @@
-// The generator, run the way a person runs it.
+// The generator, run the way a person runs it: a batch, a second batch, and the checks in between.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -26,34 +26,52 @@ const batch = (lines) => {
   return file;
 };
 
+const config = (dir) => JSON.parse(readFileSync(path.join(dir, 'deployment.generated.json'), 'utf8'));
+
 test('refuses to write drafts into the directory the package loads', () => {
-  // The loader reads every .json in that directory and refuses to build on an invalid one, so a draft
-  // there is a broken release, not a draft. Refused even when asked for explicitly.
   const result = run(['--batch', batch(['gps103']), '--out', 'packages/protocols/protocols']);
   assert.equal(result.code, 2);
   assert.match(result.stderr, /refusing to write drafts/);
 });
 
-test('writes a draft and the deployment configuration for a batch', () => {
+test('writes a draft and a deployment configuration that keeps what is already published', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
   const result = run(['--batch', batch(['gps103', 'tk103']), '--out', out]);
   assert.equal(result.code, 0, result.stderr);
-  assert.ok(existsSync(path.join(out, 'gps103.json')));
-  assert.ok(existsSync(path.join(out, 'tk103.json')));
 
   const draft = JSON.parse(readFileSync(path.join(out, 'gps103.json'), 'utf8'));
   assert.equal(draft.listenerPort, 5001);
   assert.equal(draft.decoder, 'traccar');
   assert.equal(draft.lifecycle, 'catalogued');
-  // The catalog says nothing about how a device names itself, so a draft must not claim it does.
   assert.equal('identifierType' in draft, false);
   assert.ok(draft._todo.some((line) => line.startsWith('identifierType')));
 
-  const config = JSON.parse(readFileSync(path.join(out, 'deployment.generated.json'), 'utf8'));
-  assert.deepEqual(config.ports, { gps103: 5001, tk103: 5002 });
-  assert.equal(config.deviceProbeHosts, 'gps103=traccar,tk103=traccar');
-  assert.equal(config.devicePublishedPorts, '5001,5002');
-  assert.equal(config.traccarEnabledProtocols, 'gps103:5001,tk103:5002');
+  // The configuration is the repository's, not the batch's: adding a protocol must not drop GT06 or
+  // Teltonika from the addresses and ports the deployment already uses.
+  const generated = config(out);
+  assert.equal(generated.ports.gt06, 5023);
+  assert.equal(generated.ports.teltonika, 5027);
+  assert.equal(generated.ports.gps103, 5001);
+  assert.match(generated.deviceProbeHosts, /gt06=traccar/);
+  assert.match(generated.deviceProbeHosts, /teltonika=ingest/);
+  assert.match(generated.deviceProbeHosts, /gps103=traccar/);
+  // A catalogued draft is not published: only what the manifests declare public is.
+  assert.equal(generated.devicePublishedPorts, '5023,5027');
+  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023');
+});
+
+test('a second batch does not erase the first', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103', 'tk103']), '--out', out]).code, 0);
+  assert.equal(run(['--batch', batch(['gl100', 't55']), '--out', out]).code, 0);
+
+  const generated = config(out);
+  for (const [id, port] of [['gps103', 5001], ['tk103', 5002], ['gl100', 5003], ['t55', 5005]]) {
+    assert.equal(generated.ports[id], port, `${id} survived both batches`);
+  }
+  assert.equal(generated.ports.gt06, 5023);
+  assert.equal(generated.ports.teltonika, 5027);
+  assert.equal(readdirSync(out).filter((f) => f.endsWith('.json')).length, 5); // four drafts + the config
 });
 
 test('never overwrites a draft a person is already filling in', () => {
@@ -75,29 +93,84 @@ test('a batch that names a protocol Traccar does not have is refused', () => {
   assert.deepEqual(readdirSync(out), []);
 });
 
-test('a protocol with no listener is a conflict, and the rest of the batch still gets written', () => {
-  // `orbcomm` is an outbound client: the catalog gives it port 0, so there is nothing to allocate and
-  // inventing a port would create a listener Traccar never opens.
+test('a protocol our own ingest decodes cannot go into Traccar s list', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  const result = run(['--batch', batch(['teltonika']), '--out', out]);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /decoded by our ingest/);
+});
+
+test('a conflict writes the sound drafts and no deployment configuration at all', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
   const result = run(['--batch', batch(['orbcomm', 'gps103']), '--out', out]);
   assert.equal(result.code, 1);
   assert.match(result.stderr, /does not listen/);
   assert.ok(existsSync(path.join(out, 'gps103.json')));
   assert.equal(existsSync(path.join(out, 'orbcomm.json')), false);
+  // A partial configuration would look like the deployment's full picture while missing a protocol.
+  assert.equal(existsSync(path.join(out, 'deployment.generated.json')), false);
 });
 
-test('a port reserved for another protocol is a conflict', () => {
-  // 5004 is reserved for GL200. A batch that named GL200 itself may claim it; anything else may not.
+test('the protocol a port is reserved for may claim it', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
-  const result = run(['--batch', batch(['gl200']), '--out', out]);
-  assert.equal(result.code, 0, result.stderr);
+  assert.equal(run(['--batch', batch(['gl200']), '--out', out]).code, 0);
   assert.equal(JSON.parse(readFileSync(path.join(out, 'gl200.json'), 'utf8')).listenerPort, 5004);
 });
 
-test('--verify reports the live directory as consistent', () => {
-  const result = run(['--batch', batch(['gps103']), '--verify']);
-  // gps103 is not a live manifest yet, so this is a finding - and a finding is a non-zero exit, which
-  // is the point: the batch is not in place until its manifests are.
+// --- --verify: each of the four values, changed on its own, has to be caught ----------------------
+const withConfig = (mutate) => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  const file = path.join(out, 'deployment.generated.json');
+  const generated = JSON.parse(readFileSync(file, 'utf8'));
+  mutate(generated);
+  writeFileSync(file, JSON.stringify(generated));
+  return run(['--batch', batch(['gps103']), '--out', out, '--verify', '--config', file]);
+};
+
+test('--verify passes on a configuration the generator just wrote', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  const result = run(['--batch', batch(['gps103']), '--out', out, '--verify', '--config', path.join(out, 'deployment.generated.json')]);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test('--verify catches a port that disagrees with the manifest', () => {
+  const result = withConfig((generated) => {
+    generated.ports.teltonika = 5999;
+  });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /gps103 is in the batch but has no manifest/);
+  assert.match(result.stderr, /teltonika: the configuration says port 5999/);
+});
+
+test('--verify catches a probe address that does not follow the decoder', () => {
+  const result = withConfig((generated) => {
+    generated.deviceProbeHosts = generated.deviceProbeHosts.replace('teltonika=ingest', 'teltonika=traccar');
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /teltonika: the configuration probes teltonika=traccar/);
+});
+
+test('--verify catches a public protocol missing from DEVICE_PUBLISHED_PORTS', () => {
+  const result = withConfig((generated) => {
+    generated.devicePublishedPorts = '5023';
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /teltonika: public, but 5027 is not in DEVICE_PUBLISHED_PORTS/);
+});
+
+test('--verify catches a served protocol missing from the Traccar list', () => {
+  const result = withConfig((generated) => {
+    generated.traccarEnabledProtocols = '';
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /gt06: served by Traccar on 5023/);
+});
+
+test('--verify catches a protocol that is not public but published anyway', () => {
+  const result = withConfig((generated) => {
+    generated.devicePublishedPorts = `${generated.devicePublishedPorts},5001`;
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /gps103: not public, but 5001 is in DEVICE_PUBLISHED_PORTS/);
 });
