@@ -49,6 +49,8 @@ if (outDir === liveDir || outDir.startsWith(liveDir + path.sep)) {
  * generated files are excluded by prefix, and any other file that is not a manifest - no id, no port -
  * stops the run instead of being half-read.
  */
+const CATALOG_IDS = new Set(TRACCAR_CATALOG.map((entry) => entry.id));
+
 const readManifests = (dir) => {
   if (!existsSync(dir)) return [];
   const manifests = [];
@@ -62,6 +64,17 @@ const readManifests = (dir) => {
     if (!parsed || typeof parsed.id !== 'string' || !parsed.id || !Number.isInteger(parsed.listenerPort)) {
       throw new Error(`${file} is neither a manifest nor a draft: it needs an id and a listenerPort`);
     }
+    // A port outside the range is not a port, and an id the catalog does not know is not a protocol:
+    // either would be carried into the configuration and only fail later, at a listener or a row.
+    if (parsed.listenerPort < 1 || parsed.listenerPort > 65535) {
+      throw new Error(`${file}: listenerPort ${parsed.listenerPort} is not a port`);
+    }
+    if (!CATALOG_IDS.has(parsed.id)) {
+      throw new Error(`${file}: "${parsed.id}" is not a protocol in the Traccar catalog`);
+    }
+    if (manifests.some((m) => m.id === parsed.id)) {
+      throw new Error(`${file}: ${parsed.id} is defined twice in this directory`);
+    }
     manifests.push(parsed);
   }
   return manifests;
@@ -74,7 +87,12 @@ const probeHostFor = (manifest) => (manifest.decoder === 'awcit-ingest' ? 'inges
  * The deployment configuration for everything this repository knows about, in the shape the deployment
  * reads it. Live manifests first, then drafts, then the batch under construction.
  */
-function buildDeployment(manifests, liveIds = new Set()) {
+function buildDeployment(manifests, liveIds) {
+  if (!liveIds || liveIds.size === 0) {
+    // The live set decides what production publishes. An empty one used to mean "treat everything as
+    // live", which would let a draft open a production port - the opposite of what this guard is for.
+    throw new Error('the live manifest set is empty: refusing to build a deployment configuration that cannot tell approved from proposed');
+  }
   const byId = new Map();
   for (const manifest of manifests) if (!byId.has(manifest.id)) byId.set(manifest.id, manifest);
   const all = [...byId.values()].sort((a, b) => a.listenerPort - b.listenerPort);
@@ -82,7 +100,7 @@ function buildDeployment(manifests, liveIds = new Set()) {
   // Publication and the production Traccar list are decisions about the live directory. A draft is a
   // proposal, and a draft someone edited to `public: true` by hand is still a proposal: it must not open
   // a production port or a production listener before it is reviewed and moved into the live directory.
-  const live = all.filter((m) => liveIds.size === 0 || liveIds.has(m.id));
+  const live = all.filter((m) => liveIds.has(m.id));
   const published = live.filter((m) => m.public === true);
   // Traccar is told about a protocol only when this deployment publishes it. `tested` is a statement
   // about proof, not about deployment: a protocol proven in the lab and not published must not open a

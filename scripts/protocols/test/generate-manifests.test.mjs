@@ -129,6 +129,33 @@ test('a file in the drafts directory that is not a manifest stops the run', () =
   assert.match(result.stderr, /neither a manifest nor a draft/);
 });
 
+test('a manifest with a port that is not a port, or a protocol the catalog does not know, stops the run', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+
+  const portFile = path.join(out, 'gps103.json');
+  const draft = JSON.parse(readFileSync(portFile, 'utf8'));
+  writeFileSync(portFile, JSON.stringify({ ...draft, listenerPort: 70000 }));
+  const badPort = run(['--batch', batch(['t55']), '--out', out]);
+  assert.equal(badPort.code, 1);
+  assert.match(badPort.stderr, /listenerPort 70000 is not a port/);
+
+  writeFileSync(portFile, JSON.stringify({ ...draft, id: 'not-a-protocol' }));
+  const badId = run(['--batch', batch(['t55']), '--out', out]);
+  assert.equal(badId.code, 1);
+  assert.match(badId.stderr, /not a protocol in the Traccar catalog/);
+});
+
+test('the same protocol defined twice in one directory stops the run', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  const draft = JSON.parse(readFileSync(path.join(out, 'gps103.json'), 'utf8'));
+  writeFileSync(path.join(out, 'gps103-copy.json'), JSON.stringify(draft));
+  const result = run(['--batch', batch(['t55']), '--out', out]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /gps103 is defined twice/);
+});
+
 test('never overwrites a draft a person is already filling in', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
   assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
