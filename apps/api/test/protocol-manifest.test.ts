@@ -41,13 +41,20 @@ describe('protocol manifests', () => {
 
   it('loads exactly the protocols this repository ships, with their files', () => {
     const manifests = protocolManifests();
-    // Three files, and the third is the one that proves the batch path: GL200 is tested in the lab,
-    // but its port is still not published and being present in a release still switches nothing on.
-    expect(manifests.map((m) => m.id).sort()).toEqual(['gl200', 'gt06', 'teltonika']);
+    // Three protocols proven in the lab, and the eight of the batch behind them: a manifest that is
+    // present is a definition, and being present switches nothing on - every one of the eight is
+    // catalogued, not public, and absent from what this deployment publishes.
+    expect(manifests.map((m) => m.id).sort()).toEqual([
+      'enfora', 'gl100', 'gl200', 'gps103', 'gt06', 'meiligao', 't55', 'teltonika', 'tk103', 'totem', 'xexun',
+    ]);
     const gl200 = manifests.find((m) => m.id === 'gl200')!;
     expect(gl200.listenerPort).toBe(5004);
     expect(gl200.lifecycle).toBe('tested');
     expect(gl200.public).toBe(false);
+    for (const id of ['enfora', 'gl100', 'gps103', 'meiligao', 't55', 'tk103', 'totem', 'xexun']) {
+      const draft = manifests.find((m) => m.id === id)!;
+      expect({ id, lifecycle: draft.lifecycle, public: draft.public }).toEqual({ id, lifecycle: 'catalogued', public: false });
+    }
     // The two promised ports are in the files, not in a component.
     expect(manifests.find((m) => m.id === 'teltonika')!.listenerPort).toBe(5027);
     expect(manifests.find((m) => m.id === 'gt06')!.listenerPort).toBe(5023);

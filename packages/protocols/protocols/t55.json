@@ -1,0 +1,12 @@
+{
+  "id": "t55",
+  "name": "T55 text trackers",
+  "manufacturer": "Various (T55 text format)",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5005,
+  "public": false,
+  "identifierType": "serial",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes the T55 text format on 5005 (catalog: tcp+udp). Identity: `$PSIWMDID,<id>*<checksum>` carries an alphanumeric device id (for example `6Q5161694402B133`), and that is the session identifier (T55ProtocolDecoder.java:241). The format is spoken by several vendors, so the manufacturer here is the format, not a brand. Catalogued, not enabled."
+}

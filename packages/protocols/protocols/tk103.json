@@ -1,0 +1,12 @@
+{
+  "id": "tk103",
+  "name": "Coban TK103",
+  "manufacturer": "Coban",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5002,
+  "public": false,
+  "identifierType": "serial",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes TK103 on 5002 (catalog: tcp+udp, text commands). Identity: the frame starts with the device id as digits (for example `(087075108195BP00HSOP55)`), and that string is the session identifier (Tk103ProtocolDecoder.java:224) - it is the device id the tracker is configured with, not a full IMEI, so this manifest names it a serial. Catalogued, not enabled."
+}

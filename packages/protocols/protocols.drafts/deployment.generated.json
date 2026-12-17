@@ -1,0 +1,19 @@
+{
+  "ports": {
+    "gps103": 5001,
+    "tk103": 5002,
+    "gl100": 5003,
+    "gl200": 5004,
+    "t55": 5005,
+    "xexun": 5006,
+    "totem": 5007,
+    "enfora": 5008,
+    "meiligao": 5009,
+    "gt06": 5023,
+    "teltonika": 5027
+  },
+  "deviceProbeHosts": "gps103=traccar,tk103=traccar,gl100=traccar,gl200=traccar,t55=traccar,xexun=traccar,totem=traccar,enfora=traccar,meiligao=traccar,gt06=traccar,teltonika=ingest",
+  "devicePublishedPorts": "5023,5027",
+  "traccarEnabledProtocols": "gt06:5023",
+  "traccarEnabledProtocolsForLab": "gps103:5001,tk103:5002,gl100:5003,gl200:5004,t55:5005,xexun:5006,totem:5007,enfora:5008,meiligao:5009,gt06:5023"
+}

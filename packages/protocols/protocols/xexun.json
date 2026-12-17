@@ -1,0 +1,12 @@
+{
+  "id": "xexun",
+  "name": "Xexun TK102",
+  "manufacturer": "Xexun",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5006,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes Xexun on 5006 (catalog: tcp only). Identity: the trailing `imei:<digits>` field of a GPRMC sentence (for example `...imei:353579010727036,`), which is the session identifier (XexunProtocolDecoder.java:120). Catalogued, not enabled."
+}
