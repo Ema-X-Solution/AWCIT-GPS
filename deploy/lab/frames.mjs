@@ -270,8 +270,14 @@ const enforaFrame = (imei, at, { lat, lon, speed, heading }) => {
     const degrees = Math.floor(abs);
     return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
   };
-  const payload = ` 8 ${imei} 13 $GPRMC,${time}.00,A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},` +
-    `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},0.0,0.0,${date},,,A*52\r\n`;
+  // The sample this builder started from carried 0.0,0.0 for speed and course, so a round could not
+  // tell "the decoder read the field" from "the field was zero". The sentence is built in full and
+  // its NMEA checksum recomputed, because a fixed checksum would be wrong the moment the body changes.
+  const sentence = `$GPRMC,${time}.00,A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},` +
+    `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},${(speed / 1.852).toFixed(1)},${heading.toFixed(1)},${date},,,A`;
+  const checksum = [...sentence.slice(1)].reduce((sum, ch) => sum ^ ch.charCodeAt(0), 0)
+    .toString(16).toUpperCase().padStart(2, '0');
+  const payload = ` 8 ${imei} 13 ${sentence}*${checksum}\r\n`;
   const length = payload.length + 2;
   return Buffer.concat([Buffer.from([(length >> 8) & 0xff, length & 0xff]), Buffer.from(payload, 'latin1')]);
 };
