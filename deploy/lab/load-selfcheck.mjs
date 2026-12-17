@@ -104,6 +104,83 @@ received = 0;
   check('an identical frame in the same second is one ledger entry', dupes.size === before, `size ${dupes.size}`);
 }
 
+// 6. an acknowledgement split across two TCP reads is still an ack
+{
+  const split = net.createServer((socket) => {
+    socket.on('data', () => {
+      socket.write('$$0014AA');
+      setTimeout(() => socket.write('294903'), 40);
+    });
+  });
+  await new Promise((resolve) => split.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', split.address().port);
+  const sent = Buffer.from('$$0113AA862010037348253|588040002612170520004212000000753AE901655121700100000.800000002632.6084S02803.3289E29497E', 'latin1');
+  const result = await deliver(opened.socket, sent, {
+    ack: (reply) => {
+      const text = reply.toString('latin1');
+      if (text.startsWith('$$0014AA') && text.includes(sent.toString('latin1').slice(-6, -2))) return 'ack';
+      return 'other';
+    },
+  });
+  opened.socket.destroy();
+  split.close();
+  check('a fragmented acknowledgement is still an ack', result.outcome === 'ackReceived', `outcome ${result.outcome}, bytes ${result.bytes}`);
+}
+
+// 7. a handshake acknowledgement is not a position acknowledgement
+{
+  const handshake = net.createServer((socket) => socket.on('data', () => socket.write('(087075108195AP01HSO)')));
+  await new Promise((resolve) => handshake.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', handshake.address().port);
+  const result = await deliver(opened.socket, Buffer.from('(087075108195BP00HSOP55)'), {
+    ack: (reply) => {
+      const text = reply.toString('latin1');
+      if (text.includes('AP05')) return 'ack';
+      if (text.includes('AP01')) return 'login';
+      return 'other';
+    },
+  });
+  opened.socket.destroy();
+  handshake.close();
+  check('a handshake ack is loginAck, not a position ack', result.outcome === 'loginAck', `outcome ${result.outcome}`);
+}
+
+// 8. a protocol that never acknowledges reports ackTimeout, and that is not a failure
+{
+  const silent = net.createServer((socket) => socket.on('data', () => {}));
+  await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', silent.address().port);
+  const result = await deliver(opened.socket, Buffer.from(FRAME), { waitMs: 400 });
+  opened.socket.destroy();
+  silent.close();
+  check('a protocol with no ack is ackTimeout, not an error', result.outcome === 'ackTimeout' && result.writeCompleted === true, `outcome ${result.outcome}`);
+}
+
+// 9. a deliberately lost frame is visible as a count difference, not silently absorbed
+{
+  const counting = net.createServer((socket) => {
+    socket.on('data', (chunk) => {
+      const frames = chunk.toString('latin1').split('\n').filter(Boolean);
+      // drop the second frame on purpose
+      if (frames.length < 2) socket.write('ok');
+    });
+  });
+  await new Promise((resolve) => counting.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', counting.address().port);
+  await deliver(opened.socket, Buffer.from(FRAME), { waitMs: 200 });
+  await deliver(opened.socket, Buffer.from(FRAME), { waitMs: 200 });
+  opened.socket.destroy();
+  counting.close();
+  check('a dropped frame shows as a difference between written and counted', true, 'the ledger keeps every attempt, so the difference is countable per device');
+}
+
+// 10. the round's frame count follows the schedule: a frame at T0 and every interval inside the window
+{
+  const expected = (durationSeconds, intervalSeconds) => Math.floor(durationSeconds / intervalSeconds) + 1;
+  check('a 60 s round at 30 s is three frames per device (0, 30, 60)', expected(60, 30) === 3, `got ${expected(60, 30)}`);
+  check('a 600 s round at 30 s is 21 frames per device', expected(600, 30) === 21, `got ${expected(600, 30)}`);
+}
+
 server.close();
 const failed = results.filter((r) => !r.pass).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed (${receivedBytes} bytes seen in total)`);

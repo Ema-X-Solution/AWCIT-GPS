@@ -26,158 +26,45 @@ import fs from 'node:fs';
 import { connect, deliver, percentile } from './socket-probe.mjs';
 
 /**
- * How each protocol acknowledges, so "bytes came back" is not read as "the gateway accepted it".
+ * How each protocol acknowledges a position, so "bytes came back" is not read as "the gateway took it".
  *
- * A text protocol that never replies is not a failure: gps103, gl100, gl200, t55 and xexun simply do
- * not answer a position. For those the outcome is `ackTimeout`, and delivery is judged by the stored
- * rows, not by the socket.
+ * The shapes are the decoders' own (Traccar 6.18.1):
+ *   - Tk103ProtocolDecoder answers a position command BP05 with `AP05` and a handshake BP00 with
+ *     `AP01HSO`, so a login ack is recognised and kept apart from a position ack;
+ *   - TotemProtocolDecoder answers a `$$0...` frame with `$$0014AA` + the frame's own last four
+ *     identifier characters + an XOR checksum, and any other frame with `ACK OK` - a matcher looking
+ *     for the word "ACK" rejects the first kind, which is the reply the lab actually receives;
+ *   - GT06 answers with a 0x7878 frame carrying the serial number of the message it received.
+ *
+ * A protocol that never acknowledges a position (gps103, gl100, gl200, t55, xexun, meiligao) has no
+ * matcher at all: its outcome is ackTimeout, which is expected, and delivery is judged by stored rows.
  */
 const ACK = {
-  tk103: (chunk) => chunk.toString('latin1').startsWith('(') && chunk.toString('latin1').includes('AP'),
-  totem: (chunk) => chunk.toString('latin1').includes('ACK'),
-  meiligao: (chunk) => chunk.length >= 2 && chunk[0] === 0x40 && chunk[1] === 0x40,
-  gt06: (chunk) => chunk.length >= 2 && chunk[0] === 0x78 && chunk[1] === 0x78,
-};
-
-const args = process.argv.slice(2);
-const arg = (name, fallback) => {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 ? args[i + 1] : fallback;
-};
-
-const API = arg('api', 'http://api:4000/api');
-const DEVICES = Number(arg('devices', '200'));
-const INTERVALS = arg('interval-set', '').split(',').filter(Boolean).map(Number);
-// One rate per round is the acceptance shape: 30 s, then 10 s, then 5 s, each measured on its own,
-// because a mixed set cannot say which rate the server struggled at.
-const SINGLE = arg('interval', '');
-const RATE = SINGLE ? [Number(SINGLE)] : INTERVALS.length ? INTERVALS : [30];
-const MODE = arg('mode', 'per-frame');
-const RECONNECT = args.includes('--reconnect');
-const DURATION_S = Number(arg('duration', '120'));
-const LINK_DEADLINE_S = Number(arg('link-deadline', '300'));
-// A second run of the same size needs its own identifiers, or every create answers 'already exists'.
-const BASE = Number(arg('base', '0'));
-const EMAIL = arg('email', 'lab-admin@awcit.test');
-const PASSWORD = arg('password', 'lab-only-password');
-const REPORT = arg('report', '/tmp/load-report.json');
-const TRACCAR = arg('traccar', 'http://traccar:8082');
-const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-service-token-not-used-anywhere-else');
-
-/** The eight gateway protocols of this batch, each with its own identity shape and port. */
-const PROTOCOLS = {
-  gps103: { port: 5001, imei: (i) => `86900000${String(10000 + BASE + i)}` },
-  // Twelve characters, always: Tk103ProtocolDecoder reads the device id as exactly twelve, so a
-  // thirteenth digit shifts every field after it and the frame decodes as nothing. The previous
-  // formula grew to thirteen once BASE + i crossed 9000, which is why one round in eight showed no
-  // rows for this protocol and looked like a protocol fault.
-  tk103: { port: 5002, imei: (i) => `0870${String(7500000 + BASE + i).padStart(8, '0')}` },
-  gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + BASE + i)}` },
-  t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + BASE + i)}` },
-  xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + BASE + i)}` },
-  totem: { port: 5007, imei: (i) => `86201003${String(1000000 + BASE + i)}` },
-  enfora: { port: 5008, imei: (i) => `12345678${String(1000000 + BASE + i)}` },
-  meiligao: { port: 5009, imei: (i) => `65789024${String(100000 + BASE + i)}` },
-};
-
-let cookie = '';
-async function call(method, path, body) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  for (const raw of res.headers.getSetCookie()) {
-    const [pair] = raw.split(';');
-    const [key, value] = pair.split('=');
-    if (key === 'awcit_session') cookie = cookie.replace(/awcit_session=[^;]*;?\s*/g, '') + `awcit_session=${value}; `;
-    if (key === 'awcit_role') cookie = cookie.replace(/awcit_role=[^;]*;?\s*/g, '') + `awcit_role=${value}`;
-  }
-  const text = await res.text();
-  try {
-    return { status: res.status, json: JSON.parse(text) };
-  } catch {
-    return { status: res.status, json: text };
-  }
-}
-
-const pad = (n, w = 2) => String(n).padStart(w, '0');
-const nmea = (body) => {
-  let sum = 0;
-  for (const ch of body) sum ^= ch.charCodeAt(0);
-  return sum.toString(16).toUpperCase().padStart(2, '0');
-};
-const dm = (value, degWidth) => {
-  const abs = Math.abs(value);
-  const degrees = Math.floor(abs);
-  return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
-};
-
-/**
- * One frame per protocol, stamped with the second it is sent in.
- *
- * The shapes are the ones `deploy/lab/frames.mjs` produces and the lab proved: five-character TK103
- * speed, T55's identity line before a dollar-prefixed GPRMC, Totem's sample with its stamp replaced
- * in place, Enfora's length prefix, and Meiligao in knots because its decoder does not convert.
- */
-function frame(protocol, imei, at, shape) {
-  const { lat, lon, speed, heading } = shape;
-  const hh = pad(at.getUTCHours());
-  const mm = pad(at.getUTCMinutes());
-  const ss = pad(at.getUTCSeconds());
-  const dd = pad(at.getUTCDate());
-  const mo = pad(at.getUTCMonth() + 1);
-  const yy = pad(at.getUTCFullYear() % 100);
-  const ymd = `${at.getUTCFullYear()}${mo}${dd}${hh}${mm}${ss}`;
-  const gBody = `GPRMC,${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${dd}${mo}${yy}`;
-  switch (protocol) {
-    case 'gps103':
-      return Buffer.from(
-        `imei:${imei},tracker,${yy}${mo}${dd}${hh}${mm}${ss},,F,${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(1)};`,
-        'ascii');
-    case 'tk103':
-      return Buffer.from(
-        `(${imei}BP05${yy}${mo}${dd}A${dm(lat, 2)}N${dm(lon, 3)}E${speed.toFixed(1).padStart(5, '0')}${hh}${mm}${ss}${heading.toFixed(2).padStart(6, '0')}000000000)`,
-        'ascii');
-    case 'gl100':
-      return Buffer.concat([
-        Buffer.from(`+RESP:GTRTL,${imei},1,0,0,0,${(speed / 1.852).toFixed(1)},${Math.round(heading)},20.0,1,${lon.toFixed(6)},${lat.toFixed(6)},${ymd},0639,0002,08DF,1F5E,00,095,0101050105,4470`, 'ascii'),
-        Buffer.from([0]),
-      ]);
-    case 't55':
-      return Buffer.from(`$PSIWMDID,${imei}*${nmea(`PSIWMDID,${imei}`)}\r\n$${gBody},,*${nmea(`${gBody},,`)}\r\n`, 'ascii');
-    case 'xexun':
-      return Buffer.from(`${gBody},00,0000.0,A*${nmea(`${gBody},00,0000.0,A`)},F,,imei:${imei},`, 'ascii');
-    case 'totem':
-      return Buffer.from(
-        '$$0113AA862010037348253|588040001901220851494212000000753AE901655121700100000.800000002632.6084S02803.3289E29497E'
-          .replace('862010037348253', imei)
-          .replace('190122', `${yy}${mo}${dd}`)
-          .replace('085149', `${hh}${mm}${ss}`),
-        'latin1');
-    case 'enfora': {
-      const payload = ` 8 ${imei} 13 $GPRMC,${hh}${mm}${ss}.00,A,${dm(lat, 2)},N,${dm(lon, 3)},E,0.0,0.0,${dd}${mo}${yy},,,A*52\r\n`;
-      const length = payload.length + 2;
-      return Buffer.concat([Buffer.from([(length >> 8) & 0xff, length & 0xff]), Buffer.from(payload, 'latin1')]);
+  tk103: (sent) => (reply) => {
+    const text = reply.toString('latin1');
+    if (!text.startsWith('(')) return 'other';
+    if (text.includes('AP05')) return 'ack';
+    if (text.includes('AP01')) return 'login';
+    return 'other';
+  },
+  totem: (sent) => (reply) => {
+    const text = reply.toString('latin1');
+    if (text.startsWith('$$0014AA')) {
+      const frame = sent.toString('latin1');
+      const identifier = frame.slice(-6, -2);
+      return text.includes(identifier) ? 'ack' : 'other';
     }
-    case 'meiligao': {
-      const id = Buffer.from(imei, 'hex');
-      const payload = Buffer.from(
-        `${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${dd}${mo}${yy},,*1C`,
-        'ascii');
-      const total = 2 + 2 + id.length + 2 + payload.length + 4;
-      return Buffer.concat([
-        Buffer.from([0x24, 0x24, (total >> 8) & 0xff, total & 0xff]),
-        id,
-        Buffer.from([0x99, 0x55]),
-        payload,
-        Buffer.from([0x00, 0x00, 0x0d, 0x0a]),
-      ]);
+    if (text.startsWith('ACK')) return 'ack';
+    return 'other';
+  },
+  gt06: (sent) => (reply) => {
+    if (reply.length >= 4 && reply[0] === 0x78 && reply[1] === 0x78) {
+      const serial = sent.length >= 12 ? sent.readUInt16BE(12) : null;
+      return serial !== null && reply.length >= 8 && reply.readUInt16BE(6) === serial ? 'ack' : 'other';
     }
-    default:
-      throw new Error(`no frame builder for ${protocol}`);
-  }
-}
+    return 'other';
+  },
+};
 
 const shape = { lat: 31.2001, lon: 29.9187, speed: 44, heading: 132 };
 
@@ -244,7 +131,9 @@ async function main() {
     }
     await new Promise((r) => setTimeout(r, 2000));
   }
-  if (linkTimes.size < devices.length && linkReadFailure && !args.includes('--allow-unlinked')) {
+  // Any unlinked device fails the round, whatever the reason: a round with 199 of 200 linked measures
+  // 199 devices and reports 200.
+  if (linkTimes.size < devices.length && !args.includes('--allow-unlinked')) {
     throw new Error(
       `linking could not be verified for ${devices.length - linkTimes.size} of ${devices.length} devices: ${linkReadFailure}. ` +
         'Pass --allow-unlinked only to measure registration, never to accept a load result.',
@@ -255,7 +144,7 @@ async function main() {
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, written: 0, ackReceived: 0, ackTimeout: 0, unexpectedReply: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
+  const stats = { attempted: 0, connectFailed: 0, writeCompleted: 0, ackReceived: 0, loginAck: 0, ackTimeout: 0, unexpectedReply: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
   const sockets = new Map();
   const persistent = MODE === 'persistent';
@@ -268,7 +157,7 @@ async function main() {
         sockets.set(device.imei, result.socket);
         stats.connectMs.push(result.connectMs);
       } else {
-        stats.error += 1;
+        stats.connectFailed += 1;
         stats.byCode[result.error] = (stats.byCode[result.error] ?? 0) + 1;
       }
     }
@@ -280,7 +169,6 @@ async function main() {
     const buf = frame(device.protocol, device.imei, at, shape);
     const second = at.toISOString().slice(0, 19);
     stats.attempted += 1;
-    stats.written += 1;
     const run = async () => {
       let socket = sockets.get(device.imei);
       // A persistent socket that has closed is reopened and counted as a reconnect, not written to.
@@ -292,7 +180,7 @@ async function main() {
       if (!socket) {
         const result = await connect('traccar', PROTOCOLS[device.protocol].port);
         if (!result.socket) {
-          stats.error += 1;
+          stats.connectFailed += 1;
           stats.byCode[result.error] = (stats.byCode[result.error] ?? 0) + 1;
           ledger.get(device.imei).push({ second, outcome: 'error', code: result.error });
           return;
@@ -301,10 +189,13 @@ async function main() {
         socket = result.socket;
         if (persistent) sockets.set(device.imei, socket);
       }
-      const result = await deliver(socket, buf, { ack: ACK[device.protocol] });
+      const matcher = ACK[device.protocol];
+      const result = await deliver(socket, buf, { ack: matcher ? matcher(buf) : undefined });
       if (!persistent) socket.destroy();
       if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
+      if (result.writeCompleted) stats.writeCompleted += 1;
       if (result.outcome === 'ackReceived') stats.ackReceived += 1;
+      else if (result.outcome === 'loginAck') stats.loginAck += 1;
       else if (result.outcome === 'bytesReceived' || result.outcome === 'unexpectedReply') stats.unexpectedReply += 1;
       else if (result.outcome === 'ackTimeout') stats.ackTimeout += 1;
       else if (result.outcome === 'socketClosed') stats.socketClosed += 1;
@@ -349,14 +240,20 @@ async function main() {
       devices.map(async (device) => {
         const opened = await connect('traccar', PROTOCOLS[device.protocol].port);
         if (!opened.socket) return { ok: false, code: opened.error, connectMs: opened.connectMs };
-        const delivered = await deliver(opened.socket, frame(device.protocol, device.imei, new Date(), shape));
+        const payload = frame(device.protocol, device.imei, new Date(), shape);
+        const matcher = ACK[device.protocol];
+        const delivered = await deliver(opened.socket, payload, { ack: matcher ? matcher(payload) : undefined });
         opened.socket.destroy();
-        return { ok: delivered.outcome === 'sent', connectMs: opened.connectMs, ms: delivered.ms };
+        // A reconnect is a success when the connection opened and the frame was written; an ack is a
+        // separate fact and is counted separately.
+        return { ok: Boolean(delivered.writeCompleted), outcome: delivered.outcome, connectMs: opened.connectMs, ms: delivered.ms };
       }),
     );
     reconnect = {
       devices: results.length,
-      connected: results.filter((r) => r.ok).length,
+      connected: results.filter((r) => r.connectMs !== undefined && !r.code).length,
+      written: results.filter((r) => r.ok).length,
+      acked: results.filter((r) => r.outcome === 'ackReceived').length,
       failed: results.filter((r) => !r.ok).length,
       codes: results.reduce((acc, r) => (r.code ? { ...acc, [r.code]: (acc[r.code] ?? 0) + 1 } : acc), {}),
       connectMsP50: percentile(results.map((r) => r.connectMs), 50),
@@ -399,6 +296,7 @@ async function main() {
         linkedAfterMs: linkTimes.get(device.imei) ?? null,
         attempts: sends.length,
         ackReceived: sends.filter((s) => s.outcome === 'ackReceived').length,
+        loginAck: sends.filter((s) => s.outcome === 'loginAck').length,
         unexpectedReply: sends.filter((s) => s.outcome === 'unexpectedReply' || s.outcome === 'bytesReceived').length,
         ackTimeout: sends.filter((s) => s.outcome === 'ackTimeout').length,
         socketClosed: sends.filter((s) => s.outcome === 'socketClosed').length,
