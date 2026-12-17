@@ -66,6 +66,140 @@ const ACK = {
   },
 };
 
+const API = arg('api', 'http://api:4000/api');
+const DEVICES = Number(arg('devices', '200'));
+const INTERVALS = arg('interval-set', '').split(',').filter(Boolean).map(Number);
+// One rate per round is the acceptance shape: 30 s, then 10 s, then 5 s, each measured on its own,
+// because a mixed set cannot say which rate the server struggled at.
+const SINGLE = arg('interval', '');
+const RATE = SINGLE ? [Number(SINGLE)] : INTERVALS.length ? INTERVALS : [30];
+const MODE = arg('mode', 'per-frame');
+const RECONNECT = args.includes('--reconnect');
+const DURATION_S = Number(arg('duration', '120'));
+const LINK_DEADLINE_S = Number(arg('link-deadline', '300'));
+// A second run of the same size needs its own identifiers, or every create answers 'already exists'.
+const BASE = Number(arg('base', '0'));
+const EMAIL = arg('email', 'lab-admin@awcit.test');
+const PASSWORD = arg('password', 'lab-only-password');
+const REPORT = arg('report', '/tmp/load-report.json');
+const TRACCAR = arg('traccar', 'http://traccar:8082');
+const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-service-token-not-used-anywhere-else');
+
+/** The eight gateway protocols of this batch, each with its own identity shape and port. */
+const PROTOCOLS = {
+  gps103: { port: 5001, imei: (i) => `86900000${String(10000 + BASE + i)}` },
+  // Twelve characters, always: Tk103ProtocolDecoder reads the device id as exactly twelve, so a
+  // thirteenth digit shifts every field after it and the frame decodes as nothing. The previous
+  // formula grew to thirteen once BASE + i crossed 9000, which is why one round in eight showed no
+  // rows for this protocol and looked like a protocol fault.
+  tk103: { port: 5002, imei: (i) => `0870${String(7500000 + BASE + i).padStart(8, '0')}` },
+  gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + BASE + i)}` },
+  t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + BASE + i)}` },
+  xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + BASE + i)}` },
+  totem: { port: 5007, imei: (i) => `86201003${String(1000000 + BASE + i)}` },
+  enfora: { port: 5008, imei: (i) => `12345678${String(1000000 + BASE + i)}` },
+  meiligao: { port: 5009, imei: (i) => `65789024${String(100000 + BASE + i)}` },
+};
+
+let cookie = '';
+async function call(method, path, body) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  for (const raw of res.headers.getSetCookie()) {
+    const [pair] = raw.split(';');
+    const [key, value] = pair.split('=');
+    if (key === 'awcit_session') cookie = cookie.replace(/awcit_session=[^;]*;?\s*/g, '') + `awcit_session=${value}; `;
+    if (key === 'awcit_role') cookie = cookie.replace(/awcit_role=[^;]*;?\s*/g, '') + `awcit_role=${value}`;
+  }
+  const text = await res.text();
+  try {
+    return { status: res.status, json: JSON.parse(text) };
+  } catch {
+    return { status: res.status, json: text };
+  }
+}
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const nmea = (body) => {
+  let sum = 0;
+  for (const ch of body) sum ^= ch.charCodeAt(0);
+  return sum.toString(16).toUpperCase().padStart(2, '0');
+};
+const dm = (value, degWidth) => {
+  const abs = Math.abs(value);
+  const degrees = Math.floor(abs);
+  return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+};
+
+/**
+ * One frame per protocol, stamped with the second it is sent in.
+ *
+ * The shapes are the ones `deploy/lab/frames.mjs` produces and the lab proved: five-character TK103
+ * speed, T55's identity line before a dollar-prefixed GPRMC, Totem's sample with its stamp replaced
+ * in place, Enfora's length prefix, and Meiligao in knots because its decoder does not convert.
+ */
+function frame(protocol, imei, at, shape) {
+  const { lat, lon, speed, heading } = shape;
+  const hh = pad(at.getUTCHours());
+  const mm = pad(at.getUTCMinutes());
+  const ss = pad(at.getUTCSeconds());
+  const dd = pad(at.getUTCDate());
+  const mo = pad(at.getUTCMonth() + 1);
+  const yy = pad(at.getUTCFullYear() % 100);
+  const ymd = `${at.getUTCFullYear()}${mo}${dd}${hh}${mm}${ss}`;
+  const gBody = `GPRMC,${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${dd}${mo}${yy}`;
+  switch (protocol) {
+    case 'gps103':
+      return Buffer.from(
+        `imei:${imei},tracker,${yy}${mo}${dd}${hh}${mm}${ss},,F,${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(1)};`,
+        'ascii');
+    case 'tk103':
+      return Buffer.from(
+        `(${imei}BP05${yy}${mo}${dd}A${dm(lat, 2)}N${dm(lon, 3)}E${speed.toFixed(1).padStart(5, '0')}${hh}${mm}${ss}${heading.toFixed(2).padStart(6, '0')}000000000)`,
+        'ascii');
+    case 'gl100':
+      return Buffer.concat([
+        Buffer.from(`+RESP:GTRTL,${imei},1,0,0,0,${(speed / 1.852).toFixed(1)},${Math.round(heading)},20.0,1,${lon.toFixed(6)},${lat.toFixed(6)},${ymd},0639,0002,08DF,1F5E,00,095,0101050105,4470`, 'ascii'),
+        Buffer.from([0]),
+      ]);
+    case 't55':
+      return Buffer.from(`$PSIWMDID,${imei}*${nmea(`PSIWMDID,${imei}`)}\r\n$${gBody},,*${nmea(`${gBody},,`)}\r\n`, 'ascii');
+    case 'xexun':
+      return Buffer.from(`${gBody},00,0000.0,A*${nmea(`${gBody},00,0000.0,A`)},F,,imei:${imei},`, 'ascii');
+    case 'totem':
+      return Buffer.from(
+        '$$0113AA862010037348253|588040001901220851494212000000753AE901655121700100000.800000002632.6084S02803.3289E29497E'
+          .replace('862010037348253', imei)
+          .replace('190122', `${yy}${mo}${dd}`)
+          .replace('085149', `${hh}${mm}${ss}`),
+        'latin1');
+    case 'enfora': {
+      const payload = ` 8 ${imei} 13 $GPRMC,${hh}${mm}${ss}.00,A,${dm(lat, 2)},N,${dm(lon, 3)},E,0.0,0.0,${dd}${mo}${yy},,,A*52\r\n`;
+      const length = payload.length + 2;
+      return Buffer.concat([Buffer.from([(length >> 8) & 0xff, length & 0xff]), Buffer.from(payload, 'latin1')]);
+    }
+    case 'meiligao': {
+      const id = Buffer.from(imei, 'hex');
+      const payload = Buffer.from(
+        `${hh}${mm}${ss}.000,A,${dm(lat, 2)},N,${dm(lon, 3)},E,${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${dd}${mo}${yy},,*1C`,
+        'ascii');
+      const total = 2 + 2 + id.length + 2 + payload.length + 4;
+      return Buffer.concat([
+        Buffer.from([0x24, 0x24, (total >> 8) & 0xff, total & 0xff]),
+        id,
+        Buffer.from([0x99, 0x55]),
+        payload,
+        Buffer.from([0x00, 0x00, 0x0d, 0x0a]),
+      ]);
+    }
+    default:
+      throw new Error(`no frame builder for ${protocol}`);
+  }
+}
+
 const shape = { lat: 31.2001, lon: 29.9187, speed: 44, heading: 132 };
 
 async function main() {
