@@ -1,0 +1,12 @@
+{
+  "id": "gl200",
+  "name": "Queclink GL200",
+  "manufacturer": "Queclink",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5004,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes GL200 on 5004 (catalog: tcp+udp, commands positionSingle/engineStop/engineResume/deviceIdentification/rebootDevice). Catalogued, not enabled: the port is not published by this deployment and the lab proof is what moves it to tested. The identifier rule is IMEI as the GL200 login frame carries it, which the lab run has to confirm against the decoded record before this leaves catalogued."
+}

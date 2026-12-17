@@ -29,10 +29,12 @@ source by `scripts/db/import-traccar-catalog.mjs`):
 
 Two facts decide the shape of the work:
 
-- **Traccar 6 opens every protocol's port by default (5001-5269).** `deploy/traccar/traccar-init.mjs`
-  switches all of them off except GT06 on 5023, and the Traccar container publishes only 5023. So
-  enabling a protocol is not a Traccar setting alone: it is a published host port, a Traccar server row
-  for that port, a manifest, a projected `protocols` row, and an entry in `DEVICE_PUBLISHED_PORTS`.
+- **Traccar 6 opens every protocol's port by default (5001-5269).** `deploy/traccar/init-protocols.mjs`
+  switches all of them off except the ones named in `TRACCAR_ENABLED_PROTOCOLS` (`gt06:5023` on the
+  server, a list like `gt06:5023,gl200:5004` in the lab), and the Traccar container publishes only the
+  ports that list names. So enabling a protocol is not a Traccar setting alone: it is a published host
+  port, a Traccar server row for that port, a manifest, a projected `protocols` row, an entry in
+  `DEVICE_PUBLISHED_PORTS`, and an entry in `DEVICE_PROBE_HOSTS`.
 - **No two protocols share a default port.** A batch therefore needs no negotiation, only allocation
   inside a reserved band and a check that the band is still free.
 
@@ -41,6 +43,10 @@ Two facts decide the shape of the work:
 `scripts/protocols/generate-manifests.mjs --batch <file> --out packages/protocols/protocols/`
 
 Input: a batch file listing protocol ids, plus optional per-protocol overrides a person supplies.
+Output: **drafts only**, in `packages/protocols/protocols.drafts/`. The package's loader reads every
+`.json` in `packages/protocols/protocols/` and refuses to build on an invalid one, so a half-filled
+manifest in the live directory would break the release instead of waiting for a person. Moving a draft
+into the live directory is the human step, and the manifest is checked again there.
 
 For each id it emits a manifest from the catalog, filling only what the catalog proves:
 
@@ -51,6 +57,7 @@ For each id it emits a manifest from the catalog, filling only what the catalog 
 | `route` | `gateway` (follows from the decoder) | yes |
 | `listenerPort` | allocated by the port allocator (§3) | yes |
 | `public` | batch policy: `true` only for a port the deployment publishes | yes |
+| `DEVICE_PROBE_HOSTS` entry | `id=traccar` for a gateway protocol, `id=ingest` for one of ours | yes |
 | `lifecycle` | `catalogued` | yes |
 | `identifierType` | `imei` for a batch declared `imei`, else left out | per batch |
 | `manufacturer`, `name` | not in Traccar's source | **no** |
@@ -85,12 +92,16 @@ Rules, in order:
 4. A port outside the band, or one that another service on the host listens on, is a conflict.
 5. `5004` is reserved for GL200 in the lab. On production it stays unallocated until it is approved.
 
-The allocator's output feeds three places, generated rather than hand-edited:
+The allocator's output feeds four places, generated rather than hand-edited:
 
 - the manifests' `listenerPort`;
-- `deploy/traccar/ports.generated.json`, read by `traccar-init.mjs` (which Traccar server rows to
-  enable) and by the compose file's published ports for the batch;
-- the deployment's `DEVICE_PUBLISHED_PORTS` value for that batch.
+- `deploy/traccar/ports.generated.json`, read by `init-protocols.mjs` through
+  `TRACCAR_ENABLED_PROTOCOLS` (which Traccar server rows to enable) and by the compose file's published
+  ports for the batch;
+- the deployment's `DEVICE_PUBLISHED_PORTS` value for that batch;
+- the deployment's `DEVICE_PROBE_HOSTS`, one `id=host` entry per protocol. Without it the API has no
+  address to measure and refuses activation as unconfigured, which is why it is generated with the port
+  and not left to whoever writes the compose file.
 
 The check runs in three places so a conflict cannot reach production: the generator (before writing),
 `sync-protocols.mjs` (before projecting), and the api's readiness path (a port that is not published is
@@ -130,14 +141,19 @@ deployment (`evidence.kind: physical`), which is the only thing that makes a pro
 
 | Bucket | Count | What it needs before it can be in a batch |
 | --- | --- | --- |
-| TCP listener, unique default port, IMEI identity | 244 (upper bound; see below) | manifest + allocation + the contract suite |
+| TCP listener, unique default port (remaining) | 244 | manifest + allocation + the contract suite |
+| of those, also speak HTTP | 23 | same, once an HTTP-facing listener is decided |
+| plain TCP/UDP families for the classic batches | 221 | manifest + allocation + the contract suite |
 | UDP only (no TCP listener) | 22 | a UDP listener story: the host publishes TCP today, and `ListenerProbe` is a TCP connect, so `listenerHealthy` cannot be measured for these |
 | Outbound only | 1 (`orbcomm`) | not device-facing: nothing to activate |
 | Non-IMEI identity (serial or ICCID) | to be measured per batch | an identity decision per protocol, since `devices.imei` is the pairing key today |
 
-The 244 is an upper bound: it includes protocols whose devices identify by serial or ICCID, which the
-first batch avoids rather than guesses. Each batch file names its protocols, and the generator reports
-which of them the batch cannot cover, with the reason.
+The 221 is the initial figure for the classic batches, before the identity check. It is not a promise:
+the catalog proves the port, the transports and the command types, and it says **nothing** about how a
+device of the protocol identifies itself. A protocol whose devices identify by serial or ICCID cannot
+use `devices.imei` as its pairing key, and the generator therefore marks `identifierType` as a `_todo`
+in every draft rather than asserting `imei`. Nothing leaves `catalogued` until the identifier rule is
+proven against a decoded record, which the lab run does for GL200 first.
 
 ## 6. GL200 first (the lab proof)
 
@@ -147,10 +163,16 @@ Branch `feat/gl200-protocol-batch`, isolated lab, real Traccar, no production ac
    `identifierType: imei`, lifecycle `catalogued` until the lab proves it, then `tested` with
    `evidence.kind: simulator`.
 2. Lab compose (`deploy/lab/`): a real `traccar/traccar:6.18.1` on the lab's own network with its own
-   database, publishing `127.0.0.1:25004:5004` only, plus the init script enabling exactly `gl200` on
-   5004. The lab's forward endpoint is the only path into our ingest.
-3. The contract suite runs with `frames: fixtures/gl200.jsonl` (recorded or synthesised Queclink
-   frames) and asserts the same seven checks every protocol will assert.
+   database, publishing `127.0.0.1:25004:5004` only, and `init-protocols.mjs` started with
+   `TRACCAR_ENABLED_PROTOCOLS=gt06:5023,gl200:5004`. The lab's forward endpoint is the only path into
+   our ingest.
+3. The contract suite runs unchanged (`apps/ingest/test/gl200-contract.e2e.test.ts`), and on top of it
+   the lab drives **real decoded data through the real gateway**: Queclink frames from a capture or a
+   simulator that speaks the same protocol, connected to Traccar on 5004, through the forward path into
+   our ingest. The lab checks, in order: the connection is accepted and decoded by Traccar, the position
+   appears in our tables, the replay pass finds nothing missing, a second identical frame writes no
+   second row, and the sweep recovers a gap while the protocol is switched off and resumes when it is
+   switched back on. That is the only path to `tested`, and `verified` still needs a physical device.
 4. Exit criteria: a GL200 device (simulated bytes in the lab) appears through the forward path, its
    positions are stored with receipts, the sweep recovers a gap, suspension defers, and activation is
    refused while the listener is down. Nothing on production changes: 5027 and 5023 untouched, 5004 not
@@ -178,11 +200,11 @@ allocation table; it does not read eight copies of the same test.
 | --- | --- |
 | Manifest skeleton from the catalog | automatic |
 | Port allocation and conflict check | automatic |
-| `traccar-init` list and compose port block for a batch | automatic (generated) |
+| `init-protocols` list, compose port block and `DEVICE_PROBE_HOSTS` for a batch | automatic (generated) |
 | Projection into `protocols` (all `suspended`) | automatic (`sync-protocols`) |
 | Contract suite per protocol | automatic |
 | Manufacturer, display name, model list | **manual** (not in Traccar's source) |
-| Identity rule when it is not an IMEI | **manual** decision |
+| Identity rule, proven against a decoded record | **manual** decision, then checked by the contract and the lab |
 | Evidence: simulator, capture or physical | **manual**, recorded per protocol |
 | Approving a batch and its port band | **manual** (you) |
 | Opening a port on production, switching a protocol on | **manual** (operator action, audited) |

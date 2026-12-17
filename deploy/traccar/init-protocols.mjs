@@ -14,8 +14,31 @@ const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
 // Which protocol this deployment serves, and on which port. On the server that is GT06 on 5023 and
 // nothing else. Teltonika stays with our own ingest and is switched off here unless a local test asks
 // for it explicitly.
-const enabledProtocol = process.env.TRACCAR_ENABLED_PROTOCOL ?? 'gt06';
-const enabledPort = Number(process.env.TRACCAR_ENABLED_PORT ?? 5023);
+// A list, not one protocol: `TRACCAR_ENABLED_PROTOCOLS=gt06:5023,gl200:5004`. Every entry is opened on
+// its own port with the TCP transport, and every protocol not named here is switched off - including
+// Teltonika, which on this deployment belongs to our own ingest. The single-protocol variables are
+// still read so an existing compose file keeps working, but a list wins when both are set.
+const parseEnabled = () => {
+  const raw = (process.env.TRACCAR_ENABLED_PROTOCOLS ?? '').trim();
+  const entries = raw
+    ? raw.split(',').map((pair) => {
+        const [id, port] = pair.split(':').map((part) => part.trim());
+        return { protocol: id, port: Number(port) };
+      })
+    : [{ protocol: process.env.TRACCAR_ENABLED_PROTOCOL ?? 'gt06', port: Number(process.env.TRACCAR_ENABLED_PORT ?? 5023) }];
+  for (const entry of entries) {
+    if (!entry.protocol || !Number.isInteger(entry.port) || entry.port < 1 || entry.port > 65535) {
+      throw new Error(`TRACCAR_ENABLED_PROTOCOLS has an entry that is not protocol:port: ${raw || '(unset)'}`);
+    }
+  }
+  const seen = new Set();
+  for (const entry of entries) {
+    if (seen.has(entry.port)) throw new Error(`two protocols are asked for port ${entry.port}`);
+    seen.add(entry.port);
+  }
+  return entries;
+};
+const enabled = parseEnabled();
 const enableTeltonika = process.env.TRACCAR_ENABLE_TELTONIKA === 'true';
 const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5028);
 
@@ -65,12 +88,15 @@ async function main() {
   const list = await fetch(`${base}/api/protocols`, { headers: { cookie: session } });
   const protocols = await list.json();
   let disabled = 0;
-  let enabled = 0;
+  let enabledCount = 0;
+  const wanted = new Map(enabled.map((entry) => [entry.protocol, entry.port]));
+  const found = new Set();
   for (const protocol of protocols) {
-    const isEnabled = protocol.protocol === enabledProtocol;
+    const isEnabled = wanted.has(protocol.protocol);
+    if (isEnabled) found.add(protocol.protocol);
     const isTeltonika = protocol.protocol === 'teltonika';
     const transport = isEnabled ? 'TCP' : isTeltonika && enableTeltonika ? 'ALL' : 'DISABLED';
-    const port = isEnabled ? enabledPort : isTeltonika ? teltonikaPort : protocol.port;
+    const port = isEnabled ? wanted.get(protocol.protocol) : isTeltonika ? teltonikaPort : protocol.port;
     const body = { ...protocol, port, transport };
     if (protocol.transport === transport && protocol.port === port) continue;
     const res = await fetch(`${base}/api/protocols/${protocol.id}`, {
@@ -79,10 +105,14 @@ async function main() {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`could not update ${protocol.protocol}: HTTP ${res.status}`);
-    if (isEnabled) enabled++;
+    if (isEnabled) enabledCount++;
     else disabled++;
   }
-  console.log(`${enabledProtocol} on port ${enabledPort}, ${disabled} protocol(s) disabled, teltonika ${enableTeltonika ? `on ${teltonikaPort} for local testing` : 'disabled'}`);
+  // A name that Traccar does not have would otherwise look like a success: nothing matched, nothing
+  // was enabled, and the batch's port would stay closed with no error on our side.
+  const missing = [...wanted.keys()].filter((id) => !found.has(id));
+  if (missing.length > 0) throw new Error(`Traccar has no protocol named: ${missing.join(', ')}`);
+  console.log(`${enabled.map((e) => `${e.protocol} on ${e.port}`).join(', ')}, ${disabled} protocol(s) disabled, teltonika ${enableTeltonika ? `on ${teltonikaPort} for local testing` : 'disabled'}`);
   // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
   // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
   console.log('listeners are re-created by Traccar itself; no restart needed');
