@@ -71,7 +71,10 @@ test('a second batch does not erase the first', () => {
   }
   assert.equal(generated.ports.gt06, 5023);
   assert.equal(generated.ports.teltonika, 5027);
-  assert.equal(readdirSync(out).filter((f) => f.endsWith('.json')).length, 5); // four drafts + the config
+  // four drafts, the configuration, and the previous configuration kept as history
+  assert.equal(readdirSync(out).filter((f) => f.endsWith('.json') && !f.startsWith('deployment.')).length, 4);
+  assert.ok(existsSync(path.join(out, 'deployment.generated.json')));
+  assert.ok(existsSync(path.join(out, 'deployment.generated.previous.json')));
 });
 
 test('never overwrites a draft a person is already filling in', () => {
@@ -125,14 +128,61 @@ const withConfig = (mutate) => {
   const generated = JSON.parse(readFileSync(file, 'utf8'));
   mutate(generated);
   writeFileSync(file, JSON.stringify(generated));
-  return run(['--batch', batch(['gps103']), '--out', out, '--verify', '--config', file]);
+  return run(['--verify', '--config', file]);
 };
 
 test('--verify passes on a configuration the generator just wrote', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
   assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
-  const result = run(['--batch', batch(['gps103']), '--out', out, '--verify', '--config', path.join(out, 'deployment.generated.json')]);
+  const result = run(['--verify', '--config', path.join(out, 'deployment.generated.json')]);
   assert.equal(result.code, 0, result.stderr);
+});
+
+test('a configuration from an earlier run is marked superseded, not left looking current', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  // A failed batch must not leave the previous file readable as this run's result.
+  assert.equal(run(['--batch', batch(['orbcomm']), '--out', out]).code, 1);
+  const config = JSON.parse(readFileSync(path.join(out, 'deployment.generated.json'), 'utf8'));
+  assert.equal(config.superseded, true);
+  assert.ok(existsSync(path.join(out, 'deployment.generated.previous.json')));
+  const verify = run(['--verify', '--config', path.join(out, 'deployment.generated.json')]);
+  assert.equal(verify.code, 2);
+  assert.match(verify.stderr, /superseded/);
+});
+
+test('--verify refuses an extra published port nobody asked for', () => {
+  const result = withConfig((generated) => {
+    generated.devicePublishedPorts = `${generated.devicePublishedPorts},5999`;
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /5999 is in the configuration and no public manifest asks for it/);
+});
+
+test('--verify refuses a protocol in the probe addresses that no manifest names', () => {
+  const result = withConfig((generated) => {
+    generated.deviceProbeHosts = `${generated.deviceProbeHosts},ghost=traccar`;
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /ghost is in the configuration and no manifest asks for it/);
+});
+
+test('--verify refuses a protocol named twice with different addresses', () => {
+  const result = withConfig((generated) => {
+    generated.deviceProbeHosts = `${generated.deviceProbeHosts},gt06=ingest`;
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /gt06 appears twice/);
+});
+
+test('--verify refuses a lab-only protocol in the production Traccar list', () => {
+  // `gl200` is catalogued and not public: naming it here would open a listener inside the production
+  // gateway for a protocol this deployment does not publish.
+  const result = withConfig((generated) => {
+    generated.traccarEnabledProtocols = `${generated.traccarEnabledProtocols},gl200:5004`;
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /gl200 is in the configuration and no manifest asks for it/);
 });
 
 test('--verify catches a port that disagrees with the manifest', () => {
@@ -140,7 +190,7 @@ test('--verify catches a port that disagrees with the manifest', () => {
     generated.ports.teltonika = 5999;
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /teltonika: the configuration says port 5999/);
+  assert.match(result.stderr, /ports: teltonika is 5999 in the configuration, expected 5027/);
 });
 
 test('--verify catches a probe address that does not follow the decoder', () => {
@@ -148,7 +198,7 @@ test('--verify catches a probe address that does not follow the decoder', () => 
     generated.deviceProbeHosts = generated.deviceProbeHosts.replace('teltonika=ingest', 'teltonika=traccar');
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /teltonika: the configuration probes teltonika=traccar/);
+  assert.match(result.stderr, /DEVICE_PROBE_HOSTS: teltonika is traccar in the configuration, expected ingest/);
 });
 
 test('--verify catches a public protocol missing from DEVICE_PUBLISHED_PORTS', () => {
@@ -156,7 +206,7 @@ test('--verify catches a public protocol missing from DEVICE_PUBLISHED_PORTS', (
     generated.devicePublishedPorts = '5023';
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /teltonika: public, but 5027 is not in DEVICE_PUBLISHED_PORTS/);
+  assert.match(result.stderr, /DEVICE_PUBLISHED_PORTS: 5027 is missing from the configuration/);
 });
 
 test('--verify catches a served protocol missing from the Traccar list', () => {
@@ -164,7 +214,7 @@ test('--verify catches a served protocol missing from the Traccar list', () => {
     generated.traccarEnabledProtocols = '';
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /gt06: served by Traccar on 5023/);
+  assert.match(result.stderr, /TRACCAR_ENABLED_PROTOCOLS: gt06 is missing from the configuration/);
 });
 
 test('--verify catches a protocol that is not public but published anyway', () => {
@@ -172,5 +222,5 @@ test('--verify catches a protocol that is not public but published anyway', () =
     generated.devicePublishedPorts = `${generated.devicePublishedPorts},5001`;
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /gps103: not public, but 5001 is in DEVICE_PUBLISHED_PORTS/);
+  assert.match(result.stderr, /DEVICE_PUBLISHED_PORTS: 5001 is in the configuration and no public manifest asks for it/);
 });

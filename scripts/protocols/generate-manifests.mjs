@@ -16,7 +16,7 @@
 // never removes the ones already published, because the two mistakes that would cause - switching GT06
 // off in Traccar, and dropping Teltonika from the readiness addresses - are outages, not typos.
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -62,10 +62,11 @@ function buildDeployment(manifests) {
   const all = [...byId.values()].sort((a, b) => a.listenerPort - b.listenerPort);
 
   const published = all.filter((m) => m.public === true);
-  // Traccar is told about the protocols this deployment actually serves through the gateway and has
-  // moved past `catalogued`. A catalogued draft is not enabled on production; the lab list below is
-  // what the lab starts with.
-  const served = all.filter((m) => m.decoder === 'traccar' && m.lifecycle !== 'catalogued');
+  // Traccar is told about a protocol only when this deployment publishes it. `tested` is a statement
+  // about proof, not about deployment: a protocol proven in the lab and not published must not open a
+  // listener inside the production gateway, which is what naming it here would do. The lab list below
+  // is where a protocol that is not published belongs.
+  const served = all.filter((m) => m.decoder === 'traccar' && m.public === true && m.lifecycle !== 'catalogued');
   const labServed = all.filter((m) => m.decoder === 'traccar');
 
   return {
@@ -77,58 +78,83 @@ function buildDeployment(manifests) {
   };
 }
 
-// --- --verify: the four values against the manifests and the compose files ------------------------
+// --- --verify: the expected configuration against the one on disk, in both directions ------------
 if (verify) {
   const configPath = path.resolve(repoRoot, value('--config') ?? path.join(outDir, 'deployment.generated.json'));
   if (!existsSync(configPath)) {
     console.error(`no deployment configuration at ${path.relative(repoRoot, configPath)}`);
     process.exit(2);
   }
-  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  const actual = JSON.parse(readFileSync(configPath, 'utf8'));
+  if (actual.superseded) {
+    console.error('this configuration was superseded by a later run; it is not a result to check');
+    process.exit(2);
+  }
   // The configuration covers the live directory and the drafts waiting to move into it, which is what
-  // the generator builds it from. Comparing against the live directory alone would report every pending
-  // draft as drift.
-  const manifests = [...readManifests(liveDir), ...readManifests(outDir)];
+  // the generator builds it from. The expected value is derived here, from the manifests alone, and then
+  // compared with the file: a missing entry, an extra one and a duplicate are all findings, which a
+  // one-directional check cannot see.
+  // The drafts that belong to this configuration sit next to it.
+  const draftsDir = path.dirname(configPath);
+  const manifests = [...readManifests(liveDir), ...readManifests(draftsDir)];
+  const expected = buildDeployment(manifests);
   const problems = [];
 
-  const ports = new Map();
-  for (const manifest of manifests) {
-    const other = ports.get(manifest.listenerPort);
-    if (other) problems.push(`port ${manifest.listenerPort} is claimed by both ${other} and ${manifest.id}`);
-    ports.set(manifest.listenerPort, manifest.id);
+  const compareMap = (label, want, got) => {
+    for (const [key, value] of Object.entries(want)) {
+      if (got[key] === undefined) problems.push(`${label}: ${key} is missing from the configuration`);
+      else if (got[key] !== value) problems.push(`${label}: ${key} is ${got[key]} in the configuration, expected ${value}`);
+    }
+    for (const key of Object.keys(got)) {
+      if (want[key] === undefined) problems.push(`${label}: ${key} is in the configuration and no manifest asks for it`);
+    }
+  };
+  compareMap('ports', expected.ports, actual.ports ?? {});
 
-    if (config.ports?.[manifest.id] !== manifest.listenerPort) {
-      problems.push(`${manifest.id}: the configuration says port ${config.ports?.[manifest.id]}, the manifest says ${manifest.listenerPort}`);
+  const comparePairs = (label, wantText, gotText, separator = '=') => {
+    const parse = (text) => {
+      const map = new Map();
+      for (const pair of (text ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+        const [id, target] = pair.split(separator).map((part) => part.trim());
+        if (!id || !target) { problems.push(`${label}: "${pair}" is not id${separator}target`); continue; }
+        if (map.has(id)) problems.push(`${label}: ${id} appears twice`);
+        map.set(id, target);
+      }
+      return map;
+    };
+    const want = parse(wantText);
+    const got = parse(gotText);
+    for (const [id, target] of want) {
+      if (!got.has(id)) problems.push(`${label}: ${id} is missing from the configuration`);
+      else if (got.get(id) !== target) problems.push(`${label}: ${id} is ${got.get(id)} in the configuration, expected ${target}`);
     }
-    const expectedHost = probeHostFor(manifest);
-    const probe = (config.deviceProbeHosts ?? '').split(',').find((pair) => pair.startsWith(`${manifest.id}=`));
-    if (!probe) problems.push(`${manifest.id}: no DEVICE_PROBE_HOSTS entry, so activation would be refused as unconfigured`);
-    else if (probe !== `${manifest.id}=${expectedHost}`) {
-      problems.push(`${manifest.id}: the configuration probes ${probe}, but its decoder is ${manifest.decoder}, so the address is ${expectedHost}`);
+    for (const id of got.keys()) {
+      if (!want.has(id)) problems.push(`${label}: ${id} is in the configuration and no manifest asks for it`);
     }
+  };
+  comparePairs('DEVICE_PROBE_HOSTS', expected.deviceProbeHosts, actual.deviceProbeHosts);
 
-    const publishedPorts = new Set((config.devicePublishedPorts ?? '').split(',').map((p) => p.trim()).filter(Boolean));
-    if (manifest.public === true && !publishedPorts.has(String(manifest.listenerPort))) {
-      problems.push(`${manifest.id}: public, but ${manifest.listenerPort} is not in DEVICE_PUBLISHED_PORTS, so activation would be refused`);
-    }
-    if (manifest.public !== true && publishedPorts.has(String(manifest.listenerPort))) {
-      problems.push(`${manifest.id}: not public, but ${manifest.listenerPort} is in DEVICE_PUBLISHED_PORTS`);
-    }
-
-    const enabled = new Set((config.traccarEnabledProtocols ?? '').split(',').map((p) => p.trim()).filter(Boolean));
-    const wantsTraccar = manifest.decoder === 'traccar' && manifest.lifecycle !== 'catalogued' && manifest.public === true;
-    if (wantsTraccar && !enabled.has(`${manifest.id}:${manifest.listenerPort}`)) {
-      problems.push(`${manifest.id}: served by Traccar on ${manifest.listenerPort}, but TRACCAR_ENABLED_PROTOCOLS does not name it`);
-    }
-    if (manifest.decoder !== 'traccar' && enabled.has(`${manifest.id}:${manifest.listenerPort}`)) {
-      problems.push(`${manifest.id}: decoded by ${manifest.decoder}, and it must not be in Traccar's list`);
-    }
+  const comparePorts = (label, wantText, gotText) => {
+    const parse = (text) => {
+      const list = (text ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+      const duplicates = list.filter((p, i) => list.indexOf(p) !== i);
+      for (const port of duplicates) problems.push(`${label}: ${port} appears twice`);
+      return new Set(list);
+    };
+    const want = parse(wantText);
+    const got = parse(gotText);
+    for (const port of want) if (!got.has(port)) problems.push(`${label}: ${port} is missing from the configuration`);
+    for (const port of got) if (!want.has(port)) problems.push(`${label}: ${port} is in the configuration and no public manifest asks for it`);
+  };
+  comparePorts('DEVICE_PUBLISHED_PORTS', expected.devicePublishedPorts, actual.devicePublishedPorts);
+  comparePairs('TRACCAR_ENABLED_PROTOCOLS', expected.traccarEnabledProtocols, actual.traccarEnabledProtocols, ':');
+  if (actual.traccarEnabledProtocolsForLab !== undefined) {
+    comparePairs('TRACCAR_ENABLED_PROTOCOLS (lab)', expected.traccarEnabledProtocolsForLab, actual.traccarEnabledProtocolsForLab, ':');
   }
-  for (const id of Object.keys(config.ports ?? {})) {
-    if (!manifests.some((m) => m.id === id)) problems.push(`${id}: the configuration names a protocol with no manifest`);
-  }
+
   for (const problem of problems) console.error(`drift: ${problem}`);
-  console.log(`${manifests.length} live manifest(s), ${problems.length} problem(s)`);
+  const live = readManifests(liveDir);
+  console.log(`${manifests.length} manifest(s) (${manifests.filter((m) => !live.some((l) => l.id === m.id)).length} draft), ${problems.length} problem(s)`);
   process.exit(problems.length > 0 ? 1 : 0);
 }
 
@@ -162,7 +188,13 @@ if (direct.length > 0) {
   process.exit(2);
 }
 
-const taken = PROTOCOLS.filter((entry) => entry.enabled).map((entry) => ({ protocol: entry.id, port: entry.listener.port }));
+// Ports already spoken for: every enabled protocol in the registry, and every draft already written -
+// a draft whose port was edited by hand is still a claim, and a new batch must not take it.
+const existing = [...readManifests(liveDir), ...readManifests(outDir)];
+const taken = [
+  ...PROTOCOLS.filter((entry) => entry.enabled).map((entry) => ({ protocol: entry.id, port: entry.listener.port })),
+  ...existing.map((manifest) => ({ protocol: manifest.id, port: manifest.listenerPort })),
+];
 const { ports, conflicts } = allocatePorts(
   ids.map((id) => ({ id, preferred: catalog.get(id).port })),
   { taken, reserved: DEFAULT_RESERVED_PORTS, band: DEFAULT_BAND },
@@ -207,6 +239,15 @@ if (check) {
 }
 
 mkdirSync(outDir, { recursive: true });
+// Whatever is on disk from an earlier run is about to stop being the current result. It is renamed, not
+// deleted, so a failed batch leaves the previous picture readable as what it is - and nothing reads the
+// old name as this run's output.
+const configPath = path.join(outDir, 'deployment.generated.json');
+if (existsSync(configPath)) {
+  renameSync(configPath, path.join(outDir, 'deployment.generated.previous.json'));
+  writeFileSync(configPath, JSON.stringify({ superseded: true, reason: 'a later batch run started; the previous result is deployment.generated.previous.json' }, null, 2) + '\n');
+  console.log('the previous configuration was moved to deployment.generated.previous.json');
+}
 let written = 0;
 for (const draft of drafts) {
   if (conflicts.some((c) => c.id === draft.id)) continue;
