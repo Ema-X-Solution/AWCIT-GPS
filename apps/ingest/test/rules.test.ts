@@ -99,6 +99,36 @@ describe('accuracy tab settings reach the rules', () => {
     expect(runWith(parked, { movingByIgnition: true }).events).toEqual(['started']);
   });
 
+  test('a batch of duplicates does not change the trip a mixed batch produces', () => {
+    // A device that re-uploads its buffer sends the same records again, and the forward path hands the
+    // whole batch to the rules even when only one record is new (forward-ingest.service.ts:267 keeps
+    // the batch, :322 passes all of it). The average-speed window is updated for every record, before
+    // advanceTrip skips a duplicate time (vehicle-processor.service.ts:87, trip-tracker.ts:32), so the
+    // question is whether the duplicates can move a trip. Measured here: they do not.
+    const window = (speeds: number[]) => {
+      const w = speeds.slice(-3);
+      return w.reduce((a, b) => a + b, 0) / w.length;
+    };
+    const withAverage = (speeds: number[], duplicateEveryMoving: boolean) => {
+      const seen: number[] = [];
+      const points: Point[] = [];
+      for (const speed of speeds) {
+        const copies = duplicateEveryMoving && speed > 0 ? 99 : 1;
+        for (let i = 0; i < copies; i += 1) {
+          seen.push(speed);
+          points.push({ ...pt(points.length * 10, speed, 31.2 + points.length * 0.0005), avgSpeedKmh: window(seen) });
+        }
+      }
+      return points;
+    };
+    const speeds = [...Array.from({ length: 13 }, () => 60), ...Array.from({ length: 40 }, () => 0)];
+    const clean = run(withAverage(speeds, false));
+    const mixed = run(withAverage(speeds, true));
+    expect(clean.events).toEqual(['started', 'ended']);
+    expect(mixed.events).toEqual(clean.events);
+    expect(mixed.state.trip).toBeNull();
+  });
+
   test('validate by average speed: one 60 km/h reading does not start a trip', () => {
     const noisy = Array.from({ length: 13 }, (_, i) => ({ ...pt(i * 10, 60, 31.2 + i * 0.0005), avgSpeedKmh: 2 }));
     expect(run(noisy).events).toEqual(['started']);
