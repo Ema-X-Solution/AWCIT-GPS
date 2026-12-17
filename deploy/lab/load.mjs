@@ -190,14 +190,16 @@ const deliver = (socket, buf, waitMs = 3000) =>
       socket.removeListener('close', onClose);
       resolve({ outcome, ms: Date.now() - started, ...extra });
     };
-    const onData = () => finish('sent', { ackMs: Date.now() - started });
+    // 'no-ack' is its own outcome. A write that produced no answer is not a delivery: the gateway
+    // may have refused it, and calling it "sent" is how a loss hides inside a success count.
+    const onData = () => finish('acked', { ackMs: Date.now() - started });
     const onError = (err) => finish('error', { code: err.code ?? err.message });
-    const onClose = () => finish('sent');
+    const onClose = () => finish('no-ack', { closedMs: Date.now() - started });
     socket.once('data', onData);
     socket.once('error', onError);
     socket.once('close', onClose);
     socket.write(buf);
-    setTimeout(() => finish('sent'), waitMs);
+    setTimeout(() => finish('no-ack'), waitMs);
   });
 
 const shape = { lat: 31.2001, lon: 29.9187, speed: 44, heading: 132 };
@@ -275,7 +277,7 @@ async function main() {
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, sent: 0, error: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
+  const stats = { attempted: 0, written: 0, acked: 0, noAck: 0, error: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
   const sockets = new Map();
   const persistent = MODE === 'persistent';
@@ -300,6 +302,7 @@ async function main() {
     const buf = frame(device.protocol, device.imei, at, shape);
     const second = at.toISOString().slice(0, 19);
     stats.attempted += 1;
+    stats.written += 1;
     const run = async () => {
       let socket = sockets.get(device.imei);
       if (!socket) {
@@ -317,12 +320,19 @@ async function main() {
       const result = await deliver(socket, buf);
       if (!persistent) socket.destroy();
       if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
-      if (result.outcome === 'sent') stats.sent += 1;
+      if (result.outcome === 'acked') stats.acked += 1;
+      else if (result.outcome === 'no-ack') stats.noAck += 1;
       else {
         stats.error += 1;
         stats.byCode[result.code] = (stats.byCode[result.code] ?? 0) + 1;
       }
-      ledger.get(device.imei).push({ second, outcome: result.outcome, ms: result.ms, ackMs: result.ackMs ?? null });
+      ledger.get(device.imei).push({
+        second,
+        writtenAt: at.toISOString(),
+        outcome: result.outcome,
+        ms: result.ms,
+        ackMs: result.ackMs ?? null,
+      });
     };
     const promise = run().finally(() => inflight.delete(promise));
     inflight.add(promise);
@@ -397,8 +407,9 @@ async function main() {
         interval: device.interval,
         linkedAfterMs: linkTimes.get(device.imei) ?? null,
         attempts: sends.length,
-        sent: sends.filter((s) => s.outcome === 'sent').length,
-        errors: sends.filter((s) => s.outcome !== 'sent').length,
+        acked: sends.filter((s) => s.outcome === 'acked').length,
+        noAck: sends.filter((s) => s.outcome === 'no-ack').length,
+        errors: sends.filter((s) => s.outcome === 'error').length,
         distinctSeconds: seconds.size,
       };
     }),
