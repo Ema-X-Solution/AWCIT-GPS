@@ -76,9 +76,16 @@ services:
       FORWARD_PORT: "5030"
       FORWARD_HOST: 0.0.0.0
       REPLAY_ENABLED: "1"
-      REPLAY_READER: "api"
+      # The production shape: the replay job reads Traccar's own table through a read-only account, so
+      # a fix in that reader is exercised here and not only in production. The API reader filters by
+      # fixTime and was the reason a late frame needed a service token at all.
+      REPLAY_READER: "sql"
+      TRACCAR_REPLAY_DB_URL: postgresql://replay_ro:lab-only-password@traccar-db:5432/traccar
       REPLAY_INTERVAL_SECONDS: "3600"
-      LINKING_ENABLED: "0"
+      # Both on, as production runs them: a device registered through the product must be registered in
+      # Traccar before it reports, and a record whose protocol contradicts its device is refused.
+      LINKING_ENABLED: "1"
+      ROUTE_ENFORCEMENT: "1"
     depends_on: { seed: { condition: service_completed_successfully } }
 
   api:

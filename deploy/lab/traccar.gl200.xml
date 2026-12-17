@@ -30,7 +30,9 @@
     <entry key='forward.type'>json</entry>
     <entry key='forward.url'>http://ingest:5030/ingest/forward</entry>
     <entry key='forward.header'>x-awcit-forward-secret: lab-forward-secret-not-used-anywhere-else</entry>
-    <entry key='forward.retry.enable'>true</entry>
+    <!-- Off on purpose: a retry would hide a forward failure behind a second attempt and make the
+         replay-recovery test prove nothing. Production keeps retries on; this file is a test rig. -->
+    <entry key='forward.retry.enable'>false</entry>
     <entry key='forward.retry.delay'>5000</entry>
     <entry key='forward.retry.count'>3</entry>
     <entry key='forward.retry.limit'>100</entry>
