@@ -81,6 +81,11 @@ services:
       # fixTime and was the reason a late frame needed a service token at all.
       REPLAY_READER: "sql"
       TRACCAR_REPLAY_DB_URL: postgresql://replay_ro:lab-only-password@traccar-db:5432/traccar
+      # The linker's own account: it reads `SELECT id, uniqueid FROM tc_devices` and nothing else.
+      # Without this the linker reports `directoryUnavailable`, creates nothing and retries, which
+      # looks like "linking does not work" when it is only the credential that is missing. The lab
+      # grants one read-only role both reads, because both are the same read-only account shape.
+      TRACCAR_DB_URL: postgresql://replay_ro:lab-only-password@traccar-db:5432/traccar
       REPLAY_INTERVAL_SECONDS: "3600"
       # Both on, as production runs them: a device registered through the product must be registered in
       # Traccar before it reports, and a record whose protocol contradicts its device is refused.
