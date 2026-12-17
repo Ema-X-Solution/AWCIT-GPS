@@ -25,6 +25,12 @@ import net from 'node:net';
 import fs from 'node:fs';
 import { connect, deliver, percentile } from './socket-probe.mjs';
 
+const args = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
+
 /**
  * How each protocol acknowledges a position, so "bytes came back" is not read as "the gateway took it".
  *
