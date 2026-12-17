@@ -53,7 +53,11 @@ const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-ser
 /** The eight gateway protocols of this batch, each with its own identity shape and port. */
 const PROTOCOLS = {
   gps103: { port: 5001, imei: (i) => `86900000${String(10000 + BASE + i)}` },
-  tk103: { port: 5002, imei: (i) => `08707510${String(1000 + BASE + i)}` },
+  // Twelve characters, always: Tk103ProtocolDecoder reads the device id as exactly twelve, so a
+  // thirteenth digit shifts every field after it and the frame decodes as nothing. The previous
+  // formula grew to thirteen once BASE + i crossed 9000, which is why one round in eight showed no
+  // rows for this protocol and looked like a protocol fault.
+  tk103: { port: 5002, imei: (i) => `0870${String(7500000 + BASE + i).padStart(8, '0')}` },
   gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + BASE + i)}` },
   t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + BASE + i)}` },
   xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + BASE + i)}` },
