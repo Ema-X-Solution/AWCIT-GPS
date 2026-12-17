@@ -8,6 +8,7 @@ import { RawPackets } from '../persistence/raw-packet.service';
 import { VehicleState } from '../persistence/vehicle-state.service';
 import { sanitizeRecords } from './record-guard';
 import { routeAllows, routeEnforcementEnabled } from '../forward/routing';
+import { ProtocolStatus } from '../persistence/protocol-status.service';
 
 export interface HandlerResult {
   /** Bytes to send back to the device, if any. */
@@ -27,6 +28,7 @@ export class FrameHandler {
     private readonly notifier: Notifier,
     private readonly raw: RawPackets,
     private readonly processor: VehicleProcessor,
+    private readonly protocols: ProtocolStatus,
   ) {}
 
   async handle(frame: ParsedFrame, device: KnownDevice | undefined, imei: string | null): Promise<HandlerResult> {
@@ -47,6 +49,13 @@ export class FrameHandler {
           this.log.warn(`Rejected ${frame.imei} on the direct listener: its route is ${known.route}`);
           return { reply: frame.ack(false), close: true };
         }
+        // The operator's switch, read fresh at login: a protocol that is switched off does not accept
+        // new sessions, and the device is told so rather than left to retry against a silent socket.
+        const permission = await this.protocols.isActive(known.protocol, { fresh: true });
+        if (!permission.active) {
+          this.log.warn(`Rejected ${frame.imei}: protocol "${known.protocol}" is suspended${permission.reason ? ` (${permission.reason})` : ''}`);
+          return { reply: frame.ack(false), close: true };
+        }
         return { reply: frame.ack(true), device: known };
       }
       case 'records': {
@@ -60,6 +69,16 @@ export class FrameHandler {
         }
         if (!fresh.enabled) {
           this.log.warn(`Closed a session for a disabled device: ${imei}`);
+          return { close: true };
+        }
+        // Read fresh on every packet: the cache would let a suspended protocol keep storing records
+        // for up to its TTL, and "switched off" has to mean the next packet, not the next second.
+        // The cost is one primary-key read per packet next to the write that packet already causes.
+        const permission = await this.protocols.isActive(fresh.protocol, { fresh: true });
+        if (!permission.active) {
+          // Re-read on every packet, like `enabled`: a protocol switched off while a device is
+          // connected has to stop taking data at once, and the device keeps its own buffer.
+          this.log.warn(`Closed a session for ${imei}: protocol "${fresh.protocol}" is suspended`);
           return { close: true };
         }
         if (routeEnforcementEnabled() && !routeAllows(fresh.route, 'direct')) {

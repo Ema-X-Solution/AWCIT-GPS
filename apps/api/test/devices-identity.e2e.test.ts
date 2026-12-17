@@ -3,7 +3,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -21,7 +22,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
  * re-pointing a device at a different identity, protocol, route or Traccar device.
  */
 run('device update leaves identity, protocol, route and Traccar binding alone', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplication;
   let auth: { Authorization: string };
   let deviceId: string;

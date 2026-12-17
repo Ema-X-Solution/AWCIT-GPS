@@ -71,7 +71,8 @@ function build() {
   const state = { update: async () => null };
   const notifier = { vehicleUpdated: async () => undefined };
   const processor = { process: async () => undefined };
-  const ingest = new ForwardIngest(devices as never, writer as never, state as never, notifier as never, processor as never);
+  const protocols = { isActive: async () => ({ active: true, reason: null }) };
+  const ingest = new ForwardIngest(devices as never, writer as never, state as never, notifier as never, processor as never, protocols as never);
   return { ingest, saved };
 }
 

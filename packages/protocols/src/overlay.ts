@@ -42,50 +42,68 @@ export interface ProtocolOverlay {
 }
 
 /**
- * Every protocol we have looked at. Two entries today, both on the paths the client is using.
+ * Every protocol we have looked at, read from `protocols/<id>.json`.
  *
- * Teltonika is ours: 5027 is the port the client was given and it must not move, and our own decoder
- * is what lets a Teltonika device resend when we do not acknowledge. GT06 goes through Traccar on
- * 5023, which is also a promised port.
+ * The entries are files rather than a literal so that adding a family is a reviewable diff of one
+ * JSON document - and so that the same files can be checked by a script, by CI and by the release
+ * without any of them owning a copy of the facts.
  */
-export const OVERLAY: Readonly<Record<string, ProtocolOverlay>> = Object.freeze({
-  teltonika: {
-    lifecycle: 'verified',
-    name: 'Teltonika (codec 8 / 8 extended)',
-    manufacturer: 'Teltonika',
-    decoder: 'awcit-ingest',
-    route: 'direct',
-    listenerPort: 5027,
-    public: true,
-    identifierType: 'imei',
-    models: [
-      { manufacturer: 'Teltonika', model: 'FMB920' },
-      { manufacturer: 'Teltonika', model: 'FMB130' },
-      { manufacturer: 'Teltonika', model: 'FMC130' },
-    ],
-    notes:
-      'The port the client was promised (awcit.tech:5027, TCP, Codec 8). Decoded by apps/ingest so the ' +
-      'acknowledgement is ours: a device only resends what we have not acknowledged. Traccar\'s own ' +
-      'teltonika row stays DISABLED so no second decoder can read the same device.',
-  },
-  gt06: {
-    lifecycle: 'tested',
-    name: 'Concox GT06',
-    manufacturer: 'Concox',
-    decoder: 'traccar',
-    route: 'gateway',
-    listenerPort: 5023,
-    public: true,
-    identifierType: 'imei',
-    models: [
-      { manufacturer: 'Concox', model: 'GT06N' },
-      { manufacturer: 'Concox', model: 'GT06E' },
-      { manufacturer: 'Concox', model: 'GT02' },
-    ],
-    notes:
-      'Decoded by Traccar 6.18.1 on 5023 and forwarded to us. Exercised end to end on the isolated ' +
-      'environment and by the simulator. The live check that the client\'s own GT06 device still reports ' +
-      'through the gateway after the migration is still open (docs/PROTOCOL-ROUTING-ACCEPTANCE.md §2), ' +
-      'which is why this is tested rather than verified.',
-  },
-});
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { ProtocolManifest, readManifest } from './manifest';
+
+function loadManifests(): { overlay: Record<string, ProtocolOverlay>; manifests: ProtocolManifest[] } {
+  // The compiled package keeps this directory next to dist, and the tests read the source tree: both
+  // paths are tried rather than assumed, so the same loader works in either.
+  const candidates = [
+    path.resolve(__dirname, '../protocols'),
+    path.resolve(__dirname, '../../protocols'),
+  ];
+  const dir = candidates.find((candidate) => {
+    try {
+      return readdirSync(candidate).length > 0;
+    } catch {
+      return false;
+    }
+  });
+  if (!dir) throw new Error(`no protocol manifests found (looked in ${candidates.join(', ')})`);
+
+  const entries: Record<string, ProtocolOverlay> = {};
+  const manifests: ProtocolManifest[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+    const raw = JSON.parse(readFileSync(path.join(dir, file), 'utf8')) as unknown;
+    const { manifest, problems } = readManifest(raw);
+    if (!manifest) throw new Error(`${file}: ${problems.join('; ')}`);
+    if (manifest.id !== path.basename(file, '.json')) {
+      throw new Error(`${file}: the manifest id "${manifest.id}" must match its file name`);
+    }
+    if (entries[manifest.id]) throw new Error(`${file}: ${manifest.id} is defined twice`);
+    entries[manifest.id] = toOverlay(manifest);
+    manifests.push(manifest);
+  }
+  return { overlay: Object.freeze(entries), manifests: Object.freeze(manifests) as ProtocolManifest[] };
+}
+
+function toOverlay(manifest: ProtocolManifest): ProtocolOverlay {
+  return {
+    lifecycle: manifest.lifecycle,
+    name: manifest.name,
+    manufacturer: manifest.manufacturer,
+    decoder: manifest.decoder,
+    route: manifest.route,
+    listenerPort: manifest.listenerPort,
+    public: manifest.public,
+    identifierType: manifest.identifierType,
+    models: manifest.models,
+    notes: manifest.notes,
+  };
+}
+
+const LOADED = loadManifests();
+
+export const OVERLAY: Readonly<Record<string, ProtocolOverlay>> = LOADED.overlay;
+
+/** The manifests themselves, for the code that needs the id and the decoder key, not only the facts. */
+export function protocolManifests(): ProtocolManifest[] {
+  return LOADED.manifests;
+}

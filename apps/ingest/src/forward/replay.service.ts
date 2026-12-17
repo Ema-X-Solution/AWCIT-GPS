@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { DeviceRepo } from '../persistence/device-repo.service';
+import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../persistence/prisma.service';
 import { forwardConfig, ForwardConfig } from './forward.config';
@@ -25,6 +26,13 @@ export interface ReplaySummary {
   pending: number;
   /** Devices skipped because Traccar has no id for them yet; their recovery window stays open. */
   unmappedDevices: number;
+  /**
+   * Devices left for a later pass because their protocol is not active (suspended, or no row at all).
+   * Nothing advanced for them: no cursor, no sweep point, no receipt. They resume where they stopped.
+   */
+  deferred: number;
+  /** Records deferred with them: read from Traccar, not stored, not refused for good. */
+  deferredRecords: number;
   /** Windows read, one per device per chunk. */
   chunks: number;
   /** Positions Traccar returned. */
@@ -127,6 +135,10 @@ interface SweepResult {
   duplicate: number;
   receiptsWritten: number;
   remainingKnown: number;
+  /** Devices left for a later pass because their protocol is not active. Nothing advanced for them. */
+  deferred: number;
+  /** Records deferred with them: read from Traccar, not stored, not refused for good. */
+  deferredRecords: number;
   capReached: number;
   /** Slices that stopped because the per-device allowance ran out, cap or not. */
   allowanceStopped: number;
@@ -167,6 +179,8 @@ interface DeviceWork {
   id: string;
   imei: string;
   traccarDeviceId: number;
+  /** The protocol the device was registered as: the switch that decides whether it may be replayed. */
+  protocol: string;
 }
 
 interface Rejection {
@@ -219,6 +233,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     private readonly sql: TraccarPositionsSql,
     private readonly devices: DeviceRepo,
     private readonly prisma: PrismaService,
+    private readonly protocols: ProtocolStatus,
   ) {}
 
   /**
@@ -348,6 +363,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       completed: 0,
       pending: 0,
       unmappedDevices: 0,
+      deferred: 0,
+      deferredRecords: 0,
       chunks: 0,
       read: 0,
       submitted: 0,
@@ -580,6 +597,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       duplicate: 0,
       receiptsWritten: 0,
       remainingKnown: 0,
+      deferred: 0,
+      deferredRecords: 0,
       capReached: 0,
       allowanceStopped: 0,
       rejected: 0,
@@ -724,6 +743,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             // the window would otherwise be collected into memory whole, which is exactly what paging
             // the query was supposed to prevent.
             let complete = true;
+            // A deferred window ends the device's pass: nothing else is read for it, the reconciliation
+            // window is not walked, and no completion is written. The next pass picks it up where it is.
+            let deferred = false;
             for (let sliceFrom = from; sliceFrom < now; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
               const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, now.getTime()));
               const step = await this.sweepWindow(device, sliceFrom, sliceTo, graceEdge, budget, result, false, {
@@ -731,8 +753,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 persist,
               });
               complete = complete && step.completed;
+              if (step.deferred) { deferred = true; break; }
             }
-            if (reconcile) {
+            if (reconcile && !deferred) {
               let reconciled = true;
               for (let sliceFrom = reconcileFrom; sliceFrom < from; sliceFrom = new Date(sliceFrom.getTime() + this.config.replay.chunkMs)) {
                 const sliceTo = new Date(Math.min(sliceFrom.getTime() + this.config.replay.chunkMs, from.getTime()));
@@ -741,6 +764,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                   persist: persistReconcile,
                 });
                 reconciled = reconciled && step.completed;
+                if (step.deferred) { deferred = true; break; }
               }
               // Only a reconciliation that walked its whole window counts as done: one that stopped on
               // the allowance or the page cap has seen part of it, and marking it complete would put the
@@ -753,8 +777,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 await persistReconcile(null, true);
               }
             }
-            if (complete) await persist(null, true);
-            if (!complete) {
+            if (complete && !deferred) await persist(null, true);
+            if (deferred) {
+              this.log.warn(
+                `${device.imei}: the sweep window was deferred: protocol "${device.protocol}" is not active. ` +
+                  'No point, no receipt and no completion were written; it resumes where it stopped',
+              );
+            } else if (!complete) {
               this.log.warn(
                 `${device.imei}: the recent sweep window did not finish this pass (allowance or page cap); ` +
                   'it resumes where it stopped on the next pass',
@@ -775,13 +804,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           `receipts written ${result.receiptsWritten}, remaining known ${result.remainingKnown}, ` +
           `pages ${result.pages}, windows ${result.windows}, ` +
           `cap reached ${result.capReached}, allowance stopped ${result.allowanceStopped}, rejected ${result.rejected}, ` +
+          `deferred ${result.deferred}, deferred records ${result.deferredRecords}, ` +
           `rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
           // The counts are what this pass could see. A walk that stopped on the page cap or on the
           // allowance has not looked at the rest of its window, so "missing 0" here says nothing about
           // rows this pass never read - say so in the same line, not only in the per-device warning.
-          (result.capReached > 0 || result.remainingKnown > 0 || result.allowanceStopped > 0
+          (result.capReached > 0 || result.remainingKnown > 0 || result.allowanceStopped > 0 || result.deferred > 0
             ? `; sweep incomplete: ${result.capReached} window(s) stopped at the page cap, ` +
               `${result.allowanceStopped} stopped on the allowance, ` +
+              `${result.deferred} deferred (${result.deferredRecords} row(s) not stored while the protocol was off), ` +
               `${result.remainingKnown} row(s) left behind the point - missing is not proof the window is clean`
             : ''),
       );
@@ -798,7 +829,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
    * first page unproven and unrecovered - silently, because the count would look consistent.
    */
   private async sweepWindow(
-    device: { id: string; imei: string; traccarDeviceId: number },
+    device: { id: string; imei: string; traccarDeviceId: number; protocol: string },
     from: Date,
     to: Date,
     graceEdge: Date,
@@ -809,7 +840,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       resume?: { serverTime: Date; id: number };
       persist: (after: { serverTime: Date; id: number } | null, completed: boolean) => Promise<void>;
     },
-  ): Promise<{ completed: boolean }> {
+  ): Promise<{ completed: boolean; deferred?: boolean }> {
     if (to <= from) return { completed: true };
     const pageSize = this.config.replay.pageSize;
     const paged = this.reader().paginates === true;
@@ -822,6 +853,20 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     // point from another slice would either skip rows or re-read them.
     let after = progress?.resume && inside(progress.resume) ? progress.resume : undefined;
     for (let page = 0; page < MAX_SWEEP_PAGES; page++) {
+      // The switch is checked before every page, not once per pass: a protocol switched off after the
+      // first page must stop the next one from being read or stored. Returning here writes no point and
+      // no receipt, so the walk resumes exactly where it stopped when the protocol is active again, and
+      // the window is never declared complete over rows that were deferred.
+      const permission = await this.protocols.isActive(device.protocol, { fresh: true });
+      if (!permission.active) {
+        result.deferred++;
+        this.log.warn(
+          `${device.imei}: sweep deferred before ${reconcile ? 'reconcile' : 'recent'} page ${page + 1} ` +
+            `at ${from.toISOString()}..${to.toISOString()}, protocol "${device.protocol}" is not active` +
+            (permission.reason ? ` (${permission.reason})` : ''),
+        );
+        return { completed: false, deferred: true };
+      }
       if (budget.left <= 0) {
         // The allowance ended at a page boundary with more to read: the walk did not finish, and the
         // summary has to say so even though no page was cut and nothing was left behind inside one.
@@ -882,6 +927,21 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           if (records.length > 0) {
             // Everything this service writes is a replay of Traccar's history, never a live connection.
             const outcome = await this.ingest.ingest(records, 'replay');
+            // The switch can flip between the check above and the write. `protocol-suspended` is that
+            // same event: the rows are not refused for good, they are deferred, so nothing is written
+            // down as progress and the walk comes back to this page when the protocol is active again.
+            const suspended = outcome.rejected
+              .filter((r) => r.reason === 'protocol-suspended')
+              .reduce((total, r) => total + r.records, 0);
+            if (suspended > 0) {
+              result.deferred++;
+              result.deferredRecords += suspended;
+              this.log.warn(
+                `${device.imei}: sweep deferred at ${from.toISOString()}..${to.toISOString()}: ` +
+                  `the protocol was switched off while a page was being stored (${suspended} row(s))`,
+              );
+              return { completed: false, deferred: true };
+            }
             result.stored += outcome.stored;
             result.duplicate += outcome.duplicate;
             // Receipts actually written, counted by the writer's own insert: a refused record writes
@@ -941,7 +1001,15 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     rejections: Map<string, Rejection>,
     checkpoint: (chunkTo: Date, rejections: Rejection[], cursor: ReplayCursor | null) => Promise<void>,
     cursorFrom: ReplayCursor | null,
-  ): Promise<{ completedTo: Date | null; read: number; spent: number; cursor: ReplayCursor | null; error?: string }> {
+  ): Promise<{
+    completedTo: Date | null;
+    read: number;
+    spent: number;
+    cursor: ReplayCursor | null;
+    error?: string;
+    /** True when the protocol was not active: nothing was read, written or checkpointed. */
+    deferred?: boolean;
+  }> {
     let cursor = start;
     let completedTo: Date | null = null;
     let read = 0;
@@ -952,6 +1020,19 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     let furthest: ReplayCursor | null = cursorFrom;
     while (cursor < to) {
       if (budget - spent <= 0) break;
+      // The switch is checked between chunks, before anything for the next chunk is read or written.
+      // Returning here advances no cursor, writes no receipt and records no rejection: the device
+      // resumes from exactly this point when its protocol is active again, and a long suspension
+      // cannot walk the cursor over rows that were never stored.
+      const permission = await this.protocols.isActive(device.protocol, { fresh: true });
+      if (!permission.active) {
+        this.log.warn(
+          `${device.imei}: replay deferred at ${cursor.toISOString()}, protocol "${device.protocol}" is not active` +
+            (permission.reason ? ` (${permission.reason})` : ''),
+        );
+        summary.deferred += 1;
+        return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+      }
       const chunkTo = new Date(Math.min(cursor.getTime() + this.config.replay.chunkMs, to.getTime()));
       // A chunk is read in pages. A device that uploads its whole buffer at once lands as one instant
       // with thousands of rows; one query for all of them is what the page size exists to prevent,
@@ -962,6 +1043,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       let lastRead: { serverTime: Date; id: number } | null = null;
       let pageRejections: Rejection[] = [];
       for (;;) {
+        // Checked before every page, not only before every chunk: one chunk can hold many pages, and a
+        // protocol switched off after the first page must stop the next one from being read, stored or
+        // checkpointed. Returning here leaves the cursor exactly where it was.
+        const stillActive = await this.protocols.isActive(device.protocol, { fresh: true });
+        if (!stillActive.active) {
+          this.log.warn(
+            `${device.imei}: replay deferred inside a chunk at ${cursor.toISOString()}, protocol ` +
+              `"${device.protocol}" is not active${stillActive.reason ? ` (${stillActive.reason})` : ''}`,
+          );
+          summary.deferred += 1;
+          return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+        }
         // A reader that does not page is asked once for the whole window: passing `after` to it would
         // return the same rows again and the loop would never finish.
         const positions = await this.reader().positions(device.traccarDeviceId, cursor, chunkTo, {
@@ -975,6 +1068,24 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
 
         const outcome = await this.ingestPositions(positions, device.imei, device.id, cursor, chunkTo, summary, furthest);
         furthest = maxCursor(furthest, outcome.cursor);
+        // The switch can flip between the check above and the write. When the pipeline answers
+        // `protocol-suspended`, that is the same event as the check: the rows are not refused for
+        // good, they are deferred. Nothing is checkpointed, so they are read again next time, and the
+        // refusal is not written down as a rejection a person would read as "these rows are bad".
+        const suspendedRows = outcome.rejections
+          .filter((r) => r.reason === 'protocol-suspended')
+          .reduce((total, r) => total + r.records, 0);
+        if (suspendedRows > 0) {
+          this.log.warn(
+            `${device.imei}: replay deferred at ${cursor.toISOString()}: the protocol was switched off while a page was being stored`,
+          );
+          // The rows were counted as rejected on the way out of the pipeline; here they are moved to
+          // the deferral counters, because "the operator switched it off" is not "these rows are bad".
+          summary.rejected -= suspendedRows;
+          summary.deferred += 1;
+          summary.deferredRecords += suspendedRows;
+          return { completedTo: null, read, spent, cursor: furthest, deferred: true };
+        }
         pageRejections = pageRejections.concat(outcome.rejections);
         spent += positions.length - outcome.alreadyRead;
         // The page balances against what Traccar returned, record by record: every position read is
@@ -1057,12 +1168,18 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   private windowStart(state: DeviceState, earliest: Date): Date {
     if (state.pendingSince) return state.pendingSince;
     // The cursor is the resume point: its own serverTime minus the overlap, so a row committed with
-    // the same millisecond is re-read rather than missed. `last_to` is only the fallback for a device
-    // that has progress from before the cursor existed.
-    if (state.cursorServerTime) {
-      const overlap = new Date(state.cursorServerTime.getTime() - this.config.replay.overlapMs);
-      return overlap > earliest ? overlap : earliest;
-    }
+    // the same millisecond is re-read rather than missed.
+    //
+    // The retention floor does NOT apply to a device that has a cursor. `earliest` is the window this
+    // service is willing to read for a device it has never seen - a year of history for a new device is
+    // not a recovery, it is a stampede. A device with a cursor is different: its cursor is where its
+    // last proven row is, and if a protocol was switched off for a month the rows of that month are
+    // still in Traccar and still have no receipt. Starting at the floor would walk past them for good,
+    // which is exactly the "we lost data because someone pressed suspend" this work exists to prevent.
+    // The pass is still bounded: the page cap, the per-device allowance and the budget all apply, and
+    // progress is saved, so a month of history arrives over several passes instead of one.
+    if (state.cursorServerTime) return new Date(state.cursorServerTime.getTime() - this.config.replay.overlapMs);
+    // `last_to` is the fallback for a device that has progress from before the cursor existed.
     if (state.lastTo) {
       const overlap = new Date(state.lastTo.getTime() - this.config.replay.overlapMs);
       return overlap > earliest ? overlap : earliest;

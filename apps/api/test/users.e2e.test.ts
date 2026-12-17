@@ -3,7 +3,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword, verifyPassword } from '@awcit/core';
-import { createPrisma } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -15,7 +15,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
  * the auth module has no register route, so a new customer meant editing the database by hand.
  */
 run('accounts', () => {
-  const prisma = createPrisma();
+  const prisma = createTestPrisma();
   let app: INestApplication;
   let admin: { Authorization: string };
   let viewer: { Authorization: string };

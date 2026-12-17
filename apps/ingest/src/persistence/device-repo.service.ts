@@ -204,7 +204,7 @@ export class DeviceRepo {
     }>
   > {
     const rows = await this.prisma.device.findMany({
-      where: { enabled: true, route: 'gateway', traccarDeviceId: null },
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null, protocol: { in: await this.activeProtocols() } },
       // The binding columns come along because the write is conditional on them: a row that changed
       // since this read must not be written.
       select: { id: true, imei: true, protocol: true, traccarDeviceId: true, traccarUniqueId: true, vehicle: { select: { name: true } } },
@@ -223,7 +223,9 @@ export class DeviceRepo {
 
   /** How many enabled gateway devices still have no Traccar id: the queue, not one batch. */
   async countUnlinked(): Promise<number> {
-    return this.prisma.device.count({ where: { enabled: true, route: 'gateway', traccarDeviceId: null } });
+    return this.prisma.device.count({
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null, protocol: { in: await this.activeProtocols() } },
+    });
   }
 
   /** Records that the linker tried these devices just now, whatever the outcome. */
@@ -237,12 +239,37 @@ export class DeviceRepo {
    * Every enabled gateway device Traccar has an id for: the replay job's work list, keyed by our own
    * id. A direct device is not Traccar's to hold, so its positions are never read back from there.
    */
-  async listForReplay(): Promise<Array<{ id: string; imei: string; traccarDeviceId: number }>> {
-    const rows = await this.prisma.device.findMany({
-      where: { enabled: true, route: 'gateway', traccarDeviceId: { not: null } },
-      select: { id: true, imei: true, traccarDeviceId: true },
+  /**
+   * The protocols an operator has switched on. An allowlist, not a list of exclusions.
+   *
+   * A protocol with no row is not on this list: the release's projection writes those rows, so a
+   * missing one means this deployment cannot say the protocol may report, and the paths that read
+   * from Traccar stay away from it until the projection has run and the row says `active`. The list
+   * is empty on a database that has not been provisioned yet, which defers everything and is the
+   * safe answer - a replay that runs against an unprovisioned database is the one case where "no
+   * devices" is indistinguishable from "every protocol switched off", and both must stop.
+   */
+  private async activeProtocols(): Promise<string[]> {
+    const rows = await this.prisma.protocol.findMany({
+      where: { operationalStatus: 'active' },
+      select: { id: true },
     });
-    return rows.map((r) => ({ id: r.id, imei: r.imei, traccarDeviceId: r.traccarDeviceId as number }));
+    return rows.map((r) => r.id);
+  }
+
+  async listForReplay(): Promise<Array<{ id: string; imei: string; traccarDeviceId: number; protocol: string }>> {
+    const rows = await this.prisma.device.findMany({
+      // A protocol an operator switched off is not replayed. Replay is the historical recovery path,
+      // and it must not put a suspended family's rows into the live tables, nor write receipts that
+      // claim a row was processed while the protocol is off. The device keeps its cursor exactly
+      // where it was, so switching the protocol back on resumes from the same place - nothing is
+      // skipped, and nothing is marked as done. A protocol with no row at all keeps replaying: an
+      // absent row is a deployment that has not run its projection yet, and stopping historical
+      // recovery over it would look like data loss rather than a decision.
+      where: { enabled: true, route: 'gateway', traccarDeviceId: { not: null }, protocol: { in: await this.activeProtocols() } },
+      select: { id: true, imei: true, traccarDeviceId: true, protocol: true },
+    });
+    return rows.map((r) => ({ id: r.id, imei: r.imei, traccarDeviceId: r.traccarDeviceId as number, protocol: r.protocol }));
   }
 
   /**
@@ -252,7 +279,9 @@ export class DeviceRepo {
    */
   async listUnmapped(): Promise<Array<{ id: string; imei: string }>> {
     return this.prisma.device.findMany({
-      where: { enabled: true, route: 'gateway', traccarDeviceId: null },
+      // Same rule as `listForReplay`: linking a device to Traccar for a switched-off protocol would
+      // register it there and start pulling its history for a family that may not report.
+      where: { enabled: true, route: 'gateway', traccarDeviceId: null, protocol: { in: await this.activeProtocols() } },
       select: { id: true, imei: true },
       orderBy: { createdAt: 'asc' },
     });

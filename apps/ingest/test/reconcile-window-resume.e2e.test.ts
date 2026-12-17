@@ -1,4 +1,5 @@
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarPositionsSql } from '../src/forward/traccar-positions-sql';
 import { ForwardIngest } from '../src/forward/forward-ingest.service';
@@ -28,7 +29,7 @@ const HOUR_MS = 3_600_000;
  * no timers, no HTTP client, no pool for the reader, so the process exits when the suite ends.
  */
 run('reconciliation window resumes past the page cap', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let service: ReplayService;
   let deviceId: string;
 
@@ -66,6 +67,7 @@ run('reconciliation window resumes past the page cap', () => {
       stored: number;
       duplicate: number;
       receipts: number;
+      rejected: Array<{ identifier: string; reason: string; records: number }>;
     }> {
       const ids = records.map((r) => Number(r.traccarPositionId)).filter((id) => Number.isFinite(id) && id > 0);
       if (ids.length > 0) {
@@ -74,7 +76,7 @@ run('reconciliation window resumes past the page cap', () => {
           skipDuplicates: true,
         });
       }
-      return { stored: ids.length, duplicate: 0, receipts: ids.length };
+      return { stored: ids.length, duplicate: 0, receipts: ids.length, rejected: [] };
     },
   } as unknown as ForwardIngest;
 
@@ -88,7 +90,7 @@ run('reconciliation window resumes past the page cap', () => {
     const devices = {
       listForReplay: async () => [{ id: deviceId, imei: IMEI, traccarDeviceId: TRACCAR_ID }],
     } as unknown as DeviceRepo;
-    const built = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never);
+    const built = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never);
     process.env.REPLAY_PAGE_SIZE = String(PAGE_ROWS);
     process.env.REPLAY_SWEEP_MAX_PER_DEVICE = '1000000';
     return built;
@@ -143,7 +145,7 @@ run('reconciliation window resumes past the page cap', () => {
       listForReplay: async () => [{ id: deviceId, imei: IMEI, traccarDeviceId: TRACCAR_ID }],
     } as unknown as DeviceRepo;
 
-    service = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never);
+    service = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never);
   });
 
   afterAll(async () => {

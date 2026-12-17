@@ -1,0 +1,33 @@
+{
+  "id": "teltonika",
+  "name": "Teltonika (codec 8 / 8 extended)",
+  "manufacturer": "Teltonika",
+  "decoder": "awcit-ingest",
+  "decoderModule": "teltonika",
+  "route": "direct",
+  "listenerPort": 5027,
+  "public": true,
+  "identifierType": "imei",
+  "lifecycle": "tested",
+  "models": [
+    {
+      "manufacturer": "Teltonika",
+      "model": "FMB920"
+    },
+    {
+      "manufacturer": "Teltonika",
+      "model": "FMB130"
+    },
+    {
+      "manufacturer": "Teltonika",
+      "model": "FMC130"
+    }
+  ],
+  "notes": "The port the client was promised (awcit.tech:5027, TCP, Codec 8). Decoded by apps/ingest so the acknowledgement is ours: a device only resends what we have not acknowledged. Traccar's own teltonika row stays DISABLED so no second decoder can read the same device. Lifecycle is `tested`, not `verified`: the bytes that proved the decoder came from our own simulator and from captured frames, and no physical Teltonika device has been shown reporting to this deployment yet. The port, the route and the decoder are unchanged.",
+  "evidence": {
+    "deviceRef": "IMEI 869000000000123 (registered direct on 5027)",
+    "testedAt": "2026-12-15",
+    "result": "273 positions decoded and acknowledged by the ingest listener",
+    "kind": "simulator"
+  }
+}

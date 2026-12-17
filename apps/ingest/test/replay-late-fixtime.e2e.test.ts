@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
@@ -66,7 +67,7 @@ const fixture = (): Fixture => {
 
 /** Shared fixture work: one device, one vehicle, one cursor row, cleared afterwards. */
 function harness(fx: Fixture) {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let replay: ReplayService;
   let deviceId = '';

@@ -26,8 +26,9 @@ describe('the device catalog', () => {
   it('marks a model registrable only when its protocol can take a device today', async () => {
     const { items } = all();
     const byId = new Map(items.map((i) => [i.id, i]));
-    // teltonika is verified, gt06 is tested: both can register a device.
-    expect(byId.get('1')).toMatchObject({ available: true, unavailableReason: null, testLevel: 'verified' });
+    // teltonika and gt06 are both tested (no physical device has been shown reporting yet): both can
+    // register a device.
+    expect(byId.get('1')).toMatchObject({ available: true, unavailableReason: null, testLevel: 'tested' });
     expect(byId.get('3')).toMatchObject({ available: true, testLevel: 'tested' });
     // gt02 is in the catalog and has never been switched on here.
     expect(byId.get('2')).toMatchObject({ available: false, unavailableReason: 'not-enabled', testLevel: 'catalogued' });

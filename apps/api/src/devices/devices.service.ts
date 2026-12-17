@@ -9,6 +9,7 @@ import { ApnSecretMissingError, encryptApnPassword } from './apn-secret';
 import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
+import { ProtocolStatusReader } from './protocol-status.service';
 import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
 
 /** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
@@ -49,7 +50,10 @@ function publicDevice<T extends { apnPasswordCipher?: string | null }>(device: T
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly protocolStatus: ProtocolStatusReader,
+  ) {}
 
   async list() {
     const devices = await this.prisma.device.findMany({
@@ -82,6 +86,31 @@ export class DevicesService {
    * reports and nobody would find out until the customer called. Refusing it here is the only place
    * the refusal is cheap.
    */
+  /**
+   * Refuses a protocol an operator has switched off, reading the switch under a lock.
+   *
+   * `FOR SHARE` is the lock a suspension waits for: many registrations may hold it at once, and the
+   * suspension's `FOR UPDATE` cannot pass until they commit. A missing row is a refusal too - the
+   * deploy's projection writes these rows, so a protocol with no row is a protocol this deployment
+   * cannot say anything about, and guessing "active" is how a switched-off protocol starts accepting
+   * devices again.
+   */
+  private async assertProtocolActive(tx: Prisma.TransactionClient, protocolId: string): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ operational_status: string; status_reason: string | null }>>`
+      SELECT operational_status, status_reason FROM protocols WHERE id = ${protocolId} FOR SHARE`;
+    const row = rows[0];
+    if (!row) {
+      throw new BadRequestException(
+        `protocol "${protocolId}" has no operational record in this deployment, so no device of it can be registered`,
+      );
+    }
+    if (row.operational_status !== 'active') {
+      throw new BadRequestException(
+        `protocol "${protocolId}" is suspended${row.status_reason ? ` (${row.status_reason})` : ''}: no device of it can be registered until it is switched on`,
+      );
+    }
+  }
+
   async create(dto: CreateDeviceDto) {
     const value = dto.imei.trim();
     const problem = identifierProblem(value);
@@ -115,6 +144,13 @@ export class DevicesService {
     const sim = simFields(dto);
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Technical support is not permission: the registry says this build can decode the protocol,
+        // and the operator's switch says whether it may receive devices today. The switch is read
+        // inside the transaction and under a lock, so a suspension that is being written right now
+        // either lands before this registration (which is then refused) or waits for it - it can never
+        // slip between the check and the insert. The cache is not consulted here: a stale "active"
+        // would register a device on a protocol an operator has already switched off.
+        await this.assertProtocolActive(tx, protocol);
         if (dto.vehicleId) await this.claimVehicle(tx, dto.vehicleId, null);
         const device = await tx.device.create({
           data: { imei: value, model, modelId, protocol, route, vehicleId: dto.vehicleId, ...sim },

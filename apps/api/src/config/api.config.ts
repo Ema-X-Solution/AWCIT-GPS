@@ -1,3 +1,19 @@
+/**
+ * The device ports a deployment declares as published, from a comma separated list.
+ *
+ * An empty value - including one set to nothing on purpose - is an empty list: the deployment
+ * publishes no device port, and every activation is refused until it says otherwise. That is why the
+ * compose files use `${VAR-default}` and not `${VAR:-default}`: with the colon, an operator who
+ * deliberately sets the variable to nothing would silently get the default back, and a deployment
+ * that publishes nothing would claim it publishes 5027 and 5023.
+ */
+export function parsePublishedPorts(raw: string | undefined): number[] {
+  return (raw ?? '')
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((port) => Number.isInteger(port) && port > 0);
+}
+
 export const apiConfig = {
   port: Number(process.env.API_PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? '',
@@ -25,6 +41,27 @@ export const apiConfig = {
    * Empty means "the host the operator is on", which is what awcit.tech is today.
    */
   deviceEndpointHost: (process.env.DEVICE_ENDPOINT_HOST ?? '').trim(),
+  /**
+   * Where the API reaches each protocol's device port from inside the deployment.
+   *
+   * The API runs in its own container, so `127.0.0.1` is the API container, not the host and not the
+   * listener: a readiness check against it would measure nothing. This names the address that really
+   * answers - the compose service that owns the port (`ingest` for Teltonika, `traccar` for GT06) -
+   * as `protocol=host` pairs. A protocol with no entry here is not configured, and readiness refuses
+   * it rather than probing a default nobody chose.
+   *
+   * Never taken from a request: an operator cannot make the API connect somewhere by asking it to.
+   */
+  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=ingest,gt06=traccar').trim(),
+  /**
+   * The device ports this deployment actually publishes to the outside, comma separated.
+   *
+   * A fact about the host, not about a manifest: `manifest.public` says a protocol's port is meant to
+   * be public, and this says this deployment publishes it. An internal TCP connect proves neither -
+   * a port reachable between containers on a private network can still be closed to the internet -
+   * so publication is named here explicitly, and an empty value means "nothing is published".
+   */
+  publishedDevicePorts: parsePublishedPorts(process.env.DEVICE_PUBLISHED_PORTS),
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };

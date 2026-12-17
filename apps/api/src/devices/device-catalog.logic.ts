@@ -25,7 +25,7 @@ export interface CatalogItem {
   /** True when a device of this model can be registered today. */
   available: boolean;
   /** Why it cannot be, when it cannot. Null when it can. */
-  unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | null;
+  unavailableReason: 'no-protocol' | 'unknown-protocol' | 'not-enabled' | 'suspended' | null;
   /** The protocol's lifecycle: catalogued | enabled | tested | verified. Null when unlinked. */
   testLevel: string | null;
   /**
@@ -71,8 +71,15 @@ export function countBy(values: string[]): [string, number][] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+/**
+ * Whether an operator has switched a protocol on. Defaults to "yes" so a caller that only has the
+ * registry still gets the registry's answer; the server passes the real one from the database.
+ */
+export type OperationalCheck = (protocolId: string) => boolean;
+
 /** One row per protocol, each carrying the other protocols its published name appears under. */
-export function buildItems(rows: CatalogRow[]): CatalogItem[] {
+export function buildItems(rows: CatalogRow[], operationalActive: OperationalCheck = () => true): CatalogItem[] {
+  const registrable = (id: string): boolean => isRegistrable(id) && operationalActive(id);
   const rowsByName = new Map<string, { id: string; protocolId: string }[]>();
   for (const row of rows) {
     const key = row.displayName.toLowerCase();
@@ -90,19 +97,21 @@ export function buildItems(rows: CatalogRow[]): CatalogItem[] {
       model: row.model,
       protocolId: row.protocolId,
       protocolName: protocol?.name ?? null,
-      available: Boolean(row.protocolId) && isRegistrable(row.protocolId!),
+      available: Boolean(row.protocolId) && registrable(row.protocolId!),
       unavailableReason: row.protocolId
         ? protocol
-          ? isRegistrable(row.protocolId)
+          ? registrable(row.protocolId)
             ? null
-            : 'not-enabled'
+            : isRegistrable(row.protocolId)
+              ? 'suspended'
+              : 'not-enabled'
           : 'unknown-protocol'
         : 'no-protocol',
       testLevel: protocol?.lifecycle ?? null,
       alsoPublishedUnder: others.map((other) => ({
         protocolId: other.protocolId,
         modelId: other.id,
-        available: isRegistrable(other.protocolId),
+        available: registrable(other.protocolId),
       })),
     };
   });
@@ -124,14 +133,14 @@ export function matches(item: CatalogItem, query: CatalogQuery): boolean {
 }
 
 /** The facets describe the whole catalog, so a filter never hides how much is behind it. */
-export function facetsOf(items: CatalogItem[]): CatalogPage['facets'] {
+export function facetsOf(items: CatalogItem[], operationalActive: OperationalCheck = () => true): CatalogPage['facets'] {
   return {
     manufacturers: countBy(items.map((i) => i.manufacturer).filter((m): m is string => Boolean(m))).map(([name, count]) => ({ name, count })),
     protocols: countBy(items.map((i) => i.protocolId).filter((p): p is string => Boolean(p))).map(([id, count]) => ({
       id,
       name: protocolById(id)?.name ?? id,
       count,
-      available: isRegistrable(id),
+      available: isRegistrable(id) && operationalActive(id),
     })),
     available: items.filter((i) => i.available).length,
     unresolvedManufacturer: items.filter((i) => !i.manufacturer).length,
@@ -140,9 +149,9 @@ export function facetsOf(items: CatalogItem[]): CatalogPage['facets'] {
 }
 
 /** Filter, page, and describe: what the route answers with. */
-export function pageOf(rows: CatalogRow[], query: CatalogQuery): CatalogPage {
-  const items = buildItems(rows);
-  const facets = facetsOf(items);
+export function pageOf(rows: CatalogRow[], query: CatalogQuery, operationalActive: OperationalCheck = () => true): CatalogPage {
+  const items = buildItems(rows, operationalActive);
+  const facets = facetsOf(items, operationalActive);
   const filtered = items.filter((item) => matches(item, query));
   const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
   const offset = Math.max(query.offset ?? 0, 0);

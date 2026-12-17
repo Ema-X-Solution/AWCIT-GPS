@@ -45,6 +45,18 @@ services:
   api-blue:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      # Where the API reaches each protocol's device port from inside the deployment. `127.0.0.1` here
+      # is the API container, not the listener, so readiness would measure nothing: these are the
+      # services that own the ports. A protocol with no entry is refused as unconfigured.
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
+      # The device ports this deployment actually publishes to devices, as declared by the compose
+      # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
+      # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
+      # deployment opened it, and a protocol whose port is not published cannot receive a device.
+      # `${VAR-default}`, not `${VAR:-default}`: a value set to nothing on purpose means nothing is
+      # published, and every activation is then refused with that reason.
+      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: &api-health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -54,6 +66,13 @@ services:
   api-green:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
+      # The device ports this deployment actually publishes to devices, as declared by the compose
+      # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
+      # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
+      # deployment opened it, and a protocol whose port is not published cannot receive a device.
+      DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
     depends_on: { db: { condition: service_healthy } }
     healthcheck: *api-health
 

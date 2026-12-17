@@ -3,13 +3,14 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('api end to end', () => {
-  const prisma = createPrisma();
+  const prisma = createTestPrisma();
   let app: INestApplication;
   let token = '';
 
@@ -24,7 +25,17 @@ run('api end to end', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
   });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => {
+    // The fixtures this file registers are its own: a device left behind changes the fleet-wide counts
+    // another suite asserts on (the protocol-activation suite counts the devices of a protocol before
+    // it refuses a suspension), so the file that creates them takes them away again.
+    // Only the rows this file created, named exactly: a prefix or a whole-table delete would reach
+    // rows another suite owns.
+    await prisma.device.deleteMany({ where: { imei: { in: ['SN-000900', '356307042441013', '869000000000123'] } } });
+    await prisma.vehicle.deleteMany({ where: { name: { in: ['شاحنة 1', 'شاحنة 2'] } } });
+    await app.close();
+    await prisma.$disconnect();
+  });
 
   const login = async (email: string, password = 'pw-123456') =>
     request(app.getHttpServer()).post('/auth/login').send({ email, password });

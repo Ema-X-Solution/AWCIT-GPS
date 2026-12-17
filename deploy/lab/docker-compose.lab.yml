@@ -1,0 +1,122 @@
+# The lab: the same shape as the deployment, with nothing of it.
+#
+# This file exists to prove one thing the unit tests cannot: that readiness measures the address that
+# actually answers from inside the deployment, and that switching a protocol on or off reacts to a real
+# service going away and coming back - without restarting the API.
+#
+# Isolation is the point of every line here:
+#   - its own project name, so `docker compose down -v` can never touch the production stack;
+#   - its own network, marked internal: nothing in it can reach the internet, and nothing outside can
+#     reach in;
+#   - its own database volume, and no port published for it;
+#   - the only published ports are the two device ports, both bound to 127.0.0.1: they exist so the
+#     lab can say truthfully which ports it publishes, and nothing off this host can reach them. The
+#     API is reached with `docker compose exec`, from inside the network, which is exactly how the
+#     probe reaches `ingest:5027` and `traccar:5023`.
+#
+# Usage:
+#   IMAGE=awcit-lab:local docker compose -f deploy/lab/docker-compose.lab.yml -p awcit-lab up -d
+#   docker compose -f deploy/lab/docker-compose.lab.yml -p awcit-lab down -v
+name: awcit-lab
+
+x-app: &app
+  image: ${IMAGE:-awcit-lab:local}
+  restart: "no"
+  networks: [lab]
+  environment: &app-env
+    NODE_ENV: production
+    DATABASE_URL: postgresql://awcit:${LAB_DB_PASSWORD:-lab-only-password}@db:5432/awcit
+    JWT_SECRET: ${LAB_JWT_SECRET:-lab-only-jwt-secret-not-used-anywhere-else}
+    # Where the API reaches each protocol's device port. `ingest` and `traccar` are the compose
+    # services that own those ports, which is the only address that means anything inside a network.
+    DEVICE_PROBE_HOSTS: teltonika=ingest,gt06=traccar
+    # Which device ports this deployment publishes, as the *listener* ports the probe measures. The
+    # host side is mapped elsewhere below, because the production stack already holds 5027 and 5023 on
+    # this machine. Set this to a subset (or to nothing) to see activation refused for a port whose
+    # listener is healthy but that the deployment does not declare.
+    DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
+    DEVICE_ENDPOINT_HOST: ""
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: awcit
+      POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:-lab-only-password}
+      POSTGRES_DB: awcit
+    volumes: [lab-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U awcit"]
+      interval: 5s
+      retries: 20
+    networks: [lab]
+
+  migrate:
+    <<: *app
+    command: ["npm", "run", "db:migrate"]
+    depends_on: { db: { condition: service_healthy } }
+
+  # The release's own projection, exactly as the deploy runs it: the protocols table is what the
+  # readiness screen reads, and an empty table is an unprovisioned deployment, not a ready one.
+  sync:
+    <<: *app
+    command: ["node", "scripts/db/sync-protocols.mjs", "--apply"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  # The first admin, so the readiness endpoints can be called from inside the network.
+  seed:
+    <<: *app
+    command: ["node", "packages/db/dist/seed.js"]
+    environment:
+      <<: *app-env
+      ADMIN_EMAIL: lab-admin@awcit.test
+      ADMIN_PASSWORD: ${LAB_ADMIN_PASSWORD:-lab-only-password}
+    depends_on: { sync: { condition: service_completed_successfully } }
+
+  ingest:
+    <<: *app
+    command: ["node", "apps/ingest/dist/main.js"]
+    # Loopback only, and on a host port of its own: the production stack publishes 5027 and 5023 on
+    # every interface on this machine, so binding the same numbers here would collide with it. Inside
+    # the lab the listener is still 5027, which is what the probe measures; the host side is 25027.
+    ports: ["127.0.0.1:25027:5027"]
+    environment:
+      <<: *app-env
+      INGEST_PORT: "5027"
+      INGEST_HOST: 0.0.0.0
+      # The forward endpoint is off: this lab has no Traccar forwarder, and an open endpoint with no
+      # secret is the one thing that must never exist.
+      FORWARD_SECRET: ""
+      REPLAY_ENABLED: "0"
+      LINKING_ENABLED: "0"
+    depends_on: { seed: { condition: service_completed_successfully } }
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    depends_on: { seed: { condition: service_completed_successfully } }
+
+  # A stand-in for Traccar, not Traccar.
+  #
+  # The readiness question is "does something answer on traccar:5023 from the API container", and what
+  # answers is irrelevant to that question. This keeps the lab small and fast, and it can be stopped
+  # and started exactly like the real gateway. What it does not prove is Traccar's own behaviour, and
+  # this file does not claim to.
+  traccar:
+    image: alpine/socat:latest
+    restart: "no"
+    command: ["TCP-LISTEN:5023,fork,reuseaddr", "SYSTEM:echo gt06"]
+    # Loopback only and on 25023 for the same reason as the ingest port above: the listener stays 5023.
+    ports: ["127.0.0.1:25023:5023"]
+    networks: [lab]
+
+networks:
+  lab:
+    name: awcit-lab-net
+    # No route out and no route in: the lab cannot reach the internet or the host's other networks.
+    internal: true
+
+volumes:
+  lab-db:
+    name: awcit-lab-db

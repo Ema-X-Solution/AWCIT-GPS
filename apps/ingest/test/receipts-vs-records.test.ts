@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ReplayService } from '../src/forward/replay.service';
 import { TraccarClient } from '../src/forward/traccar-client';
@@ -25,7 +26,7 @@ const TRACCAR_ID = 901;
  * it stored, the 60 copies would be held in Traccar forever.
  */
 run('receipts cover every Traccar position while records are stored once', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let replay: ReplayService;
   let deviceId: string;

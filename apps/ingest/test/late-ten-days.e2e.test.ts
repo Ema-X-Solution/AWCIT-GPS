@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { INestApplicationContext } from '@nestjs/common';
-import { PrismaClient, createPrisma } from '@awcit/db';
+import { PrismaClient } from '@awcit/db';
+import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { ForwardIngest } from '../src/forward/forward-ingest.service';
 import { ReplayService } from '../src/forward/replay.service';
@@ -24,7 +25,7 @@ const RECORDS = 20;
 const DAY_MS = 24 * 3_600_000;
 
 run('a device reporting ten days late', () => {
-  const prisma: PrismaClient = createPrisma();
+  const prisma: PrismaClient = createTestPrisma();
   let app: INestApplicationContext;
   let replay: ReplayService;
   let forward: ForwardIngest;

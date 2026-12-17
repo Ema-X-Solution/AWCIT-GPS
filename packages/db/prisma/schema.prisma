@@ -183,6 +183,11 @@ model Protocol {
   commands       Json     @default("{}")
   /// True when a person has written down this protocol's facts; a row without one stays catalogued.
   hasOverlay     Boolean  @default(false) @map("has_overlay")
+  /// active | suspended. The operational decision, which the release never writes: see migration 0040.
+  operationalStatus String @default("suspended") @map("operational_status")
+  statusReason      String? @map("status_reason")
+  statusChangedAt   DateTime? @map("status_changed_at") @db.Timestamptz(3)
+  statusChangedBy   String?  @map("status_changed_by") @db.Uuid
   /// SHA-256 of the registry entry, so a hand-edited row is detectable.
   registryHash   String   @map("registry_hash")
   syncedAt       DateTime @default(now()) @map("synced_at") @db.Timestamptz(3)
@@ -690,4 +695,19 @@ model DeviceReplayState {
   @@index([pendingSince])
   @@index([backfillTo])
   @@map("device_replay_state")
+}
+
+/// One change of a protocol's operational status, with who made it and why (migration 0040).
+model ProtocolStatusAudit {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  protocolId  String   @map("protocol_id")
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  reason      String?
+  actorId     String?  @map("actor_id") @db.Uuid
+  actorEmail  String?  @map("actor_email")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([protocolId, createdAt])
+  @@map("protocol_status_audit")
 }
