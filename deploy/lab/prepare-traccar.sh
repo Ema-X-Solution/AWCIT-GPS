@@ -7,7 +7,7 @@
 # It does three things, and says which of them it actually did:
 #   1. creates the read-only account our replay reader and our device linker use
 #      (`replay_ro`: CONNECT, USAGE on public, SELECT on tc_positions and tc_devices, nothing else);
-#   2. enables the two gateway protocols on their own ports in Traccar's `tc_protocols` table - Traccar
+#   2. enables the two gateway protocols on TCP only in Traccar's `tc_protocols` table - Traccar
 #      6.18.1 ships every protocol disabled and only listens on the ports enabled there, so without this
 #      step 5023 and 5004 are closed and a lab that "tests GL200" tests nothing;
 #   3. restarts Traccar so the new ports are listening, and waits for them.
@@ -43,9 +43,16 @@ SQL
 
 echo "2/3 protocol transports"
 psql_ <<'SQL'
-UPDATE tc_protocols SET transport = 'ALL' WHERE protocol IN ('gl200', 'gt06') AND transport = 'DISABLED';
+UPDATE tc_protocols SET transport = 'TCP' WHERE protocol IN ('gl200', 'gt06') AND transport <> 'TCP';
 SQL
 psql_ -c "select protocol, port, transport from tc_protocols where protocol in ('gl200','gt06','teltonika') order by protocol;"
+others=$(psql_ -tAc "select count(*) from tc_protocols where transport <> 'DISABLED' and protocol not in ('gl200','gt06')")
+if [ "$others" != "0" ]; then
+  echo "refusing to continue: $others protocol(s) other than gl200/gt06 are switched on in Traccar" >&2
+  psql_ -c "select protocol, port, transport from tc_protocols where transport <> 'DISABLED' order by protocol;"
+  exit 1
+fi
+echo "only gl200 and gt06 are switched on, and both on TCP"
 
 echo "3/3 restart Traccar and wait for its ports"
 docker restart "$TRACCAR" >/dev/null

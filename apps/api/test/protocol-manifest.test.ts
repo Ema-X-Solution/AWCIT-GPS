@@ -41,12 +41,12 @@ describe('protocol manifests', () => {
 
   it('loads exactly the protocols this repository ships, with their files', () => {
     const manifests = protocolManifests();
-    // Three files, and the third is the one that proves the batch path: GL200 is catalogued, its port
-    // is not published, and nothing switches it on by being present.
+    // Three files, and the third is the one that proves the batch path: GL200 is tested in the lab,
+    // but its port is still not published and being present in a release still switches nothing on.
     expect(manifests.map((m) => m.id).sort()).toEqual(['gl200', 'gt06', 'teltonika']);
     const gl200 = manifests.find((m) => m.id === 'gl200')!;
     expect(gl200.listenerPort).toBe(5004);
-    expect(gl200.lifecycle).toBe('catalogued');
+    expect(gl200.lifecycle).toBe('tested');
     expect(gl200.public).toBe(false);
     // The two promised ports are in the files, not in a component.
     expect(manifests.find((m) => m.id === 'teltonika')!.listenerPort).toBe(5027);

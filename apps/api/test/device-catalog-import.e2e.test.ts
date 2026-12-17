@@ -60,8 +60,10 @@ run('the device catalog import', () => {
     const first = runImport(['--apply']);
     expect(first.mode).toBe('apply');
     expect(first.publishedRows).toBe(2192);
-    // teltonika and gt06 are the two protocols a device can be registered with today.
-    expect(first.registrableRows).toBe(200);
+    // Technically eligible: every row whose protocol this repository ships a tested manifest for -
+    // teltonika, gt06 and gl200. That is 300, and it is not the number the activation screen shows:
+    // a model is available only while an operator has its protocol switched on.
+    expect(first.registrableRows).toBe(300);
     expect(first.rowsWithoutProtocol).toBe(24);
     // The six curated models are the same six devices the published list names, so they are adopted
     // rather than inserted twice.
@@ -101,7 +103,20 @@ run('the device catalog import', () => {
       SELECT count(*)::bigint AS count FROM device_models m
       JOIN protocols p ON p.id = m.protocol_id
       WHERE p.lifecycle IN ('enabled', 'tested', 'verified')`;
-    expect(Number(registrable[0].count)).toBe(200);
+    expect(Number(registrable[0].count)).toBe(300);
+
+    // The number the activation screen filters on: eligible AND switched on. gl200 is suspended in
+    // this database (the column's default), so its 100 models are eligible and not available.
+    const available = await prisma.$queryRaw<{ count: bigint }[]>`
+      SELECT count(*)::bigint AS count FROM device_models m
+      JOIN protocols p ON p.id = m.protocol_id
+      WHERE p.lifecycle IN ('enabled', 'tested', 'verified') AND p.operational_status = 'active'`;
+    expect(Number(available[0].count)).toBe(200);
+    const gl200 = await prisma.$queryRaw<{ lifecycle: string; operational_status: string; models: bigint }[]>`
+      SELECT p.lifecycle, p.operational_status, count(*)::bigint AS models FROM device_models m
+      JOIN protocols p ON p.id = m.protocol_id
+      WHERE p.id = 'gl200' GROUP BY 1, 2`;
+    expect(gl200.map((r) => [r.lifecycle, r.operational_status, Number(r.models)])).toEqual([['tested', 'suspended', 100]]);
   }, 120000);
 
   it('survives an interrupted import: a rerun writes only what is missing', async () => {

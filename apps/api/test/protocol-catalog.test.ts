@@ -48,13 +48,19 @@ describe('the protocol catalog', () => {
     expect(new Set(ports).size).toBe(ports.length);
   });
 
-  it('keeps the four states apart, and only catalogues what nobody has switched on', () => {
+  it('keeps the lifecycle apart from whether an operator switched the protocol on', () => {
     const byLifecycle = PROTOCOLS.reduce<Record<string, number>>((acc, p) => {
       acc[p.lifecycle] = (acc[p.lifecycle] ?? 0) + 1;
       return acc;
     }, {});
-    expect(byLifecycle).toEqual({ catalogued: 267, tested: 2 });
-    expect(PROTOCOLS.filter((p) => p.enabled).map((p) => p.id).sort()).toEqual(['gt06', 'teltonika']);
+    // All three protocols this repository ships are tested in the lab. What that buys them is
+    // technical eligibility - a device may be registered against them - and nothing more: whether a
+    // protocol is actually switched on is the operator's decision, held in the database, not here.
+    // 266 of the 269 protocols in Traccar's catalog have no manifest here; the three this repository
+    // ships are all tested.
+    expect(byLifecycle).toEqual({ catalogued: 266, tested: 3 });
+    expect(PROTOCOLS.filter((p) => p.enabled).map((p) => p.id).sort()).toEqual(['gl200', 'gt06', 'teltonika']);
+    expect(PROTOCOLS.filter((p) => p.lifecycle === 'verified')).toEqual([]);
   });
 
   it('has a registry that is consistent with itself', () => {
@@ -79,7 +85,10 @@ describe('the protocol catalog', () => {
 
   it('describes its ports from the registry, with no conflict left to discover later', () => {
     const ports = portInventory();
+    // Every protocol that can take a device today has a port with an owner: GL200 and GT06 are
+    // Traccar's, Teltonika is ours.
     expect(ports.map((p) => [p.protocol, p.port, p.owner])).toEqual([
+      ['gl200', 5004, 'traccar'],
       ['gt06', 5023, 'traccar'],
       ['teltonika', 5027, 'awcit-ingest'],
     ]);
@@ -116,9 +125,12 @@ describe('the protocol catalog', () => {
     }
   });
 
-  it('refuses to register a device against a protocol that is only catalogued', () => {
-    expect(protocolForRegistration('gl200')).toMatchObject({ ok: false, reason: 'not-enabled' });
+  it('refuses a protocol that is only catalogued, and takes the three it tests', () => {
+    // `gt02` is one of the 266 protocols in Traccar's catalog that this repository has no manifest
+    // for: a device registered against it would be a row nothing here decodes.
+    expect(protocolForRegistration('gt02')).toMatchObject({ ok: false, reason: 'not-enabled' });
     expect(protocolForRegistration('not-a-protocol')).toEqual({ ok: false, reason: 'unknown' });
+    expect(protocolForRegistration('gl200')).toMatchObject({ ok: true, entry: { defaultRoute: 'gateway' } });
     expect(protocolForRegistration('gt06')).toMatchObject({ ok: true, entry: { defaultRoute: 'gateway' } });
   });
 
@@ -138,7 +150,10 @@ describe('the protocol catalog', () => {
     }
   });
 
-  it('lists only enabled protocols for the registration dialog', () => {
-    expect(enabledProtocols().map((p) => p.id).sort()).toEqual(['gt06', 'teltonika']);
+  it('lists only protocols that can take a device for the registration dialog', () => {
+    // The dialog offers what the registry can register, which is now all three. A protocol an operator
+    // has suspended is still listed here - the screen says why it cannot be used today, and that
+    // answer comes from the database, not from this list.
+    expect(enabledProtocols().map((p) => p.id).sort()).toEqual(['gl200', 'gt06', 'teltonika']);
   });
 });
