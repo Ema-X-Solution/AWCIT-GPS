@@ -35,6 +35,8 @@ const DEVICES = Number(arg('devices', '200'));
 const INTERVALS = arg('interval-set', '30,10,5').split(',').map(Number);
 const DURATION_S = Number(arg('duration', '120'));
 const LINK_DEADLINE_S = Number(arg('link-deadline', '300'));
+// A second run of the same size needs its own identifiers, or every create answers 'already exists'.
+const BASE = Number(arg('base', '0'));
 const EMAIL = arg('email', 'lab-admin@awcit.test');
 const PASSWORD = arg('password', 'lab-only-password');
 const REPORT = arg('report', '/tmp/load-report.json');
@@ -43,14 +45,14 @@ const TRACCAR_TOKEN = arg('traccar-token', process.env.TRACCAR_TOKEN ?? 'lab-ser
 
 /** The eight gateway protocols of this batch, each with its own identity shape and port. */
 const PROTOCOLS = {
-  gps103: { port: 5001, imei: (i) => `86900000${String(10000 + i)}` },
-  tk103: { port: 5002, imei: (i) => `08707510${String(1000 + i)}` },
-  gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + i)}` },
-  t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + i)}` },
-  xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + i)}` },
-  totem: { port: 5007, imei: (i) => `86201003${String(1000000 + i)}` },
-  enfora: { port: 5008, imei: (i) => `12345678${String(1000000 + i)}` },
-  meiligao: { port: 5009, imei: (i) => `65789024${String(100000 + i)}` },
+  gps103: { port: 5001, imei: (i) => `86900000${String(10000 + BASE + i)}` },
+  tk103: { port: 5002, imei: (i) => `08707510${String(1000 + BASE + i)}` },
+  gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + BASE + i)}` },
+  t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + BASE + i)}` },
+  xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + BASE + i)}` },
+  totem: { port: 5007, imei: (i) => `86201003${String(1000000 + BASE + i)}` },
+  enfora: { port: 5008, imei: (i) => `12345678${String(1000000 + BASE + i)}` },
+  meiligao: { port: 5009, imei: (i) => `65789024${String(100000 + BASE + i)}` },
 };
 
 let cookie = '';
