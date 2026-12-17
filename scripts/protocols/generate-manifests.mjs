@@ -41,13 +41,31 @@ if (outDir === liveDir || outDir.startsWith(liveDir + path.sep)) {
   process.exit(2);
 }
 
-const readManifests = (dir) =>
-  existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith('.json') && f !== 'deployment.generated.json')
-        .sort()
-        .map((f) => JSON.parse(readFileSync(path.join(dir, f), 'utf8')))
-    : [];
+/**
+ * The manifests and drafts in a directory, and nothing else.
+ *
+ * A generated configuration is not a manifest, and a previous one is not either: both used to be read
+ * as manifests, which put `undefined` in the port map and invented a protocol nobody asked for. So the
+ * generated files are excluded by prefix, and any other file that is not a manifest - no id, no port -
+ * stops the run instead of being half-read.
+ */
+const readManifests = (dir) => {
+  if (!existsSync(dir)) return [];
+  const manifests = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && !f.startsWith('deployment.')).sort()) {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
+    } catch (err) {
+      throw new Error(`${file} is not valid JSON: ${err.message}`);
+    }
+    if (!parsed || typeof parsed.id !== 'string' || !parsed.id || !Number.isInteger(parsed.listenerPort)) {
+      throw new Error(`${file} is neither a manifest nor a draft: it needs an id and a listenerPort`);
+    }
+    manifests.push(parsed);
+  }
+  return manifests;
+};
 
 /** Which address the API measures for a protocol: ours lives on ingest, Traccar's on traccar. */
 const probeHostFor = (manifest) => (manifest.decoder === 'awcit-ingest' ? 'ingest' : 'traccar');
@@ -56,17 +74,21 @@ const probeHostFor = (manifest) => (manifest.decoder === 'awcit-ingest' ? 'inges
  * The deployment configuration for everything this repository knows about, in the shape the deployment
  * reads it. Live manifests first, then drafts, then the batch under construction.
  */
-function buildDeployment(manifests) {
+function buildDeployment(manifests, liveIds = new Set()) {
   const byId = new Map();
   for (const manifest of manifests) if (!byId.has(manifest.id)) byId.set(manifest.id, manifest);
   const all = [...byId.values()].sort((a, b) => a.listenerPort - b.listenerPort);
 
-  const published = all.filter((m) => m.public === true);
+  // Publication and the production Traccar list are decisions about the live directory. A draft is a
+  // proposal, and a draft someone edited to `public: true` by hand is still a proposal: it must not open
+  // a production port or a production listener before it is reviewed and moved into the live directory.
+  const live = all.filter((m) => liveIds.size === 0 || liveIds.has(m.id));
+  const published = live.filter((m) => m.public === true);
   // Traccar is told about a protocol only when this deployment publishes it. `tested` is a statement
   // about proof, not about deployment: a protocol proven in the lab and not published must not open a
   // listener inside the production gateway, which is what naming it here would do. The lab list below
   // is where a protocol that is not published belongs.
-  const served = all.filter((m) => m.decoder === 'traccar' && m.public === true && m.lifecycle !== 'catalogued');
+  const served = live.filter((m) => m.decoder === 'traccar' && m.public === true && m.lifecycle !== 'catalogued');
   const labServed = all.filter((m) => m.decoder === 'traccar');
 
   return {
@@ -96,8 +118,9 @@ if (verify) {
   // one-directional check cannot see.
   // The drafts that belong to this configuration sit next to it.
   const draftsDir = path.dirname(configPath);
-  const manifests = [...readManifests(liveDir), ...readManifests(draftsDir)];
-  const expected = buildDeployment(manifests);
+  const liveManifests = readManifests(liveDir);
+  const manifests = [...liveManifests, ...readManifests(draftsDir)];
+  const expected = buildDeployment(manifests, new Set(liveManifests.map((m) => m.id)));
   const problems = [];
 
   const compareMap = (label, want, got) => {
@@ -268,7 +291,8 @@ if (conflicts.length > 0) {
   process.exit(1);
 }
 
-const deployment = buildDeployment([...readManifests(liveDir), ...readManifests(outDir), ...drafts]);
+const liveManifests = readManifests(liveDir);
+const deployment = buildDeployment([...liveManifests, ...readManifests(outDir), ...drafts], new Set(liveManifests.map((m) => m.id)));
 writeFileSync(path.join(outDir, 'deployment.generated.json'), JSON.stringify(deployment, null, 2) + '\n');
 console.log('deployment configuration for the whole repository:');
 console.log(`  DEVICE_PROBE_HOSTS=${deployment.deviceProbeHosts}`);

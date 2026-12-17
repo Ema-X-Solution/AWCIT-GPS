@@ -77,6 +77,58 @@ test('a second batch does not erase the first', () => {
   assert.ok(existsSync(path.join(out, 'deployment.generated.previous.json')));
 });
 
+test('three batches in one directory, verified after each, with no invented protocol', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  const batches = [['gps103', 'tk103'], ['gl100', 't55'], ['xexun', 'totem']];
+  const expected = {};
+  for (const ids of batches) {
+    const result = run(['--batch', batch(ids), '--out', out]);
+    assert.equal(result.code, 0, result.stderr);
+    for (const id of ids) expected[id] = JSON.parse(readFileSync(path.join(out, `${id}.json`), 'utf8')).listenerPort;
+    const verify = run(['--verify', '--config', path.join(out, 'deployment.generated.json')]);
+    assert.equal(verify.code, 0, verify.stderr);
+  }
+  const generated = config(out);
+  // Every protocol named exactly once, no `undefined` key, and nothing nobody asked for.
+  const wanted = ['gl200', 'gt06', 'teltonika', ...Object.keys(expected)].sort();
+  assert.deepEqual(Object.keys(generated.ports).sort(), wanted);
+  assert.equal(Object.values(generated.ports).filter((p) => typeof p !== 'number').length, 0);
+  for (const [id, port] of Object.entries(expected)) assert.equal(generated.ports[id], port);
+  const probeIds = generated.deviceProbeHosts.split(',').map((pair) => pair.split('=')[0]);
+  assert.deepEqual(probeIds.sort(), wanted);
+  assert.equal(probeIds.includes('undefined'), false);
+});
+
+test('a draft edited to public does not decide production before it is approved', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  // A person sets `public: true` in the draft by hand. It is still a proposal: the production port list
+  // and the production Traccar list come from the live directory, not from a draft.
+  const file = path.join(out, 'gps103.json');
+  const draft = JSON.parse(readFileSync(file, 'utf8'));
+  draft.public = true;
+  draft.lifecycle = 'tested';
+  writeFileSync(file, JSON.stringify(draft));
+  assert.equal(run(['--batch', batch(['t55']), '--out', out]).code, 0);
+
+  const generated = config(out);
+  assert.equal(generated.devicePublishedPorts, '5023,5027');
+  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023');
+  // The lab list may name it: that is where an unapproved protocol is exercised.
+  assert.match(generated.traccarEnabledProtocolsForLab, /gps103:5001/);
+  const verify = run(['--verify', '--config', path.join(out, 'deployment.generated.json')]);
+  assert.equal(verify.code, 0, verify.stderr);
+});
+
+test('a file in the drafts directory that is not a manifest stops the run', () => {
+  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
+  assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
+  writeFileSync(path.join(out, 'notes.json'), JSON.stringify({ note: 'not a manifest' }));
+  const result = run(['--batch', batch(['t55']), '--out', out]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /neither a manifest nor a draft/);
+});
+
 test('never overwrites a draft a person is already filling in', () => {
   const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
   assert.equal(run(['--batch', batch(['gps103']), '--out', out]).code, 0);
