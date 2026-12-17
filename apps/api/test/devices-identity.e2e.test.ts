@@ -122,10 +122,11 @@ run('device update leaves identity, protocol, route and Traccar binding alone', 
   });
 
   it('refuses a protocol that is catalogued but not enabled', async () => {
-    // gl200 is in the catalog (Traccar decodes it) and has never been switched on here: a device
-    // registered against it would be a row that could never report.
+    // gt02 is in Traccar's catalog (the registry knows 269 protocols) and this repository ships no
+    // manifest for it, so it is catalogued and never enabled here: a device registered against it
+    // would be a row that could never report.
     const res = await request(app.getHttpServer())
-      .post('/devices').set(auth).send({ imei: '869300000000777', protocol: 'gl200' }).expect(400);
+      .post('/devices').set(auth).send({ imei: '869300000000777', protocol: 'gt02' }).expect(400);
     expect(res.body.message).toContain('not enabled');
   });
 });

@@ -101,6 +101,13 @@ export function comparePorts(inventory, sources) {
         continue;
       }
       seen.add(row.protocol);
+      if (row.public !== true) {
+        // The other direction of the same rule: a protocol this deployment does not publish must not
+        // appear in a compose file at all. Publishing one by accident opens a port for a family nobody
+        // approved, and the manifest's `public: false` is the record of that decision.
+        problems.push(`${where} publishes ${row.protocol}, which this deployment does not declare public`);
+        continue;
+      }
       if (row.owner !== source.owner) {
         problems.push(`${where} publishes ${row.protocol}'s port, which belongs to ${row.owner}, not to this file`);
       }
@@ -117,7 +124,12 @@ export function comparePorts(inventory, sources) {
     }
   }
   for (const source of sources) {
-    for (const row of inventory.filter((p) => p.owner === source.owner)) {
+    // Only a protocol this deployment publishes to devices has to appear in a compose file. A protocol
+    // that is not public - one proven in the lab, or one reachable only inside the network - is not
+    // published by these files, and demanding a production port for it would make the lab's proof
+    // require a production change. What is actually open is `DEVICE_PUBLISHED_PORTS`, and readiness
+    // refuses activation for a port that is not in it.
+    for (const row of inventory.filter((p) => p.owner === source.owner && p.public === true)) {
       if (!seen.has(row.protocol)) {
         problems.push(`${row.protocol} is enabled on ${row.port} but ${source.file} publishes no such port`);
       }

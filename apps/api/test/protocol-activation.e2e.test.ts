@@ -131,7 +131,17 @@ run('protocol activation', () => {
   it('shows each protocol with its technical facts, its operational status and whether it is reachable', async () => {
     const rows = await list();
     const ids = rows.map((r) => r.id).sort();
-    expect(ids).toEqual(['gt06', 'teltonika']);
+    // A catalogued protocol is listed too: the screen shows what exists, and says why it cannot be
+    // switched on (its port is not published by this deployment).
+    expect(ids).toEqual(['gl200', 'gt06', 'teltonika']);
+    const gl200 = rows.find((r) => r.id === 'gl200') as {
+      readiness: { published: boolean };
+      canActivate: boolean;
+      receivable: boolean;
+    };
+    expect(gl200.readiness.published).toBe(false);
+    expect(gl200.canActivate).toBe(false);
+    expect(gl200.receivable).toBe(false);
     const teltonika = rows.find((r) => r.id === 'teltonika')!;
     expect(teltonika).toMatchObject({
       decoder: 'awcit-ingest', route: 'direct', listenerPort: 5027, operationalStatus: 'active', receivable: true,

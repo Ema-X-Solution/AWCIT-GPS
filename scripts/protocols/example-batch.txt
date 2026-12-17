@@ -1,0 +1,3 @@
+# A batch is a list of protocol ids, one per line.
+gps103
+tk103

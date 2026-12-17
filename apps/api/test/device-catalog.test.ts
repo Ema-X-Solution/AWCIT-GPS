@@ -18,7 +18,14 @@ const rows = [
   { id: '1', displayName: 'Teltonika FMB920', manufacturer: 'Teltonika', model: 'FMB920', protocolId: 'teltonika' },
 ];
 
-const page = (query: Parameters<typeof pageOf>[1] = {}) => pageOf(rows, query);
+/**
+ * What an operator has switched on. GL200 is tested but suspended in the deployment this mirrors, so a
+ * model that speaks it is technically eligible and not available - the two answers the activation
+ * screen shows side by side.
+ */
+const ACTIVE = new Set(['gt06', 'teltonika']);
+const switchedOn = (protocolId: string) => ACTIVE.has(protocolId);
+const page = (query: Parameters<typeof pageOf>[1] = {}) => pageOf(rows, query, switchedOn);
 
 describe('the device catalog', () => {
   const all = () => page({ limit: 200 });
@@ -30,9 +37,23 @@ describe('the device catalog', () => {
     // register a device.
     expect(byId.get('1')).toMatchObject({ available: true, unavailableReason: null, testLevel: 'tested' });
     expect(byId.get('3')).toMatchObject({ available: true, testLevel: 'tested' });
-    // gt02 is in the catalog and has never been switched on here.
+    // gt02 is in the catalog and this repository ships no manifest for it.
     expect(byId.get('2')).toMatchObject({ available: false, unavailableReason: 'not-enabled', testLevel: 'catalogued' });
-    expect(byId.get('6')).toMatchObject({ available: false, unavailableReason: 'not-enabled' });
+    // GL200 is tested (technically eligible) and suspended by the operator: eligible is not available.
+    expect(byId.get('6')).toMatchObject({ available: false, unavailableReason: 'suspended', testLevel: 'tested' });
+  });
+
+  it('moves availability with the operator switch, not with the lifecycle', async () => {
+    // The same rows, twice: only the operator's decision changes. GL200 being tested is what makes it
+    // eligible; being switched on is what makes its models available, and only the second moves this
+    // number.
+    const suspended = page({ onlyAvailable: true });
+    const active = pageOf(rows, { onlyAvailable: true }, () => true);
+    expect(suspended.items.map((i) => i.id)).toEqual(['3', '4', '1']);
+    expect(active.items.map((i) => i.id)).toEqual(['3', '6', '4', '1']);
+    // The gl200 row says the same thing about itself in both runs: tested, and available only in one.
+    expect(all().items.find((i) => i.id === '6')).toMatchObject({ testLevel: 'tested', available: false, unavailableReason: 'suspended' });
+    expect(pageOf(rows, { limit: 200 }, () => true).items.find((i) => i.id === '6')).toMatchObject({ testLevel: 'tested', available: true, unavailableReason: null });
   });
 
   it('says why an unlinked model cannot be registered, instead of hiding it', async () => {

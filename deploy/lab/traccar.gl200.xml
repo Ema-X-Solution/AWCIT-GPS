@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<!--
+  Traccar 6.18.1 for the GL200 lab. Lab-only secrets, on a network with no route out.
+
+  The difference from the production file: this one points at the lab's own PostgreSQL (the default is
+  H2, which is why `tc_positions` did not exist when it was queried as if it were Postgres), and it
+  forwards to the lab's ingest instead of the production one.
+-->
+<properties>
+    <entry key='database.driver'>org.postgresql.Driver</entry>
+    <entry key='database.url'>jdbc:postgresql://traccar-db:5432/traccar</entry>
+    <entry key='database.user'>lab</entry>
+    <entry key='database.password'>lab-only-password</entry>
+    <!-- Pre-registration: a device must exist here before it can report, so an unknown IMEI cannot
+         create a device by sending a frame. -->
+    <entry key='database.registerUnknown'>false</entry>
+
+    <entry key='web.address'>0.0.0.0</entry>
+    <entry key='web.port'>8082</entry>
+    <!-- The service-account token our replay job reads Traccar's positions with. Without it the job
+         authenticates as nobody and every device fails with `auth (HTTP 400)`, which is what the lab
+         measured before this line existed. Lab-only value, on a network with no route out. -->
+    <entry key='web.serviceAccountToken'>lab-service-token-not-used-anywhere-else</entry>
+
+    <entry key='geocoder.enable'>false</entry>
+    <entry key='filter.enable'>false</entry>
+    <entry key='event.enable'>false</entry>
+
+    <entry key='forward.type'>json</entry>
+    <entry key='forward.url'>http://ingest:5030/ingest/forward</entry>
+    <entry key='forward.header'>x-awcit-forward-secret: lab-forward-secret-not-used-anywhere-else</entry>
+    <!-- Off on purpose: a retry would hide a forward failure behind a second attempt and make the
+         replay-recovery test prove nothing. Production keeps retries on; this file is a test rig. -->
+    <entry key='forward.retry.enable'>false</entry>
+    <entry key='forward.retry.delay'>5000</entry>
+    <entry key='forward.retry.count'>3</entry>
+    <entry key='forward.retry.limit'>100</entry>
+</properties>

@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { comparePorts, parseMapping, publishedPorts } from '../check-ports.mjs';
 
 const inventory = [
-  { protocol: 'gt06', port: 5023, owner: 'traccar', catalogTransports: ['tcp'], awcitTransports: ['tcp'] },
-  { protocol: 'teltonika', port: 5027, owner: 'awcit-ingest', catalogTransports: ['tcp', 'udp'], awcitTransports: ['tcp'] },
+  { protocol: 'gt06', port: 5023, owner: 'traccar', catalogTransports: ['tcp'], awcitTransports: ['tcp'], public: true },
+  { protocol: 'teltonika', port: 5027, owner: 'awcit-ingest', catalogTransports: ['tcp', 'udp'], awcitTransports: ['tcp'], public: true },
 ];
 
 const ourFile = (ports) => ({ file: 'docker-compose.yml', owner: 'awcit-ingest', text: ports });
@@ -76,6 +76,22 @@ test("reports a Traccar port published from our own compose", () => {
 test('reports a port the inventory owns that its file never publishes', () => {
   const problems = comparePorts(inventory, [ourFile('    ports: []\n'), traccarFile('    ports:\n      - "5023:5023/tcp"\n')]);
   assert.deepEqual(problems, ['teltonika is enabled on 5027 but docker-compose.yml publishes no such port']);
+});
+
+test('does not demand a production port for a protocol this deployment does not publish', () => {
+  // A protocol proven in the lab, or one reachable only inside the network, is enabled and has a port
+  // and is still not published here. Requiring a compose line for it would make the lab's proof need a
+  // production change; what is actually open is DEVICE_PUBLISHED_PORTS, and readiness refuses a port
+  // that is not in it.
+  const labOnly = [
+    ...inventory,
+    { protocol: 'gl200', port: 5004, owner: 'traccar', catalogTransports: ['tcp', 'udp'], awcitTransports: ['tcp'], public: false },
+  ];
+  const problems = comparePorts(labOnly, [
+    ourFile('    ports: ["5027:5027"]\n'),
+    traccarFile('    ports:\n      - "5023:5023/tcp"\n'),
+  ]);
+  assert.deepEqual(problems, []);
 });
 
 test('reports a published port nothing in the inventory accounts for', () => {

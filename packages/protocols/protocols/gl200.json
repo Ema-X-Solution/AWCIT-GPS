@@ -1,0 +1,18 @@
+{
+  "id": "gl200",
+  "name": "Queclink GL200",
+  "manufacturer": "Queclink",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5004,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "tested",
+  "notes": "Traccar 6.18.1 decodes GL200 on 5004 (catalog: tcp+udp, commands positionSingle/engineStop/engineResume/deviceIdentification/rebootDevice). Tested against a simulator in the lab only; no physical device has been on this port. The port is not published by this deployment and `public` stays false, so a deploy writes the row with the column's default operational status (`suspended`): moving to tested does not switch GL200 on anywhere, an operator still has to activate it, and 5004 stays closed until they do.",
+  "evidence": {
+    "deviceRef": "351564056291499",
+    "testedAt": "2026-12-17",
+    "result": "Lab only, simulator: Traccar 6.18.1 decoded the official GTFRI sample on 5004, forwarded it, and the position was stored once from four duplicate frames with four distinct receipts; a frame dated today moved the vehicle on the map (48.2 km/h, heading 92, battery 66) before and after a Traccar restart; a forward failure with retry off was recovered through the SQL replay reader on a read-only Traccar account.",
+    "kind": "simulator"
+  }
+}
