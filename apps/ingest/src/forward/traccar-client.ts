@@ -171,7 +171,9 @@ export class TraccarClient {
 
   /** Traccar's device id to IMEI. Our own keys never use the Traccar id: it changes on a reinstall. */
   async devices(): Promise<Map<number, string>> {
-    const body = await this.get('/api/devices');
+    // `?all=true` is not an optimisation: Traccar binds the account filter as an INTEGER, and the
+    // service account's id does not fit, so the plain call answers 400 for this token.
+    const body = await this.get('/api/devices?all=true');
     const map = new Map<number, string>();
     if (!Array.isArray(body)) return map;
     for (const device of body as TraccarDeviceJson[]) {

@@ -176,3 +176,25 @@ describe('positions', () => {
     }
   });
 });
+
+/**
+ * A service account cannot read /api/devices without ?all=true.
+ *
+ * Traccar builds the account filter as `WHERE userid = ?` bound as an INTEGER, so the service-account
+ * token (user id 9e18) overflows and the call fails with a 400 instead of returning the list. The
+ * account list is what tells a full account apart from a broken one, so the read has to ask for every
+ * device the account can see.
+ */
+describe('reading the account device list', () => {
+  it('asks Traccar for every device the account can see', async () => {
+    const stub = withFetch(() => json(200, [{ id: 7, uniqueId: '869000000000001' }]));
+    try {
+      const client = new TraccarClient(config());
+      const devices = await client.devices();
+      expect([...devices.entries()]).toEqual([[7, '869000000000001']]);
+      expect(stub.calls.map((c) => c.url)).toEqual([expect.stringMatching(/\/api\/devices\?all=true$/)]);
+    } finally {
+      stub.restore();
+    }
+  });
+});
