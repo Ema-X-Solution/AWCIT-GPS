@@ -241,23 +241,24 @@ async function main() {
   const linkStarted = Date.now();
   const linkTimes = new Map();
   // Traccar's device list is the only honest signal that a device is linked, and on this lab version
-  // it answers 400 (java.lang.ArithmeticException: integer overflow), so a failed read must be loud:
-  // waiting out the deadline and reporting nothing is how a round looks like a pass.
+  // the plain call answers 400 (java.lang.ArithmeticException: integer overflow), so the read asks
+  // for every device the token can see and a failed read stays loud: waiting out the deadline and
+  // reporting nothing is how a round looks like a pass.
   let linkReadFailure = null;
   const known = async () => {
     try {
-      const res = await fetch(`${TRACCAR}/api/devices`, {
+      const res = await fetch(`${TRACCAR}/api/devices?all=true`, {
         headers: { authorization: `Bearer ${TRACCAR_TOKEN}` },
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
-        linkReadFailure = `GET /api/devices -> HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`;
+        linkReadFailure = `GET /api/devices?all=true -> HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`;
         return null;
       }
       const list = await res.json();
       return new Set(list.map((d) => String(d.uniqueId)));
     } catch (err) {
-      linkReadFailure = `GET /api/devices failed: ${err.name}: ${err.message}`;
+      linkReadFailure = `GET /api/devices?all=true failed: ${err.name}: ${err.message}`;
       return null;
     }
   };
