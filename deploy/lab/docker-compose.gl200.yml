@@ -1,0 +1,128 @@
+# The GL200 lab: a real Traccar, the real ingest and api, and nothing of the production stack.
+#
+# It exists to prove one path end to end - a Queclink frame over TCP into Traccar, decoded there, forwarded
+# to our ingest, stored, and visible - and to prove the recovery paths around it. Isolation is the same as
+# the other lab: its own project, its own network with no route out, its own databases, and the only
+# published ports are on loopback with numbers of their own (25027, 25004, 25082, 28082) because the production
+# stack holds 5027 and 5023 on every interface on this machine.
+#
+#   IMAGE=awcit-gps:<sha> docker compose -f deploy/lab/docker-compose.gl200.yml -p gl200-lab up -d --wait
+name: gl200-lab
+
+x-app: &app
+  image: ${IMAGE:-awcit-gps:local}
+  restart: "no"
+  networks: [lab]
+  environment: &app-env
+    NODE_ENV: production
+    DATABASE_URL: postgresql://awcit:lab-only-password@db:5432/awcit
+    JWT_SECRET: lab-only-jwt-secret-not-used-anywhere-else
+    # Readiness measures the address that answers inside this network: the real gateway for a protocol
+    # Traccar decodes, our own ingest for the one we decode.
+    DEVICE_PROBE_HOSTS: teltonika=ingest,gt06=traccar,gl200=traccar
+    # What this deployment publishes. The lab maps the device ports on loopback only, and the list is
+    # what readiness reads: a protocol whose port is not here cannot be activated.
+    DEVICE_PUBLISHED_PORTS: "5027,5023,5004"
+    DEVICE_ENDPOINT_HOST: ""
+    # Traccar credentials for the ingest replay reader: the lab's own gateway, not production's.
+    TRACCAR_URL: http://traccar:8082
+    TRACCAR_TOKEN: lab-service-token-not-used-anywhere-else
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: awcit
+      POSTGRES_PASSWORD: lab-only-password
+      POSTGRES_DB: awcit
+    volumes: [lab-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U awcit"]
+      interval: 5s
+      retries: 20
+    networks: [lab]
+
+  migrate:
+    <<: *app
+    command: ["npm", "run", "db:migrate"]
+    depends_on: { db: { condition: service_healthy } }
+
+  sync:
+    <<: *app
+    command: ["node", "scripts/db/sync-protocols.mjs", "--apply"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  seed:
+    <<: *app
+    command: ["node", "packages/db/dist/seed.js"]
+    environment:
+      <<: *app-env
+      ADMIN_EMAIL: lab-admin@awcit.test
+      ADMIN_PASSWORD: lab-only-password
+    depends_on: { sync: { condition: service_completed_successfully } }
+
+  ingest:
+    <<: *app
+    command: ["node", "apps/ingest/dist/main.js"]
+    ports: ["127.0.0.1:25027:5027"]
+    environment:
+      <<: *app-env
+      INGEST_PORT: "5027"
+      INGEST_HOST: 0.0.0.0
+      # The forward endpoint is on, because this lab has a forwarder and the whole point is the path.
+      # The secret is this file's own, and the network has no route out.
+      FORWARD_SECRET: lab-forward-secret-not-used-anywhere-else
+      FORWARD_PORT: "5030"
+      FORWARD_HOST: 0.0.0.0
+      REPLAY_ENABLED: "1"
+      REPLAY_READER: "api"
+      REPLAY_INTERVAL_SECONDS: "3600"
+      LINKING_ENABLED: "0"
+    depends_on: { seed: { condition: service_completed_successfully } }
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    ports: ["127.0.0.1:25082:4000"]
+    depends_on: { seed: { condition: service_completed_successfully } }
+
+  traccar-db:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab-only-password
+      POSTGRES_DB: traccar
+    volumes: [lab-traccar-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d traccar"]
+      interval: 5s
+      retries: 20
+    networks: [lab]
+
+  # The real gateway, on its own PostgreSQL: the default is H2, and a lab that claims to prove
+  # Traccar's behaviour has to be the deployment's shape, not the default one.
+  traccar:
+    image: traccar/traccar:6.18.1
+    restart: "no"
+    volumes:
+      - ./traccar.gl200.xml:/opt/traccar/conf/traccar.xml:ro
+    ports: ["127.0.0.1:25004:5004", "127.0.0.1:28082:8082"]
+    environment:
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
+    mem_limit: 400m
+    depends_on: { traccar-db: { condition: service_healthy } }
+    networks: [lab]
+
+networks:
+  lab:
+    name: gl200-lab-net
+    internal: true
+
+volumes:
+  lab-db:
+    name: gl200-lab-awcit-db
+  lab-traccar-db:
+    name: gl200-lab-traccar-db
