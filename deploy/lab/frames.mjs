@@ -60,7 +60,11 @@ const teltonikaPacket = (at, { lat, lon, speed }) => {
     b.writeInt32BE(Math.round(v * 1e7));
     return b;
   };
-  const data = Buffer.concat([
+  // Codec 8, one record: the layout the listener's own tests build, so this packet is checked by the
+  // same parser the product runs. IO: one byte per id on the first list, two per id on the second.
+  const io1 = [[239, 1], [113, 85]];
+  const io2 = [[66, 12345], [67, 4100]];
+  const parts = [
     Buffer.from([0x08, 1]),
     ts,
     Buffer.from([1]),
@@ -71,16 +75,14 @@ const teltonikaPacket = (at, { lat, lon, speed }) => {
     Buffer.from([9]),
     put(Math.round(speed), 2),
     put(0, 1),
-    put(2, 1),
-    put(2, 1),
-    put(239, 1),
-    put(1, 1),
-    put(113, 1),
-    put(85, 1),
-    put(0, 1),
-    put(0, 1),
-    Buffer.from([1]),
-  ]);
+    put(io1.length + io2.length, 1),
+    put(io1.length, 1),
+  ];
+  for (const [id, value] of io1) parts.push(put(id, 1), put(value, 1));
+  parts.push(put(io2.length, 1));
+  for (const [id, value] of io2) parts.push(put(id, 1), put(value, 2));
+  parts.push(put(0, 1), put(0, 1), Buffer.from([1]));
+  const data = Buffer.concat(parts);
   return Buffer.concat([Buffer.alloc(4), put(data.length, 4), data, put(crc16Ibm(data), 4)]);
 };
 
