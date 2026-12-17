@@ -3,7 +3,7 @@
 # It exists to prove one path end to end - a Queclink frame over TCP into Traccar, decoded there, forwarded
 # to our ingest, stored, and visible - and to prove the recovery paths around it. Isolation is the same as
 # the other lab: its own project, its own network with no route out, its own databases, and the only
-# published ports are on loopback with numbers of their own (25027, 25004, 25082, 28082) because the production
+# published ports are on loopback with numbers of their own (25027, 25000, 25004, 25082, 28082) because the production
 # stack holds 5027 and 5023 on every interface on this machine.
 #
 #   IMAGE=awcit-gps:<sha> docker compose -f deploy/lab/docker-compose.gl200.yml -p gl200-lab up -d --wait
@@ -86,6 +86,19 @@ services:
     command: ["node", "apps/api/dist/main.js"]
     ports: ["127.0.0.1:25082:4000"]
     depends_on: { seed: { condition: service_completed_successfully } }
+
+  # The map the operator looks at, so "the position is stored" and "the marker is on the map" are two
+  # separate pieces of evidence rather than one assumption.
+  web:
+    <<: *app
+    command: ["npm", "start", "-w", "@awcit/web"]
+    environment:
+      <<: *app-env
+      API_URL: http://api:4000
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports: ["127.0.0.1:25000:3000"]
+    depends_on: { api: { condition: service_started } }
 
   traccar-db:
     image: postgres:16-alpine
