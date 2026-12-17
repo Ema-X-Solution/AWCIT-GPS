@@ -91,6 +91,39 @@ const gps103Frame = (imei, at, { lat, lon, speed, heading }) => {
     `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},${knots},${heading.toFixed(1)};`;
 };
 
+/**
+ * GL100 (Queclink), text. The official sample's order:
+ * `+RESP:GTRTL,<imei>,1,0,0,0,<hdop>,0,<alt>,<course>,<lat>,<lon>,<yyyymmddhhmmss>,...`
+ */
+const gl100Frame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n) => String(n).padStart(2, '0');
+  const stamp = `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  return `+RESP:GTRTL,${imei},1,0,${Math.round(speed)},0,0.1,0,1662.5,${heading},` +
+    `${lat.toFixed(6)},${lon.toFixed(6)},${stamp},0639,0002,08DF,1F5E,00,095,0101050105,4470`;
+};
+
+/**
+ * Xexun, text: a GPRMC sentence whose trailing field names the device.
+ * `GPRMC,<hhmmss.sss>,A,<lat ddmm.mmmm>,N,<lon dddmm.mmmm>,E,<knots>,<course>,<ddmmyy>,...*<checksum>,F,,imei:<id>,`
+ */
+const xexunFrame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}.000`;
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  const knots = (speed / 1.852).toFixed(2);
+  const body = `GPRMC,${time},A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},` +
+    `${knots},${heading.toFixed(2)},${date},00,0000.0,A`;
+  // The sentence carries a NMEA checksum of its own; it is computed rather than copied.
+  let sum = 0;
+  for (const ch of body) sum ^= ch.charCodeAt(0);
+  return `${body}*${sum.toString(16).toUpperCase().padStart(2, '0')},F,,imei:${imei},`;
+};
+
 const crc16Ibm = (buf) => {
   let crc = 0;
   for (const byte of buf) {
@@ -165,6 +198,8 @@ const out = {
   at: at.toISOString(),
   gl200: { imei: arg('imei', '351564056291499'), frame: GL200(arg('imei', '351564056291499'), at, shape) },
   gps103: { imei: arg('gps103-imei', '869000000000777'), frame: gps103Frame(arg('gps103-imei', '869000000000777'), at, shape) },
+  gl100: { imei: arg('gl100-imei', '359464032011616'), frame: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape) },
+  xexun: { imei: arg('xexun-imei', '351525018007873'), frame: xexunFrame(arg('xexun-imei', '351525018007873'), at, shape) },
   gt06: {
     imei: arg('gt06-imei', '864717003283581'),
     login: GT06_LOGIN.toString('base64'),
@@ -183,6 +218,8 @@ if (args.includes('--json')) {
   console.log(`# at ${out.at}`);
   console.log(`gl200      ${out.gl200.frame}`);
   console.log(`gps103     ${out.gps103.frame}`);
+  console.log(`gl100      ${out.gl100.frame}`);
+  console.log(`xexun      ${out.xexun.frame}`);
   console.log(`gt06       login ${out.gt06.login}  location ${out.gt06.location}`);
   console.log(`teltonika  login ${out.teltonika.login}  packet ${out.teltonika.packet}`);
 }

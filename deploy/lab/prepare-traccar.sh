@@ -106,13 +106,21 @@ const probe = (host, port) => new Promise((resolve) => {
   socket.on('error', () => resolve(false));
 });
 (async () => {
-  let closed = 0;
+  // Traccar opens its listeners some seconds after the process starts, so a single probe measures the
+  // restart rather than the protocol. Each port is retried until a deadline, and only a port that is
+  // still closed at the deadline is a failure.
+  const deadline = Date.now() + 90_000;
+  const results = [];
   for (const [protocol, port] of targets) {
-    const open = await probe('traccar', Number(port));
-    if (!open) closed += 1;
-    console.log(`  ${protocol}: traccar:${port} ${open ? 'OPEN' : 'CLOSED'}`);
+    let open = false;
+    while (!open && Date.now() < deadline) {
+      open = await probe('traccar', Number(port));
+      if (!open) await new Promise((r) => setTimeout(r, 2000));
+    }
+    results.push([protocol, port, open]);
   }
-  process.exit(closed === 0 ? 0 : 1);
+  for (const [protocol, port, open] of results) console.log(`  ${protocol}: traccar:${port} ${open ? 'OPEN' : 'CLOSED'}`);
+  process.exit(results.every(([, , open]) => open) ? 0 : 1);
 })();
 JS
 echo "done: read-only account, every protocol on its port and on TCP, every listener answering"
