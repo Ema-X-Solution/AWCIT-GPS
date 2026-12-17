@@ -13,7 +13,7 @@
 // Moving a draft into `packages/protocols/protocols/` is the human step. It is also where the manifest
 // is checked again, by `validateManifest`, in the same run that builds the package.
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -32,7 +32,17 @@ if (!batchPath) {
   process.exit(2);
 }
 const check = args.includes('--check');
+const verify = args.includes('--verify');
+const liveDir = path.resolve(repoRoot, 'packages/protocols/protocols');
 const outDir = path.resolve(repoRoot, value('--out') ?? 'packages/protocols/protocols.drafts');
+
+// `--out` may name another scratch directory, and it may not name the live one. The loader reads every
+// .json in the live directory and refuses to build on an invalid one, so a draft written there is not a
+// draft: it is a broken release waiting for the next build. Refused even when asked for explicitly.
+if (outDir === liveDir || outDir.startsWith(liveDir + path.sep)) {
+  console.error(`refusing to write drafts into ${path.relative(repoRoot, liveDir)}: that directory is what the package loads`);
+  process.exit(2);
+}
 
 /** One protocol id per line; `#` starts a comment; blank lines are ignored. */
 const ids = readFileSync(path.resolve(repoRoot, batchPath), 'utf8')
@@ -73,13 +83,12 @@ for (const id of ids) {
     route: 'gateway',
     listenerPort: port ?? entry.port,
     public: false,
-    identifierType: 'imei',
     lifecycle: 'catalogued',
     _todo: [
       'name: the display name a person recognises',
       'manufacturer: not in the Traccar source',
       'models: the models we intend to support',
-      `identifierType: prove the identifier rule against a decoded record (catalog says nothing about it)`,
+      'identifierType: the catalog says nothing about how a device names itself, so this has to be decided and proven against a decoded record',
     ],
     _catalog: {
       port: entry.port,
@@ -103,6 +112,50 @@ if (check) {
   process.exit(conflicts.length > 0 ? 1 : 0);
 }
 
+// The four deployment facts a batch needs, from one allocation: which port each protocol listens on,
+// which address the API measures, which ports this deployment publishes, and what the Traccar init
+// list has to say. They are written together because they are wrong together: a manifest with a port
+// nothing publishes, or a probe host for a protocol Traccar was never told about, is a protocol that
+// looks configured and refuses activation.
+const deployment = {
+  batch: path.basename(batchPath),
+  generatedFor: drafts.filter((d) => !conflicts.some((c) => c.id === d.id)).map((d) => d.id),
+  ports: Object.fromEntries(drafts.filter((d) => ports[d.id]).map((d) => [d.id, ports[d.id]])),
+  deviceProbeHosts: drafts
+    .filter((d) => ports[d.id])
+    .map((d) => `${d.id}=traccar`)
+    .join(','),
+  devicePublishedPorts: drafts
+    .filter((d) => ports[d.id])
+    .map((d) => String(ports[d.id]))
+    .join(','),
+  traccarEnabledProtocols: drafts
+    .filter((d) => ports[d.id])
+    .map((d) => `${d.id}:${ports[d.id]}`)
+    .join(','),
+};
+
+if (verify) {
+  // The check that catches drift after the fact: every live manifest must have a port in the generated
+  // configuration, and no port may be claimed by two live manifests.
+  const liveManifests = readdirSync(liveDir)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => JSON.parse(readFileSync(path.join(liveDir, f), 'utf8')));
+  const problems = [];
+  const byPort = new Map();
+  for (const manifest of liveManifests) {
+    const other = byPort.get(manifest.listenerPort);
+    if (other) problems.push(`port ${manifest.listenerPort} is claimed by both ${other} and ${manifest.id}`);
+    byPort.set(manifest.listenerPort, manifest.id);
+  }
+  for (const id of deployment.generatedFor) {
+    if (!liveManifests.some((m) => m.id === id)) problems.push(`${id} is in the batch but has no manifest in the live directory yet`);
+  }
+  for (const problem of problems) console.error(`drift: ${problem}`);
+  console.log(`${liveManifests.length} live manifest(s), ${deployment.generatedFor.length} in this batch, ${problems.length} problem(s)`);
+  process.exit(problems.length > 0 ? 1 : 0);
+}
+
 mkdirSync(outDir, { recursive: true });
 let written = 0;
 for (const draft of drafts) {
@@ -115,5 +168,10 @@ for (const draft of drafts) {
   writeFileSync(file, JSON.stringify(draft, null, 2) + '\n');
   written++;
 }
+writeFileSync(path.join(outDir, 'deployment.generated.json'), JSON.stringify(deployment, null, 2) + '\n');
 console.log(`${written} draft(s) written to ${path.relative(repoRoot, outDir)}; fill the _todo fields, then move each file to packages/protocols/protocols/`);
+console.log('deployment configuration for this batch:');
+console.log(`  DEVICE_PROBE_HOSTS=${deployment.deviceProbeHosts}`);
+console.log(`  DEVICE_PUBLISHED_PORTS=${deployment.devicePublishedPorts}`);
+console.log(`  TRACCAR_ENABLED_PROTOCOLS=${deployment.traccarEnabledProtocols}`);
 if (conflicts.length > 0) process.exit(1);

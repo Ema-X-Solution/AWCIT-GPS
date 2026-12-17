@@ -18,29 +18,49 @@ const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
 // its own port with the TCP transport, and every protocol not named here is switched off - including
 // Teltonika, which on this deployment belongs to our own ingest. The single-protocol variables are
 // still read so an existing compose file keeps working, but a list wins when both are set.
-const parseEnabled = () => {
-  const raw = (process.env.TRACCAR_ENABLED_PROTOCOLS ?? '').trim();
-  const entries = raw
-    ? raw.split(',').map((pair) => {
+export const parseEnabledList = (raw, single = {}) => {
+  const text = (raw ?? '').trim();
+  const entries = text
+    ? text.split(',').map((pair) => {
         const [id, port] = pair.split(':').map((part) => part.trim());
         return { protocol: id, port: Number(port) };
       })
-    : [{ protocol: process.env.TRACCAR_ENABLED_PROTOCOL ?? 'gt06', port: Number(process.env.TRACCAR_ENABLED_PORT ?? 5023) }];
+    : [{ protocol: single.protocol ?? 'gt06', port: Number(single.port ?? 5023) }];
   for (const entry of entries) {
     if (!entry.protocol || !Number.isInteger(entry.port) || entry.port < 1 || entry.port > 65535) {
-      throw new Error(`TRACCAR_ENABLED_PROTOCOLS has an entry that is not protocol:port: ${raw || '(unset)'}`);
+      throw new Error(`TRACCAR_ENABLED_PROTOCOLS has an entry that is not protocol:port: ${text || '(unset)'}`);
     }
   }
-  const seen = new Set();
+  // Both kinds of duplicate: two protocols on one port would make the second row overwrite the first,
+  // and the same protocol twice would silently keep the last port in a Map.
+  const ports = new Set();
+  const names = new Set();
   for (const entry of entries) {
-    if (seen.has(entry.port)) throw new Error(`two protocols are asked for port ${entry.port}`);
-    seen.add(entry.port);
+    if (ports.has(entry.port)) throw new Error(`two protocols are asked for port ${entry.port}`);
+    if (names.has(entry.protocol)) throw new Error(`${entry.protocol} is named twice`);
+    ports.add(entry.port);
+    names.add(entry.protocol);
   }
   return entries;
 };
-const enabled = parseEnabled();
+export const enabled = parseEnabledList(process.env.TRACCAR_ENABLED_PROTOCOLS, {
+  protocol: process.env.TRACCAR_ENABLED_PROTOCOL,
+  port: process.env.TRACCAR_ENABLED_PORT,
+});
+
+/**
+ * The names in the list that Traccar does not have.
+ *
+ * Called before the first PUT: a typo has to change nothing at all. Validating as we walk would disable
+ * the protocols we passed first and then fail, which is how a one-line mistake takes a working family
+ * off the air.
+ */
+export const missingProtocols = (wanted, known) => [...wanted].filter((id) => !known.has(id));
 const enableTeltonika = process.env.TRACCAR_ENABLE_TELTONIKA === 'true';
 const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5028);
+
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -89,7 +109,14 @@ async function main() {
   const protocols = await list.json();
   let disabled = 0;
   let enabledCount = 0;
-  const wanted = new Map(enabled.map((entry) => [entry.protocol, entry.port]));
+  // Every name is checked against Traccar's own list *before* the first PUT. A typo has to change
+  // nothing: validating as we go would disable the protocols we walk past first and then fail, which is
+  // how a one-line mistake takes a working family off the air.
+  const known = new Set(protocols.map((p) => p.protocol));
+  const missing = missingProtocols(wanted.keys(), known);
+  if (missing.length > 0) {
+    throw new Error(`Traccar has no protocol named: ${missing.join(', ')}; nothing was changed`);
+  }
   const found = new Set();
   for (const protocol of protocols) {
     const isEnabled = wanted.has(protocol.protocol);
@@ -108,17 +135,16 @@ async function main() {
     if (isEnabled) enabledCount++;
     else disabled++;
   }
-  // A name that Traccar does not have would otherwise look like a success: nothing matched, nothing
-  // was enabled, and the batch's port would stay closed with no error on our side.
-  const missing = [...wanted.keys()].filter((id) => !found.has(id));
-  if (missing.length > 0) throw new Error(`Traccar has no protocol named: ${missing.join(', ')}`);
   console.log(`${enabled.map((e) => `${e.protocol} on ${e.port}`).join(', ')}, ${disabled} protocol(s) disabled, teltonika ${enableTeltonika ? `on ${teltonikaPort} for local testing` : 'disabled'}`);
   // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
   // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
   console.log('listeners are re-created by Traccar itself; no restart needed');
 }
 
-main().catch((err) => {
-  console.error(err.message);
-  process.exit(1);
-});
+// Only when run, not when imported by a test: the checks above are worth testing without a Traccar.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err.message);
+    process.exit(1);
+  });
+}

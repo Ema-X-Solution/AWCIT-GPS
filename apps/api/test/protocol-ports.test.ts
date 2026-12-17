@@ -19,12 +19,24 @@ describe('port allocation for a batch', () => {
     expect(ports).toEqual({ gps103: 5001, tk103: 5002 });
   });
 
-  it('never hands out a reserved port', () => {
-    const { ports, conflicts } = allocatePorts([{ id: 'gl200', preferred: 5004 }]);
+  it('never hands out a port reserved for another protocol', () => {
+    const { ports, conflicts } = allocatePorts([{ id: 'tk103', preferred: 5004 }]);
     expect(ports).toEqual({});
-    expect(conflicts[0]).toMatchObject({ id: 'gl200', port: 5004 });
+    expect(conflicts[0]).toMatchObject({ id: 'tk103', port: 5004 });
+    expect(conflicts[0].reason).toContain('reserved for gl200');
+  });
+
+  it('lets the protocol a port is reserved for claim it', () => {
+    // A reservation is a fact with an owner: reserving 5004 for GL200 must not stop GL200 itself.
+    const { ports, conflicts } = allocatePorts([{ id: 'gl200', preferred: 5004 }]);
+    expect(conflicts).toEqual([]);
+    expect(ports).toEqual({ gl200: 5004 });
+  });
+
+  it('still refuses a reservation with no owner to anyone', () => {
+    const { ports, conflicts } = allocatePorts([{ id: 'gl200', preferred: 5004 }], { reserved: [5004] });
+    expect(ports).toEqual({});
     expect(conflicts[0].reason).toContain('reserved');
-    expect(DEFAULT_RESERVED_PORTS).toContain(5004);
   });
 
   it('refuses a port an enabled protocol already owns', () => {
@@ -39,7 +51,7 @@ describe('port allocation for a batch', () => {
     const { conflicts } = allocatePorts([{ id: 'tk103', preferred: 5023 }], {
       taken: [{ protocol: 'gt06', port: 5023 }],
     });
-    expect(conflicts[0].reason).toContain('reserved');
+    expect(conflicts[0].reason).toContain('reserved for gt06');
   });
 
   it('refuses a port another service on the host listens on', () => {
@@ -74,13 +86,13 @@ describe('port allocation for a batch', () => {
   it('keeps allocating the rest of a batch when one entry conflicts', () => {
     const { ports, conflicts } = allocatePorts(
       [
-        { id: 'gl200', preferred: 5004 },
+        { id: 'tk103', preferred: 5004 },
         { id: 'gps103', preferred: 5001 },
         { id: 'tk103', preferred: 5002 },
       ],
       { taken: [{ protocol: 'gt06', port: 5023 }] },
     );
     expect(ports).toEqual({ gps103: 5001, tk103: 5002 });
-    expect(conflicts.map((c) => c.id)).toEqual(['gl200']);
+    expect(conflicts.map((c) => c.id)).toEqual(['tk103']);
   });
 });

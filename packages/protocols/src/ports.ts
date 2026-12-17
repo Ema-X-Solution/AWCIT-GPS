@@ -18,12 +18,16 @@ export interface PortRequest {
   preferred?: number;
 }
 
+/** A port nobody may take, and the protocol that may: a reservation is a fact with an owner. */
+export type PortReservation = number | { port: number; owner?: string };
+
 export interface PortAllocationOptions {
   /**
-   * Ports no batch may take. 5023 belongs to GT06 and 5027 to our own ingest; 5004 is held for GL200
-   * until the lab proves it, and stays out of every batch until a person says otherwise.
+   * Ports no batch may take, each optionally owned. 5023 belongs to GT06 and 5027 to our own ingest;
+   * 5004 is held for GL200. A reservation with an owner lets that protocol - and only that one - claim
+   * its port: reserving 5004 must not stop GL200 itself from being the protocol on 5004.
    */
-  reserved?: readonly number[];
+  reserved?: readonly PortReservation[];
   /** The band a batch may allocate inside. Outside it, a port needs a decision, not an allocator. */
   band?: readonly [number, number];
   /** Ports already owned by an enabled protocol: `[{ protocol: 'gt06', port: 5023 }]`. */
@@ -45,7 +49,11 @@ export interface PortAllocation {
   conflicts: PortConflict[];
 }
 
-export const DEFAULT_RESERVED_PORTS: readonly number[] = [5023, 5027, 5004];
+export const DEFAULT_RESERVED_PORTS: readonly PortReservation[] = [
+  { port: 5023, owner: 'gt06' },
+  { port: 5027, owner: 'teltonika' },
+  { port: 5004, owner: 'gl200' },
+];
 export const DEFAULT_BAND: readonly [number, number] = [5001, 5269];
 
 /**
@@ -60,7 +68,11 @@ export function allocatePorts(
   requests: readonly PortRequest[],
   options: PortAllocationOptions = {},
 ): PortAllocation {
-  const reserved = new Set(options.reserved ?? DEFAULT_RESERVED_PORTS);
+  const reservations = new Map<number, string | undefined>();
+  for (const entry of options.reserved ?? DEFAULT_RESERVED_PORTS) {
+    if (typeof entry === 'number') reservations.set(entry, undefined);
+    else reservations.set(entry.port, entry.owner);
+  }
   const [low, high] = options.band ?? DEFAULT_BAND;
   const owners = new Map<number, string>();
   for (const entry of options.taken ?? []) owners.set(entry.port, entry.protocol);
@@ -78,8 +90,13 @@ export function allocatePorts(
       conflicts.push({ id: request.id, port: null, reason: 'the catalog gives this protocol no port, so it does not listen' });
       continue;
     }
-    if (reserved.has(port)) {
-      conflicts.push({ id: request.id, port, reason: `port ${port} is reserved` });
+    if (reservations.has(port) && reservations.get(port) !== request.id) {
+      const owner = reservations.get(port);
+      conflicts.push({
+        id: request.id,
+        port,
+        reason: owner ? `port ${port} is reserved for ${owner}` : `port ${port} is reserved`,
+      });
       continue;
     }
     if (port < low || port > high) {

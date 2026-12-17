@@ -66,16 +66,18 @@ export function runProtocolContract(options: ProtocolContractOptions): void {
       let app: INestApplicationContext;
       let ingest: ForwardIngest;
       let deviceId = '';
+      let positionId = 90_000;
 
+      /** A record Traccar could have forwarded for this protocol. */
       const record = (overrides: { reportedProtocol?: string; at?: Date; positionId?: number } = {}) => {
         const at = overrides.at ?? new Date('2026-12-17T00:00:00Z');
         const parsed = parseForwardBody({
           device: { id: 9001, uniqueId: identifier, name: identifier },
           position: {
-            // A row Traccar has already stored: that id is what a receipt proves, and the replay path
-            // reads it. A forward-path record carries 0 and writes no receipt, which is correct and
-            // would make this check prove nothing.
-            id: overrides.positionId ?? 90_001,
+            // A row Traccar has already stored: that id is what a receipt proves. A forward-path record
+            // carries 0 and writes no receipt, which is correct and would make the receipt check prove
+            // nothing, so the fixtures carry an id and one case below exercises the live path too.
+            id: overrides.positionId ?? (positionId += 1),
             deviceId: 9001,
             protocol: overrides.reportedProtocol ?? reportedProtocol,
             deviceTime: at.toISOString(),
@@ -93,6 +95,19 @@ export function runProtocolContract(options: ProtocolContractOptions): void {
         expect(parsed.rejected).toEqual([]);
         expect(parsed.records).toHaveLength(1);
         return parsed.records[0];
+      };
+
+      /** The switch, set explicitly by each test: no test may depend on what the one before it left. */
+      const setSwitch = async (status: 'active' | 'suspended') => {
+        await prisma.protocol.update({ where: { id: protocolId }, data: { operationalStatus: status, statusReason: null } });
+        // The hot path reuses an answer for two seconds; a caller that just changed the switch asks fresh.
+        app.get(ProtocolStatus).forget(protocolId);
+      };
+
+      const clearRecords = async () => {
+        if (!deviceId) return;
+        await prisma.position.deleteMany({ where: { deviceId } });
+        await prisma.traccarReceipt.deleteMany({ where: { deviceId } });
       };
 
       beforeAll(async () => {
@@ -117,13 +132,16 @@ export function runProtocolContract(options: ProtocolContractOptions): void {
       }, 60_000);
 
       afterAll(async () => {
-        if (deviceId) {
-          await prisma.position.deleteMany({ where: { deviceId } });
-          await prisma.traccarReceipt.deleteMany({ where: { deviceId } });
-          await prisma.device.deleteMany({ where: { imei: identifier } });
+        // Restored whatever the tests did, and restored even when one of them failed: a suite that
+        // leaves a protocol active or a position behind is a suite the next run cannot trust.
+        try {
+          await clearRecords();
+          await prisma.protocol.update({ where: { id: protocolId }, data: { operationalStatus: 'suspended', statusReason: null } });
+        } finally {
+          if (deviceId) await prisma.device.deleteMany({ where: { imei: identifier } });
+          await app?.close();
+          await prisma.$disconnect();
         }
-        await app?.close();
-        await prisma.$disconnect();
       });
 
       it('is projected into protocols, switched off', async () => {
@@ -134,49 +152,47 @@ export function runProtocolContract(options: ProtocolContractOptions): void {
       });
 
       it('refuses a record while the protocol is switched off, without storing it', async () => {
+        await clearRecords();
+        await setSwitch('suspended');
+
         const outcome = await ingest.ingest([record()], 'replay');
         expect(outcome.stored).toBe(0);
         expect(outcome.receipts).toBe(0);
-        const reasons = outcome.rejected.map((r) => r.reason);
-        expect(reasons).toContain('protocol-suspended');
+        expect(outcome.rejected.map((r) => r.reason)).toContain('protocol-suspended');
         expect(await prisma.position.count({ where: { deviceId } })).toBe(0);
       });
 
-      it('stores a record once when it is switched on, and never twice', async () => {
-        await prisma.protocol.update({ where: { id: protocolId }, data: { operationalStatus: 'active', statusReason: null } });
-        // The hot path reuses an answer for two seconds. An operator's change lands on the next fresh
-        // read, and the caller that just saw a refusal is the one that asks for it.
-        app.get(ProtocolStatus).forget(protocolId);
+      it('stores a replayed record once, with a receipt, and never twice', async () => {
+        await clearRecords();
+        await setSwitch('active');
 
-        const first = await ingest.ingest([record()], 'replay');
+        const one = record();
+        const first = await ingest.ingest([one], 'replay');
         expect(first.stored).toBe(1);
         expect(first.receipts).toBe(1);
 
-        const again = await ingest.ingest([record()], 'replay');
+        const again = await ingest.ingest([record({ positionId: Number(one.traccarPositionId) })], 'replay');
         expect(again.stored).toBe(0);
         expect(again.duplicate).toBe(1);
         expect(await prisma.position.count({ where: { deviceId } })).toBe(1);
+      }, 30_000);
 
-        // A second, later record is stored: the duplicate above was the same record, not a device that
-        // stopped being accepted.
-        const later = await ingest.ingest([record({ at: new Date('2026-12-17T00:05:00Z'), positionId: 90_002 })], 'replay');
-        expect(later.stored).toBe(1);
-        expect(await prisma.position.count({ where: { deviceId } })).toBe(2);
+      it('stores a live record too, on the path a forwarded position takes', async () => {
+        await clearRecords();
+        await setSwitch('active');
+
+        const live = await ingest.ingest([record({ at: new Date('2026-12-17T00:20:00Z') })], 'live');
+        expect(live.stored).toBe(1);
+        expect(await prisma.position.count({ where: { deviceId } })).toBe(1);
       }, 30_000);
 
       it('refuses a record Traccar says belongs to another protocol', async () => {
-        const outcome = await ingest.ingest(
-          [record({ reportedProtocol: 'gt06', at: new Date('2026-12-17T00:10:00Z'), positionId: 90_003 })],
-          'replay',
-        );
+        await clearRecords();
+        await setSwitch('active');
+
+        const outcome = await ingest.ingest([record({ reportedProtocol: 'gt06', at: new Date('2026-12-17T00:30:00Z') })], 'replay');
         expect(outcome.stored).toBe(0);
         expect(outcome.rejected.map((r) => r.reason)).toContain('protocol-mismatch');
-      });
-
-      it('leaves the protocol as the operator left it, not as the release found it', async () => {
-        const row = await prisma.protocol.findUnique({ where: { id: protocolId } });
-        expect(row!.operationalStatus).toBe('active');
-        await prisma.protocol.update({ where: { id: protocolId }, data: { operationalStatus: 'suspended', statusReason: null } });
       });
     });
   });
