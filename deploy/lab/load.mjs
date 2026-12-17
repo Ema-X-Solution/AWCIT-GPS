@@ -233,11 +233,26 @@ async function main() {
   // every one of them to hold a Traccar id, and records when each one got it.
   const linkStarted = Date.now();
   const linkTimes = new Map();
+  // Traccar's device list is the only honest signal that a device is linked, and on this lab version
+  // it answers 400 (java.lang.ArithmeticException: integer overflow), so a failed read must be loud:
+  // waiting out the deadline and reporting nothing is how a round looks like a pass.
+  let linkReadFailure = null;
   const known = async () => {
-    const res = await fetch(`${TRACCAR}/api/devices`, { headers: { authorization: `Bearer ${TRACCAR_TOKEN}` } });
-    if (!res.ok) return null;
-    const list = (await res.json());
-    return new Set(list.map((d) => String(d.uniqueId)));
+    try {
+      const res = await fetch(`${TRACCAR}/api/devices`, {
+        headers: { authorization: `Bearer ${TRACCAR_TOKEN}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) {
+        linkReadFailure = `GET /api/devices -> HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`;
+        return null;
+      }
+      const list = await res.json();
+      return new Set(list.map((d) => String(d.uniqueId)));
+    } catch (err) {
+      linkReadFailure = `GET /api/devices failed: ${err.name}: ${err.message}`;
+      return null;
+    }
   };
   while (Date.now() - linkStarted < LINK_DEADLINE_S * 1000) {
     const ids = await known();
@@ -248,6 +263,12 @@ async function main() {
       if (linkTimes.size === devices.length) break;
     }
     await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (linkTimes.size < devices.length && linkReadFailure && !args.includes('--allow-unlinked')) {
+    throw new Error(
+      `linking could not be verified for ${devices.length - linkTimes.size} of ${devices.length} devices: ${linkReadFailure}. ` +
+        'Pass --allow-unlinked only to measure registration, never to accept a load result.',
+    );
   }
   phases.linkedAt = new Date().toISOString();
   phases.linkMs = Date.now() - linkStarted;
@@ -347,6 +368,7 @@ async function main() {
 
   const report = {
     phases,
+    linkReadFailure,
     durationSeconds: DURATION_S,
     intervals: RATE,
     mode: MODE,
