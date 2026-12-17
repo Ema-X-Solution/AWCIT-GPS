@@ -42,17 +42,22 @@ GRANT SELECT ON tc_positions, tc_devices TO replay_ro;
 SQL
 
 echo "2/3 protocol transports"
-psql_ <<'SQL'
-UPDATE tc_protocols SET transport = 'TCP' WHERE protocol IN ('gl200', 'gt06') AND transport <> 'TCP';
+# The lab runs every protocol this repository ships a manifest for, and nothing else. The list is the
+# one `scripts/protocols/generate-manifests.mjs` prints as `(lab) TRACCAR_ENABLED_PROTOCOLS`, so a batch
+# adds its protocols by regenerating, not by editing this script.
+LAB_PROTOCOLS=${LAB_PROTOCOLS:-gps103:5001,tk103:5002,gl100:5003,gl200:5004,t55:5005,xexun:5006,totem:5007,enfora:5008,meiligao:5009,gt06:5023}
+protocol_list=$(printf '%s' "$LAB_PROTOCOLS" | sed "s/:[0-9]\+//g; s/,/','/g")
+psql_ <<SQL
+UPDATE tc_protocols SET transport = 'TCP' WHERE protocol IN ('$protocol_list') AND transport <> 'TCP';
 SQL
-psql_ -c "select protocol, port, transport from tc_protocols where protocol in ('gl200','gt06','teltonika') order by protocol;"
-others=$(psql_ -tAc "select count(*) from tc_protocols where transport <> 'DISABLED' and protocol not in ('gl200','gt06')")
+psql_ -c "select protocol, port, transport from tc_protocols where transport <> 'DISABLED' order by port;"
+others=$(psql_ -tAc "select count(*) from tc_protocols where transport <> 'DISABLED' and protocol not in ('$protocol_list')")
 if [ "$others" != "0" ]; then
-  echo "refusing to continue: $others protocol(s) other than gl200/gt06 are switched on in Traccar" >&2
+  echo "refusing to continue: $others protocol(s) outside the lab list are switched on in Traccar" >&2
   psql_ -c "select protocol, port, transport from tc_protocols where transport <> 'DISABLED' order by protocol;"
   exit 1
 fi
-echo "only gl200 and gt06 are switched on, and both on TCP"
+echo "only the lab's own protocols are switched on, and all of them on TCP"
 
 echo "3/3 restart Traccar and wait for its ports"
 docker restart "$TRACCAR" >/dev/null
