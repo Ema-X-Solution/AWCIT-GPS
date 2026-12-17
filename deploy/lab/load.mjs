@@ -173,11 +173,17 @@ async function main() {
   if (login.status >= 400) throw new Error(`login failed: ${login.status}`);
 
   // 1. register
-  const perProtocol = Math.floor(DEVICES / Object.keys(PROTOCOLS).length);
+  // The remainder is spread over the first protocols instead of dropped: a 50-device round used to
+  // run 48 devices and a 100-device round 96, so the round was never the size it claimed.
+  const names = Object.keys(PROTOCOLS);
+  const perProtocol = Math.floor(DEVICES / names.length);
+  const remainder = DEVICES % names.length;
   const devices = [];
   const registeredAt = Date.now();
-  for (const [protocol, spec] of Object.entries(PROTOCOLS)) {
-    for (let i = 0; i < perProtocol; i += 1) {
+  for (const [index, protocol] of names.entries()) {
+    const spec = PROTOCOLS[protocol];
+    const count = perProtocol + (index < remainder ? 1 : 0);
+    for (let i = 0; i < count; i += 1) {
       const imei = spec.imei(i);
       const vehicle = await call('POST', '/vehicles', { name: `Load ${protocol} ${i}`, plate: `L${protocol.slice(0, 2).toUpperCase()}${pad(i, 3)}` });
       if (!vehicle.json?.id) throw new Error(`vehicle ${protocol} ${i}: ${vehicle.status}`);
