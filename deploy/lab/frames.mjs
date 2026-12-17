@@ -77,7 +77,10 @@ const crc16X25 = (buf) => {
  */
 const gps103Frame = (imei, at, { lat, lon, speed, heading }) => {
   const p = (n, w = 2) => String(n).padStart(w, '0');
-  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  // YYMMDDhhmmss, in that order: the decoder reads year, month, day (Gps103ProtocolDecoder,
+  // `setDate(parser.nextInt(0), parser.nextInt(0), parser.nextInt(0))`). Writing ddmmyy made a
+  // "17 December 2026" frame land as 26 December 2017 in the lab.
+  const date = `${p(at.getUTCFullYear() % 100)}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
   const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}.000`;
   const dm = (value, degWidth) => {
     const abs = Math.abs(value);
@@ -98,8 +101,15 @@ const gps103Frame = (imei, at, { lat, lon, speed, heading }) => {
 const gl100Frame = (imei, at, { lat, lon, speed, heading }) => {
   const p = (n) => String(n).padStart(2, '0');
   const stamp = `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
-  return `+RESP:GTRTL,${imei},1,0,${Math.round(speed)},0,0.1,0,1662.5,${heading},` +
-    `${lat.toFixed(6)},${lon.toFixed(6)},${stamp},0639,0002,08DF,1F5E,00,095,0101050105,4470`;
+  // Order and units per Gl100ProtocolDecoder: the GPS block is `<speed in knots>,<course>,<altitude>,
+  // <fix>,<longitude>,<latitude>,<time>`, longitude before latitude. The TCP listener reads frames with
+  // `CharacterDelimiterFrameDecoder(MAX_FRAME_LENGTH, '\0')`, so the frame is terminated by a NUL byte -
+  // without it the socket accepts the bytes and no position is ever decoded, which is exactly what the
+  // first attempt produced.
+  const knots = (speed / 1.852).toFixed(1);
+  const frame = `+RESP:GTRTL,${imei},1,0,0,0,${knots},${Math.round(heading)},20.0,1,` +
+    `${lon.toFixed(6)},${lat.toFixed(6)},${stamp},0639,0002,08DF,1F5E,00,095,0101050105,4470`;
+  return Buffer.concat([Buffer.from(frame, 'ascii'), Buffer.from([0x00])]);
 };
 
 /**
@@ -198,7 +208,7 @@ const out = {
   at: at.toISOString(),
   gl200: { imei: arg('imei', '351564056291499'), frame: GL200(arg('imei', '351564056291499'), at, shape) },
   gps103: { imei: arg('gps103-imei', '869000000000777'), frame: gps103Frame(arg('gps103-imei', '869000000000777'), at, shape) },
-  gl100: { imei: arg('gl100-imei', '359464032011616'), frame: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape) },
+  gl100: { imei: arg('gl100-imei', '359464032011616'), frame: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape).toString('base64'), hex: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape).toString('hex') },
   xexun: { imei: arg('xexun-imei', '351525018007873'), frame: xexunFrame(arg('xexun-imei', '351525018007873'), at, shape) },
   gt06: {
     imei: arg('gt06-imei', '864717003283581'),
@@ -218,7 +228,7 @@ if (args.includes('--json')) {
   console.log(`# at ${out.at}`);
   console.log(`gl200      ${out.gl200.frame}`);
   console.log(`gps103     ${out.gps103.frame}`);
-  console.log(`gl100      ${out.gl100.frame}`);
+  console.log(`gl100      ${out.gl100.hex}`);
   console.log(`xexun      ${out.xexun.frame}`);
   console.log(`gt06       login ${out.gt06.login}  location ${out.gt06.location}`);
   console.log(`teltonika  login ${out.teltonika.login}  packet ${out.teltonika.packet}`);
