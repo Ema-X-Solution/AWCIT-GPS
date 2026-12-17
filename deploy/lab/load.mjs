@@ -23,6 +23,7 @@
  */
 import net from 'node:net';
 import fs from 'node:fs';
+import { connect, deliver, percentile } from './socket-probe.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -160,54 +161,7 @@ function frame(protocol, imei, at, shape) {
   }
 }
 
-/**
- * One connection, and what it cost to open.
- *
- * The connect time is part of the measurement: a fleet that connects and disconnects per frame puts
- * 200 handshakes on the gateway every interval, and that cost is invisible in a row count.
- */
-const connect = (port) =>
-  new Promise((resolve) => {
-    const started = Date.now();
-    const socket = net.connect({ host: 'traccar', port });
-    const done = (result) => resolve(result);
-    socket.once('connect', () => done({ socket, connectMs: Date.now() - started }));
-    socket.once('error', (err) => done({ error: err.code ?? err.message, connectMs: Date.now() - started }));
-    socket.setTimeout(5000, () => socket.destroy());
-    socket.resume();
-  });
-
-/** Write one frame and wait for the first byte back, which is the acknowledgement when there is one. */
-const deliver = (socket, buf, waitMs = 3000) =>
-  new Promise((resolve) => {
-    const started = Date.now();
-    let settled = false;
-    const finish = (outcome, extra = {}) => {
-      if (settled) return;
-      settled = true;
-      socket.removeListener('data', onData);
-      socket.removeListener('error', onError);
-      socket.removeListener('close', onClose);
-      resolve({ outcome, ms: Date.now() - started, ...extra });
-    };
-    // 'no-ack' is its own outcome. A write that produced no answer is not a delivery: the gateway
-    // may have refused it, and calling it "sent" is how a loss hides inside a success count.
-    const onData = () => finish('acked', { ackMs: Date.now() - started });
-    const onError = (err) => finish('error', { code: err.code ?? err.message });
-    const onClose = () => finish('no-ack', { closedMs: Date.now() - started });
-    socket.once('data', onData);
-    socket.once('error', onError);
-    socket.once('close', onClose);
-    socket.write(buf);
-    setTimeout(() => finish('no-ack'), waitMs);
-  });
-
 const shape = { lat: 31.2001, lon: 29.9187, speed: 44, heading: 132 };
-const percentile = (values, p) => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
-};
 
 async function main() {
   const phases = { startedAt: new Date().toISOString() };
@@ -277,14 +231,14 @@ async function main() {
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, written: 0, acked: 0, noAck: 0, error: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
+  const stats = { attempted: 0, written: 0, ackReceived: 0, ackTimeout: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
   const sockets = new Map();
   const persistent = MODE === 'persistent';
 
   if (persistent) {
     // One connection per device, opened up front: the fleet shape a real deployment has.
-    const opened = await Promise.all(devices.map(async (device) => ({ device, result: await connect(PROTOCOLS[device.protocol].port) })));
+    const opened = await Promise.all(devices.map(async (device) => ({ device, result: await connect('traccar', PROTOCOLS[device.protocol].port) })));
     for (const { device, result } of opened) {
       if (result.socket) {
         sockets.set(device.imei, result.socket);
@@ -305,8 +259,14 @@ async function main() {
     stats.written += 1;
     const run = async () => {
       let socket = sockets.get(device.imei);
+      // A persistent socket that has closed is reopened and counted as a reconnect, not written to.
+      if (socket && (socket.destroyed || !socket.writable)) {
+        stats.reconnects += 1;
+        socket = undefined;
+        sockets.delete(device.imei);
+      }
       if (!socket) {
-        const result = await connect(PROTOCOLS[device.protocol].port);
+        const result = await connect('traccar', PROTOCOLS[device.protocol].port);
         if (!result.socket) {
           stats.error += 1;
           stats.byCode[result.error] = (stats.byCode[result.error] ?? 0) + 1;
@@ -320,10 +280,11 @@ async function main() {
       const result = await deliver(socket, buf);
       if (!persistent) socket.destroy();
       if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
-      if (result.outcome === 'acked') stats.acked += 1;
-      else if (result.outcome === 'no-ack') stats.noAck += 1;
+      if (result.outcome === 'ackReceived') stats.ackReceived += 1;
+      else if (result.outcome === 'ackTimeout') stats.ackTimeout += 1;
+      else if (result.outcome === 'socketClosed') stats.socketClosed += 1;
       else {
-        stats.error += 1;
+        stats.writeFailed += 1;
         stats.byCode[result.code] = (stats.byCode[result.code] ?? 0) + 1;
       }
       ledger.get(device.imei).push({
@@ -357,7 +318,7 @@ async function main() {
     const started = Date.now();
     const results = await Promise.all(
       devices.map(async (device) => {
-        const opened = await connect(PROTOCOLS[device.protocol].port);
+        const opened = await connect('traccar', PROTOCOLS[device.protocol].port);
         if (!opened.socket) return { ok: false, code: opened.error, connectMs: opened.connectMs };
         const delivered = await deliver(opened.socket, frame(device.protocol, device.imei, new Date(), shape));
         opened.socket.destroy();
@@ -398,6 +359,7 @@ async function main() {
       ackSamples: stats.ackMs.length,
     },
     reconnect,
+    ledger: Object.fromEntries([...ledger.entries()]),
     perDevice: devices.map((device) => {
       const sends = ledger.get(device.imei);
       const seconds = new Set(sends.map((s) => s.second));
@@ -407,9 +369,10 @@ async function main() {
         interval: device.interval,
         linkedAfterMs: linkTimes.get(device.imei) ?? null,
         attempts: sends.length,
-        acked: sends.filter((s) => s.outcome === 'acked').length,
-        noAck: sends.filter((s) => s.outcome === 'no-ack').length,
-        errors: sends.filter((s) => s.outcome === 'error').length,
+        ackReceived: sends.filter((s) => s.outcome === 'ackReceived').length,
+        ackTimeout: sends.filter((s) => s.outcome === 'ackTimeout').length,
+        socketClosed: sends.filter((s) => s.outcome === 'socketClosed').length,
+        writeFailed: sends.filter((s) => s.outcome === 'writeFailed').length,
         distinctSeconds: seconds.size,
       };
     }),
