@@ -20,21 +20,39 @@ const GL200 = (imei, at, { lat, lon, speed, heading, battery }) =>
   `+RESP:GTFRI,423037,${imei},,0,1,1,0,1,0,${speed.toFixed(1)},${heading},20.0,` +
   `${lon.toFixed(6)},${lat.toFixed(6)},${stamp(at)},234,15,008b,6E02,21,,${battery},${stamp(at)},032C$`;
 
-/** The official GT06 GPS+LBS frame from Traccar v6.18.1 `Gt06ProtocolDecoderTest`, re-dated. */
-const GT06_LOCATION = Buffer.from(
-  '787822281a0b06173b2602e00227db9c553127db9c561a27db9c571627dbf5ec0e000000000000020dc80d0a',
-  'hex',
-);
-const gt06Location = (at) => {
-  const frame = Buffer.from(GT06_LOCATION);
-  frame[4] = at.getUTCFullYear() - 2000;
-  frame[5] = at.getUTCMonth() + 1;
-  frame[6] = at.getUTCDate();
-  frame[7] = at.getUTCHours();
-  frame[8] = at.getUTCMinutes();
-  frame[9] = at.getUTCSeconds();
-  return frame;
+/**
+ * A GT06 GPS+LBS frame (0x12) built from the decoder's own field order, not copied.
+ *
+ * The official sample in Traccar's test is an 0x28 LBS-multiple frame whose length field is five
+ * bytes short of its own contents, and Traccar's test asserts nothing about its time - so a copied
+ * sample cannot carry "today". This one is 0x12: date and time first, then the GPS block, then one
+ * LBS cell, with the length counting protocol through checksum and the checksum being the two-byte
+ * sum GT06 devices send.
+ */
+const gt06Frame = (at, { lat, lon, speed, heading }) => {
+  const date = [at.getUTCFullYear() - 2000, at.getUTCMonth() + 1, at.getUTCDate(), at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds()];
+  const latRaw = Math.round(Math.abs(lat) * 60 * 30000);
+  const lonRaw = Math.round(Math.abs(lon) * 60 * 30000);
+  // Bit 10 set means a positive latitude, bit 11 set a negative longitude, bit 12 a valid fix.
+  const flags = (heading & 0x3ff) | (lat >= 0 ? 0x400 : 0) | (lon < 0 ? 0x800 : 0) | 0x1000;
+  const lbs = [0x08, 0x02, 0x5a, 0x01, 0x04, 0xd2, 0x00, 0xdd, 0xd5]; // length 8, one cell: mcc 602, mnc 1, lac 1234, cid 56789
+  const body = [
+    0x12,
+    ...date,
+    0x01,
+    9,
+    (latRaw >>> 24) & 0xff, (latRaw >>> 16) & 0xff, (latRaw >>> 8) & 0xff, latRaw & 0xff,
+    (lonRaw >>> 24) & 0xff, (lonRaw >>> 16) & 0xff, (lonRaw >>> 8) & 0xff, lonRaw & 0xff,
+    Math.round(speed),
+    (flags >>> 8) & 0xff, flags & 0xff,
+    ...lbs,
+    0x00, 0x01,
+  ];
+  const length = body.length + 2; // protocol through checksum
+  const checksum = [...[length], ...body].reduce((a, b) => a + b, 0) & 0xffff;
+  return Buffer.from([0x78, 0x78, length, ...body, (checksum >>> 8) & 0xff, checksum & 0xff, 0x0d, 0x0a]);
 };
+
 /** The official GT06 login frame from the same test; its terminal id is 864717003283581. */
 const GT06_LOGIN = Buffer.from('78780D01086471700328358100093F040D0A', 'hex');
 
@@ -111,7 +129,12 @@ const shape = {
 const out = {
   at: at.toISOString(),
   gl200: { imei: arg('imei', '351564056291499'), frame: GL200(arg('imei', '351564056291499'), at, shape) },
-  gt06: { imei: arg('gt06-imei', '864717003283581'), login: GT06_LOGIN.toString('base64'), location: gt06Location(at).toString('base64') },
+  gt06: {
+    imei: arg('gt06-imei', '864717003283581'),
+    login: GT06_LOGIN.toString('base64'),
+    location: gt06Frame(at, shape).toString('base64'),
+    locationHex: gt06Frame(at, shape).toString('hex'),
+  },
   teltonika: {
     imei: arg('teltonika-imei', '869000000000555'),
     login: teltonikaLogin(arg('teltonika-imei', '869000000000555')).toString('base64'),
