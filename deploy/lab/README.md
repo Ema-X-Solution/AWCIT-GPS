@@ -60,3 +60,31 @@ docker image rm awcit-lab:local || true
 ```
 
 `down -v` removes the lab's own volumes. Nothing else on the host is named by this file.
+
+## From zero, without touching a database console
+
+The lab is reproducible with four commands. Nothing here needs a manual SQL edit, and running the
+whole list twice changes nothing.
+
+```sh
+IMAGE=awcit-gps:<sha> docker compose -f deploy/lab/docker-compose.gl200.yml -p gl200-lab up -d --wait
+./deploy/lab/prepare-traccar.sh          # read-only account, gl200+gt06 transports, Traccar restart
+docker exec -i gl200-lab-api-1 node --input-type=module - < deploy/lab/register.mjs
+node deploy/lab/frames.mjs --at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --json
+```
+
+- `prepare-traccar.sh` is the Traccar side: it creates the `replay_ro` account (CONNECT, USAGE on
+  `public`, SELECT on `tc_positions` and `tc_devices`, nothing else) that both the replay reader and
+  the device linker use, and it enables `gl200` and `gt06` in Traccar's own `tc_protocols` table.
+  That second step is not optional: Traccar 6.18.1 ships every protocol `DISABLED` there and only
+  listens on the ports enabled in that table, so without it 5023 and 5004 are closed and a lab that
+  claims to test those protocols tests nothing. The script restarts Traccar afterwards and prints the
+  listening ports it can see.
+- `register.mjs` is our side, through the API only: activate the two gateway protocols, create the
+  vehicle, register one device per protocol. It reports what already exists instead of failing.
+- `frames.mjs` builds one frame per protocol for the instant you name: the official GL200 GTFRI and
+  GT06 samples from Traccar's own decoder tests (re-dated, never the 1980/2026-11 date the sample was
+  recorded with), and a Codec 8 Teltonika packet with its CRC-16/IBM. Send the GL200 frame to
+  `traccar:5004`, the GT06 login then location to `traccar:5023`, and the Teltonika login then packet
+  to `ingest:5027`; all three from inside `gl200-lab-net`, because this host does not actually bind the
+  loopback publications.
