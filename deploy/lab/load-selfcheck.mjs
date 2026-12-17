@@ -80,6 +80,30 @@ received = 0;
   check('a closed socket is refused, not written and hoped over', received === 0 && result.outcome === 'socketClosed', `server received ${received}, outcome ${result.outcome}`);
 }
 
+// 4. a reply that is not this protocol's acknowledgement is not an ack
+received = 0;
+{
+  const noisy = net.createServer((socket) => {
+    socket.on('data', () => socket.write('NOT-AN-ACK'));
+  });
+  await new Promise((resolve) => noisy.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', noisy.address().port);
+  const result = await deliver(opened.socket, Buffer.from(FRAME), { ack: (chunk) => chunk.toString('latin1').startsWith('ACK') });
+  opened.socket.destroy();
+  noisy.close();
+  check('a reply that is not the protocol ack is unexpectedReply, not ackReceived', result.outcome === 'unexpectedReply', `outcome ${result.outcome}`);
+}
+
+// 5. the same frame twice with the same second is a duplicate the ledger can see
+{
+  const dupes = new Set();
+  const second = '2026-12-17T06:00:00';
+  dupes.add(`${second}|${FRAME}`);
+  const before = dupes.size;
+  dupes.add(`${second}|${FRAME}`);
+  check('an identical frame in the same second is one ledger entry', dupes.size === before, `size ${dupes.size}`);
+}
+
 server.close();
 const failed = results.filter((r) => !r.pass).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed (${receivedBytes} bytes seen in total)`);

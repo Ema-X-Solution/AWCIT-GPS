@@ -25,6 +25,20 @@ import net from 'node:net';
 import fs from 'node:fs';
 import { connect, deliver, percentile } from './socket-probe.mjs';
 
+/**
+ * How each protocol acknowledges, so "bytes came back" is not read as "the gateway accepted it".
+ *
+ * A text protocol that never replies is not a failure: gps103, gl100, gl200, t55 and xexun simply do
+ * not answer a position. For those the outcome is `ackTimeout`, and delivery is judged by the stored
+ * rows, not by the socket.
+ */
+const ACK = {
+  tk103: (chunk) => chunk.toString('latin1').startsWith('(') && chunk.toString('latin1').includes('AP'),
+  totem: (chunk) => chunk.toString('latin1').includes('ACK'),
+  meiligao: (chunk) => chunk.length >= 2 && chunk[0] === 0x40 && chunk[1] === 0x40,
+  gt06: (chunk) => chunk.length >= 2 && chunk[0] === 0x78 && chunk[1] === 0x78,
+};
+
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
@@ -241,7 +255,7 @@ async function main() {
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, written: 0, ackReceived: 0, ackTimeout: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
+  const stats = { attempted: 0, written: 0, ackReceived: 0, ackTimeout: 0, unexpectedReply: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
   const sockets = new Map();
   const persistent = MODE === 'persistent';
@@ -287,10 +301,11 @@ async function main() {
         socket = result.socket;
         if (persistent) sockets.set(device.imei, socket);
       }
-      const result = await deliver(socket, buf);
+      const result = await deliver(socket, buf, { ack: ACK[device.protocol] });
       if (!persistent) socket.destroy();
       if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
       if (result.outcome === 'ackReceived') stats.ackReceived += 1;
+      else if (result.outcome === 'bytesReceived' || result.outcome === 'unexpectedReply') stats.unexpectedReply += 1;
       else if (result.outcome === 'ackTimeout') stats.ackTimeout += 1;
       else if (result.outcome === 'socketClosed') stats.socketClosed += 1;
       else {
@@ -309,6 +324,10 @@ async function main() {
     inflight.add(promise);
   };
 
+  // The first frame goes out at the start of the round, then the interval carries it: a 60 s round at
+  // 30 s must produce two frames per device (at 0 and at 30), and waiting a full interval for the
+  // first frame produced one - a round that never exercised a kept-open connection.
+  for (const device of devices) tick(device);
   const timers = devices.map((device) => setInterval(() => tick(device), device.interval * 1000));
   phases.sendStartedAt = new Date().toISOString();
   await new Promise((r) => setTimeout(r, DURATION_S * 1000));
@@ -380,6 +399,7 @@ async function main() {
         linkedAfterMs: linkTimes.get(device.imei) ?? null,
         attempts: sends.length,
         ackReceived: sends.filter((s) => s.outcome === 'ackReceived').length,
+        unexpectedReply: sends.filter((s) => s.outcome === 'unexpectedReply' || s.outcome === 'bytesReceived').length,
         ackTimeout: sends.filter((s) => s.outcome === 'ackTimeout').length,
         socketClosed: sends.filter((s) => s.outcome === 'socketClosed').length,
         writeFailed: sends.filter((s) => s.outcome === 'writeFailed').length,

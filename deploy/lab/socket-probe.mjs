@@ -49,13 +49,14 @@ export const connect = (host, port, { connectTimeoutMs = 5000 } = {}) =>
  * Write one frame and report what actually happened to it.
  *
  * Outcomes, and what each one means:
- *   ackReceived  - the peer sent bytes back after this write;
+ *   ackReceived  - the reply matched the protocol's own acknowledgement shape;
+ *   bytesReceived / unexpectedReply - bytes came back but not the shape this protocol acknowledges with;
  *   ackTimeout   - the write completed and nothing came back within the wait. Not a delivery claim:
  *                  some protocols never acknowledge a position, and a refused frame looks the same;
  *   writeFailed  - the socket errored while writing;
  *   socketClosed - the socket was already closed, or closed before any answer arrived.
  */
-export const deliver = (socket, buf, { waitMs = 3000 } = {}) =>
+export const deliver = (socket, buf, { waitMs = 3000, ack } = {}) =>
   new Promise((resolve) => {
     const started = Date.now();
     if (!socket || socket.destroyed || !socket.writable) {
@@ -75,7 +76,14 @@ export const deliver = (socket, buf, { waitMs = 3000 } = {}) =>
       cleanup();
       resolve({ outcome, ms: Date.now() - started, ...extra });
     };
-    const onData = () => finish('ackReceived', { ackMs: Date.now() - started });
+    // Bytes back are not the same as an acknowledgement. Each protocol answers with its own shape, so
+    // the caller passes the test for its own protocol; without one, any bytes are reported as
+    // `bytesReceived` and never as an ack.
+    const onData = (chunk) => {
+      if (!ack) finish('bytesReceived', { ackMs: Date.now() - started, bytes: chunk.length });
+      else if (ack(chunk)) finish('ackReceived', { ackMs: Date.now() - started, bytes: chunk.length });
+      else finish('unexpectedReply', { ackMs: Date.now() - started, bytes: chunk.length });
+    };
     const onError = (err) => finish('writeFailed', { code: err.code ?? err.message });
     const onClose = () => finish('socketClosed', { closedMs: Date.now() - started });
     const timer = setTimeout(() => finish('ackTimeout'), waitMs);
