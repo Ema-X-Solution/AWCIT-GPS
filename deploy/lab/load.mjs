@@ -116,13 +116,17 @@ const PROTOCOLS = {
   // thirteenth digit shifts every field after it and the frame decodes as nothing. The previous
   // formula grew to thirteen once BASE + i crossed 9000, which is why one round in eight showed no
   // rows for this protocol and looked like a protocol fault.
-  tk103: { port: 5002, imei: (i) => `0870${String(7500000 + BASE + i).padStart(8, '0')}` },
+  tk103: { port: 5002, idWidth: 12, imei: (i) => `0870${String(7500000 + BASE + i).padStart(8, '0')}` },
   gl100: { port: 5003, imei: (i) => `35946403${String(1000000 + BASE + i)}` },
   t55: { port: 5005, imei: (i) => `6Q51${String(100000000000 + BASE + i)}` },
   xexun: { port: 5006, imei: (i) => `35152502${String(1000000 + BASE + i)}` },
   totem: { port: 5007, imei: (i) => `86201003${String(1000000 + BASE + i)}` },
   enfora: { port: 5008, imei: (i) => `12345678${String(1000000 + BASE + i)}` },
-  meiligao: { port: 5009, imei: (i) => `65789024${String(100000 + BASE + i)}` },
+  // Meiligao carries its id in seven bytes of BCD, so the decoder reads exactly fourteen digits and
+  // nothing else: a fifteenth digit is not refused, it is dropped, and the frame then belongs to an id
+  // no device has. Base 950000 pushed the id to fifteen digits and three devices stored nothing, which
+  // looked like a persistent-connection fault until Traccar's log showed the truncated id.
+  meiligao: { port: 5009, idWidth: 14, imei: (i) => `65789024${String((BASE + i) % 1000000).padStart(6, '0')}` },
 };
 
 let cookie = '';
@@ -244,6 +248,11 @@ async function main() {
     const count = perProtocol + (index < remainder ? 1 : 0);
     for (let i = 0; i < count; i += 1) {
       const imei = spec.imei(i);
+      // A round must never address a device under an id the server cannot read back: the frame would
+      // be accepted at the socket and stored under nothing, which reads as a protocol fault later.
+      if (spec.idWidth && imei.length !== spec.idWidth) {
+        throw new Error(`${protocol} id ${imei} is ${imei.length} characters, the decoder reads ${spec.idWidth}: pick a smaller --base`);
+      }
       const vehicle = await call('POST', '/vehicles', { name: `Load ${protocol} ${i}`, plate: `L${protocol.slice(0, 2).toUpperCase()}${pad(i, 3)}` });
       if (!vehicle.json?.id) throw new Error(`vehicle ${protocol} ${i}: ${vehicle.status}`);
       const device = await call('POST', '/devices', { imei, protocol, vehicleId: vehicle.json.id });
