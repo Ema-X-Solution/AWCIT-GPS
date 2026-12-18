@@ -108,13 +108,12 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
     // the whole group: the map shows the newest position before anything announces it, and the rules
     // see every record of the group in one pass.
     const stateRecords = recordsOf('state');
-    if (stateRecords.length > 0) await this.state.update(vehicleId, stateRecords);
+    // `update` returns the record it applied, or null when it moved nothing because the vehicle
+    // already holds something newer. That answer is exactly what the announce needs, so it does not
+    // have to ask the database again: one fewer statement per device group.
+    const applied = stateRecords.length > 0 ? await this.state.update(vehicleId, stateRecords) : undefined;
     if (of('notify').length > 0) {
-      const latest = records.reduce((a, b) => (b.timestamp > a.timestamp ? b : a), records[0]);
-      const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { lastPositionAt: true } });
-      // Announce only if this is still the vehicle's current position: a retry after a newer one has
-      // been applied would push the map backwards and then forwards again.
-      const stale = latest && vehicle?.lastPositionAt && vehicle.lastPositionAt.getTime() > latest.timestamp.getTime();
+      const stale = applied === null;
       if (!stale) await this.notifier.vehicleUpdated(vehicleId);
     }
     const ruleRecords = recordsOf('rules');
