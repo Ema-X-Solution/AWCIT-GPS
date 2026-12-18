@@ -195,6 +195,19 @@ model OutboxEvent {
   @@map("outbox_events")
 }
 
+/// One row per device, held by a worker while it works that device's events.
+///
+/// `FOR UPDATE SKIP LOCKED` alone cannot keep two workers off one device: the per-device condition in
+/// the claim is a predicate, and two transactions can both see "no lock" before either commits. A row
+/// keyed by the device is a lock the database enforces, so a device is worked by one worker at a time.
+/// Migration 0042.
+model OutboxDeviceLease {
+  deviceId    String   @id @map("device_id") @db.Uuid
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(3)
+
+  @@map("outbox_device_leases")
+}
+
 /// The protocol registry as the database sees it: a projection of packages/protocols, written by
 /// scripts/db/sync-protocols.mjs. The code is authoritative; a row that disagrees with it is drift
 /// and is reported, never silently trusted.

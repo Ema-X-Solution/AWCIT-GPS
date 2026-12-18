@@ -32,3 +32,11 @@ CREATE TABLE IF NOT EXISTS outbox_events (
 CREATE INDEX IF NOT EXISTS outbox_events_available_at_idx ON outbox_events (available_at);
 CREATE UNIQUE INDEX IF NOT EXISTS outbox_events_device_id_kind_dedupe_key_key ON outbox_events (device_id, kind, dedupe_key);
 CREATE INDEX IF NOT EXISTS outbox_events_device_id_created_at_idx ON outbox_events (device_id, created_at);
+
+-- A per-device lease. `FOR UPDATE SKIP LOCKED` on the events alone cannot stop two workers taking two
+-- rows of the same device: the exclusion is a predicate both can pass before either commits. This row
+-- is the lock the database enforces.
+CREATE TABLE IF NOT EXISTS outbox_device_leases (
+  device_id    uuid PRIMARY KEY,
+  locked_until timestamptz(3) NOT NULL
+);

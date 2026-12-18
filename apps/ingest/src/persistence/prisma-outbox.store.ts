@@ -22,6 +22,10 @@ export class PrismaOutboxStore implements OutboxStore {
   constructor(private readonly prisma: PrismaService) {}
 
   async claim(limit: number): Promise<OutboxEvent[]> {
+    // Two steps in one statement: take a lease on each device that has work due, then take that
+    // device's next row. The lease is what makes "one worker per device" true under concurrency - the
+    // `ON CONFLICT ... WHERE locked_until < now()` returns only the devices this worker actually took,
+    // so a second worker gets nothing for a device the first is already working.
     const rows = await this.prisma.$queryRaw<Array<{
       id: string;
       device_id: string;
@@ -31,24 +35,14 @@ export class PrismaOutboxStore implements OutboxStore {
       attempts: number;
       available_at: Date;
     }>>`
-      WITH due AS (
-        SELECT e.id
+      WITH candidates AS (
+        SELECT e.id, e.device_id, e.created_at
           FROM outbox_events e
          WHERE e.processed_at IS NULL
            AND e.available_at <= now()
            AND (e.locked_until IS NULL OR e.locked_until < now())
-           -- One worker per device at a time: a row is skipped while another worker holds a row of
-           -- the same device, so two workers can never handle one device's work out of order.
-           AND NOT EXISTS (
-             SELECT 1 FROM outbox_events held
-              WHERE held.device_id = e.device_id
-                AND held.locked_until > now()
-                AND held.id <> e.id
-           )
-           -- And nothing overtakes an earlier event of the same device: while an older unprocessed row
-           -- exists - including one waiting to be retried after a failure - only that row is a
-           -- candidate. Ordering per device is the whole point; a retry that let later work through
-           -- would apply a position's effects before the one before it.
+           -- Nothing overtakes an earlier event of the same device: while an older unprocessed row
+           -- exists - including one waiting to be retried - only that row is a candidate.
            AND NOT EXISTS (
              SELECT 1 FROM outbox_events earlier
               WHERE earlier.device_id = e.device_id
@@ -56,15 +50,24 @@ export class PrismaOutboxStore implements OutboxStore {
                 AND (earlier.created_at, earlier.id) < (e.created_at, e.id)
            )
          ORDER BY e.device_id, e.created_at, e.id
-         LIMIT ${limit}
-         FOR UPDATE SKIP LOCKED
+      ),
+      leased AS (
+        INSERT INTO outbox_device_leases (device_id, locked_until)
+        SELECT DISTINCT device_id, now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS})
+          FROM candidates
+        ON CONFLICT (device_id) DO UPDATE
+           SET locked_until = EXCLUDED.locked_until
+         WHERE outbox_device_leases.locked_until < now()
+        RETURNING device_id
       )
       UPDATE outbox_events e
          SET locked_until = now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}),
              attempts = e.attempts + 1
-        FROM due
-       WHERE e.id = due.id
-      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at`;
+        FROM candidates c
+        JOIN leased l ON l.device_id = c.device_id
+       WHERE e.id = c.id
+      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at
+      LIMIT ${limit}`;
     return rows.map((row) => ({
       id: row.id,
       deviceId: row.device_id,
@@ -80,6 +83,12 @@ export class PrismaOutboxStore implements OutboxStore {
     await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
        WHERE id = ${id}::uuid`;
+    // The device is free the moment its batch is settled: holding the lease until it expires would cap
+    // a device at one batch per lock window for no reason.
+    await this.prisma.$executeRaw`
+      UPDATE outbox_device_leases l SET locked_until = now()
+        FROM outbox_events e
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id`;
   }
 
   async retry(id: string, error: string, availableAt: Date): Promise<void> {
@@ -87,6 +96,10 @@ export class PrismaOutboxStore implements OutboxStore {
       UPDATE outbox_events
          SET available_at = ${availableAt}, locked_until = NULL, last_error = ${error}
        WHERE id = ${id}::uuid`;
+    await this.prisma.$executeRaw`
+      UPDATE outbox_device_leases l SET locked_until = now()
+        FROM outbox_events e
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id`;
   }
 
   /**
