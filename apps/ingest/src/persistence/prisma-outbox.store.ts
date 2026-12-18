@@ -43,7 +43,11 @@ export class PrismaOutboxStore implements OutboxStore {
                row_number() OVER (PARTITION BY e.device_id ORDER BY e.created_at, e.kind_rank, e.id) AS rn
           FROM outbox_events e
          WHERE e.processed_at IS NULL
-           AND e.available_at <= now()
+           -- Available now, or deferred work whose device has since been linked to a vehicle: the
+           -- deferral is a wait for the link, not for a clock. The timer only remains as the fallback
+           -- for a device that is never linked.
+           AND (e.available_at <= now()
+                OR EXISTS (SELECT 1 FROM devices d WHERE d.id = e.device_id AND d.vehicle_id IS NOT NULL))
            AND (e.locked_until IS NULL OR e.locked_until < now())
       ),
       candidates AS (
