@@ -87,18 +87,24 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
 
 /**
  * Some of the imagery the providers serve has no data for a place at a zoom, and Esri answers with a
- * flat grey card reading "Map data not yet available". That is a real 200 image, so Leaflet draws it
- * and the map looks broken. This layer recognises that card as it loads, and the map stops at the
- * last zoom that has real imagery for the area in view instead of showing it: the user never sees the
- * grey tile, and cannot zoom past the imagery that exists. Panning somewhere with imagery lets the
- * zoom go deeper again.
+ * flat grey card reading "Map data not yet available". This layer covers each of those tiles on its
+ * own: the tile keeps its place, but it shows the matching piece of the tile one zoom out, scaled up,
+ * walking out until it finds real imagery. Everything else - the rest of the view, the zoom, the
+ * timing of a normal tile - is untouched, and a real tile is drawn exactly as the provider sent it.
+ *
+ * NO_DATA_FALLBACK is the switch: set it to false and every tile is left exactly as it arrived.
  */
+const NO_DATA_FALLBACK = true;
+/** How many zooms out a tile may look for real imagery before it is left as the card. */
+const NO_DATA_MAX_CLIMB = 4;
+/** A transparent pixel: the grey card is replaced by the parent tile drawn as a background. */
+const BLANK_TILE =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 /** z/x/y -> true when that tile is the grey card. Shared by every map on the page. */
 const noDataTiles = new Map<string, boolean>();
-/** The grey card is flat: an 8x8 average of it is nearly one colour. Real imagery never is. */
+/** The card is neutral grey: the three channels agree with each other. Sand is beige, not grey. */
 const FLAT_DEVIATION = 9;
 const GREY_LEVEL = { min: 190, max: 215 };
-/** How far apart the three channels of a grey card may sit; sand is far from neutral. */
 const NEUTRAL_SPREAD = 6;
 
 /** True when the drawn tile is the provider's flat "no data" card. */
@@ -132,23 +138,15 @@ function isNoDataTile(img: HTMLImageElement): boolean {
     if (opaque < 48) return false;
     const mean = sum / opaque;
     const deviation = Math.sqrt(Math.max(0, sumSq / opaque - mean * mean));
-    // Flatness alone is not enough: desert imagery is flat too, and it is beige, not grey. The card
-    // is a neutral grey, so the three channels have to agree with each other as well.
-    const neutral = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b)) / opaque <= NEUTRAL_SPREAD;
-    return neutral && deviation < FLAT_DEVIATION && mean >= GREY_LEVEL.min && mean <= GREY_LEVEL.max;
+    const spread = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b)) / opaque;
+    return spread <= NEUTRAL_SPREAD && deviation < FLAT_DEVIATION && mean >= GREY_LEVEL.min && mean <= GREY_LEVEL.max;
   } catch {
     // A tainted canvas must never break the map; treat it as real imagery.
     return false;
   }
 }
 
-type TallyLayer = L.TileLayer & {
-  _onVerdict?: () => void;
-  /** Leaflet's own registry of the tiles on screen, keyed by zoom/x/y. */
-  _tiles?: Record<string, { el: HTMLElement; coords: L.Coords }>;
-};
-
-/** A base tile layer that counts, per zoom, how many of the drawn tiles are the grey card. */
+/** A base tile layer that covers the provider's grey card with real imagery from a lower zoom. */
 const NoDataTileLayer = L.TileLayer.extend({
   createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
     // createTile is protected in the typings; the base implementation is what we want to keep.
@@ -156,48 +154,58 @@ const NoDataTileLayer = L.TileLayer.extend({
       createTile: (this: L.TileLayer, c: L.Coords, d: L.DoneCallback) => HTMLElement;
     };
     const tile = base.createTile.call(this as unknown as L.TileLayer, coords, done) as HTMLImageElement;
-    L.DomEvent.on(tile, 'load', () => (this as unknown as TallyLayer)._onVerdict?.());
+    L.DomEvent.on(tile, 'load', () => this.cover(tile, coords));
     return tile;
   },
-});
 
-/**
- * Holds the map at the last zoom with real imagery for the area in view.
- *
- * It reads the tiles the layer is showing (not the load events: a tile that comes back from cache
- * never fires one), and when most of them at the current tile zoom are the grey card it steps the
- * map to the level below that zoom. The step is instant and silent: no message, no spinner. Every
- * move and every tile load re-checks, so panning to an area that has imagery lets the zoom go deeper.
- */
-function guardNoDataZoom(map: L.Map, layer: L.TileLayer): void {
-  const tallyLayer = layer as TallyLayer;
-  let stepping = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const evaluate = () => {
-    const tiles = Object.values(tallyLayer._tiles ?? {});
-    const shown = tiles.filter((t) => t.el instanceof HTMLImageElement);
-    if (shown.length < 4) return;
-    const tileZoom = Math.max(...shown.map((t) => t.coords.z));
-    const atZoom = shown.filter((t) => t.coords.z === tileZoom);
-    if (atZoom.length < 4) return;
-    const grey = atZoom.filter((t) => {
-      const key = `${t.coords.z}/${t.coords.x}/${t.coords.y}`;
-      const known = noDataTiles.get(key);
-      if (known !== undefined) return known;
-      const verdict = isNoDataTile(t.el as HTMLImageElement);
-      noDataTiles.set(key, verdict);
-      return verdict;
-    }).length;
-    // One stray grey tile is not an area without imagery: most of what is on screen has to be grey.
-    if (stepping || grey / atZoom.length <= 0.5 || tileZoom <= map.getMinZoom()) return;
-    stepping = true;
-    map.setZoom(tileZoom - 1, { animate: false });
-    setTimeout(() => { stepping = false; schedule(); }, 600);
-  };
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(evaluate, 200); };
-  tallyLayer._onVerdict = schedule;
-  map.on('moveend zoomend', schedule);
-}
+  /** The layer's own URL template, filled for a specific zoom and tile. */
+  tileUrl(z: number, x: number, y: number): string {
+    const layer = this as unknown as L.TileLayer & { _url: string };
+    return layer._url
+      .replace('{s}', 'a')
+      .replace('{r}', '')
+      .replace('{z}', String(z))
+      .replace('{x}', String(x))
+      .replace('{y}', String(y));
+  },
+
+  /** Runs after the tile is on screen: a real tile returns immediately, untouched. */
+  cover(tile: HTMLImageElement, coords: L.Coords, depth = 0): void {
+    if (!NO_DATA_FALLBACK) return;
+    if (depth === 0 && !isNoDataTile(tile)) return;
+    if (depth >= NO_DATA_MAX_CLIMB || coords.z - depth <= 0) return;
+    const next = depth + 1;
+    const span = 2 ** next;
+    const px = Math.floor(coords.x / span);
+    const py = Math.floor(coords.y / span);
+    const pz = coords.z - next;
+    // getTileUrl ignores a z we pass (it uses the layer's own tile zoom), so the template is filled
+    // here instead: the whole point is to ask for a different zoom.
+    const parentUrl = this.tileUrl(pz, px, py);
+    const key = `${pz}/${px}/${py}`;
+    const known = noDataTiles.get(key);
+    if (known === true) { this.cover(tile, coords, next); return; }
+    const probe = new Image();
+    probe.crossOrigin = 'anonymous';
+    probe.onload = () => {
+      const grey = isNoDataTile(probe);
+      noDataTiles.set(key, grey);
+      if (grey) { this.cover(tile, coords, next); return; }
+      // Cover this tile with that piece of the parent, blown up to this tile's size. The tile keeps
+      // its place in the grid; only what it shows changes, and only when it was the grey card.
+      const col = coords.x % span;
+      const row = coords.y % span;
+      tile.style.backgroundImage = `url("${parentUrl}")`;
+      tile.style.backgroundSize = `${span * 100}% ${span * 100}%`;
+      tile.style.backgroundPosition = `${(col / (span - 1)) * 100}% ${(row / (span - 1)) * 100}%`;
+      tile.style.backgroundRepeat = 'no-repeat';
+      tile.src = BLANK_TILE;
+      tile.dataset.noDataDepth = String(next);
+    };
+    probe.onerror = () => { /* keep the card rather than looping */ };
+    probe.src = parentUrl;
+  },
+});
 
 /** Adds one layer (imagery plus its label overlays) to a map. The caller removes the previous group. */
 export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
@@ -210,7 +218,6 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
     const imagery = new (NoDataTileLayer as unknown as new (u: string, o: L.TileLayerOptions) => L.TileLayer)(spec.url ?? '', {
       maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution, crossOrigin: 'anonymous',
     });
-    guardNoDataZoom(map, imagery);
     const group = L.featureGroup([imagery]).addTo(map);
     const style = spec.vectorStyle;
     loadEsriKey().then((key) => {
@@ -225,7 +232,6 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
   const base = new (NoDataTileLayer as unknown as new (u: string, o: L.TileLayerOptions) => L.TileLayer)(spec.url ?? '', {
     maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution, crossOrigin: 'anonymous',
   });
-  guardNoDataZoom(map, base);
   // Own pane: above the imagery, below trails, geofences and markers.
   if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
   const labels = (spec.reference ?? []).map((r) =>
