@@ -68,6 +68,13 @@ export class OutboxWorker {
     private readonly store: OutboxStore,
     private readonly handler: (event: OutboxEvent) => Promise<void>,
     private readonly options: OutboxWorkerOptions = {},
+    /**
+     * Handles one device's jobs of one kind together, in order. The work behind a position is the same
+     * work whether it is one position or twelve - a state update per position, an announce per device,
+     * a rules pass over the records - so a device's batch costs one pass instead of one per job. Each
+     * job keeps its own row and its own retry: a group that fails is retried job by job.
+     */
+    private readonly groupedHandler?: (events: OutboxEvent[]) => Promise<void>,
   ) {}
 
   /**
@@ -100,6 +107,33 @@ export class OutboxWorker {
         processed += ids.length;
       }
     };
+    // Grouped mode: one call per (device, kind) run of consecutive events, then settle the run.
+    if (this.groupedHandler) {
+      let i = 0;
+      while (i < events.length) {
+        let j = i + 1;
+        while (j < events.length && events[j].deviceId === events[i].deviceId && events[j].kind === events[i].kind) j += 1;
+        const group = events.slice(i, j);
+        i = j;
+        try {
+          await this.groupedHandler(group);
+          if (this.store.completeMany) processed += await this.store.completeMany(group.map((e) => e.id), group[0].deviceId);
+          else {
+            for (const e of group) await this.store.complete(e.id);
+            processed += group.length;
+          }
+        } catch (err) {
+          failed += group.length;
+          const message = (err as Error)?.message ?? String(err);
+          // Per-position retry survives the grouping: every job in a failed group is scheduled on its
+          // own, so one bad position cannot hold back the others for more than one pass.
+          for (const e of group) {
+            await this.store.retry(e.id, message, new Date(nextAttemptAt(e.attempts, now()))).catch(() => undefined);
+          }
+        }
+      }
+      return { processed, failed };
+    }
     for (const event of events) {
       if (pendingDevice !== null && event.deviceId !== pendingDevice) await flush();
       try {

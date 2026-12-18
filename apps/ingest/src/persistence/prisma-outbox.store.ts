@@ -47,9 +47,9 @@ export class PrismaOutboxStore implements OutboxStore {
              SELECT 1 FROM outbox_events earlier
               WHERE earlier.device_id = e.device_id
                 AND earlier.processed_at IS NULL
-                AND (earlier.created_at, earlier.kind_rank, earlier.id) < (e.created_at, e.kind_rank, e.id)
+                AND (earlier.kind_rank, earlier.created_at, earlier.id) < (e.kind_rank, e.created_at, e.id)
            )
-         ORDER BY e.device_id, e.created_at, e.kind_rank, e.id
+         ORDER BY e.device_id, e.kind_rank, e.created_at, e.id
          LIMIT ${limit}
       ),
       leased AS (

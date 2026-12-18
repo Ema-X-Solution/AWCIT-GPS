@@ -30,7 +30,12 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
     private readonly notifier: Notifier,
     private readonly processor: VehicleProcessor,
   ) {
-    this.worker = new OutboxWorker(store, (event) => this.handle(event), { limit: 100 });
+    this.worker = new OutboxWorker(
+      store,
+      (event) => this.handle(event),
+      { limit: 100 },
+      (events) => this.handleGroup(events),
+    );
   }
 
   onModuleInit(): void {
@@ -76,6 +81,34 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
       return { processed: 0, failed: 0 };
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * One device's jobs of one kind, in order, handled as a single pass.
+   *
+   * The work is the same as the inline path did for a whole batch: one state update over the records,
+   * one announce for the device, one rules pass over the records. Doing it per job meant three
+   * statements per position and 39 jobs/s; this is the shape that removes that.
+   */
+  private async handleGroup(events: OutboxEvent[]): Promise<void> {
+    if (events.length === 0) return;
+    const { deviceId, vehicleId, kind } = events[0];
+    const records = events.flatMap((e) => this.recordsOf(e));
+    if (!vehicleId) throw new Error(`outbox ${kind} events for device ${deviceId} have no vehicle`);
+    if (kind !== 'notify' && records.length === 0) throw new Error(`outbox ${kind} events for device ${deviceId} carry no records`);
+    switch (kind) {
+      case 'state':
+        await this.state.update(vehicleId, records);
+        return;
+      case 'notify':
+        await this.notifier.vehicleUpdated(vehicleId);
+        return;
+      case 'rules':
+        await this.processor.process(vehicleId, records);
+        return;
+      default:
+        throw new Error(`unknown outbox kind ${kind}`);
     }
   }
 

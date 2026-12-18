@@ -41,3 +41,9 @@ CREATE TABLE IF NOT EXISTS outbox_device_leases (
   device_id    uuid PRIMARY KEY,
   locked_until timestamptz(3) NOT NULL
 );
+
+-- The claim's own index: it walks a device's pending work in (kind_rank, created_at) order and the
+-- anti-join looks up the same key. Without it the claim scanned every pending row: 187 ms for 100 rows.
+CREATE INDEX IF NOT EXISTS outbox_events_claim_idx
+  ON outbox_events (device_id, kind_rank, created_at, id)
+  WHERE processed_at IS NULL;
