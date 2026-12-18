@@ -159,6 +159,36 @@ model Device {
   @@map("devices")
 }
 
+/// Work that follows a stored position: vehicle state, the live announce, trips and alerts.
+///
+/// Written in the same transaction as the positions it belongs to, so the ack can go out as soon as the
+/// commit lands and the work still cannot be lost. A worker claims it with `FOR UPDATE SKIP LOCKED`,
+/// handles it, and marks it done; a failure schedules another attempt with a growing delay.
+///
+/// `dedupe_key` is the identity of the work, not of the event: one row per (device, kind, key), so a
+/// replayed position or a retried batch cannot enqueue the same work twice. Migration 0042.
+model OutboxEvent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId     String    @map("device_id") @db.Uuid
+  vehicleId    String?   @map("vehicle_id") @db.Uuid
+  /// What has to happen: `state`, `notify` or `rules`.
+  kind         String
+  payload      Json
+  dedupeKey    String    @map("dedupe_key")
+  /// How many times handling has been tried, so the delay can grow.
+  attempts     Int       @default(0)
+  availableAt  DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  /// Held by a worker until this moment, so two workers never take the same row.
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz(3)
+  lastError    String?   @map("last_error")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([deviceId, kind, dedupeKey])
+  @@index([availableAt])
+  @@map("outbox_events")
+}
+
 /// The protocol registry as the database sees it: a projection of packages/protocols, written by
 /// scripts/db/sync-protocols.mjs. The code is authoritative; a row that disagrees with it is drift
 /// and is reported, never silently trusted.
