@@ -1,0 +1,100 @@
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { NormalizedPosition } from '@awcit/core';
+import { PrismaOutboxStore } from './prisma-outbox.store';
+import { OutboxEvent, OutboxWorker } from './outbox';
+import { VehicleState } from './vehicle-state.service';
+import { Notifier } from './notifier.service';
+import { VehicleProcessor } from '../processing/vehicle-processor.service';
+
+/**
+ * The worker that does the work the forward path no longer waits for.
+ *
+ * Phase A. Once the outbox is switched on, a stored batch commits its work with it and the ack goes
+ * out; this worker picks the work up afterwards, in the device's own order, and settles each event on
+ * its own so one bad rules run cannot hold up a fleet.
+ *
+ * Off unless `OUTBOX_ENABLED=1`. The switch matters: the publish path still runs inline, and turning
+ * the worker on without turning that off would run the rules twice.
+ */
+@Injectable()
+export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown {
+  private readonly log = new Logger(OutboxWorkerService.name);
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private busy = false;
+  private readonly worker: OutboxWorker;
+
+  constructor(
+    private readonly store: PrismaOutboxStore,
+    private readonly state: VehicleState,
+    private readonly notifier: Notifier,
+    private readonly processor: VehicleProcessor,
+  ) {
+    this.worker = new OutboxWorker(store, (event) => this.handle(event), { limit: 100 });
+  }
+
+  onModuleInit(): void {
+    if (process.env.OUTBOX_ENABLED !== '1') {
+      this.log.log('Outbox worker off (OUTBOX_ENABLED is not 1); the publish path still runs inline');
+      return;
+    }
+    const intervalMs = Number(process.env.OUTBOX_INTERVAL_MS ?? 250);
+    this.log.log(`Outbox worker every ${intervalMs}ms`);
+    this.timer = setInterval(() => void this.drainOnce(), intervalMs);
+  }
+
+  onApplicationShutdown(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * One pass, never overlapping itself: a second pass starting while the first is still handling would
+   * put a device's events in a race with each other, which is the ordering the outbox exists to keep.
+   */
+  async drainOnce(): Promise<{ processed: number; failed: number }> {
+    if (this.busy) return { processed: 0, failed: 0 };
+    this.busy = true;
+    try {
+      return await this.worker.runOnce();
+    } catch (err) {
+      this.log.warn(`Outbox pass failed: ${(err as Error).message}`);
+      return { processed: 0, failed: 0 };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async handle(event: OutboxEvent): Promise<void> {
+    const records = this.recordsOf(event);
+    switch (event.kind) {
+      case 'state':
+        if (event.vehicleId) await this.state.update(event.vehicleId, records);
+        return;
+      case 'notify':
+        if (event.vehicleId) await this.notifier.vehicleUpdated(event.vehicleId);
+        return;
+      case 'rules':
+        if (event.vehicleId) await this.processor.process(event.vehicleId, records);
+        return;
+      default:
+        // An unknown kind is a bug, not a transient failure: retrying it forever would hide it.
+        throw new Error(`unknown outbox kind ${String(event.kind)}`);
+    }
+  }
+
+  /** The records a work row carries, rebuilt into the shape the state and rules code expects. */
+  private recordsOf(event: OutboxEvent): NormalizedPosition[] {
+    const payload = event.payload as { records?: Array<Record<string, unknown>> } | null;
+    const rows = payload?.records ?? [];
+    return rows.map((r) => ({
+      timestamp: new Date(String(r.timestamp)),
+      latitude: Number(r.latitude),
+      longitude: Number(r.longitude),
+      speedKmh: Number(r.speedKmh ?? 0),
+      heading: r.heading === null || r.heading === undefined ? null : Number(r.heading),
+      altitude: r.altitude === null || r.altitude === undefined ? null : Number(r.altitude),
+      satellites: r.satellites === null || r.satellites === undefined ? null : Number(r.satellites),
+      gpsValid: Boolean(r.gpsValid),
+      attributes: (r.attributes ?? {}) as Record<string, unknown>,
+    })) as NormalizedPosition[];
+  }
+}
