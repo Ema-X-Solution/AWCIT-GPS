@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deviceState } from '@/lib/device-state';
-import { DeviceStateBadge } from './DeviceStateBadge';
+import { capacityState, deviceState, isFutureRejectionRecent } from '@/lib/device-state';
+import { CapacityLine, DeviceStateBadge } from './DeviceStateBadge';
 import { api } from '@/lib/api';
 import { DeviceSeenBuffer, applyDeviceSeen, reconcileDevices } from '@/lib/device-updates';
 import { useRealtime } from '@/lib/realtime';
@@ -38,6 +38,9 @@ export function DevicesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [protocols, setProtocols] = useState<ProtocolOption[]>([]);
   const [loading, setLoading] = useState(true);
+  // The account's device allowance as the server could read it: `limit` null means Traccar did not
+  // answer, and the line says so instead of printing a zero nobody measured.
+  const [capacity, setCapacity] = useState<{ used: number | null; limit: number | null }>({ used: null, limit: null });
   const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
   const [pending, setPending] = useState<Device | null>(null);
   // The activation flow replaces the table while it is open: registering a device is a task of its
@@ -79,6 +82,11 @@ export function DevicesPage() {
     try {
       setVehicles(await api<Vehicle[]>('/vehicles'));
       setProtocols(await api<ProtocolOption[]>('/protocols'));
+      // Read next to the list, and separately on purpose: a capacity that cannot be read must not
+      // stop the table from rendering, so its failure leaves the line at `unknown`.
+      await api<{ used: number; limit: number | null }>('/devices/capacity')
+        .then((c) => setCapacity({ used: c.used, limit: c.limit }))
+        .catch(() => setCapacity({ used: null, limit: null }));
       await readDevices();
     } finally { setLoading(false); }
   }, [readDevices]);
@@ -146,6 +154,21 @@ export function DevicesPage() {
         </div>
       )}
 
+      {isAdmin && (
+        <CapacityLine
+          state={capacityState(capacity.used, capacity.limit)}
+          used={capacity.used}
+          limit={capacity.limit}
+          text={
+            capacity.limit === null
+              ? t.activation.capacityUnknown
+              : capacity.used !== null && capacity.used >= capacity.limit
+                ? t.activation.capacityFull
+                : t.activation.capacityUsed
+          }
+        />
+      )}
+
       {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-shell">
           <table className="w-full text-start text-[12.5px]">
@@ -172,6 +195,7 @@ export function DevicesPage() {
                   linkAttemptedAt: d.linkAttemptedAt ?? null,
                   lastSeenAt: d.lastSeenAt,
                   hasValidFix: d.hasValidFix ?? false,
+                  futureTimeRejected: isFutureRejectionRecent(d.futureRejectedAt),
                 });
                 return (
                 <tr key={d.id} data-testid={`device-row-${d.imei}`} className="transition hover:bg-shell-2">

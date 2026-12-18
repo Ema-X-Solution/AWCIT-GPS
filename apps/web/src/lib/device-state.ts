@@ -36,6 +36,25 @@ export interface DeviceStateFacts {
   futureTimeRejected?: boolean;
 }
 
+/**
+ * How long a future-time refusal keeps the device in the `future-time` state.
+ *
+ * The refusal is stored as the last time it happened, so the state has to expire or a device whose
+ * clock was fixed months ago would still be shown as broken. One hour is long enough that a device
+ * reporting every few minutes never leaves the state while its clock is still wrong - every frame is
+ * refused, so the timestamp keeps moving - and short enough that the screen clears itself once the
+ * device is corrected, without anyone having to reset a flag.
+ */
+export const FUTURE_REJECTION_WINDOW_MS = 60 * 60_000;
+
+/** Whether a stored refusal is recent enough to be the device's current state. */
+export function isFutureRejectionRecent(futureRejectedAt: string | null | undefined, now: number = Date.now()): boolean {
+  if (!futureRejectedAt) return false;
+  const at = Date.parse(futureRejectedAt);
+  if (!Number.isFinite(at)) return false;
+  return now - at < FUTURE_REJECTION_WINDOW_MS;
+}
+
 export function deviceState(facts: DeviceStateFacts): DeviceState {
   if (facts.futureTimeRejected) return 'future-time';
   // A direct device is ready as soon as it exists: there is no link to wait for.

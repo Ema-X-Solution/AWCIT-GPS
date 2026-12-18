@@ -2,11 +2,15 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { AdminOnly } from '../auth/auth.guard';
 import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
 import { DevicesService } from './devices.service';
+import { CapacityService } from './capacity.service';
 
 @AdminOnly()
 @Controller('devices')
 export class DevicesController {
-  constructor(private readonly service: DevicesService) {}
+  constructor(
+    private readonly service: DevicesService,
+    private readonly capacity: CapacityService,
+  ) {}
 
   @Get() list() {
     return this.service.list();
@@ -19,6 +23,16 @@ export class DevicesController {
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateDeviceDto) {
     return this.service.update(id, dto);
+  }
+
+  /**
+   * How full the account's device allowance is: devices held here against Traccar's own limit.
+   *
+   * Declared before `:id/...` routes so a literal path is never read as an id.
+   */
+  @Get('capacity')
+  capacityReading() {
+    return this.capacity.read();
   }
 
   /** The two firsts the activation screen waits for: any record, and a record with a valid fix. */

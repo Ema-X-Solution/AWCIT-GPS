@@ -1,4 +1,4 @@
-import { capacityState, deviceState } from '@/lib/device-state';
+import { capacityState, deviceState, isFutureRejectionRecent, FUTURE_REJECTION_WINDOW_MS } from '@/lib/device-state';
 
 /**
  * The states the admin screen shows, pinned at the boundaries Amr named: a device being prepared, a
@@ -67,5 +67,33 @@ describe('the device capacity', () => {
     expect(capacityState(499, 500)).toBe('critical');
     expect(capacityState(500, 500)).toBe('full');
     expect(capacityState(501, 500)).toBe('full');
+  });
+});
+
+describe('a refusal caused by the device clock', () => {
+  const NOW = Date.parse('2026-12-18T05:00:00Z');
+
+  it('is the device state while it is recent, and is what the badge reads', () => {
+    const recent = new Date(NOW - 60_000).toISOString();
+    expect(isFutureRejectionRecent(recent, NOW)).toBe(true);
+    expect(deviceState({
+      traccarDeviceId: 12, linkAttemptedAt: null, lastSeenAt: recent, hasValidFix: true,
+      futureTimeRejected: isFutureRejectionRecent(recent, NOW),
+    })).toBe('future-time');
+  });
+
+  it('expires once the device has stopped being refused, so a corrected clock clears the state', () => {
+    const old = new Date(NOW - FUTURE_REJECTION_WINDOW_MS - 1).toISOString();
+    expect(isFutureRejectionRecent(old, NOW)).toBe(false);
+    expect(deviceState({
+      traccarDeviceId: 12, linkAttemptedAt: null, lastSeenAt: old, hasValidFix: true,
+      futureTimeRejected: isFutureRejectionRecent(old, NOW),
+    })).toBe('first-fix');
+  });
+
+  it('treats a missing or unreadable timestamp as no refusal, never as a refusal now', () => {
+    expect(isFutureRejectionRecent(null, NOW)).toBe(false);
+    expect(isFutureRejectionRecent(undefined, NOW)).toBe(false);
+    expect(isFutureRejectionRecent('not-a-date', NOW)).toBe(false);
   });
 });

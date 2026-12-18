@@ -58,6 +58,8 @@ export interface Device {
   hasApnPassword?: boolean;
   /** True when the device has ever sent a valid fix, whatever its clock said. */
   hasValidFix?: boolean;
+  /** The last time a record was refused because the device's own clock was ahead of ours. */
+  futureRejectedAt?: string | null;
 }
 
 /** One entry of the server's protocol registry, as the activation screen needs it. */
