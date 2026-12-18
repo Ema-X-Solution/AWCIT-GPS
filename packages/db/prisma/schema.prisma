@@ -194,8 +194,9 @@ model OutboxEvent {
 
   @@unique([deviceId, kind, dedupeKey])
   @@index([availableAt])
-  // A device's work is claimed in the order it was written, so the claim orders by these two.
-  @@index([deviceId, createdAt])
+  // A device's work is claimed in the order it was written. The migration carries this index with its
+  // own name, including the kind rank, so the database is not rebuilt to satisfy a Prisma default.
+  @@index([deviceId, createdAt, kindRank], map: "outbox_events_device_id_created_at_idx")
   @@map("outbox_events")
 }
 

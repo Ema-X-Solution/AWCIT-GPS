@@ -77,12 +77,15 @@ describe('the work a batch creates', () => {
     expect(h.enqueued.every((e) => e.deviceId === '11111111-1111-1111-1111-111111111111')).toBe(true);
   });
 
-  it('writes no work for a replayed batch, which is history rather than a device reporting now', async () => {
+  it('writes work for a replayed batch too, because replay is how a missed position reaches the map', async () => {
+    // The exclusion that used to skip replay left replayed positions stored with no state, no map
+    // update and no rules. The guards do the job instead: the state never moves backwards and the
+    // announce is suppressed for a position that is no longer current.
     const h = harness();
     const writer = new PositionWriter(h.prisma as never, h.outbox);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'replay');
-    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'commit']);
-    expect(h.enqueued).toEqual([]);
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'outbox.insert', 'commit']);
+    expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
   });
 
   it('writes no work when the batch inserted nothing, so a duplicate does not re-announce a position', async () => {
