@@ -224,7 +224,8 @@ export class DevicesService {
         await tx.$executeRaw`UPDATE positions SET vehicle_id = ${dto.vehicleId}::uuid WHERE device_id = ${id}::uuid AND vehicle_id IS NULL`;
       }
       return row;
-    });
+    // The same bounds as creation: a slow database must not turn a real update into a 500.
+    }, { timeout: 30_000, maxWait: 10_000 });
     return publicDevice(updated);
   }
 
