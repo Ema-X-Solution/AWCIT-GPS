@@ -36,6 +36,8 @@ export interface OutboxStore {
   claim(limit: number): Promise<OutboxEvent[]>;
   /** Mark one event done. Not called for an event that failed. */
   complete(id: string): Promise<void>;
+  /** Settle a device's finished jobs together, when the store can do it in one statement. */
+  completeMany?(ids: string[], deviceId: string): Promise<number>;
   /** Schedule another attempt, with the reason kept for the operator. */
   retry(id: string, error: string, availableAt: Date): Promise<void>;
 }
@@ -81,13 +83,32 @@ export class OutboxWorker {
     const events = await this.store.claim(limit);
     let processed = 0;
     let failed = 0;
+    // Settled per device rather than per job: one round trip for a device's finished work instead of
+    // three per job. A failure still settles on its own, because it schedules a retry.
+    let pendingIds: string[] = [];
+    let pendingDevice: string | null = null;
+    const flush = async () => {
+      if (pendingDevice === null || pendingIds.length === 0) return;
+      const ids = pendingIds;
+      const device = pendingDevice;
+      pendingIds = [];
+      pendingDevice = null;
+      if (this.store.completeMany) {
+        processed += await this.store.completeMany(ids, device);
+      } else {
+        for (const id of ids) await this.store.complete(id);
+        processed += ids.length;
+      }
+    };
     for (const event of events) {
+      if (pendingDevice !== null && event.deviceId !== pendingDevice) await flush();
       try {
         await this.handler(event);
-        await this.store.complete(event.id);
-        processed += 1;
+        if (pendingDevice === null) pendingDevice = event.deviceId;
+        pendingIds.push(event.id);
       } catch (err) {
         failed += 1;
+        await flush();
         const message = (err as Error)?.message ?? String(err);
         // The retry is best effort: if the database is gone, the row keeps its old `available_at` and
         // is claimed again after the lock expires, which is the recovery path, not a lost event.
@@ -96,6 +117,7 @@ export class OutboxWorker {
           .catch(() => undefined);
       }
     }
+    await flush();
     return { processed, failed };
   }
 }
