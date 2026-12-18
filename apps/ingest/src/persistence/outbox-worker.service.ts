@@ -70,15 +70,20 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
 
   private async handle(event: OutboxEvent): Promise<void> {
     const records = this.recordsOf(event);
+    // A work item that cannot act must fail, not complete. The first version returned quietly when the
+    // vehicle or the records were missing, and the queue looked healthy while the map stood still -
+    // the exact shape of failure this whole phase is meant to make impossible.
+    if (!event.vehicleId) throw new Error(`outbox ${event.kind} event ${event.id} has no vehicle`);
+    if (records.length === 0) throw new Error(`outbox ${event.kind} event ${event.id} carries no records`);
     switch (event.kind) {
       case 'state':
-        if (event.vehicleId) await this.state.update(event.vehicleId, records);
+        await this.state.update(event.vehicleId, records);
         return;
       case 'notify':
-        if (event.vehicleId) await this.notifier.vehicleUpdated(event.vehicleId);
+        await this.notifier.vehicleUpdated(event.vehicleId);
         return;
       case 'rules':
-        if (event.vehicleId) await this.processor.process(event.vehicleId, records);
+        await this.processor.process(event.vehicleId, records);
         return;
       default:
         // An unknown kind is a bug, not a transient failure: retrying it forever would hide it.
@@ -88,7 +93,9 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
 
   /** The records a work row carries, rebuilt into the shape the state and rules code expects. */
   private recordsOf(event: OutboxEvent): NormalizedPosition[] {
-    const payload = event.payload as { records?: Array<Record<string, unknown>> } | null;
+    // jsonb comes back as an object from most drivers and as text from some; both are the same payload.
+    const raw = typeof event.payload === 'string' ? JSON.parse(event.payload) : event.payload;
+    const payload = raw as { records?: Array<Record<string, unknown>> } | null;
     const rows = payload?.records ?? [];
     return rows.map((r) => ({
       timestamp: new Date(String(r.timestamp)),
