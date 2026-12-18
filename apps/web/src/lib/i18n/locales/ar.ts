@@ -219,7 +219,7 @@ export const ar = {
     groupSaved: 'حفظ بنجاح', groupDeleted: 'تم الحذف',
   },
   theme: { light: 'التحويل إلى الوضع الفاتح', dark: 'التحويل إلى الوضع الداكن' },
-  common: { loading: 'جارٍ التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ' },
+  common: { loading: 'جارٍ التحميل...', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ', previous: 'السابق', next: 'التالي' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
   window: {
     title: 'نافذة الجهاز', plate: 'اللوحة', group: 'المجموعة', lastConnection: 'آخر اتصال',
