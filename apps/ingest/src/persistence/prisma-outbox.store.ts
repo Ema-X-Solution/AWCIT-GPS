@@ -108,11 +108,11 @@ export class PrismaOutboxStore implements OutboxStore {
     }));
   }
 
-  async complete(id: string, leaseToken: string): Promise<void> {
+  async complete(id: string, leaseToken: string): Promise<boolean> {
     // Lease-guarded: if the lease expired while the handler ran, another worker may already be working
     // this device, and this one must not record the job as done. The update matching nothing is how it
     // finds out.
-    await this.prisma.$executeRaw`
+    const changed = await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
        WHERE id = ${id}::uuid AND locked_until > now()
          AND EXISTS (
@@ -122,6 +122,7 @@ export class PrismaOutboxStore implements OutboxStore {
       UPDATE outbox_device_leases l SET locked_until = now()
         FROM outbox_events e
        WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken}::uuid`;
+    return Number(changed) > 0;
   }
 
   /**

@@ -47,8 +47,11 @@ export interface OutboxStore {
    * were written. The claim itself is `FOR UPDATE SKIP LOCKED` so two workers never take the same row.
    */
   claim(limit: number): Promise<OutboxEvent[]>;
-  /** Mark one event done. Not called for an event that failed. */
-  complete(id: string, leaseToken: string): Promise<void>;
+  /**
+   * Mark one event done. Returns whether the row was actually changed: a worker that lost the device
+   * changes nothing, and counting that as processed would report work it did not record.
+   */
+  complete(id: string, leaseToken: string): Promise<boolean>;
   /** Settle a device's finished jobs together, when the store can do it in one statement. */
   completeMany?(ids: string[], deviceId: string, leaseToken: string): Promise<number>;
   /** Schedule another attempt, with the reason kept for the operator. */
@@ -125,8 +128,7 @@ export class OutboxWorker {
         if (this.store.completeMany) {
           processed += await this.store.completeMany(ids, device, token ?? '');
         } else {
-          for (const id of ids) await this.store.complete(id, token ?? '');
-          processed += ids.length;
+          for (const id of ids) if (await this.store.complete(id, token ?? '')) processed += 1;
         }
       } catch {
         failed += ids.length;
@@ -144,8 +146,7 @@ export class OutboxWorker {
           await this.groupedHandler(group);
           if (this.store.completeMany) processed += await this.store.completeMany(group.map((e) => e.id), group[0].deviceId, group[0].leaseToken);
           else {
-            for (const e of group) await this.store.complete(e.id, e.leaseToken);
-            processed += group.length;
+            for (const e of group) if (await this.store.complete(e.id, e.leaseToken)) processed += 1;
           }
         } catch (err) {
           if (err instanceof OutboxDeferred && this.store.defer) {

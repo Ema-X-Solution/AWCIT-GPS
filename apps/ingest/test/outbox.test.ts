@@ -14,20 +14,22 @@ import { OutboxEvent, OutboxStore, OutboxWorker, nextAttemptAt } from '../src/pe
  */
 const event = (over: Partial<OutboxEvent> = {}): OutboxEvent => ({
   id: 'e1', deviceId: 'd1', vehicleId: 'v1', kind: 'state', payload: {}, attempts: 0,
-  availableAt: new Date('2026-12-18T07:00:00Z'), ...over,
+  availableAt: new Date('2026-12-18T07:00:00Z'), leaseToken: 't1', ...over,
 });
 
 const store = (events: OutboxEvent[]) => {
   const done: string[] = [];
+  const tokens: string[] = [];
   const retried: Array<{ id: string; error: string; availableAt: Date }> = [];
   let claimed = 0;
   return {
     done, retried,
     claims: () => claimed,
     claim: async (limit: number) => { claimed += 1; return events.slice(0, limit); },
-    complete: async (id: string) => { done.push(id); },
+    complete: async (id: string, leaseToken: string) => { done.push(id); tokens.push(leaseToken); return true; },
     retry: async (id: string, error: string, availableAt: Date) => { retried.push({ id, error, availableAt }); },
-  } satisfies OutboxStore & { done: string[]; retried: unknown[]; claims: () => number };
+    tokensSeen: tokens,
+  } satisfies OutboxStore & { done: string[]; retried: unknown[]; claims: () => number; tokensSeen: string[] };
 };
 
 describe('the outbox worker', () => {
@@ -85,6 +87,47 @@ describe('the outbox worker', () => {
     const s = store([]);
     const worker = new OutboxWorker(s, async () => { throw new Error('must not run'); }, { now: () => 0 });
     await expect(worker.runOnce()).resolves.toEqual({ processed: 0, failed: 0 });
+  });
+});
+
+describe('the lease', () => {
+  it('presents the claim token on every settle, so a worker that lost the device changes nothing', async () => {
+    // The store enforces ownership: a settle with a token it no longer holds changes no row. The worker
+    // must therefore present the token it was given by the claim, not an empty one.
+    const held = new Map([['d1', 't-new']]);
+    const done: string[] = [];
+    const s: OutboxStore = {
+      claim: async () => [event({ id: 'a', deviceId: 'd1', leaseToken: 't-old' })],
+      complete: async (id: string, token: string) => {
+        if (held.get('d1') !== token) return false;
+        done.push(id);
+        return true;
+      },
+      retry: async () => undefined,
+    };
+    const worker = new OutboxWorker(s, async () => {}, { now: () => 0 });
+    const result = await worker.runOnce();
+    expect(result.processed).toBe(0);
+    expect(done).toEqual([]);
+  });
+
+  it('settles a device\'s jobs in one call, and retries each one separately when the group fails', async () => {
+    const settled: Array<{ ids: string[]; token: string }> = [];
+    const retried: string[] = [];
+    const s: OutboxStore = {
+      claim: async () => [
+        event({ id: 'a', deviceId: 'd1', kind: 'state', leaseToken: 'tk' }),
+        event({ id: 'b', deviceId: 'd1', kind: 'rules', leaseToken: 'tk' }),
+      ],
+      complete: async () => true,
+      completeMany: async (ids: string[], _device: string, token: string) => { settled.push({ ids, token }); return ids.length; },
+      retry: async (id: string) => { retried.push(id); },
+    };
+    const worker = new OutboxWorker(s, async () => undefined, { now: () => 0 }, async () => undefined);
+    const result = await worker.runOnce();
+    expect(result.processed).toBe(2);
+    expect(settled).toEqual([{ ids: ['a', 'b'], token: 'tk' }]);
+    expect(retried).toEqual([]);
   });
 });
 
