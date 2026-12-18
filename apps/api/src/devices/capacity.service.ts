@@ -15,13 +15,20 @@ export class CapacityService {
   constructor(private readonly prisma: PrismaService) {}
 
   async read(): Promise<CapacityReading> {
-    const used = await this.prisma.device.count();
+    // Only the devices Traccar knows count against its allowance. Direct-protocol devices never reach
+    // the account, and counting them made the screen read fuller than the account was.
+    const [gateway, direct, unlinked] = await Promise.all([
+      this.prisma.device.count({ where: { route: 'gateway' } }),
+      this.prisma.device.count({ where: { route: 'direct' } }),
+      this.prisma.device.count({ where: { vehicleId: null } }),
+    ]);
+    const used = gateway;
     const limit = await readTraccarDeviceLimit(
       { url: apiConfig.traccarUrl, token: apiConfig.traccarToken, accountId: apiConfig.traccarAccountId },
       fetch,
       3000,
       (message) => this.log.warn(message),
     );
-    return { used, limit, band: capacityBand(used, limit) };
+    return { used, direct, unlinked, limit, band: capacityBand(used, limit) };
   }
 }
