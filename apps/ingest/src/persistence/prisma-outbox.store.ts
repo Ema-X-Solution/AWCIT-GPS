@@ -41,8 +41,17 @@ export class PrismaOutboxStore implements OutboxStore {
       created_at: Date;
     }>>`
       WITH ranked AS (
+        -- A job's place in its device's queue is the position's own time, not the moment the row was
+        -- written. Rows written by one transaction share created_at to the millisecond, so ordering
+        -- by it fell through to kind_rank and then to a random uuid: a batch's positions were handled
+        -- in no particular order. The payload carries the position's own timestamp, so that is what
+        -- orders them; kind_rank then keeps state before notify before rules for one position, and
+        -- created_at and id only break ties the payload cannot (two rows for one instant).
         SELECT e.id, e.device_id, e.created_at, e.kind_rank,
-               row_number() OVER (PARTITION BY e.device_id ORDER BY e.created_at, e.kind_rank, e.id) AS rn
+               (e.payload->'records'->0->>'timestamp')::timestamptz AS payload_ts,
+               row_number() OVER (PARTITION BY e.device_id
+                                  ORDER BY (e.payload->'records'->0->>'timestamp')::timestamptz,
+                                           e.kind_rank, e.created_at, e.id) AS rn
           FROM outbox_events e
          WHERE e.processed_at IS NULL
            -- Available now, or deferred work whose device has since been linked to a vehicle: the
@@ -60,10 +69,10 @@ export class PrismaOutboxStore implements OutboxStore {
         -- A device's earliest few jobs, in the order the device produced them, so a claim carries
         -- several positions of one device and the grouped handler has something to group. Capping it
         -- per device keeps one busy device from filling the whole claim and starving the others.
-        SELECT id, device_id, created_at, kind_rank
+        SELECT id, device_id, created_at, kind_rank, payload_ts
           FROM ranked
          WHERE rn <= ${PrismaOutboxStore.PER_DEVICE_PER_CLAIM}
-         ORDER BY device_id, created_at, kind_rank, id
+         ORDER BY device_id, payload_ts, kind_rank, created_at, id
          LIMIT ${limit}
       ),
       leased AS (
@@ -90,9 +99,17 @@ export class PrismaOutboxStore implements OutboxStore {
                 COALESCE((SELECT d.vehicle_id FROM devices d WHERE d.id = e.device_id), e.vehicle_id) AS vehicle_id,
                 e.kind, e.kind_rank, e.created_at, e.payload, e.attempts, e.available_at, l.token AS lease_token`;
     // `UPDATE … RETURNING` does not promise row order, and the worker groups consecutive rows of one
-    // device. Ordering here is what makes the grouping and the per-device sequence true.
+    // device. Ordering here is what makes the grouping and the per-device sequence true - by the
+    // position's own time first, the same key the claim used, so the two cannot disagree.
+    const payloadTs = (payload: unknown): number => {
+      const raw = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const stamp = (raw as { records?: Array<{ timestamp?: string }> } | null)?.records?.[0]?.timestamp;
+      const at = stamp ? Date.parse(stamp) : NaN;
+      return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
+    };
     const ordered = [...rows].sort((a, b) =>
       a.device_id.localeCompare(b.device_id) ||
+      payloadTs(a.payload) - payloadTs(b.payload) ||
       (a.kind_rank ?? 0) - (b.kind_rank ?? 0) ||
       new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
       a.id.localeCompare(b.id));
