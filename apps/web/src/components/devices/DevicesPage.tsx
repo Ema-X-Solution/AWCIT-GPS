@@ -17,6 +17,9 @@ import { DeviceDialog } from './DeviceDialog';
 
 const select = 'rounded-lg bg-shell-2 px-2 py-1.5 text-[12px] text-ink ring-1 ring-line outline-none focus:ring-brand';
 
+/** How many devices one page asks for. The route caps a page at 1000; this stays well inside it. */
+const PAGE_SIZE = 100;
+
 /** The devices screen: every tracker in one table, with edit and delete on each row. */
 /**
  * The words for each state. Kept next to the table rather than inside the badge so the same badge can
@@ -35,6 +38,10 @@ export function DevicesPage() {
   const t = useT();
   const isAdmin = tokenRole() === 'admin';
   const [devices, setDevices] = useState<Device[]>([]);
+  // The route answers a page, so the table needs to know which page it is on and how many rows there
+  // are in total: without the total a full page is indistinguishable from the last one.
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [protocols, setProtocols] = useState<ProtocolOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,6 +60,9 @@ export function DevicesPage() {
   // Pushes that arrive before the list that explains them: a fetch can be in flight when a device
   // reports, and a delta for a row that is not drawn yet would otherwise be lost.
   const seenBuffer = useRef(new DeviceSeenBuffer());
+  // The rows this page actually holds, for the "1–100 / 3,423" line.
+  const firstRow = devices.length === 0 ? 0 : page * PAGE_SIZE + 1;
+  const lastRow = page * PAGE_SIZE + devices.length;
 
   /**
    * The one path that reads the device list, shared by the first load and every refetch.
@@ -67,15 +77,18 @@ export function DevicesPage() {
     if (!isAdmin) return;
     const generation = ++requestId.current;
     try {
-      const fetched = await api<Device[]>('/devices');
+      const answer = await api<{ rows: Device[]; total: number; limit: number; offset: number }>(
+        `/devices?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+      );
       // A newer request has started: its answer is the truth, and this one is stale by construction.
       if (generation !== requestId.current) return;
       // Only the updates for devices this response contains are applied; the rest stay buffered for
       // the response that will bring their row.
-      const buffered = seenBuffer.current.take(fetched.map((d) => d.id));
-      setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, fetched), buffered));
+      const buffered = seenBuffer.current.take(answer.rows.map((d) => d.id));
+      setTotal(answer.total);
+      setDevices((rows) => applyDeviceSeen(reconcileDevices(rows, answer.rows), buffered));
     } catch { /* the socket will retry */ }
-  }, [isAdmin]);
+  }, [isAdmin, page]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -218,6 +231,18 @@ export function DevicesPage() {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {isAdmin && total > 0 && (
+        <div className="mt-2 flex items-center justify-between text-[12px] text-ink-dim">
+          <span>{firstRow}–{lastRow} / {total}</span>
+          <div className="flex gap-2">
+            <button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}
+              className="rounded-lg bg-shell-2 px-2 py-1 ring-1 ring-line transition hover:bg-shell-3 disabled:opacity-40">{t.common.previous}</button>
+            <button type="button" disabled={lastRow >= total} onClick={() => setPage((p) => p + 1)}
+              className="rounded-lg bg-shell-2 px-2 py-1 ring-1 ring-line transition hover:bg-shell-3 disabled:opacity-40">{t.common.next}</button>
+          </div>
         </div>
       )}
 
