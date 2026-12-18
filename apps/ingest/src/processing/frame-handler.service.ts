@@ -106,11 +106,18 @@ export class FrameHandler {
           // A live socket delivered this: the device is connected, and a valid fix among the records is
           // what completes its activation.
           await this.devices.touch(fresh.id, { validFix: kept.some((r) => r.gpsValid) });
-          const latest = await this.state.update(fresh.vehicleId, kept);
-          if (latest && fresh.vehicleId) await this.notifier.vehicleUpdated(fresh.vehicleId);
-          // Trip and alert rules must never block the ack: data is already safe in the database.
-          if (fresh.vehicleId) {
-            await this.processor.process(fresh.vehicleId, kept).catch((e: Error) => this.log.error(`Rules failed: ${e.message}`));
+          // Phase A: with the outbox on, the state, the announce and the rules belong to the worker -
+          // they are written with the positions in the same transaction. Running them here as well did
+          // the same work twice for every direct device, which is the duplicate this phase exists to
+          // remove. The ack below is unaffected: the positions are committed before it is sent either
+          // way, which is the guarantee the device cares about.
+          if (process.env.OUTBOX_ENABLED !== '1') {
+            const latest = await this.state.update(fresh.vehicleId, kept);
+            if (latest && fresh.vehicleId) await this.notifier.vehicleUpdated(fresh.vehicleId);
+            // Trip and alert rules must never block the ack: data is already safe in the database.
+            if (fresh.vehicleId) {
+              await this.processor.process(fresh.vehicleId, kept).catch((e: Error) => this.log.error(`Rules failed: ${e.message}`));
+            }
           }
           // Ack only after everything is stored. No ack means the device resends.
           return { reply: frame.ack() };
