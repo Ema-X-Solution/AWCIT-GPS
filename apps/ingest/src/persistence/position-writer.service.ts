@@ -194,26 +194,35 @@ export class PositionWriter {
         // a live batch writes work: a replay of history must not announce an old position as a live
         // one, and re-running the rules over it would raise trips and alerts nobody was there for.
         if (inserted > 0 && group.origin === 'live' && this.outbox && process.env.OUTBOX_ENABLED === '1') {
-          const keys = group.fresh.map((p) => `${p.timestamp.toISOString()}:${p.fingerprint ?? ''}`);
-          const payload = {
-            keys,
-            records: group.fresh.map((p) => ({
-              timestamp: p.timestamp.toISOString(),
-              latitude: p.latitude,
-              longitude: p.longitude,
-              speedKmh: p.speedKmh,
-              heading: p.heading ?? null,
-              altitude: p.altitude ?? null,
-              satellites: p.satellites ?? null,
-              gpsValid: p.gpsValid,
-              attributes: (p.attributes ?? {}) as Record<string, unknown>,
-            })),
-          } as Prisma.InputJsonObject;
-          await this.outbox.enqueue(tx, [
-            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'state', payload, dedupeKey: keys[0] },
-            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'notify', payload, dedupeKey: keys[0] },
-            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'rules', payload, dedupeKey: keys[0] },
-          ]);
+          // One job per position per kind, keyed by the position's own identity - never by its index in
+          // the batch. A batch is whatever arrived in the same flush (Traccar forwards one record per
+          // request), so a key that depends on the batch would either collide across batches or dedupe
+          // nothing; the fingerprint is the same identity the position row is deduplicated by.
+          const items = group.fresh.flatMap((p) => {
+            const key = `${p.timestamp.toISOString()}:${p.fingerprint ?? positionFingerprintV2(identityV2(group.device, p))}`;
+            const payload = {
+              key,
+              records: [{
+                timestamp: p.timestamp.toISOString(),
+                latitude: p.latitude,
+                longitude: p.longitude,
+                speedKmh: p.speedKmh,
+                heading: p.heading ?? null,
+                altitude: p.altitude ?? null,
+                satellites: p.satellites ?? null,
+                gpsValid: p.gpsValid,
+                attributes: (p.attributes ?? {}) as Record<string, unknown>,
+              }],
+            } as Prisma.InputJsonObject;
+            return (['state', 'notify', 'rules'] as const).map((kind) => ({
+              deviceId: group.device.id,
+              vehicleId: group.device.vehicleId ?? null,
+              kind,
+              payload,
+              dedupeKey: key,
+            }));
+          });
+          await this.outbox.enqueue(tx, items);
         }
         outcomes.push({ inserted, receipts });
       }
