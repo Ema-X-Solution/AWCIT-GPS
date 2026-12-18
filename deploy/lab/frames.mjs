@@ -71,6 +71,69 @@ const crc16X25 = (buf) => {
   return (~crc) & 0xffff;
 };
 
+/**
+ * GPS103 (Coban), a text protocol. The fields are the official sample's order:
+ * `imei:<id>,<event>,<ddmmyyhhmmss>,,<F|L>,<hhmmss.mmm>,<A|V>,<lat ddmm.mmmmm>,<N|S>,<lon dddmm.mmmmm>,<E|W>,<knots>,<course>;`
+ */
+const gps103Frame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  // YYMMDDhhmmss, in that order: the decoder reads year, month, day (Gps103ProtocolDecoder,
+  // `setDate(parser.nextInt(0), parser.nextInt(0), parser.nextInt(0))`). Writing ddmmyy made a
+  // "17 December 2026" frame land as 26 December 2017 in the lab.
+  const date = `${p(at.getUTCFullYear() % 100)}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}.000`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    const minutes = (abs - degrees) * 60;
+    return `${String(degrees).padStart(degWidth, '0')}${minutes.toFixed(5).padStart(8, '0')}`;
+  };
+  // The frame carries knots; the product stores km/h.
+  const knots = (speed / 1.852).toFixed(2);
+  return `imei:${imei},tracker,${date},,F,${time},A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},` +
+    `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},${knots},${heading.toFixed(1)};`;
+};
+
+/**
+ * GL100 (Queclink), text. The official sample's order:
+ * `+RESP:GTRTL,<imei>,1,0,0,0,<hdop>,0,<alt>,<course>,<lat>,<lon>,<yyyymmddhhmmss>,...`
+ */
+const gl100Frame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n) => String(n).padStart(2, '0');
+  const stamp = `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  // Order and units per Gl100ProtocolDecoder: the GPS block is `<speed in knots>,<course>,<altitude>,
+  // <fix>,<longitude>,<latitude>,<time>`, longitude before latitude. The TCP listener reads frames with
+  // `CharacterDelimiterFrameDecoder(MAX_FRAME_LENGTH, '\0')`, so the frame is terminated by a NUL byte -
+  // without it the socket accepts the bytes and no position is ever decoded, which is exactly what the
+  // first attempt produced.
+  const knots = (speed / 1.852).toFixed(1);
+  const frame = `+RESP:GTRTL,${imei},1,0,0,0,${knots},${Math.round(heading)},20.0,1,` +
+    `${lon.toFixed(6)},${lat.toFixed(6)},${stamp},0639,0002,08DF,1F5E,00,095,0101050105,4470`;
+  return Buffer.concat([Buffer.from(frame, 'ascii'), Buffer.from([0x00])]);
+};
+
+/**
+ * Xexun, text: a GPRMC sentence whose trailing field names the device.
+ * `GPRMC,<hhmmss.sss>,A,<lat ddmm.mmmm>,N,<lon dddmm.mmmm>,E,<knots>,<course>,<ddmmyy>,...*<checksum>,F,,imei:<id>,`
+ */
+const xexunFrame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}.000`;
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  const knots = (speed / 1.852).toFixed(2);
+  const body = `GPRMC,${time},A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},` +
+    `${knots},${heading.toFixed(2)},${date},00,0000.0,A`;
+  // The sentence carries a NMEA checksum of its own; it is computed rather than copied.
+  let sum = 0;
+  for (const ch of body) sum ^= ch.charCodeAt(0);
+  return `${body}*${sum.toString(16).toUpperCase().padStart(2, '0')},F,,imei:${imei},`;
+};
+
 const crc16Ibm = (buf) => {
   let crc = 0;
   for (const byte of buf) {
@@ -128,6 +191,125 @@ function stamp(at) {
   );
 }
 
+
+/** NMEA checksum of a sentence body, the two hex digits after `*`. */
+const nmea = (body) => {
+  let sum = 0;
+  for (const ch of body) sum ^= ch.charCodeAt(0);
+  return sum.toString(16).toUpperCase().padStart(2, '0');
+};
+
+/**
+ * TK103, text inside parentheses. `Tk103FrameDecoder` reads only what sits between '(' and ')', so a
+ * frame without them is discarded before any decoder sees it (`indexOf('(') == -1` -> `buf.clear()`).
+ * The location pattern reads `<yymmdd><A|V><lat><N|S><lon><E|W><speed><hhmmss><course><charge><ignition>
+ * <io x3><fuel>`, and the speed field takes at most five characters: sending "023.76" made the decoder
+ * read "023.7" and hand the trailing "6" to the time, which turned 10:32:00 into 61:03:20 - two days
+ * later. Five characters ("044.0", already km/h) keeps the fields aligned.
+ */
+const tk103Frame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const date = `${p(at.getUTCFullYear() % 100)}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}`;
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  const speed5 = speed.toFixed(1).padStart(5, '0');
+  return `(${imei}BP05${date}A${dm(lat, 2)}${lat >= 0 ? 'N' : 'S'}${dm(lon, 3)}${lon >= 0 ? 'E' : 'W'}` +
+    `${speed5}${time}${heading.toFixed(2).padStart(6, '0')}000000000)`;
+};
+
+/**
+ * T55, two lines: the identity sentence the decoder learns the device id from, then a GPRMC sentence.
+ * Both are CRLF terminated because the listener frames on lines, and the GPRMC must keep its leading
+ * '$' - a bare "GPRMC,..." is not the sentence this decoder looks for.
+ */
+const t55Frames = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  const id = `PSIWMDID,${imei}`;
+  const body = `GPRMC,${time}.000,A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},` +
+    `${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${date},,`;
+  return `$${id}*${nmea(id)}\r\n$${body}*${nmea(body)}\r\n`;
+};
+
+/**
+ * Totem, the official text sample with its device id and its `yymmddhhmmss` stamp replaced. The stamp
+ * sits inside the payload as ASCII, so the frame length does not change and the listener's length
+ * prefix stays valid: `TotemFrameDecoder` reads four decimal digits when the third byte is '0'.
+ */
+const TOTEM_SAMPLE = '$$0113AA862010037348253|588040001901220851494212000000753AE901655121700100000.800000002632.6084S02803.3289E29497E';
+const totemFrame = (imei, at) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  return TOTEM_SAMPLE
+    .replace('862010037348253', imei)
+    .replace('190122', `${p(at.getUTCFullYear() % 100)}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}`)
+    .replace('085149', `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`);
+};
+
+/**
+ * Enfora, binary. `EnforaProtocol` frames with `LengthFieldBasedFrameDecoder(MAX, 0, 2, -2, 2)`, so the
+ * two big-endian bytes at the start count the payload that follows them: length = payload + 2. The
+ * decoder takes the device id from the 15 ASCII digits inside the payload and the position from the
+ * GPRMC sentence after them.
+ */
+const enforaFrame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  // The sample this builder started from carried 0.0,0.0 for speed and course, so a round could not
+  // tell "the decoder read the field" from "the field was zero". The sentence is built in full and
+  // its NMEA checksum recomputed, because a fixed checksum would be wrong the moment the body changes.
+  const sentence = `$GPRMC,${time}.00,A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},` +
+    `${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},${(speed / 1.852).toFixed(1)},${heading.toFixed(1)},${date},,,A`;
+  const checksum = [...sentence.slice(1)].reduce((sum, ch) => sum ^ ch.charCodeAt(0), 0)
+    .toString(16).toUpperCase().padStart(2, '0');
+  const payload = ` 8 ${imei} 13 ${sentence}*${checksum}\r\n`;
+  const length = payload.length + 2;
+  return Buffer.concat([Buffer.from([(length >> 8) & 0xff, length & 0xff]), Buffer.from(payload, 'latin1')]);
+};
+
+/**
+ * Meiligao, binary: `$$`, a big-endian length, the 7-byte BCD device id, command 0x9955, the ASCII
+ * position sentence, a checksum and CRLF. The length counts the whole frame. The decoder does not
+ * convert the speed field, so the frame carries knots: to show 44 km/h in the product, send 23.76.
+ */
+const meiligaoFrame = (imei, at, { lat, lon, speed, heading }) => {
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  const time = `${p(at.getUTCHours())}${p(at.getUTCMinutes())}${p(at.getUTCSeconds())}`;
+  const date = `${p(at.getUTCDate())}${p(at.getUTCMonth() + 1)}${p(at.getUTCFullYear() % 100)}`;
+  const dm = (value, degWidth) => {
+    const abs = Math.abs(value);
+    const degrees = Math.floor(abs);
+    return `${String(degrees).padStart(degWidth, '0')}${((abs - degrees) * 60).toFixed(4).padStart(7, '0')}`;
+  };
+  const id = Buffer.from(imei, 'hex');
+  const payload = Buffer.from(
+    `${time}.000,A,${dm(lat, 2)},${lat >= 0 ? 'N' : 'S'},${dm(lon, 3)},${lon >= 0 ? 'E' : 'W'},` +
+    `${(speed / 1.852).toFixed(2)},${heading.toFixed(2)},${date},,*1C`, 'ascii');
+  const total = 2 + 2 + id.length + 2 + payload.length + 4;
+  return Buffer.concat([
+    Buffer.from([0x24, 0x24, (total >> 8) & 0xff, total & 0xff]),
+    id,
+    Buffer.from([0x99, 0x55]),
+    payload,
+    Buffer.from([0x00, 0x00, 0x0d, 0x0a]),
+  ]);
+};
+
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
@@ -144,6 +326,14 @@ const shape = {
 const out = {
   at: at.toISOString(),
   gl200: { imei: arg('imei', '351564056291499'), frame: GL200(arg('imei', '351564056291499'), at, shape) },
+  gps103: { imei: arg('gps103-imei', '869000000000777'), frame: gps103Frame(arg('gps103-imei', '869000000000777'), at, shape) },
+  gl100: { imei: arg('gl100-imei', '359464032011616'), frame: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape).toString('base64'), hex: gl100Frame(arg('gl100-imei', '359464032011616'), at, shape).toString('hex') },
+  xexun: { imei: arg('xexun-imei', '351525018007873'), frame: xexunFrame(arg('xexun-imei', '351525018007873'), at, shape) },
+  tk103: { imei: arg('tk103-imei', '087075108195'), frame: tk103Frame(arg('tk103-imei', '087075108195'), at, shape) },
+  t55: { imei: arg('t55-imei', '6Q5161694402B133'), frame: t55Frames(arg('t55-imei', '6Q5161694402B133'), at, shape) },
+  totem: { imei: arg('totem-imei', '862010037348253'), frame: totemFrame(arg('totem-imei', '862010037348253'), at) },
+  enfora: { imei: arg('enfora-imei', '123456789012345'), frame: enforaFrame(arg('enfora-imei', '123456789012345'), at, shape).toString('hex') },
+  meiligao: { imei: arg('meiligao-imei', '65789024058432'), frame: meiligaoFrame(arg('meiligao-imei', '65789024058432'), at, shape).toString('hex') },
   gt06: {
     imei: arg('gt06-imei', '864717003283581'),
     login: GT06_LOGIN.toString('base64'),
@@ -161,6 +351,14 @@ if (args.includes('--json')) {
 } else {
   console.log(`# at ${out.at}`);
   console.log(`gl200      ${out.gl200.frame}`);
+  console.log(`gps103     ${out.gps103.frame}`);
+  console.log(`gl100      ${out.gl100.hex}`);
+  console.log(`xexun      ${out.xexun.frame}`);
+  console.log(`tk103      ${out.tk103.frame}`);
+  console.log(`t55        ${JSON.stringify(out.t55.frame)}`);
+  console.log(`totem      ${out.totem.frame}`);
+  console.log(`enfora     ${out.enfora.frame}`);
+  console.log(`meiligao   ${out.meiligao.frame}`);
   console.log(`gt06       login ${out.gt06.login}  location ${out.gt06.location}`);
   console.log(`teltonika  login ${out.teltonika.login}  packet ${out.teltonika.packet}`);
 }

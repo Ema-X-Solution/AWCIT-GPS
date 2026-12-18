@@ -1,0 +1,12 @@
+{
+  "id": "gps103",
+  "name": "Coban GPS103",
+  "manufacturer": "Coban",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5001,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes GPS103 on 5001 (catalog: tcp+udp, text commands positionSingle/positionPeriodic/positionStop/engineStop/engineResume/alarmArm/alarmDisarm/requestPhoto). Identity: the frame carries `imei:<digits>`, which is what the decoder registers the session with (Gps103ProtocolDecoder.java:170). Catalogued, not enabled: the port is not published by this deployment and the lab proof is what moves it to tested."
+}

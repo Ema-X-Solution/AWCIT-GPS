@@ -1,0 +1,12 @@
+{
+  "id": "gl100",
+  "name": "Queclink GL100",
+  "manufacturer": "Queclink",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5003,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes GL100 on 5003 (catalog: tcp+udp, text commands). Identity: the second field of a `+RESP:` frame is the 15-digit IMEI (for example `+RESP:GTRTL,359464032011616,...`), which the decoder registers the session with (Gl100ProtocolDecoder.java:79). Catalogued, not enabled."
+}

@@ -1,0 +1,12 @@
+{
+  "id": "enfora",
+  "name": "Enfora",
+  "manufacturer": "Enfora",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5008,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes Enfora on 5008 (catalog: tcp+udp, binary frames). Identity: the ASCII device id inside the binary login (for example the bytes 303131303730303030353730323637, `011070000570267`), which is the session identifier (EnforaProtocolDecoder.java:80). Catalogued, not enabled."
+}
