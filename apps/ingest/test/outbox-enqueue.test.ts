@@ -59,6 +59,15 @@ const harness = () => {
 };
 
 describe('the work a batch creates', () => {
+  // The flag decides who writes the work: with it off the enqueue must stay silent, which is the case
+  // "writes nothing at all when no outbox is configured" below. Everything else runs with it on.
+  const original = process.env.OUTBOX_ENABLED;
+  beforeEach(() => { process.env.OUTBOX_ENABLED = '1'; });
+  afterEach(() => {
+    if (original === undefined) delete process.env.OUTBOX_ENABLED;
+    else process.env.OUTBOX_ENABLED = original;
+  });
+
   it('is written on the same transaction as the positions', async () => {
     const h = harness();
     const writer = new PositionWriter(h.prisma as never, h.outbox);
@@ -81,6 +90,15 @@ describe('the work a batch creates', () => {
     h.tx.position.createMany = async () => ({ count: 0 });
     const writer = new PositionWriter(h.prisma as never, h.outbox);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('writes nothing when the flag is off, so a deployment with the worker disabled cannot fill the queue', async () => {
+    const h = harness();
+    delete process.env.OUTBOX_ENABLED;
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'commit']);
     expect(h.enqueued).toEqual([]);
   });
 
