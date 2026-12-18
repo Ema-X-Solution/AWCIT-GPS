@@ -17,7 +17,7 @@ const WEB_PORT = Number(process.env.STUB_WEB_PORT ?? 3120);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /activation-(screen|mobile)\.spec\.ts/,
+  testMatch: /(activation-(screen|mobile)|device-states)\.spec\.ts/,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -31,7 +31,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testMatch: /activation-screen\.spec\.ts/,
+      testMatch: /(activation-screen|device-states)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL ?? 'chrome' },
     },
     {

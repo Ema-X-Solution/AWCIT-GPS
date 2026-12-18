@@ -48,10 +48,18 @@ export interface Alert {
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
+  /** The Traccar device id once the linker has one; null while the link is pending or failed. */
+  traccarDeviceId?: number | null;
+  /** How the device reaches us: through Traccar, or straight to our own listener. */
+  route?: 'direct' | 'gateway' | null;
+  /** When the linker last tried, so a failed attempt is distinguishable from one never made. */
+  linkAttemptedAt?: string | null;
   /** True when a password is set. The password itself is never returned. */
   hasApnPassword?: boolean;
   /** True when the device has ever sent a valid fix, whatever its clock said. */
   hasValidFix?: boolean;
+  /** The last time a record was refused because the device's own clock was ahead of ours. */
+  futureRejectedAt?: string | null;
 }
 
 /** One entry of the server's protocol registry, as the activation screen needs it. */

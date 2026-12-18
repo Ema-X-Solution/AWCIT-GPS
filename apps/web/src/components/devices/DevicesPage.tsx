@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { capacityState, deviceState, isFutureRejectionRecent } from '@/lib/device-state';
+import { CapacityLine, DeviceStateBadge } from './DeviceStateBadge';
 import { api } from '@/lib/api';
 import { DeviceSeenBuffer, applyDeviceSeen, reconcileDevices } from '@/lib/device-updates';
 import { useRealtime } from '@/lib/realtime';
@@ -16,6 +18,19 @@ import { DeviceDialog } from './DeviceDialog';
 const select = 'rounded-lg bg-shell-2 px-2 py-1.5 text-[12px] text-ink ring-1 ring-line outline-none focus:ring-brand';
 
 /** The devices screen: every tracker in one table, with edit and delete on each row. */
+/**
+ * The words for each state. Kept next to the table rather than inside the badge so the same badge can
+ * be used on another screen with that screen's own wording.
+ */
+const STATE_LABELS: Record<ReturnType<typeof deviceState>, (t: ReturnType<typeof useT>) => string> = {
+  preparing: (t) => t.activation.statePreparing,
+  'link-retrying': (t) => t.activation.stateLinkRetrying,
+  'linked-waiting': (t) => t.activation.stateLinkedWaiting,
+  'connected-no-fix': (t) => t.activation.stateConnectedNoFix,
+  'first-fix': (t) => t.activation.stateFirstFix,
+  'future-time': (t) => t.activation.stateFutureTime,
+};
+
 export function DevicesPage() {
   const t = useT();
   const isAdmin = tokenRole() === 'admin';
@@ -23,6 +38,9 @@ export function DevicesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [protocols, setProtocols] = useState<ProtocolOption[]>([]);
   const [loading, setLoading] = useState(true);
+  // The account's device allowance as the server could read it: `limit` null means Traccar did not
+  // answer, and the line says so instead of printing a zero nobody measured.
+  const [capacity, setCapacity] = useState<{ used: number | null; limit: number | null }>({ used: null, limit: null });
   const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
   const [pending, setPending] = useState<Device | null>(null);
   // The activation flow replaces the table while it is open: registering a device is a task of its
@@ -64,6 +82,11 @@ export function DevicesPage() {
     try {
       setVehicles(await api<Vehicle[]>('/vehicles'));
       setProtocols(await api<ProtocolOption[]>('/protocols'));
+      // Read next to the list, and separately on purpose: a capacity that cannot be read must not
+      // stop the table from rendering, so its failure leaves the line at `unknown`.
+      await api<{ used: number; limit: number | null }>('/devices/capacity')
+        .then((c) => setCapacity({ used: c.used, limit: c.limit }))
+        .catch(() => setCapacity({ used: null, limit: null }));
       await readDevices();
     } finally { setLoading(false); }
   }, [readDevices]);
@@ -131,6 +154,21 @@ export function DevicesPage() {
         </div>
       )}
 
+      {isAdmin && (
+        <CapacityLine
+          state={capacityState(capacity.used, capacity.limit)}
+          used={capacity.used}
+          limit={capacity.limit}
+          text={
+            capacity.limit === null
+              ? t.activation.capacityUnknown
+              : capacity.used !== null && capacity.used >= capacity.limit
+                ? t.activation.capacityFull
+                : t.activation.capacityUsed
+          }
+        />
+      )}
+
       {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-shell">
           <table className="w-full text-start text-[12.5px]">
@@ -150,7 +188,16 @@ export function DevicesPage() {
               {!loading && devices.length === 0 && (
                 <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
               )}
-              {devices.map((d) => (
+              {devices.map((d) => {
+                const state = deviceState({
+                  route: d.route ?? null,
+                  traccarDeviceId: d.traccarDeviceId ?? null,
+                  linkAttemptedAt: d.linkAttemptedAt ?? null,
+                  lastSeenAt: d.lastSeenAt,
+                  hasValidFix: d.hasValidFix ?? false,
+                  futureTimeRejected: isFutureRejectionRecent(d.futureRejectedAt),
+                });
+                return (
                 <tr key={d.id} data-testid={`device-row-${d.imei}`} className="transition hover:bg-shell-2">
                   <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-ink sm:text-[12.5px]" dir="ltr">{d.imei}</td>
                   <td className="hidden px-2 py-2 text-ink-dim sm:table-cell"><span dir="ltr">{d.model ?? '—'}</span></td>
@@ -160,12 +207,15 @@ export function DevicesPage() {
                       {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">{d.lastSeenAt ? formatTime(d.lastSeenAt, t.dateLocale) : t.activation.registeredNotConnected}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-[11px] text-ink-dim sm:text-[12.5px]">
+                    <DeviceStateBadge state={state} label={STATE_LABELS[state](t)} />
+                  </td>
                   <td className="px-2 py-1.5">
                     <RowMenu label={t.settings.deviceMenu} soonLabel={t.nav.soon} items={menu(d)} className="ms-auto" />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

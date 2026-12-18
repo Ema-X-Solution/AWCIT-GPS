@@ -62,6 +62,17 @@ export const apiConfig = {
    * so publication is named here explicitly, and an empty value means "nothing is published".
    */
   publishedDevicePorts: parsePublishedPorts(process.env.DEVICE_PUBLISHED_PORTS),
+  /**
+   * Where this api reads the Traccar account's device allowance from, and which account.
+   *
+   * The limit is a fact about the account, so it is read from the account rather than configured
+   * here. Empty values mean "not configured": the devices screen then reports the capacity as
+   * unknown instead of inventing a number. The token is never returned by an api response and never
+   * logged.
+   */
+  traccarUrl: (process.env.TRACCAR_URL ?? '').trim(),
+  traccarToken: (process.env.TRACCAR_TOKEN ?? '').trim(),
+  traccarAccountId: Number(process.env.TRACCAR_ACCOUNT_ID ?? '') || null,
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
 };

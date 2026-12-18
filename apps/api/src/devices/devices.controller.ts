@@ -4,13 +4,17 @@ import { Actor } from '../common/vehicle-scope';
 import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
 import { ListDevicesQuery } from './devices.query';
 import { DevicesService } from './devices.service';
+import { CapacityService } from './capacity.service';
 
 type Authed = { user: Actor };
 
 @AdminOnly()
 @Controller('devices')
 export class DevicesController {
-  constructor(private readonly service: DevicesService) {}
+  constructor(
+    private readonly service: DevicesService,
+    private readonly capacity: CapacityService,
+  ) {}
 
   /**
    * The devices the caller asks for, and only the ones its account may see.
@@ -31,6 +35,16 @@ export class DevicesController {
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateDeviceDto) {
     return this.service.update(id, dto);
+  }
+
+  /**
+   * How full the account's device allowance is: devices held here against Traccar's own limit.
+   *
+   * Declared before `:id/...` routes so a literal path is never read as an id.
+   */
+  @Get('capacity')
+  capacityReading() {
+    return this.capacity.read();
   }
 
   /** The two firsts the activation screen waits for: any record, and a record with a valid fix. */
