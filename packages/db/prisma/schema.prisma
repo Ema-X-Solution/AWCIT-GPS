@@ -186,6 +186,8 @@ model OutboxEvent {
 
   @@unique([deviceId, kind, dedupeKey])
   @@index([availableAt])
+  // A device's work is claimed in the order it was written, so the claim orders by these two.
+  @@index([deviceId, createdAt])
   @@map("outbox_events")
 }
 
