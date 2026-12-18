@@ -40,6 +40,20 @@ export interface ForwardConfig {
    */
   traccarDeviceLimit: number;
   /**
+   * How the forward path groups requests before writing them (phase B).
+   *
+   * `windowMs` and `maxBatch` are the two conditions the coalescer flushes on; `maxQueue` and
+   * `maxConcurrent` are the ceilings that keep a slow database from turning into a memory or
+   * connection problem. All four are deployment settings rather than constants, because the right
+   * window depends on how many devices a deployment carries and on how fast its database answers.
+   */
+  coalesce: {
+    windowMs: number;
+    maxBatch: number;
+    maxQueue: number;
+    maxConcurrent: number;
+  };
+  /**
    * A maintenance run (the backfill command) must not take the ports the live service owns, and must
    * not fire the scheduled workers while it works. Set from MAINTENANCE=1.
    */
@@ -143,6 +157,12 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     protocolEnforcement: read(env, 'PROTOCOL_ENFORCEMENT') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
     traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 0),
+    coalesce: {
+      windowMs: readInt(env, 'FORWARD_COALESCE_WINDOW_MS', 100),
+      maxBatch: readInt(env, 'FORWARD_COALESCE_MAX_BATCH', 200),
+      maxQueue: readInt(env, 'FORWARD_COALESCE_MAX_QUEUE', 5_000),
+      maxConcurrent: readInt(env, 'FORWARD_COALESCE_MAX_CONCURRENT', 1),
+    },
     replay: {
       // Off unless `REPLAY_ENABLED=1` and a token is configured. Reading Traccar's stored positions
       // writes rows into the fleet's history, so it starts when someone says so - not because a

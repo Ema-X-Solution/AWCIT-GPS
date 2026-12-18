@@ -33,6 +33,15 @@ export interface IngestRecord extends NormalizedPosition {
   serverTime?: Date | null;
 }
 
+/** A group of records prepared for one transaction: everything `writeGroups` needs. */
+interface PreparedGroup {
+  device: KnownDevice;
+  statements: Array<(tx: Prisma.TransactionClient) => Prisma.PrismaPromise<unknown>>;
+  fresh: IngestRecord[];
+  receiptIndex: number;
+  origin: 'live' | 'replay';
+}
+
 @Injectable()
 export class PositionWriter {
   constructor(private readonly prisma: PrismaService) {}
@@ -57,6 +66,35 @@ export class PositionWriter {
     origin: 'live' | 'replay' = 'live',
   ): Promise<{ inserted: number; receipts: number }> {
     if (records.length === 0) return { inserted: 0, receipts: 0 };
+    this.assertVerified(records);
+    const group = await this.prepare(device, records, origin);
+    const [outcome] = await this.writeGroups([group]);
+    return outcome;
+  }
+
+  /**
+   * Writes several requests' records in one transaction, and answers per group.
+   *
+   * This is what the coalescer calls: the groups are prepared first (which is where the database reads
+   * happen), then written together in a single commit. Preparation is still per group, so a device's
+   * records keep their own order and a group's duplicates are merged exactly as they would be alone.
+   */
+  async saveBatch(
+    groups: Array<{ device: KnownDevice; records: IngestRecord[]; origin: 'live' | 'replay' }>,
+  ): Promise<Array<{ inserted: number; receipts: number }>> {
+    if (groups.length === 0) return [];
+    for (const group of groups) this.assertVerified(group.records);
+    const prepared: PreparedGroup[] = [];
+    for (const group of groups) prepared.push(await this.prepare(group.device, group.records, group.origin));
+    return this.writeGroups(prepared);
+  }
+
+  /**
+   * The one identity a write path may never create: an `unverified:v1` row is what the restore pass
+   * writes when a historical row's time source is unknown, and a live or replayed record always knows
+   * its own times. A path that can produce one has stopped telling a proof from an assumption.
+   */
+  private assertVerified(records: IngestRecord[]): void {
     for (const record of records) {
       if (isUnverifiedFingerprint(record.fingerprint)) {
         throw new Error(
@@ -64,6 +102,21 @@ export class PositionWriter {
         );
       }
     }
+  }
+
+  /**
+   * Everything a group's records need before a transaction opens.
+   *
+   * Kept apart from the write so several requests' records can share one transaction: phase B writes a
+   * coalesced batch in a single commit, and a connection held for one commit instead of one per request
+   * is the whole point. What it returns is everything that transaction needs and nothing it must look
+   * up again.
+   */
+  private async prepare(
+    device: KnownDevice,
+    records: IngestRecord[],
+    origin: 'live' | 'replay',
+  ): Promise<PreparedGroup> {
     const { fresh: deduped, enrich } = await this.withoutLegacyDuplicates(device, records);
     // Two records in one batch that share an identity are one row. The second is dropped by the
     // conflict, so its sensors are merged into the first here, before the insert: a same-batch pair
@@ -133,29 +186,32 @@ export class PositionWriter {
     if (origin === 'live') {
       for (const e of enrich) statements.push((tx) => this.markLive(tx, device, e.ts, e.fingerprint));
     }
-    // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
-    // rows another writer stored first. The last one used to run after the commit, which left a window:
-    // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
-    // of the same transaction, so either the row and its sensors commit together or neither does.
-    // A transaction that cannot start is a temporary condition, not a verdict on the record: the lab
-    // round of 2026-12-18 lost 719 of 2,400 frames to exactly this error, each one refused with a 503
-    // and never sent again. `maxWait` says how long a batch may queue for a connection, and the retry
-    // covers the case where even that was not enough - bounded, so a saturated pool still answers.
-    const outcome = await withStoreRetry(() => this.prisma.$transaction(async (tx) => {
-      const results: unknown[] = [];
-      for (const statement of statements) results.push(await statement(tx));
-      // Every record of the batch is merged into its row by an upsert in this same transaction. For a
-      // row this batch just inserted the statement changes nothing (the attributes are already there);
-      // for a row another writer holds it waits on that writer's lock and then fills the keys the row
-      // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
-      for (const p of fresh) await this.upsertAndMerge(tx, device, p, origin);
-      // The receipts actually inserted, from the statement's own result: `skipDuplicates` means a
-      // receipt another writer already wrote is not counted again, so this is the proof count and not
-      // the number of records that were sent.
-      const receipts = receiptIndex >= 0 ? ((results[receiptIndex] as { count?: number }).count ?? 0) : 0;
-      return { inserted: (results[0] as { count: number }).count, receipts };
+    return { device, statements, fresh, receiptIndex, origin };
+  }
+
+  /**
+   * Writes one or more prepared groups in a single transaction, and answers per group.
+   *
+   * The groups are written in the order they are given and their statements run in order inside the
+   * transaction, so a device's records keep the sequence they were handed over in. One commit means one
+   * connection held once, which is what the coalescer exists to buy. A failure throws for the whole
+   * call: the caller refuses every request in the batch rather than reporting a store it did not make.
+   */
+  async writeGroups(groups: PreparedGroup[]): Promise<Array<{ inserted: number; receipts: number }>> {
+    if (groups.length === 0) return [];
+    return withStoreRetry(() => this.prisma.$transaction(async (tx) => {
+      const outcomes: Array<{ inserted: number; receipts: number }> = [];
+      for (const group of groups) {
+        const results: unknown[] = [];
+        for (const statement of group.statements) results.push(await statement(tx));
+        for (const p of group.fresh) await this.upsertAndMerge(tx, group.device, p, group.origin);
+        const receipts = group.receiptIndex >= 0
+          ? ((results[group.receiptIndex] as { count?: number }).count ?? 0)
+          : 0;
+        outcomes.push({ inserted: (results[0] as { count: number }).count, receipts });
+      }
+      return outcomes;
     }, { timeout: 30000, maxWait: 10_000 }));
-    return outcome;
   }
 
   /**

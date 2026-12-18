@@ -10,6 +10,15 @@ import { routeAllows, routeEnforcementEnabled } from './routing';
 import { protocolEnforcementEnabled, protocolVerdict } from './protocol-check';
 import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { ForwardRecord } from './traccar-payload';
+import { WriteCoalescer } from '../persistence/write-coalescer';
+import { forwardConfig } from './forward.config';
+
+/** One request's records, waiting with others for a single commit. */
+interface PendingWrite {
+  device: KnownDevice;
+  records: IngestRecord[];
+  origin: RecordOrigin;
+}
 
 /**
  * Which path wrote a record: a live device connection, or a replay of Traccar's stored history.
@@ -105,6 +114,7 @@ export interface ForwardOutcome {
 @Injectable()
 export class ForwardIngest {
   private readonly log = new Logger(ForwardIngest.name);
+  private readonly writes: WriteCoalescer<PendingWrite, { inserted: number; receipts: number }>;
   /**
    * Running totals since the process started. The load tests read them before and after a scenario to
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
@@ -132,7 +142,28 @@ export class ForwardIngest {
     private readonly notifier: Notifier,
     private readonly processor: VehicleProcessor,
     private readonly protocols: ProtocolStatus,
-  ) {}
+  ) {
+    // Phase B: the records of several requests are written in one transaction. The window and the
+    // ceilings come from the deployment's configuration, because the right values depend on how many
+    // devices a deployment carries and how fast its database answers.
+    const { coalesce } = forwardConfig();
+    this.writes = new WriteCoalescer<PendingWrite, { inserted: number; receipts: number }>(
+      (items) => this.writer.saveBatch(items.map((i) => ({ device: i.device, records: i.records, origin: i.origin }))),
+      {
+        windowMs: coalesce.windowMs,
+        maxBatch: coalesce.maxBatch,
+        maxQueue: coalesce.maxQueue,
+        maxConcurrent: coalesce.maxConcurrent,
+        isolateOnError: true,
+        log: (message, err) => this.log.warn(`${message}: ${(err as Error).message}`),
+      },
+    );
+  }
+
+  /** The queue the forward path waits in, and its measured waits. */
+  queueStats() {
+    return this.writes.stats();
+  }
 
   async ingest(records: ForwardRecord[], origin: RecordOrigin = 'live'): Promise<ForwardOutcome> {
     const outcome: ForwardOutcome = {
@@ -376,7 +407,10 @@ export class ForwardIngest {
     // The row records which path wrote it. Replay and a live connection are otherwise
     // indistinguishable: a replayed position two minutes old and a live device reporting now look the
     // same in every column, and so do a live device's hour-old upload and a replay.
-    const { inserted, receipts } = await this.writer.save(device, data, origin);
+    // The commit this request waits for is the commit that holds its records: the coalescer resolves
+    // each caller only after the batch it belongs to has committed, so the listener's ack can never
+    // run ahead of the write.
+    const { inserted, receipts } = await this.writes.enqueue({ device, records: data, origin });
     // "Last seen" means the device connected, and the path is what says so - not the age of the fix it
     // carried. A GT06 that calls now and uploads positions from an hour ago is connected now; a replay
     // of a position from a minute ago is not connected at all. Judging this by the gap between the fix

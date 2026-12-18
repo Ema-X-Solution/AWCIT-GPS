@@ -47,16 +47,21 @@ function build() {
   // Deduplicating like the real writer does: the same fingerprint twice is one row and one duplicate,
   // which is the case the request/position counters exist to tell apart.
   const seen = new Set<string>();
+  const record = (rows: { fingerprint: string }[]) => {
+    let inserted = 0;
+    for (const row of rows) {
+      if (seen.has(row.fingerprint)) continue;
+      seen.add(row.fingerprint);
+      inserted += 1;
+    }
+    return { inserted, receipts: inserted };
+  };
+  // The forward path writes through the coalescer, which calls `saveBatch` with one group per request
+  // and expects one outcome per group, in the same order. Same shape as the fake in
+  // forward-protocol-check.test.ts, so the counters are told apart the same way in both suites.
   const writer = {
-    save: async (_device: unknown, rows: { fingerprint: string }[]) => {
-      let inserted = 0;
-      for (const row of rows) {
-        if (seen.has(row.fingerprint)) continue;
-        seen.add(row.fingerprint);
-        inserted += 1;
-      }
-      return { inserted, receipts: inserted };
-    },
+    save: async (_device: unknown, rows: { fingerprint: string }[]) => record(rows),
+    saveBatch: async (groups: Array<{ records: { fingerprint: string }[] }>) => groups.map((g) => record(g.records)),
   };
   const state = { update: async () => null };
   const notifier = { vehicleUpdated: async () => undefined };
