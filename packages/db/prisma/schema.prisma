@@ -362,6 +362,10 @@ model Trip {
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
 
+  /// A trip is identified by the position it started at, so a worker that dies after writing the trip
+  /// and before recording the job cannot create a second one for the same start.
+  @@unique([vehicleId, startedAt], map: "trips_vehicle_started_key")
+
   @@index([vehicleId, startedAt(sort: Desc)])
   @@map("trips")
 }
@@ -429,6 +433,10 @@ model Alert {
    * Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`.
    */
   readAt     DateTime? @map("read_at") @db.Timestamptz(3)
+
+  /// An alert is identified by the rule that fired, the vehicle and the position that fired it. Two
+  /// runs over the same position produce one alert, which is what makes the rules pass repeatable.
+  @@unique([vehicleId, type, occurredAt], map: "alerts_vehicle_type_occurred_key")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
