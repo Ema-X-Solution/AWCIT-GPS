@@ -58,8 +58,11 @@ export class PrismaOutboxStore implements OutboxStore {
       ),
       leased AS (
         INSERT INTO outbox_device_leases (device_id, locked_until, token)
-        SELECT DISTINCT device_id, now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}), gen_random_uuid()
-          FROM candidates
+        -- The DISTINCT has to be over the device alone: with the random token in the select list every
+        -- row would be distinct and the same device would be inserted twice in one statement, which
+        -- Postgres refuses ("cannot affect row a second time").
+        SELECT d.device_id, now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}), gen_random_uuid()
+          FROM (SELECT DISTINCT device_id FROM candidates) d
         ON CONFLICT (device_id) DO UPDATE
            SET locked_until = EXCLUDED.locked_until, token = EXCLUDED.token
          WHERE outbox_device_leases.locked_until < now()

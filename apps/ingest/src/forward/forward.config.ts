@@ -156,7 +156,11 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
     // rule can be measured against the real fleet before it is allowed to refuse a record.
     protocolEnforcement: read(env, 'PROTOCOL_ENFORCEMENT') === '1',
     traccarDbUrl: read(env, 'TRACCAR_DB_URL') ?? '',
-    traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 0),
+    // The device allowance on the Traccar account the ingest writes to. It is a diagnostic label, not a
+  // cap: the client uses it only to tell "the account is full" from "the account may not write", both
+  // of which Traccar reports with the same message. The real cap is the account's `devicelimit`, which
+  // is 500 on the limited ingest account; this number exists so the two are told apart correctly.
+  traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 500),
     coalesce: {
       windowMs: readInt(env, 'FORWARD_COALESCE_WINDOW_MS', 100),
       maxBatch: readInt(env, 'FORWARD_COALESCE_MAX_BATCH', 200),
