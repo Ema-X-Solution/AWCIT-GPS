@@ -299,8 +299,7 @@ export class DeviceRepo {
    * the later of the two in one statement, so there is no read-then-write window, and the value the
    * database actually holds is what the screens are told.
    */
-  async touch(deviceId: string, options: { validFix?: boolean } = {}): Promise<void> {
-    const at = new Date();
+  async touch(deviceId: string, options: { validFix?: boolean } = {}): Promise<void> {    const at = new Date();
     const rows = await this.prisma.$queryRaw<Array<{ last_seen_at: Date | null }>>`
       UPDATE devices
          SET last_seen_at = GREATEST(last_seen_at, ${at})
@@ -309,5 +308,22 @@ export class DeviceRepo {
     const stored = rows[0]?.last_seen_at ?? null;
     // No row means the device was deleted while its record was being stored: nothing to announce.
     if (stored) this.seen.mark(deviceId, stored, options.validFix === true);
+  }
+
+  /**
+   * Records that this device sent a record whose own clock was in the future, and it was refused.
+   *
+   * The write is the only trace of the refusal: the record itself is dropped before it is stored, so
+   * without this a device that is connected and transmitting would look like one waiting for its
+   * first fix. `GREATEST` keeps the latest refusal for the same reason `touch` keeps the latest
+   * sighting - packets can arrive out of order and the screen wants the most recent fact, not the
+   * last one written. A failure here must not cost the packet: the caller treats it as best effort.
+   */
+  async markFutureRejected(deviceId: string): Promise<void> {
+    const at = new Date();
+    await this.prisma.$executeRaw`
+      UPDATE devices
+         SET future_rejected_at = GREATEST(future_rejected_at, ${at})
+       WHERE id = ${deviceId}::uuid`;
   }
 }
