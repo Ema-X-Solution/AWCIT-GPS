@@ -17,8 +17,18 @@
 export type CapacityBand = 'unknown' | 'ok' | 'warning' | 'critical' | 'full';
 
 export interface CapacityReading {
-  /** Devices this deployment holds. */
+  /**
+   * Devices that count against the Traccar account's allowance: the ones routed through it.
+   *
+   * This used to be every device this deployment holds, which counted the direct-protocol devices too
+   * - they never reach Traccar and the account's limit has nothing to do with them. The number the
+   * screen shows and the number the account enforces have to count the same population.
+   */
   used: number;
+  /** Devices our own listener talks to directly; they do not count against the account. */
+  direct: number;
+  /** Devices with no vehicle linked yet, counted separately so they are visible without being hidden. */
+  unlinked: number;
   /** The account's allowance, or null when it could not be read. */
   limit: number | null;
   band: CapacityBand;
