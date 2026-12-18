@@ -50,6 +50,8 @@ export interface Device {
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
   /** The Traccar device id once the linker has one; null while the link is pending or failed. */
   traccarDeviceId?: number | null;
+  /** How the device reaches us: through Traccar, or straight to our own listener. */
+  route?: 'direct' | 'gateway' | null;
   /** When the linker last tried, so a failed attempt is distinguishable from one never made. */
   linkAttemptedAt?: string | null;
   /** True when a password is set. The password itself is never returned. */

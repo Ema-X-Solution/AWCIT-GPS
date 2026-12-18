@@ -35,6 +35,15 @@ describe('the device state', () => {
       .toBe('first-fix');
   });
 
+  it('does not wait for a Traccar link on a device that never needs one', () => {
+    // A direct Teltonika talks to our own listener: it has no Traccar id by design, and reporting
+    // "preparing" for a device that is already sending positions is the bug the review named.
+    expect(deviceState({ ...base, route: 'direct' })).toBe('linked-waiting');
+    expect(deviceState({ ...base, route: 'direct', lastSeenAt: '2026-12-17T08:01:00Z' })).toBe('connected-no-fix');
+    expect(deviceState({ ...base, route: 'direct', lastSeenAt: '2026-12-17T08:01:00Z', hasValidFix: true })).toBe('first-fix');
+    expect(deviceState({ ...base, route: 'gateway' })).toBe('preparing');
+  });
+
   it('says the clock is wrong even when the device is otherwise connected', () => {
     // A future timestamp is why a position is refused, so it outranks the contact states: reporting
     // "connected, waiting for a fix" would send the installer looking at the antenna instead of the clock.

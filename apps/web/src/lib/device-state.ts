@@ -18,6 +18,12 @@ export type DeviceState =
   | 'future-time';
 
 export interface DeviceStateFacts {
+  /**
+   * How the device reaches us. A direct device talks to our own listener and never gets a Traccar id,
+   * so the Traccar link is not a step it has to pass: treating a missing id as "preparing" shows a
+   * working Teltonika that is sending positions as a device that has not been set up yet.
+   */
+  route?: 'direct' | 'gateway' | null;
   /** The Traccar device id, once the linker has one. Null means the link has not completed. */
   traccarDeviceId: number | null;
   /** When the linker last tried. Set with a null id means the attempt failed. */
@@ -32,7 +38,9 @@ export interface DeviceStateFacts {
 
 export function deviceState(facts: DeviceStateFacts): DeviceState {
   if (facts.futureTimeRejected) return 'future-time';
-  if (facts.traccarDeviceId === null) {
+  // A direct device is ready as soon as it exists: there is no link to wait for.
+  const linked = facts.route === 'direct' || facts.traccarDeviceId !== null;
+  if (!linked) {
     return facts.linkAttemptedAt === null ? 'preparing' : 'link-retrying';
   }
   if (facts.lastSeenAt === null) return 'linked-waiting';

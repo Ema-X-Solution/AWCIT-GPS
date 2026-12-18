@@ -167,6 +167,7 @@ export function DevicesPage() {
               )}
               {devices.map((d) => {
                 const state = deviceState({
+                  route: d.route ?? null,
                   traccarDeviceId: d.traccarDeviceId ?? null,
                   linkAttemptedAt: d.linkAttemptedAt ?? null,
                   lastSeenAt: d.lastSeenAt,
