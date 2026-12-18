@@ -19,7 +19,7 @@ export default function TripMap({ points, index }: Props) {
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: false });
+    map.current = L.map(el.current, { zoomControl: false, maxZoom: 22 });
     map.current.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
     return () => { map.current?.remove(); map.current = undefined; };

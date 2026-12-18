@@ -54,7 +54,7 @@ export default function GeofenceMap({ fences, draft, selectedId, onPick, onFinis
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false });
+    const m = L.map(el.current, { zoomControl: false, maxZoom: 22 });
     m.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(m);
     // The panel and the form change the frame around the map without resizing the window.
