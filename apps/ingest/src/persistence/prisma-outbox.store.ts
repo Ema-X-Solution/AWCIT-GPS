@@ -1,0 +1,97 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@awcit/db';
+import { PrismaService } from './prisma.service';
+import { OutboxEvent, OutboxKind, OutboxStore } from './outbox';
+
+/**
+ * The outbox as PostgreSQL holds it.
+ *
+ * The claim is the part that has to be right: `FOR UPDATE SKIP LOCKED` means two workers never take the
+ * same row, and the `locked_until` stamp is what returns a row to the queue if the worker holding it
+ * dies before it finishes. Ordering is per device, by the time the work was written, so a device's
+ * state updates cannot overtake each other.
+ *
+ * `attempts` is incremented at claim time, not at failure: a worker that dies mid-handling has already
+ * used that attempt, which is what keeps a poison event from being retried forever at full speed.
+ */
+@Injectable()
+export class PrismaOutboxStore implements OutboxStore {
+  /** How long a claim holds a row before another worker may take it. */
+  private static readonly LOCK_SECONDS = 60;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async claim(limit: number): Promise<OutboxEvent[]> {
+    const rows = await this.prisma.$queryRaw<Array<{
+      id: string;
+      device_id: string;
+      vehicle_id: string | null;
+      kind: string;
+      payload: unknown;
+      attempts: number;
+      available_at: Date;
+    }>>`
+      WITH due AS (
+        SELECT id
+          FROM outbox_events
+         WHERE processed_at IS NULL
+           AND available_at <= now()
+           AND (locked_until IS NULL OR locked_until < now())
+         ORDER BY device_id, created_at, id
+         LIMIT ${limit}
+         FOR UPDATE SKIP LOCKED
+      )
+      UPDATE outbox_events e
+         SET locked_until = now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}),
+             attempts = e.attempts + 1
+        FROM due
+       WHERE e.id = due.id
+      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at`;
+    return rows.map((row) => ({
+      id: row.id,
+      deviceId: row.device_id,
+      vehicleId: row.vehicle_id,
+      kind: row.kind as OutboxKind,
+      payload: row.payload,
+      attempts: row.attempts,
+      availableAt: row.available_at,
+    }));
+  }
+
+  async complete(id: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
+       WHERE id = ${id}::uuid`;
+  }
+
+  async retry(id: string, error: string, availableAt: Date): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE outbox_events
+         SET available_at = ${availableAt}, locked_until = NULL, last_error = ${error}
+       WHERE id = ${id}::uuid`;
+  }
+
+  /**
+   * Writes the work for a batch inside the caller's transaction.
+   *
+   * `skipDuplicates` on the (device, kind, dedupe_key) index is what makes it idempotent: the same
+   * position stored twice - a replay, a forwarder retry - enqueues its work once.
+   */
+  async enqueue(
+    tx: Prisma.TransactionClient,
+    items: Array<{ deviceId: string; vehicleId: string | null; kind: OutboxKind; payload: Prisma.InputJsonObject; dedupeKey: string }>,
+  ): Promise<number> {
+    if (items.length === 0) return 0;
+    const result = await tx.outboxEvent.createMany({
+      skipDuplicates: true,
+      data: items.map((item) => ({
+        deviceId: item.deviceId,
+        vehicleId: item.vehicleId,
+        kind: item.kind,
+        payload: item.payload,
+        dedupeKey: item.dedupeKey,
+      })),
+    });
+    return result.count;
+  }
+}
