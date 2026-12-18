@@ -23,8 +23,12 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   created_at    timestamptz(3) NOT NULL DEFAULT now()
 );
 
--- The worker's claim reads by availability; the unique key is what makes the work idempotent.
-CREATE INDEX IF NOT EXISTS outbox_events_available_at_idx ON outbox_events (available_at) WHERE processed_at IS NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS outbox_events_device_kind_key_idx ON outbox_events (device_id, kind, dedupe_key);
--- A device's work is handled in the order it was written, so the claim orders by these.
-CREATE INDEX IF NOT EXISTS outbox_events_device_created_idx ON outbox_events (device_id, created_at);
+-- The index names are Prisma's own for the datamodel, not names of my choosing: `schema-verify
+-- --datamodel-check` compares this migration against the schema, and a hand-written name reads as
+-- drift even when the index is the one the model asks for.
+--
+-- The worker's claim reads by availability; the unique key is what makes the work idempotent; and a
+-- device's work is claimed in the order it was written.
+CREATE INDEX IF NOT EXISTS outbox_events_available_at_idx ON outbox_events (available_at);
+CREATE UNIQUE INDEX IF NOT EXISTS outbox_events_device_id_kind_dedupe_key_key ON outbox_events (device_id, kind, dedupe_key);
+CREATE INDEX IF NOT EXISTS outbox_events_device_id_created_at_idx ON outbox_events (device_id, created_at);
