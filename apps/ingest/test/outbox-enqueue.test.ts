@@ -24,14 +24,13 @@ const harness = () => {
   const tx = {
     position: { createMany: async () => { calls.push('position.createMany'); return { count: 1 }; } },
     traccarReceipt: { createMany: async () => ({ count: 0 }) },
-    outboxEvent: {
-      createMany: async (args: { data: Array<{ kind: string }> }) => {
-        calls.push(`outbox.createMany:${args.data.map((d) => d.kind).join(',')}`);
-        return { count: args.data.length };
-      },
+    // The real store writes the rows with one statement inside this transaction, so the fake records
+    // the statement rather than a model call: that is the guarantee being tested.
+    $executeRaw: async (_strings: TemplateStringsArray, ..._values: unknown[]) => {
+      calls.push('outbox.insert');
+      return 3;
     },
     $queryRaw: async () => [],
-    $executeRaw: async () => 0,
   };
   const prisma = {
     position: { findMany: async () => [] },
@@ -49,8 +48,8 @@ const harness = () => {
       enqueued.push(...items);
       // The real store writes through the caller's transaction; the fake has to do the same, or this
       // test would pass on an outbox that was handed the wrong client.
-      await (t as { outboxEvent: { createMany: (a: { data: unknown[] }) => Promise<{ count: number }> } })
-        .outboxEvent.createMany({ data: items });
+      await (t as { $executeRaw: (s: TemplateStringsArray, ...v: unknown[]) => Promise<number> })
+        .$executeRaw`INSERT INTO outbox_events VALUES (...)`;
       return items.length;
     },
   } as unknown as PrismaOutboxStore;
@@ -62,7 +61,7 @@ describe('the work a batch creates', () => {
     const h = harness();
     const writer = new PositionWriter(h.prisma as never, h.outbox);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
-    expect(h.calls).toEqual(['begin', 'position.createMany', 'outbox.createMany:state,notify,rules', 'commit']);
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'outbox.insert', 'commit']);
     expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
     expect(h.enqueued.every((e) => e.deviceId === '11111111-1111-1111-1111-111111111111')).toBe(true);
   });

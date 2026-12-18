@@ -82,16 +82,24 @@ export class PrismaOutboxStore implements OutboxStore {
     items: Array<{ deviceId: string; vehicleId: string | null; kind: OutboxKind; payload: Prisma.InputJsonObject; dedupeKey: string }>,
   ): Promise<number> {
     if (items.length === 0) return 0;
-    const result = await tx.outboxEvent.createMany({
-      skipDuplicates: true,
-      data: items.map((item) => ({
-        deviceId: item.deviceId,
-        vehicleId: item.vehicleId,
-        kind: item.kind,
-        payload: item.payload,
-        dedupeKey: item.dedupeKey,
-      })),
-    });
-    return result.count;
+    // Written as one statement rather than a model call, and that is deliberate: this runs inside the
+    // caller's transaction, and a deployment whose generated client predates the `OutboxEvent` model
+    // would otherwise fail the whole position write with "cannot read properties of undefined
+    // (reading 'createMany')" - which is exactly what the lab did on 2026-12-18. Raw SQL keeps the
+    // same transactional guarantee and does not depend on when the client was generated.
+    const rows = items.map((item) => ({
+      device_id: item.deviceId,
+      vehicle_id: item.vehicleId,
+      kind: item.kind,
+      payload: JSON.stringify(item.payload),
+      dedupe_key: item.dedupeKey,
+    }));
+    const inserted = await tx.$executeRaw`
+      INSERT INTO outbox_events (device_id, vehicle_id, kind, payload, dedupe_key)
+      SELECT x.device_id, x.vehicle_id, x.kind, x.payload::jsonb, x.dedupe_key
+        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+             AS x(device_id uuid, vehicle_id uuid, kind text, payload jsonb, dedupe_key text)
+      ON CONFLICT (device_id, kind, dedupe_key) DO NOTHING`;
+    return Number(inserted);
   }
 }
