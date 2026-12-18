@@ -17,6 +17,7 @@ import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
 import { withStoreRetry } from './store-retry';
+import { PrismaOutboxStore } from './prisma-outbox.store';
 
 /** A record on its way to storage. */
 export interface IngestRecord extends NormalizedPosition {
@@ -44,7 +45,12 @@ interface PreparedGroup {
 
 @Injectable()
 export class PositionWriter {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Phase A: when the outbox is wired in, a batch that inserted rows also writes the work that
+    // follows it - in the same transaction, so the ack never depends on that work having happened.
+    private readonly outbox?: PrismaOutboxStore,
+  ) {}
 
   /**
    * Stores records and returns how many rows were inserted and how many receipts were written.
@@ -208,7 +214,48 @@ export class PositionWriter {
         const receipts = group.receiptIndex >= 0
           ? ((results[group.receiptIndex] as { count?: number }).count ?? 0)
           : 0;
-        outcomes.push({ inserted: (results[0] as { count: number }).count, receipts });
+        const inserted = (results[0] as { count: number }).count;
+        // Phase A: the work that follows these rows is written here, inside the same transaction, so
+        // the ack that follows the commit can never promise work that was not committed with it.
+        //
+        // A replay writes work too. It used to be skipped, on the argument that replaying history must
+        // not announce an old position as a live one - and that left replayed positions stored with no
+        // state, no map update and no rules at all, which is worse: replay is the only path that
+        // recovers a position the pipeline missed. The guards do the job the exclusion was doing:
+        // `VehicleState.update` refuses to move the marker backwards, and the announce is suppressed
+        // when the position is no longer the vehicle's current one.
+        if (inserted > 0 && this.outbox && process.env.OUTBOX_ENABLED === '1') {
+          // One job per position per kind, keyed by the position's own identity - never by its index in
+          // the batch. A batch is whatever arrived in the same flush (Traccar forwards one record per
+          // request), so a key that depends on the batch would either collide across batches or dedupe
+          // nothing; the fingerprint is the same identity the position row is deduplicated by.
+          const items = group.fresh.flatMap((p) => {
+            const key = `${p.timestamp.toISOString()}:${p.fingerprint ?? positionFingerprintV2(identityV2(group.device, p))}`;
+            const payload = {
+              key,
+              records: [{
+                timestamp: p.timestamp.toISOString(),
+                latitude: p.latitude,
+                longitude: p.longitude,
+                speedKmh: p.speedKmh,
+                heading: p.heading ?? null,
+                altitude: p.altitude ?? null,
+                satellites: p.satellites ?? null,
+                gpsValid: p.gpsValid,
+                attributes: (p.attributes ?? {}) as Record<string, unknown>,
+              }],
+            } as Prisma.InputJsonObject;
+            return (['state', 'notify', 'rules'] as const).map((kind) => ({
+              deviceId: group.device.id,
+              vehicleId: group.device.vehicleId ?? null,
+              kind,
+              payload,
+              dedupeKey: key,
+            }));
+          });
+          await this.outbox.enqueue(tx, items);
+        }
+        outcomes.push({ inserted, receipts });
       }
       return outcomes;
     }, { timeout: 30000, maxWait: 10_000 }));

@@ -31,7 +31,14 @@ export class TripStore {
 
   async record(vehicleId: string, e: TripEvent): Promise<void> {
     if (e.kind === 'started') {
-      const created = await this.prisma.trip.create({ data: this.row(vehicleId, e.trip) });
+      // Keyed by the position it started at: a second run over the same start - after a crash between
+      // the write and the job's marker - finds the trip instead of creating a twin.
+      const row = this.row(vehicleId, e.trip);
+      const created = await this.prisma.trip.upsert({
+        where: { vehicleId_startedAt: { vehicleId, startedAt: row.startedAt } },
+        create: row,
+        update: {},
+      });
       this.tripIds.set(vehicleId, created.id);
       return;
     }

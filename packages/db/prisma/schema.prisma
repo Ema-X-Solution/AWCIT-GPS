@@ -163,6 +163,60 @@ model Device {
   @@map("devices")
 }
 
+/// Work that follows a stored position: vehicle state, the live announce, trips and alerts.
+///
+/// Written in the same transaction as the positions it belongs to, so the ack can go out as soon as the
+/// commit lands and the work still cannot be lost. A worker claims it with `FOR UPDATE SKIP LOCKED`,
+/// handles it, and marks it done; a failure schedules another attempt with a growing delay.
+///
+/// `dedupe_key` is the identity of the work, not of the event: one row per (device, kind, key), so a
+/// replayed position or a retried batch cannot enqueue the same work twice. Migration 0042.
+model OutboxEvent {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId     String    @map("device_id") @db.Uuid
+  vehicleId    String?   @map("vehicle_id") @db.Uuid
+  /// What has to happen: `state`, `notify` or `rules`.
+  kind         String
+  /// Where the kind sits in a position's own order: state 0, notify 1, rules 2. The three rows for one
+  /// position share a timestamp, so without this the claim could run the announce before the state it
+  /// announces - `id` is a random uuid and orders nothing.
+  kindRank     Int      @default(0) @map("kind_rank")
+  /// True while the job is waiting for its device to be linked to a vehicle. A different wait from a
+  /// retry after an error: the link releases this one, the clock releases that one.
+  deferredUntilLink Boolean @default(false) @map("deferred_until_link")
+  payload      Json
+  dedupeKey    String    @map("dedupe_key")
+  /// How many times handling has been tried, so the delay can grow.
+  attempts     Int       @default(0)
+  availableAt  DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  /// Held by a worker until this moment, so two workers never take the same row.
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz(3)
+  lastError    String?   @map("last_error")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([deviceId, kind, dedupeKey])
+  @@index([availableAt])
+  // A device's work is claimed in the order it was written. The migration carries this index with its
+  // own name, including the kind rank, so the database is not rebuilt to satisfy a Prisma default.
+  @@index([deviceId, createdAt, kindRank], map: "outbox_events_device_id_created_at_idx")
+  @@map("outbox_events")
+}
+
+/// One row per device, held by a worker while it works that device's events.
+///
+/// `FOR UPDATE SKIP LOCKED` alone cannot keep two workers off one device: the per-device condition in
+/// the claim is a predicate, and two transactions can both see "no lock" before either commits. A row
+/// keyed by the device is a lock the database enforces, so a device is worked by one worker at a time.
+/// Migration 0042.
+model OutboxDeviceLease {
+  deviceId    String   @id @map("device_id") @db.Uuid
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(3)
+  token       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  @@map("outbox_device_leases")
+}
+
 /// The protocol registry as the database sees it: a projection of packages/protocols, written by
 /// scripts/db/sync-protocols.mjs. The code is authoritative; a row that disagrees with it is drift
 /// and is reported, never silently trusted.
@@ -313,6 +367,10 @@ model Trip {
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
 
+  /// A trip is identified by the position it started at, so a worker that dies after writing the trip
+  /// and before recording the job cannot create a second one for the same start.
+  @@unique([vehicleId, startedAt], map: "trips_vehicle_started_key")
+
   @@index([vehicleId, startedAt(sort: Desc)])
   @@map("trips")
 }
@@ -380,6 +438,10 @@ model Alert {
    * Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`.
    */
   readAt     DateTime? @map("read_at") @db.Timestamptz(3)
+
+  /// An alert is identified by the rule that fired, the vehicle and the position that fired it. Two
+  /// runs over the same position produce one alert, which is what makes the rules pass repeatable.
+  @@unique([vehicleId, type, occurredAt], map: "alerts_vehicle_type_occurred_key")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)

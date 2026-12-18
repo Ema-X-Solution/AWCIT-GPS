@@ -12,9 +12,16 @@ export class AlertPublisher {
   constructor(private readonly prisma: PrismaService) {}
 
   async publish(a: NewAlert): Promise<void> {
-    const alert = await this.prisma.alert.create({
-      data: { type: a.type, vehicleId: a.vehicleId, geofenceId: a.geofenceId, occurredAt: a.occurredAt, lat: a.lat, lon: a.lon, data: a.data },
-    });
-    await this.prisma.$executeRaw`SELECT pg_notify('alert_created', ${alert.id})`;
+    // One alert per (vehicle, rule, position). A second run over the same position - a retry after the
+    // worker died between the insert and the job's marker - inserts nothing and announces nothing,
+    // instead of raising the same alert twice.
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO alerts (type, vehicle_id, geofence_id, occurred_at, lat, lon, data)
+      VALUES (${a.type}::"AlertType", ${a.vehicleId}::uuid, ${a.geofenceId}::uuid, ${a.occurredAt}, ${a.lat}, ${a.lon}, ${a.data ? JSON.stringify(a.data) : null}::jsonb)
+      ON CONFLICT (vehicle_id, type, occurred_at) DO NOTHING
+      RETURNING id`;
+    const id = rows[0]?.id;
+    if (!id) return;
+    await this.prisma.$executeRaw`SELECT pg_notify('alert_created', ${id})`;
   }
 }

@@ -14,6 +14,12 @@ export class VehicleState {
   /**
    * Updates the vehicle's latest state from the newest valid record.
    * Records without a GPS fix never move the marker. Older records never overwrite newer state.
+   *
+   * Answers with the record it moved the marker to, and with nothing when the conditional update
+   * matched no row - which is exactly the case where the vehicle already holds a newer position. All
+   * three callers gate the announce on this answer (`forward-ingest.service.ts:357`,
+   * `frame-handler.service.ts:107`, `outbox-worker.service.ts:114`), so answering with the record in
+   * that case announced a position that was no longer the vehicle's current one.
    */
   async update(vehicleId: string | null, records: NormalizedPosition[]): Promise<NormalizedPosition | null> {
     if (!vehicleId) return null;
@@ -33,7 +39,8 @@ export class VehicleState {
         lastAttributes: latest.attributes as Prisma.InputJsonObject,
       },
     });
-    if (updated.count > 0) this.geocoder.maybeUpdate(vehicleId, latest.latitude, latest.longitude);
+    if (updated.count === 0) return null;
+    this.geocoder.maybeUpdate(vehicleId, latest.latitude, latest.longitude);
     return latest;
   }
 }

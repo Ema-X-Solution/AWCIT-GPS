@@ -4,6 +4,8 @@ import { ProtocolStatus } from './persistence/protocol-status.service';
 import { DeviceSeenNotifier } from './persistence/device-seen-notifier.service';
 import { Notifier } from './persistence/notifier.service';
 import { PositionWriter } from './persistence/position-writer.service';
+import { PrismaOutboxStore } from './persistence/prisma-outbox.store';
+import { OutboxWorkerService } from './persistence/outbox-worker.service';
 import { PrismaService } from './persistence/prisma.service';
 import { RawPackets } from './persistence/raw-packet.service';
 import { VehicleState } from './persistence/vehicle-state.service';
@@ -29,6 +31,8 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
     DeviceRepo,
     DeviceSeenNotifier,
     PositionWriter,
+    PrismaOutboxStore,
+    OutboxWorkerService,
     VehicleState,
     Geocoder,
     Notifier,
