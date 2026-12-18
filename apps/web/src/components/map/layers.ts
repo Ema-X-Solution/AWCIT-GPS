@@ -85,6 +85,113 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
   satelliteEn: labelledSatellite('en'),
 };
 
+/**
+ * Some of the imagery the providers serve has no data for a place at a zoom, and Esri answers with a
+ * flat grey card reading "Map data not yet available". That is a real 200 image, so Leaflet draws it
+ * and the map looks broken. This layer recognises that card as it loads, and the map stops at the
+ * last zoom that has real imagery for the area in view instead of showing it: the user never sees the
+ * grey tile, and cannot zoom past the imagery that exists. Panning somewhere with imagery lets the
+ * zoom go deeper again.
+ */
+/** z/x/y -> true when that tile is the grey card. Shared by every map on the page. */
+const noDataTiles = new Map<string, boolean>();
+/** The grey card is flat: an 8x8 average of it is nearly one colour. Real imagery never is. */
+const FLAT_DEVIATION = 9;
+const GREY_LEVEL = { min: 150, max: 235 };
+
+/** True when the drawn tile is the provider's flat "no data" card. */
+function isNoDataTile(img: HTMLImageElement): boolean {
+  if (!img.naturalWidth || !img.naturalHeight) return false;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 8;
+    canvas.height = 8;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, 8, 8);
+    const { data } = ctx.getImageData(0, 0, 8, 8);
+    let sum = 0;
+    let sumSq = 0;
+    let opaque = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 250) continue;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      sum += lum;
+      sumSq += lum * lum;
+      opaque += 1;
+    }
+    // A transparent tile is a label overlay with nothing to say here, not a missing one.
+    if (opaque < 48) return false;
+    const mean = sum / opaque;
+    const deviation = Math.sqrt(Math.max(0, sumSq / opaque - mean * mean));
+    return deviation < FLAT_DEVIATION && mean >= GREY_LEVEL.min && mean <= GREY_LEVEL.max;
+  } catch {
+    // A tainted canvas must never break the map; treat it as real imagery.
+    return false;
+  }
+}
+
+/** What the tiles of one zoom level in the current view turned out to be. */
+interface NoDataTally { zoom: number; grey: number; real: number }
+
+type TallyLayer = L.TileLayer & { _tally?: NoDataTally; _onVerdict?: () => void };
+
+/** A base tile layer that counts, per zoom, how many of the drawn tiles are the grey card. */
+const NoDataTileLayer = L.TileLayer.extend({
+  createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
+    // createTile is protected in the typings; the base implementation is what we want to keep.
+    const base = L.TileLayer.prototype as unknown as {
+      createTile: (this: L.TileLayer, c: L.Coords, d: L.DoneCallback) => HTMLElement;
+    };
+    const tile = base.createTile.call(this as unknown as L.TileLayer, coords, done) as HTMLImageElement;
+    L.DomEvent.on(tile, 'load', () => {
+      const layer = this as unknown as TallyLayer;
+      const key = `${coords.z}/${coords.x}/${coords.y}`;
+      const known = noDataTiles.get(key);
+      const grey = known ?? isNoDataTile(tile);
+      if (known === undefined) noDataTiles.set(key, grey);
+      const tally = layer._tally;
+      if (!tally || tally.zoom !== coords.z) layer._tally = { zoom: coords.z, grey: grey ? 1 : 0, real: grey ? 0 : 1 };
+      else if (grey) tally.grey += 1;
+      else tally.real += 1;
+      layer._onVerdict?.();
+    });
+    return tile;
+  },
+});
+
+/**
+ * Holds the map at the last zoom with real imagery for the area in view.
+ *
+ * It waits until a zoom level's tiles have had time to report, and steps back one level when most of
+ * them are the grey card. The step is instant and silent: no message, no spinner. The tally is reset
+ * whenever the view moves, so panning to an area that does have imagery lets the zoom go deeper.
+ */
+function guardNoDataZoom(map: L.Map, layer: L.TileLayer): void {
+  const tallyLayer = layer as TallyLayer;
+  let stepping = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const evaluate = () => {
+    const tally = tallyLayer._tally;
+    if (stepping || !tally) return;
+    const total = tally.grey + tally.real;
+    // One stray grey tile is not an area without imagery: most of what is on screen has to be grey.
+    if (total < 4 || tally.grey / total <= 0.5) return;
+    if (tally.zoom <= map.getMinZoom()) return;
+    stepping = true;
+    // The tally carries the zoom the tiles were requested at, which below `maxNativeZoom` is the
+    // map's own zoom but above it is the native level: stepping to tile zoom minus one lands on the
+    // last level that can actually have different imagery.
+    tallyLayer._tally = undefined;
+    map.setZoom(tally.zoom - 1, { animate: false });
+    setTimeout(() => { stepping = false; }, 400);
+  };
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(evaluate, 180); };
+  tallyLayer._onVerdict = schedule;
+  map.on('moveend zoomend', schedule);
+  map.on('movestart', () => { tallyLayer._tally = undefined; });
+}
+
 /** Adds one layer (imagery plus its label overlays) to a map. The caller removes the previous group. */
 export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
   const spec = MAP_LAYERS[layer];
@@ -93,9 +200,10 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
     setWorkerUrl('/maplibre-gl-worker.mjs');
     // Raster imagery first (covers every zoom level), Arabic labels on top in the labels pane.
     if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
-    const imagery = L.tileLayer(spec.url ?? '', {
-      maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution,
+    const imagery = new (NoDataTileLayer as unknown as new (u: string, o: L.TileLayerOptions) => L.TileLayer)(spec.url ?? '', {
+      maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution, crossOrigin: 'anonymous',
     });
+    guardNoDataZoom(map, imagery);
     const group = L.featureGroup([imagery]).addTo(map);
     const style = spec.vectorStyle;
     loadEsriKey().then((key) => {
@@ -107,9 +215,10 @@ export function addMapLayer(map: L.Map, layer: MapLayer): L.FeatureGroup {
     });
     return group;
   }
-  const base = L.tileLayer(spec.url ?? '', {
-    maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution,
+  const base = new (NoDataTileLayer as unknown as new (u: string, o: L.TileLayerOptions) => L.TileLayer)(spec.url ?? '', {
+    maxZoom: spec.maxZoom, maxNativeZoom: spec.maxNativeZoom, attribution: spec.attribution, crossOrigin: 'anonymous',
   });
+  guardNoDataZoom(map, base);
   // Own pane: above the imagery, below trails, geofences and markers.
   if (!map.getPane('labels')) map.createPane('labels').style.zIndex = '250';
   const labels = (spec.reference ?? []).map((r) =>
