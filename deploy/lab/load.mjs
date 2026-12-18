@@ -54,12 +54,20 @@ const ACK = {
     if (text.includes('AP01')) return 'login';
     return 'other';
   },
+  // Totem answers `$$0014AA` + the frame's last four identifier characters + a two-hex XOR of
+  // everything before it (TotemProtocolDecoder builds exactly that). Checking the prefix and the
+  // identifier alone accepts a reply whose checksum is wrong, which is the one field that proves the
+  // gateway understood this frame rather than any frame.
   totem: (sent) => (reply) => {
     const text = reply.toString('latin1');
     if (text.startsWith('$$0014AA')) {
-      const frame = sent.toString('latin1');
-      const identifier = frame.slice(-6, -2);
-      return text.includes(identifier) ? 'ack' : 'other';
+      const body = text.slice(0, 12);
+      const checksum = text.slice(12, 14).toUpperCase();
+      let xor = 0;
+      for (const ch of body) xor ^= ch.charCodeAt(0);
+      const expected = xor.toString(16).toUpperCase().padStart(2, '0');
+      const identifier = sent.toString('latin1').slice(-6, -2);
+      return body.endsWith(identifier) && checksum === expected ? 'ack' : 'other';
     }
     if (text.startsWith('ACK')) return 'ack';
     return 'other';
@@ -312,7 +320,7 @@ async function main() {
 
   // 3. send, with a per-device, per-second ledger.
   const ledger = new Map(devices.map((d) => [d.imei, []]));
-  const stats = { attempted: 0, connectFailed: 0, writeCompleted: 0, ackReceived: 0, loginAck: 0, ackTimeout: 0, unexpectedReply: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
+  const stats = { attempted: 0, connectFailed: 0, writeCompleted: 0, ackReceived: 0, loginAck: 0, ackTimeout: 0, ackNotApplicable: 0, unexpectedReply: 0, socketClosed: 0, writeFailed: 0, reconnects: 0, pendingAtExit: 0, byCode: {}, connectMs: [], ackMs: [] };
   const inflight = new Set();
   const sockets = new Map();
   const persistent = MODE === 'persistent';
@@ -358,7 +366,10 @@ async function main() {
         if (persistent) sockets.set(device.imei, socket);
       }
       const matcher = ACK[device.protocol];
-      const result = await deliver(socket, buf, { ack: matcher ? matcher(buf) : undefined });
+      const result = await deliver(socket, buf, {
+        ack: matcher ? matcher(buf) : undefined,
+        expectNoReply: !matcher,
+      });
       if (!persistent) socket.destroy();
       if (result.ackMs !== undefined) stats.ackMs.push(result.ackMs);
       if (result.writeCompleted) stats.writeCompleted += 1;
@@ -366,6 +377,7 @@ async function main() {
       else if (result.outcome === 'loginAck') stats.loginAck += 1;
       else if (result.outcome === 'bytesReceived' || result.outcome === 'unexpectedReply') stats.unexpectedReply += 1;
       else if (result.outcome === 'ackTimeout') stats.ackTimeout += 1;
+      else if (result.outcome === 'noAckExpected') stats.ackNotApplicable += 1;
       else if (result.outcome === 'socketClosed') stats.socketClosed += 1;
       else {
         stats.writeFailed += 1;

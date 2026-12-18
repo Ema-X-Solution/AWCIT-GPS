@@ -156,6 +156,43 @@ received = 0;
   check('a protocol with no ack is ackTimeout, not an error', result.outcome === 'ackTimeout' && result.writeCompleted === true, `outcome ${result.outcome}`);
 }
 
+// 8b. a family that never acknowledges is N/A, not a timeout: the wait must not be spent, and the
+// two must not share a counter - one is a property of the protocol, the other is a fault.
+{
+  const silent = net.createServer((socket) => socket.on('data', () => {}));
+  await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  const opened = await connect('127.0.0.1', silent.address().port);
+  const started = Date.now();
+  const result = await deliver(opened.socket, Buffer.from(FRAME), { expectNoReply: true, waitMs: 400 });
+  const elapsed = Date.now() - started;
+  opened.socket.destroy();
+  silent.close();
+  check('a family with no ack is N/A, not a timeout', result.outcome === 'noAckExpected' && result.writeCompleted === true && elapsed < 300, `outcome ${result.outcome} in ${elapsed}ms`);
+}
+
+// 8c. the Totem acknowledgement is verified, not recognised: a reply with the right identifier and a
+// wrong XOR is a wrong reply, and the report must not call it an ack.
+{
+  const identifier = FRAME.slice(-6, -2);
+  const body = `$$0014AA${identifier}`;
+  let xor = 0;
+  for (const ch of body) xor ^= ch.charCodeAt(0);
+  const good = `${body}${xor.toString(16).toUpperCase().padStart(2, '0')}`;
+  const bad = `${body}${((xor ^ 0xff) & 0xff).toString(16).toUpperCase().padStart(2, '0')}`;
+  const totem = (reply) => {
+    const text = reply.toString('latin1');
+    if (!text.startsWith('$$0014AA')) return 'other';
+    const head = text.slice(0, 12);
+    const checksum = text.slice(12, 14).toUpperCase();
+    let sum = 0;
+    for (const ch of head) sum ^= ch.charCodeAt(0);
+    const expected = sum.toString(16).toUpperCase().padStart(2, '0');
+    return head.endsWith(identifier) && checksum === expected ? 'ack' : 'other';
+  };
+  check('a Totem ack with the right XOR is an ack', totem(Buffer.from(good, 'latin1')) === 'ack', good);
+  check('a Totem reply with a wrong XOR is not an ack', totem(Buffer.from(bad, 'latin1')) === 'other', bad);
+}
+
 // 9. a deliberately lost frame is visible as a count difference, not silently absorbed
 {
   const counting = net.createServer((socket) => {

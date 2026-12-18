@@ -36,9 +36,16 @@ const TOKEN = arg('token', process.env.TRACCAR_TOKEN ?? 'lab-service-token-not-u
 const pairs = (path) => readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split('|'));
 const lines = readFileSync(LEDGER, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
+// A device can land two different records in the same second (two frames whose fix time rounds to the
+// same second, a duplicate with different attributes), so this holds every row for a key instead of
+// the last one written: a Map keyed by device+second alone silently hides the earlier record, which is
+// the one thing a reconciliation file must never do.
 const rows = new Map();
-for (const [imei, second, fingerprint, , recordSource] of pairs(ROWS)) {
-  rows.set(`${imei}@${second}`, { fingerprint, recordSource });
+for (const [imei, second, fingerprint, traccarPositionId, recordSource] of pairs(ROWS)) {
+  const key = `${imei}@${second}`;
+  const list = rows.get(key) ?? [];
+  list.push({ fingerprint, traccarPositionId: traccarPositionId || null, recordSource });
+  rows.set(key, list);
 }
 const receipts = new Map();
 for (const [imei, positionId, receivedAt] of pairs(RECEIPTS)) {
@@ -64,21 +71,28 @@ for (const imei of new Set(lines.map((l) => l.device))) {
   positionBySecond.set(imei, map);
 }
 
-let withRow = 0, withPosition = 0, withReceipt = 0;
+let withRow = 0, withPosition = 0, withReceipt = 0, multiRow = 0, rowsTotal = 0;
 const enriched = lines.map((line) => {
-  const row = rows.get(`${line.device}@${line.second}`);
+  const matches = rows.get(`${line.device}@${line.second}`) ?? [];
   const positionId = positionBySecond.get(line.device)?.get(line.second) ?? null;
+  // The Traccar id is the tie-breaker when a second holds more than one record: the row that names the
+  // same position as the frame is this frame's row, and the others are kept and reported beside it.
+  const own = positionId ? matches.find((r) => r.traccarPositionId === String(positionId)) ?? null : null;
+  const primary = own ?? matches[0] ?? null;
   const receiptAt = positionId ? receipts.get(`${line.device}@${positionId}`) ?? null : null;
-  if (row) withRow += 1;
+  if (matches.length) withRow += 1;
+  if (matches.length > 1) multiRow += 1;
+  rowsTotal += matches.length;
   if (positionId) withPosition += 1;
   if (receiptAt) withReceipt += 1;
   return {
     ...line,
     traccarPositionId: positionId,
-    awcitFingerprint: row?.fingerprint ?? null,
-    recordSource: row?.recordSource ?? null,
+    awcitFingerprint: primary?.fingerprint ?? null,
+    awcitFingerprints: matches.map((r) => r.fingerprint),
+    recordSource: primary?.recordSource ?? null,
     receiptAt,
-    finalOutcome: !row ? 'missing' : receiptAt ? 'stored+receipt' : 'stored',
+    finalOutcome: !matches.length ? 'missing' : receiptAt ? 'stored+receipt' : 'stored',
   };
 });
 
@@ -89,4 +103,8 @@ console.log(JSON.stringify({
   withTraccarPosition: withPosition,
   withReceipt,
   missing: lines.length - withRow,
+  // Not zero is not an error: it says how many seconds held more than one record, which a report
+  // that counts frames can never show.
+  secondsWithMultipleRows: multiRow,
+  productRowsMatched: rowsTotal,
 }));

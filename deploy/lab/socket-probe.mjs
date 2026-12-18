@@ -60,7 +60,7 @@ export const connect = (host, port, { connectTimeoutMs = 5000 } = {}) =>
  * Replies are accumulated for `lingerMs` before the outcome is decided, because TCP splits and
  * coalesces: one acknowledgement can arrive in two reads, and two can arrive in one.
  */
-export const deliver = (socket, buf, { waitMs = 3000, lingerMs = 150, ack } = {}) =>
+export const deliver = (socket, buf, { waitMs = 3000, lingerMs = 150, ack, expectNoReply = false } = {}) =>
   new Promise((resolve) => {
     const started = Date.now();
     if (!socket || socket.destroyed || !socket.writable) {
@@ -113,8 +113,12 @@ export const deliver = (socket, buf, { waitMs = 3000, lingerMs = 150, ack } = {}
     // The write callback is the only thing that says the bytes reached the socket buffer; a write that
     // errored must never be counted as attempted-and-sent.
     socket.write(buf, (err) => {
-      if (err) finish('writeFailed', { code: err.code ?? err.message });
-      else written = true;
+      if (err) { finish('writeFailed', { code: err.code ?? err.message }); return; }
+      written = true;
+      // A protocol that never answers has no timeout to wait for: waiting three seconds and calling the
+      // silence `ackTimeout` mixes "this family does not acknowledge" with "an acknowledgement we
+      // required never came", and the second is the only one that is a fault.
+      if (expectNoReply) finish('noAckExpected', { ackMs: null });
     });
   });
 
