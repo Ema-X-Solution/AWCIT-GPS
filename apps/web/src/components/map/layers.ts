@@ -97,7 +97,9 @@ export const MAP_LAYERS: Record<MapLayer, LayerSpec> = {
 const noDataTiles = new Map<string, boolean>();
 /** The grey card is flat: an 8x8 average of it is nearly one colour. Real imagery never is. */
 const FLAT_DEVIATION = 9;
-const GREY_LEVEL = { min: 150, max: 235 };
+const GREY_LEVEL = { min: 190, max: 215 };
+/** How far apart the three channels of a grey card may sit; sand is far from neutral. */
+const NEUTRAL_SPREAD = 6;
 
 /** True when the drawn tile is the provider's flat "no data" card. */
 function isNoDataTile(img: HTMLImageElement): boolean {
@@ -112,29 +114,39 @@ function isNoDataTile(img: HTMLImageElement): boolean {
     const { data } = ctx.getImageData(0, 0, 8, 8);
     let sum = 0;
     let sumSq = 0;
+    let r = 0;
+    let g = 0;
+    let b = 0;
     let opaque = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] < 250) continue;
       const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
       sum += lum;
       sumSq += lum * lum;
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
       opaque += 1;
     }
     // A transparent tile is a label overlay with nothing to say here, not a missing one.
     if (opaque < 48) return false;
     const mean = sum / opaque;
     const deviation = Math.sqrt(Math.max(0, sumSq / opaque - mean * mean));
-    return deviation < FLAT_DEVIATION && mean >= GREY_LEVEL.min && mean <= GREY_LEVEL.max;
+    // Flatness alone is not enough: desert imagery is flat too, and it is beige, not grey. The card
+    // is a neutral grey, so the three channels have to agree with each other as well.
+    const neutral = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b)) / opaque <= NEUTRAL_SPREAD;
+    return neutral && deviation < FLAT_DEVIATION && mean >= GREY_LEVEL.min && mean <= GREY_LEVEL.max;
   } catch {
     // A tainted canvas must never break the map; treat it as real imagery.
     return false;
   }
 }
 
-/** What the tiles of one zoom level in the current view turned out to be. */
-interface NoDataTally { zoom: number; grey: number; real: number }
-
-type TallyLayer = L.TileLayer & { _tally?: NoDataTally; _onVerdict?: () => void };
+type TallyLayer = L.TileLayer & {
+  _onVerdict?: () => void;
+  /** Leaflet's own registry of the tiles on screen, keyed by zoom/x/y. */
+  _tiles?: Record<string, { el: HTMLElement; coords: L.Coords }>;
+};
 
 /** A base tile layer that counts, per zoom, how many of the drawn tiles are the grey card. */
 const NoDataTileLayer = L.TileLayer.extend({
@@ -144,18 +156,7 @@ const NoDataTileLayer = L.TileLayer.extend({
       createTile: (this: L.TileLayer, c: L.Coords, d: L.DoneCallback) => HTMLElement;
     };
     const tile = base.createTile.call(this as unknown as L.TileLayer, coords, done) as HTMLImageElement;
-    L.DomEvent.on(tile, 'load', () => {
-      const layer = this as unknown as TallyLayer;
-      const key = `${coords.z}/${coords.x}/${coords.y}`;
-      const known = noDataTiles.get(key);
-      const grey = known ?? isNoDataTile(tile);
-      if (known === undefined) noDataTiles.set(key, grey);
-      const tally = layer._tally;
-      if (!tally || tally.zoom !== coords.z) layer._tally = { zoom: coords.z, grey: grey ? 1 : 0, real: grey ? 0 : 1 };
-      else if (grey) tally.grey += 1;
-      else tally.real += 1;
-      layer._onVerdict?.();
-    });
+    L.DomEvent.on(tile, 'load', () => (this as unknown as TallyLayer)._onVerdict?.());
     return tile;
   },
 });
@@ -163,33 +164,39 @@ const NoDataTileLayer = L.TileLayer.extend({
 /**
  * Holds the map at the last zoom with real imagery for the area in view.
  *
- * It waits until a zoom level's tiles have had time to report, and steps back one level when most of
- * them are the grey card. The step is instant and silent: no message, no spinner. The tally is reset
- * whenever the view moves, so panning to an area that does have imagery lets the zoom go deeper.
+ * It reads the tiles the layer is showing (not the load events: a tile that comes back from cache
+ * never fires one), and when most of them at the current tile zoom are the grey card it steps the
+ * map to the level below that zoom. The step is instant and silent: no message, no spinner. Every
+ * move and every tile load re-checks, so panning to an area that has imagery lets the zoom go deeper.
  */
 function guardNoDataZoom(map: L.Map, layer: L.TileLayer): void {
   const tallyLayer = layer as TallyLayer;
   let stepping = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const evaluate = () => {
-    const tally = tallyLayer._tally;
-    if (stepping || !tally) return;
-    const total = tally.grey + tally.real;
+    const tiles = Object.values(tallyLayer._tiles ?? {});
+    const shown = tiles.filter((t) => t.el instanceof HTMLImageElement);
+    if (shown.length < 4) return;
+    const tileZoom = Math.max(...shown.map((t) => t.coords.z));
+    const atZoom = shown.filter((t) => t.coords.z === tileZoom);
+    if (atZoom.length < 4) return;
+    const grey = atZoom.filter((t) => {
+      const key = `${t.coords.z}/${t.coords.x}/${t.coords.y}`;
+      const known = noDataTiles.get(key);
+      if (known !== undefined) return known;
+      const verdict = isNoDataTile(t.el as HTMLImageElement);
+      noDataTiles.set(key, verdict);
+      return verdict;
+    }).length;
     // One stray grey tile is not an area without imagery: most of what is on screen has to be grey.
-    if (total < 4 || tally.grey / total <= 0.5) return;
-    if (tally.zoom <= map.getMinZoom()) return;
+    if (stepping || grey / atZoom.length <= 0.5 || tileZoom <= map.getMinZoom()) return;
     stepping = true;
-    // The tally carries the zoom the tiles were requested at, which below `maxNativeZoom` is the
-    // map's own zoom but above it is the native level: stepping to tile zoom minus one lands on the
-    // last level that can actually have different imagery.
-    tallyLayer._tally = undefined;
-    map.setZoom(tally.zoom - 1, { animate: false });
-    setTimeout(() => { stepping = false; }, 400);
+    map.setZoom(tileZoom - 1, { animate: false });
+    setTimeout(() => { stepping = false; schedule(); }, 600);
   };
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(evaluate, 180); };
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(evaluate, 200); };
   tallyLayer._onVerdict = schedule;
   map.on('moveend zoomend', schedule);
-  map.on('movestart', () => { tallyLayer._tally = undefined; });
 }
 
 /** Adds one layer (imagery plus its label overlays) to a map. The caller removes the previous group. */
