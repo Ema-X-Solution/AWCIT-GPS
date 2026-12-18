@@ -58,7 +58,7 @@ describe('the outbox worker', () => {
     expect(s.retried[0].error).toContain('rules failed');
     // Attempt 1 already happened, so this is the second failure: the next try is 30 s out.
     expect(s.retried[0].availableAt.getTime()).toBe(1_000_000 + 30_000);
-    expect(result).toEqual({ processed: 0, failed: 1, deferred: 0 });
+    expect(result).toEqual({ processed: 0, failed: 1 });
   });
 
   it('does not let one failing event stop the rest of the batch', async () => {
@@ -77,14 +77,14 @@ describe('the outbox worker', () => {
     s.complete = async () => { throw new Error('connection lost'); };
     const worker = new OutboxWorker(s, async () => {}, { now: () => 0 });
     const result = await worker.runOnce();
-    expect(result).toEqual({ processed: 0, failed: 1, deferred: 0 });
+    expect(result).toEqual({ processed: 0, failed: 1 });
     expect(s.done).toEqual([]);
   });
 
   it('claims nothing when the store has nothing, and says so', async () => {
     const s = store([]);
     const worker = new OutboxWorker(s, async () => { throw new Error('must not run'); }, { now: () => 0 });
-    await expect(worker.runOnce()).resolves.toEqual({ processed: 0, failed: 0, deferred: 0 });
+    await expect(worker.runOnce()).resolves.toEqual({ processed: 0, failed: 0 });
   });
 });
 

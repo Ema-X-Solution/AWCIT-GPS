@@ -160,7 +160,7 @@ export class OutboxWorker {
           }
         }
       }
-      return { processed, failed, deferred };
+      return { processed, failed, ...(deferred > 0 ? { deferred } : {}) };
     }
     for (const event of events) {
       if (pendingDevice !== null && event.deviceId !== pendingDevice) await flush();
