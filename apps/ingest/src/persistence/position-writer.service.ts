@@ -72,6 +72,35 @@ export class PositionWriter {
     origin: 'live' | 'replay' = 'live',
   ): Promise<{ inserted: number; receipts: number }> {
     if (records.length === 0) return { inserted: 0, receipts: 0 };
+    this.assertVerified(records);
+    const group = await this.prepare(device, records, origin);
+    const [outcome] = await this.writeGroups([group]);
+    return outcome;
+  }
+
+  /**
+   * Writes several requests' records in one transaction, and answers per group.
+   *
+   * This is what the coalescer calls: the groups are prepared first (which is where the database reads
+   * happen), then written together in a single commit. Preparation is still per group, so a device's
+   * records keep their own order and a group's duplicates are merged exactly as they would be alone.
+   */
+  async saveBatch(
+    groups: Array<{ device: KnownDevice; records: IngestRecord[]; origin: 'live' | 'replay' }>,
+  ): Promise<Array<{ inserted: number; receipts: number }>> {
+    if (groups.length === 0) return [];
+    for (const group of groups) this.assertVerified(group.records);
+    const prepared: PreparedGroup[] = [];
+    for (const group of groups) prepared.push(await this.prepare(group.device, group.records, group.origin));
+    return this.writeGroups(prepared);
+  }
+
+  /**
+   * The one identity a write path may never create: an `unverified:v1` row is what the restore pass
+   * writes when a historical row's time source is unknown, and a live or replayed record always knows
+   * its own times. A path that can produce one has stopped telling a proof from an assumption.
+   */
+  private assertVerified(records: IngestRecord[]): void {
     for (const record of records) {
       if (isUnverifiedFingerprint(record.fingerprint)) {
         throw new Error(
@@ -79,9 +108,6 @@ export class PositionWriter {
         );
       }
     }
-    const group = await this.prepare(device, records, origin);
-    const [outcome] = await this.writeGroups([group]);
-    return outcome;
   }
 
   /**
@@ -197,8 +223,7 @@ export class PositionWriter {
         // state, no map update and no rules at all, which is worse: replay is the only path that
         // recovers a position the pipeline missed. The guards do the job the exclusion was doing:
         // `VehicleState.update` refuses to move the marker backwards, and the announce is suppressed
-        // when the position is no longer the vehicle's current one. `lastSeenAt` is untouched here - it
-        // moves when a device reports, not when history is written.
+        // when the position is no longer the vehicle's current one.
         if (inserted > 0 && this.outbox && process.env.OUTBOX_ENABLED === '1') {
           // One job per position per kind, keyed by the position's own identity - never by its index in
           // the batch. A batch is whatever arrived in the same flush (Traccar forwards one record per
