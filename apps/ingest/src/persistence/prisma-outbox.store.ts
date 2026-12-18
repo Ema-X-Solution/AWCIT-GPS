@@ -50,6 +50,7 @@ export class PrismaOutboxStore implements OutboxStore {
                 AND (earlier.created_at, earlier.kind_rank, earlier.id) < (e.created_at, e.kind_rank, e.id)
            )
          ORDER BY e.device_id, e.created_at, e.kind_rank, e.id
+         LIMIT ${limit}
       ),
       leased AS (
         INSERT INTO outbox_device_leases (device_id, locked_until)
@@ -66,8 +67,7 @@ export class PrismaOutboxStore implements OutboxStore {
         FROM candidates c
         JOIN leased l ON l.device_id = c.device_id
        WHERE e.id = c.id
-      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at
-      LIMIT ${limit}`;
+      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at`;
     return rows.map((row) => ({
       id: row.id,
       deviceId: row.device_id,
