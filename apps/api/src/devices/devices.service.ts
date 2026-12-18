@@ -170,6 +170,10 @@ export class DevicesService {
     // Built before the transaction so a missing key refuses the password before anything is written.
     const sim = simFields(dto);
     try {
+      // A registration is a handful of statements, but it is not a fast one under load: the lab
+      // measured 7.4 s for this transaction while the pool was saturated, and Prisma's 5 s default
+      // turned that into a 500 for a device that would have been created. `maxWait` says how long the
+      // call may queue for a connection, and the timeout is the same one the position writer uses.
       return await this.prisma.$transaction(async (tx) => {
         // Technical support is not permission: the registry says this build can decode the protocol,
         // and the operator's switch says whether it may receive devices today. The switch is read
@@ -186,7 +190,7 @@ export class DevicesService {
           data: { deviceId: device.id, type, value, normalized, isPrimary: true },
         });
         return publicDevice(device);
-      });
+      }, { timeout: 30_000, maxWait: 10_000 });
     } catch (error) {
       // The unique index on vehicle_id is the second line of defence behind the lock: if it fires, the
       // answer is still the one a person needs, not "identifier already registered".
