@@ -119,11 +119,17 @@ export class OutboxWorker {
       const device = pendingDevice;
       pendingIds = [];
       pendingDevice = null;
-      if (this.store.completeMany) {
-        processed += await this.store.completeMany(ids, device, token);
-      } else {
-        for (const id of ids) await this.store.complete(id);
-        processed += ids.length;
+      // A settle that throws is a job that was handled but not recorded: it counts as failed and stays
+      // claimable, which is the whole point of the marker being written after the work.
+      try {
+        if (this.store.completeMany) {
+          processed += await this.store.completeMany(ids, device, token);
+        } else {
+          for (const id of ids) await this.store.complete(id);
+          processed += ids.length;
+        }
+      } catch {
+        failed += ids.length;
       }
     };
     // Grouped mode: one call per (device, kind) run of consecutive events, then settle the run.
