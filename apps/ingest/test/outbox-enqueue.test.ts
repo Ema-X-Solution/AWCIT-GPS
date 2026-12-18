@@ -47,6 +47,10 @@ const harness = () => {
     enqueue: async (t: unknown, items: Array<{ kind: string; dedupeKey: string; deviceId: string }>) => {
       if (t !== tx) throw new Error('the outbox was handed a different transaction than the positions');
       enqueued.push(...items);
+      // The real store writes through the caller's transaction; the fake has to do the same, or this
+      // test would pass on an outbox that was handed the wrong client.
+      await (t as { outboxEvent: { createMany: (a: { data: unknown[] }) => Promise<{ count: number }> } })
+        .outboxEvent.createMany({ data: items });
       return items.length;
     },
   } as unknown as PrismaOutboxStore;
