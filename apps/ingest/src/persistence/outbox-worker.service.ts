@@ -2,7 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { NormalizedPosition } from '@awcit/core';
 import { PrismaOutboxStore } from './prisma-outbox.store';
 import { PrismaService } from './prisma.service';
-import { OutboxEvent, OutboxWorker } from './outbox';
+import { OutboxDeferred, OutboxEvent, OutboxWorker } from './outbox';
 import { VehicleState } from './vehicle-state.service';
 import { Notifier } from './notifier.service';
 import { VehicleProcessor } from '../processing/vehicle-processor.service';
@@ -99,7 +99,10 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
     const of = (kind: OutboxEvent['kind']) => events.filter((e) => e.kind === kind);
     const recordsOf = (kind: OutboxEvent['kind']) => of(kind).flatMap((e) => this.recordsOf(e));
     const records = recordsOf('state').concat(recordsOf('rules'));
-    if (!vehicleId) throw new Error(`outbox events for device ${deviceId} have no vehicle`);
+    // A device that is not linked to a vehicle yet has nothing for this work to act on. That is not a
+    // fault, so it is deferred rather than failed: the device can be registered first and linked later,
+    // and when the link arrives its queued positions run in order.
+    if (!vehicleId) throw new OutboxDeferred(`device ${deviceId} has no vehicle yet`);
     if (records.length === 0 && of('notify').length === 0) throw new Error(`outbox events for device ${deviceId} carry no records`);
     // state, then announce, then rules - the order one position's work has to happen in, applied to
     // the whole group: the map shows the newest position before anything announces it, and the rules

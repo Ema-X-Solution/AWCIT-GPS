@@ -15,6 +15,17 @@
 
 export type OutboxKind = 'state' | 'notify' | 'rules';
 
+/**
+ * The work cannot run yet, but it is not a failure: a device that has not been linked to a vehicle has
+ * nothing for the state, announce or rules to act on. It is deferred, not retried - a retry would
+ * count an attempt and, with enough of them, park the job as failed for a reason that is not a fault.
+ */
+export class OutboxDeferred extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
 export interface OutboxEvent {
   id: string;
   /** The device the work belongs to; ordering is per device, not global. */
@@ -42,6 +53,8 @@ export interface OutboxStore {
   completeMany?(ids: string[], deviceId: string, leaseToken?: string): Promise<number>;
   /** Schedule another attempt, with the reason kept for the operator. */
   retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void>;
+  /** Postpone work that cannot run yet, without counting it as a failed attempt. */
+  defer?(ids: string[], deviceId: string, availableAt: Date, leaseToken?: string): Promise<void>;
 }
 
 /** The delay before the next attempt: 5 s, 30 s, 5 min, 30 min, then an hour. */
@@ -63,6 +76,8 @@ export interface OutboxWorkerOptions {
 export interface OutboxRunResult {
   processed: number;
   failed: number;
+  /** Work that could not run yet and was pushed out without counting as a failure. */
+  deferred?: number;
 }
 
 export class OutboxWorker {
@@ -92,6 +107,7 @@ export class OutboxWorker {
     const events = await this.store.claim(limit);
     let processed = 0;
     let failed = 0;
+    let deferred = 0;
     // Settled per device rather than per job: one round trip for a device's finished work instead of
     // three per job. A failure still settles on its own, because it schedules a retry.
     let pendingIds: string[] = [];
@@ -126,6 +142,15 @@ export class OutboxWorker {
             processed += group.length;
           }
         } catch (err) {
+          if (err instanceof OutboxDeferred && this.store.defer) {
+            // Not a failure: the work has nothing to act on yet. Push it out and let the device's
+            // later jobs wait behind it, which is the order they have to run in anyway.
+            await this.store
+              .defer(group.map((e) => e.id), group[0].deviceId, new Date(now() + 30_000), group[0].leaseToken)
+              .catch(() => undefined);
+            deferred += group.length;
+            continue;
+          }
           failed += group.length;
           const message = (err as Error)?.message ?? String(err);
           // Per-position retry survives the grouping: every job in a failed group is scheduled on its
@@ -135,7 +160,7 @@ export class OutboxWorker {
           }
         }
       }
-      return { processed, failed };
+      return { processed, failed, deferred };
     }
     for (const event of events) {
       if (pendingDevice !== null && event.deviceId !== pendingDevice) await flush();

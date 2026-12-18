@@ -128,6 +128,21 @@ export class PrismaOutboxStore implements OutboxStore {
     return Number(done);
   }
 
+  /**
+   * Postpone work that has nothing to act on yet - a device not linked to a vehicle - without counting
+   * an attempt. It stays pending, so the link arriving later still runs it, in order.
+   */
+  async defer(ids: string[], deviceId: string, availableAt: Date, leaseToken?: string): Promise<void> {
+    if (ids.length === 0) return;
+    await this.prisma.$executeRaw`
+      UPDATE outbox_events SET available_at = ${availableAt}, locked_until = NULL
+       WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL`;
+    await this.prisma.$executeRaw`
+      UPDATE outbox_device_leases SET locked_until = now()
+       WHERE device_id = ${deviceId}::uuid
+         AND (${leaseToken ?? null}::uuid IS NULL OR token = ${leaseToken ?? null}::uuid)`;
+  }
+
   async retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void> {
     await this.prisma.$executeRaw`
       UPDATE outbox_events
