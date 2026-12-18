@@ -18,6 +18,8 @@
  * an unbounded in-memory queue: a full batch flushes at once, so the batch size is the ceiling on how
  * many records can be waiting here.
  */
+import { isTransientStoreError } from './store-retry';
+
 export interface CoalescerOptions {
   /** How long a batch may wait for company before it is written on its own. */
   windowMs: number;
@@ -35,8 +37,16 @@ export interface CoalescerOptions {
    * spare.
    */
   maxConcurrent?: number;
+  /**
+   * Whether a batch that failed should be written record by record, so one record the database
+   * refuses cannot keep failing the healthy records that shared its window. Never applied to a pool
+   * failure: retrying that one at a time would multiply the work that is already too slow.
+   */
+  isolateOnError?: boolean;
   /** Injected so the measurements are testable. */
   now?: () => number;
+  /** Where an isolated failure is reported; the batch error itself is the reason. */
+  log?: (message: string, err: unknown) => void;
   /** Injected so tests do not depend on real time. */
   setTimeout?: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimeout?: (timer: ReturnType<typeof setTimeout>) => void;
@@ -70,6 +80,7 @@ export class WriteCoalescer<T, R> {
   private readonly setTimeoutImpl: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
   private readonly clearTimeoutImpl: (timer: ReturnType<typeof setTimeout>) => void;
   private readonly now: () => number;
+  private readonly log?: (message: string, err: unknown) => void;
 
   constructor(
     private readonly flush: (items: T[]) => Promise<R[]>,
@@ -78,11 +89,33 @@ export class WriteCoalescer<T, R> {
     this.setTimeoutImpl = options.setTimeout ?? ((run, ms) => setTimeout(run, ms));
     this.clearTimeoutImpl = options.clearTimeout ?? ((timer) => clearTimeout(timer));
     this.now = options.now ?? Date.now;
+    this.log = options.log;
   }
 
   /** How many records are waiting for the next flush. */
   pending(): number {
     return this.waiting.length;
+  }
+
+  /**
+   * Writes a failed batch's records one at a time, so the record the database refuses is the only one
+   * refused.
+   *
+   * The order is the batch's own order, so a device's records are still attempted in the sequence they
+   * were handed over. A record that fails here fails alone and is refused with its own error; the rest
+   * are stored as they would have been.
+   */
+  private async isolate(batch: Array<Waiting<T, R>>, batchError: unknown): Promise<void> {
+    for (const w of batch) {
+      try {
+        const results = await this.flush([w.item]);
+        if (results.length !== 1) throw new Error(`write coalescer: 1 record flushed but ${results.length} outcomes returned`);
+        w.resolve(results[0]);
+      } catch (err) {
+        w.reject(err);
+      }
+    }
+    this.log?.('isolated a failed batch', batchError);
   }
 
   /** What the listener exposes on `/metrics`, so lag is a number rather than an impression. */
@@ -137,7 +170,11 @@ export class WriteCoalescer<T, R> {
       }
       batch.forEach((w, index) => w.resolve(results[index]));
     } catch (err) {
-      batch.forEach((w) => w.reject(err));
+      if (this.options.isolateOnError === true && batch.length > 1 && !isTransientStoreError(err)) {
+        await this.isolate(batch, err);
+      } else {
+        batch.forEach((w) => w.reject(err));
+      }
     } finally {
       this.totals.flushMs += this.now() - flushStarted;
       this.totals.flushes += 1;

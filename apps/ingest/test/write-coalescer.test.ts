@@ -215,3 +215,70 @@ describe('bounds and measurement', () => {
     expect(stats.records).toBe(1);
   });
 });
+
+/**
+ * Amr's condition 6: one corrupt record must not keep failing the healthy ones.
+ *
+ * A batch is one transaction, so a single record the database refuses takes the whole batch down with
+ * it. Retrying the same batch forever would refuse every healthy record that shares a window with the
+ * bad one. The way out is to isolate: when a batch fails and the batch has company, write its records
+ * one at a time so only the record that is actually bad is refused, and it is refused every time.
+ */
+describe('isolating a bad record', () => {
+  it('refuses only the record the database rejects, and stores the rest', async () => {
+    const clock = fakeClock();
+    const flush = async (items: Item[]): Promise<Outcome[]> => {
+      if (items.some((i) => i.seq === 13)) throw Object.assign(new Error('invalid record'), { code: 'P2002' });
+      return items.map(() => ({ stored: 1 }));
+    };
+    const coalescer = new WriteCoalescer<Item, Outcome>(flush, {
+      windowMs: 100, maxBatch: 10, isolateOnError: true, ...clock,
+    });
+
+    const good1 = coalescer.enqueue({ device: 'A', seq: 1 });
+    const bad = coalescer.enqueue({ device: 'A', seq: 13 });
+    const good2 = coalescer.enqueue({ device: 'B', seq: 2 });
+    await clock.advance(100);
+
+    await expect(good1).resolves.toEqual({ stored: 1 });
+    await expect(good2).resolves.toEqual({ stored: 1 });
+    await expect(bad).rejects.toThrow(/invalid record/);
+  });
+
+  it('does not isolate when the failure is the pool, which would just multiply the work', async () => {
+    const clock = fakeClock();
+    let calls = 0;
+    const flush = async (items: Item[]): Promise<Outcome[]> => {
+      calls += 1;
+      throw new Error('Transaction API error: Unable to start a transaction in the given time.');
+    };
+    const coalescer = new WriteCoalescer<Item, Outcome>(flush, {
+      windowMs: 100, maxBatch: 10, isolateOnError: true, ...clock,
+    });
+
+    const a = coalescer.enqueue({ device: 'A', seq: 1 });
+    const b = coalescer.enqueue({ device: 'A', seq: 2 });
+    await clock.advance(100);
+    await expect(a).rejects.toThrow(/Unable to start a transaction/);
+    await expect(b).rejects.toThrow(/Unable to start a transaction/);
+    expect(calls).toBe(1);
+  });
+
+  it('refuses a record that fails on its own, every time it is offered', async () => {
+    const clock = fakeClock();
+    const flush = async (items: Item[]): Promise<Outcome[]> => {
+      if (items.some((i) => i.seq === 13)) throw Object.assign(new Error('invalid record'), { code: 'P2002' });
+      return items.map(() => ({ stored: 1 }));
+    };
+    const coalescer = new WriteCoalescer<Item, Outcome>(flush, {
+      windowMs: 100, maxBatch: 10, isolateOnError: true, ...clock,
+    });
+
+    const bad = coalescer.enqueue({ device: 'A', seq: 13 });
+    await clock.advance(100);
+    await expect(bad).rejects.toThrow(/invalid record/);
+    const again = coalescer.enqueue({ device: 'A', seq: 13 });
+    await clock.advance(100);
+    await expect(again).rejects.toThrow(/invalid record/);
+  });
+});
