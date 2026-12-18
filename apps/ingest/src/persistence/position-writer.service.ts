@@ -16,6 +16,7 @@ import {
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
+import { withStoreRetry } from './store-retry';
 
 /** A record on its way to storage. */
 export interface IngestRecord extends NormalizedPosition {
@@ -30,6 +31,15 @@ export interface IngestRecord extends NormalizedPosition {
   deviceTime?: Date;
   /** When Traccar stored the row, on the replay path. NULL on the device socket, which never had one. */
   serverTime?: Date | null;
+}
+
+/** A group of records prepared for one transaction: everything `writeGroups` needs. */
+interface PreparedGroup {
+  device: KnownDevice;
+  statements: Array<(tx: Prisma.TransactionClient) => Prisma.PrismaPromise<unknown>>;
+  fresh: IngestRecord[];
+  receiptIndex: number;
+  origin: 'live' | 'replay';
 }
 
 @Injectable()
@@ -63,6 +73,24 @@ export class PositionWriter {
         );
       }
     }
+    const group = await this.prepare(device, records, origin);
+    const [outcome] = await this.writeGroups([group]);
+    return outcome;
+  }
+
+  /**
+   * Everything a group's records need before a transaction opens.
+   *
+   * Kept apart from the write so several requests' records can share one transaction: phase B writes a
+   * coalesced batch in a single commit, and a connection held for one commit instead of one per request
+   * is the whole point. What it returns is everything that transaction needs and nothing it must look
+   * up again.
+   */
+  private async prepare(
+    device: KnownDevice,
+    records: IngestRecord[],
+    origin: 'live' | 'replay',
+  ): Promise<PreparedGroup> {
     const { fresh: deduped, enrich } = await this.withoutLegacyDuplicates(device, records);
     // Two records in one batch that share an identity are one row. The second is dropped by the
     // conflict, so its sensors are merged into the first here, before the insert: a same-batch pair
@@ -132,25 +160,32 @@ export class PositionWriter {
     if (origin === 'live') {
       for (const e of enrich) statements.push((tx) => this.markLive(tx, device, e.ts, e.fingerprint));
     }
-    // One transaction for the rows, their receipts, the merges of rows already stored and the merge of
-    // rows another writer stored first. The last one used to run after the commit, which left a window:
-    // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
-    // of the same transaction, so either the row and its sensors commit together or neither does.
-    const outcome = await this.prisma.$transaction(async (tx) => {
-      const results: unknown[] = [];
-      for (const statement of statements) results.push(await statement(tx));
-      // Every record of the batch is merged into its row by an upsert in this same transaction. For a
-      // row this batch just inserted the statement changes nothing (the attributes are already there);
-      // for a row another writer holds it waits on that writer's lock and then fills the keys the row
-      // lacks. Running it for the whole batch is what removes the need for a follow-up pass.
-      for (const p of fresh) await this.upsertAndMerge(tx, device, p, origin);
-      // The receipts actually inserted, from the statement's own result: `skipDuplicates` means a
-      // receipt another writer already wrote is not counted again, so this is the proof count and not
-      // the number of records that were sent.
-      const receipts = receiptIndex >= 0 ? ((results[receiptIndex] as { count?: number }).count ?? 0) : 0;
-      return { inserted: (results[0] as { count: number }).count, receipts };
-    }, { timeout: 30000 });
-    return outcome;
+    return { device, statements, fresh, receiptIndex, origin };
+  }
+
+  /**
+   * Writes one or more prepared groups in a single transaction, and answers per group.
+   *
+   * The groups are written in the order they are given and their statements run in order inside the
+   * transaction, so a device's records keep the sequence they were handed over in. One commit means one
+   * connection held once, which is what the coalescer exists to buy. A failure throws for the whole
+   * call: the caller refuses every request in the batch rather than reporting a store it did not make.
+   */
+  async writeGroups(groups: PreparedGroup[]): Promise<Array<{ inserted: number; receipts: number }>> {
+    if (groups.length === 0) return [];
+    return withStoreRetry(() => this.prisma.$transaction(async (tx) => {
+      const outcomes: Array<{ inserted: number; receipts: number }> = [];
+      for (const group of groups) {
+        const results: unknown[] = [];
+        for (const statement of group.statements) results.push(await statement(tx));
+        for (const p of group.fresh) await this.upsertAndMerge(tx, group.device, p, group.origin);
+        const receipts = group.receiptIndex >= 0
+          ? ((results[group.receiptIndex] as { count?: number }).count ?? 0)
+          : 0;
+        outcomes.push({ inserted: (results[0] as { count: number }).count, receipts });
+      }
+      return outcomes;
+    }, { timeout: 30000, maxWait: 10_000 }));
   }
 
   /**
