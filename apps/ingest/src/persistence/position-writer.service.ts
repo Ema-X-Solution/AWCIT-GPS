@@ -190,10 +190,16 @@ export class PositionWriter {
           : 0;
         const inserted = (results[0] as { count: number }).count;
         // Phase A: the work that follows these rows is written here, inside the same transaction, so
-        // the ack that follows the commit can never promise work that was not committed with it. Only
-        // a live batch writes work: a replay of history must not announce an old position as a live
-        // one, and re-running the rules over it would raise trips and alerts nobody was there for.
-        if (inserted > 0 && group.origin === 'live' && this.outbox && process.env.OUTBOX_ENABLED === '1') {
+        // the ack that follows the commit can never promise work that was not committed with it.
+        //
+        // A replay writes work too. It used to be skipped, on the argument that replaying history must
+        // not announce an old position as a live one - and that left replayed positions stored with no
+        // state, no map update and no rules at all, which is worse: replay is the only path that
+        // recovers a position the pipeline missed. The guards do the job the exclusion was doing:
+        // `VehicleState.update` refuses to move the marker backwards, and the announce is suppressed
+        // when the position is no longer the vehicle's current one. `lastSeenAt` is untouched here - it
+        // moves when a device reports, not when history is written.
+        if (inserted > 0 && this.outbox && process.env.OUTBOX_ENABLED === '1') {
           // One job per position per kind, keyed by the position's own identity - never by its index in
           // the batch. A batch is whatever arrived in the same flush (Traccar forwards one record per
           // request), so a key that depends on the batch would either collide across batches or dedupe
