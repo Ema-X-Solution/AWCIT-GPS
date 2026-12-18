@@ -103,6 +103,21 @@ export class PrismaOutboxStore implements OutboxStore {
   }
 
   /**
+   * Deletes completed work older than the replay window, and nothing else.
+   *
+   * The row is the dedupe record as well as the work: deleting one means the same position can be
+   * enqueued again, and a replay of that window would then run its rules a second time. So the cutoff
+   * is the replay window itself - anything a replay could still bring back keeps its row. Pending work
+   * is never touched, whatever its age.
+   */
+  async purgeProcessed(olderThanMs: number): Promise<number> {
+    return this.prisma.$executeRaw`
+      DELETE FROM outbox_events
+       WHERE processed_at IS NOT NULL
+         AND processed_at < now() - make_interval(secs => ${Math.round(olderThanMs / 1000)})`;
+  }
+
+  /**
    * What the worker's health looks like from outside: how much is waiting, how old the oldest waiting
    * item is, and when the last one was processed.
    *

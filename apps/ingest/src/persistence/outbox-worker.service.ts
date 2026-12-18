@@ -20,6 +20,7 @@ import { VehicleProcessor } from '../processing/vehicle-processor.service';
 export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(OutboxWorkerService.name);
   private timer: ReturnType<typeof setInterval> | null = null;
+  private lastPurge = 0;
   private busy = false;
   private readonly worker: OutboxWorker;
 
@@ -59,6 +60,16 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
     if (this.busy) return { processed: 0, failed: 0 };
     this.busy = true;
     try {
+      // Cleanup rides on the same tick: completed work older than the replay window is deleted, so the
+      // table does not grow without bound and a replay can never resurrect a deleted key.
+      const purgeEveryMs = Number(process.env.OUTBOX_PURGE_INTERVAL_MS ?? 600_000);
+      const retentionMs = Number(process.env.OUTBOX_RETENTION_MS ?? 168 * 3600_000);
+      if (Date.now() - this.lastPurge > purgeEveryMs) {
+        this.lastPurge = Date.now();
+        await this.store.purgeProcessed(retentionMs).catch((err: Error) =>
+          this.log.warn(`Outbox purge failed: ${err.message}`),
+        );
+      }
       return await this.worker.runOnce();
     } catch (err) {
       this.log.warn(`Outbox pass failed: ${(err as Error).message}`);
