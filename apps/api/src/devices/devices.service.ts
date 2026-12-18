@@ -11,6 +11,8 @@ import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { ProtocolStatusReader } from './protocol-status.service';
 import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
+import { Actor, assertVehicleAccess, vehicleScope } from '../common/vehicle-scope';
+import { ListDevicesQuery } from './devices.query';
 
 /** The SIM and APN columns a request carries, with the password encrypted before it can be stored. */
 function simFields(dto: SimApnDto) {
@@ -55,11 +57,34 @@ export class DevicesService {
     private readonly protocolStatus: ProtocolStatusReader,
   ) {}
 
-  async list() {
+  /**
+   * The devices a caller asks for, bounded and scoped.
+   *
+   * `scope` is the account's vehicles: `null` for an admin, who sees the whole fleet, and a list for
+   * everyone else, who sees the devices of the vehicles shared with them. A device that is registered
+   * before its vehicle exists has no vehicle, so it is nobody's but an admin's - which is also why the
+   * scope is a condition on `vehicleId` rather than a filter applied after the read.
+   *
+   * A plain request keeps the array shape the devices page reads today, still capped; a request that
+   * names a limit or an offset gets the envelope, because an array cannot carry a total.
+   */
+  async list(query: ListDevicesQuery = new ListDevicesQuery(), actor?: Actor) {
+    // A vehicle the caller cannot see is a 404, the same answer the positions routes give: an empty
+    // list would confirm the vehicle exists.
+    if (query.vehicleId) await assertVehicleAccess(this.prisma, actor, query.vehicleId);
+    const scope = await vehicleScope(this.prisma, actor);
+    const where: Prisma.DeviceWhereInput = {};
+    if (query.imei) where.imei = query.imei.trim();
+    if (query.vehicleId) where.vehicleId = query.vehicleId;
+    else if (scope !== null) where.vehicleId = { in: scope };
     const devices = await this.prisma.device.findMany({
+      where,
       orderBy: { createdAt: 'desc' },
+      take: query.take,
+      skip: query.skip,
       include: { vehicle: { select: { id: true, name: true } } },
     });
+    const total = query.paged ? await this.prisma.device.count({ where }) : undefined;
     // Whether each device has ever sent a valid fix, in one query rather than one per device. The
     // devices table needs it to know which activations are still waiting for their first position.
     const ids = devices.map((d) => d.id);
@@ -69,7 +94,9 @@ export class DevicesService {
           WHERE gps_valid AND live_received_at IS NOT NULL AND device_id = ANY(${ids}::uuid[])`
       : [];
     const hasFix = new Set(withFix.map((row) => row.device_id));
-    return devices.map((device) => ({ ...publicDevice(device), hasValidFix: hasFix.has(device.id) }));
+    const rows = devices.map((device) => ({ ...publicDevice(device), hasValidFix: hasFix.has(device.id) }));
+    if (!query.paged) return rows;
+    return { rows, total: total ?? rows.length, limit: query.take, offset: query.skip };
   }
 
   /**
