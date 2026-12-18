@@ -37,6 +37,8 @@ export class PrismaOutboxStore implements OutboxStore {
       attempts: number;
       available_at: Date;
       lease_token: string;
+      kind_rank: number;
+      created_at: Date;
     }>>`
       WITH ranked AS (
         SELECT e.id, e.device_id, e.created_at, e.kind_rank,
@@ -46,8 +48,12 @@ export class PrismaOutboxStore implements OutboxStore {
            -- Available now, or deferred work whose device has since been linked to a vehicle: the
            -- deferral is a wait for the link, not for a clock. The timer only remains as the fallback
            -- for a device that is never linked.
+           -- A job waiting for its device to be linked is released by the link; a job waiting for a
+           -- retry waits for its own time, linked device or not. The two waits are different states and
+           -- conflating them let a failed job on a linked device be retried immediately.
            AND (e.available_at <= now()
-                OR EXISTS (SELECT 1 FROM devices d WHERE d.id = e.device_id AND d.vehicle_id IS NOT NULL))
+                OR (e.deferred_until_link
+                    AND EXISTS (SELECT 1 FROM devices d WHERE d.id = e.device_id AND d.vehicle_id IS NOT NULL)))
            AND (e.locked_until IS NULL OR e.locked_until < now())
       ),
       candidates AS (
@@ -78,8 +84,19 @@ export class PrismaOutboxStore implements OutboxStore {
         FROM candidates c
         JOIN leased l ON l.device_id = c.device_id
        WHERE e.id = c.id
-      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at, l.token AS lease_token`;
-    return rows.map((row) => ({
+      RETURNING e.id, e.device_id,
+                -- The vehicle the device has now, not the one it had when the work was written: a job
+                -- created before the device was linked must act on the vehicle the link produced.
+                COALESCE((SELECT d.vehicle_id FROM devices d WHERE d.id = e.device_id), e.vehicle_id) AS vehicle_id,
+                e.kind, e.kind_rank, e.created_at, e.payload, e.attempts, e.available_at, l.token AS lease_token`;
+    // `UPDATE … RETURNING` does not promise row order, and the worker groups consecutive rows of one
+    // device. Ordering here is what makes the grouping and the per-device sequence true.
+    const ordered = [...rows].sort((a, b) =>
+      a.device_id.localeCompare(b.device_id) ||
+      (a.kind_rank ?? 0) - (b.kind_rank ?? 0) ||
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+      a.id.localeCompare(b.id));
+    return ordered.map((row) => ({
       id: row.id,
       deviceId: row.device_id,
       vehicleId: row.vehicle_id,
@@ -91,21 +108,20 @@ export class PrismaOutboxStore implements OutboxStore {
     }));
   }
 
-  async complete(id: string, leaseToken?: string): Promise<void> {
+  async complete(id: string, leaseToken: string): Promise<void> {
     // Lease-guarded: if the lease expired while the handler ran, another worker may already be working
     // this device, and this one must not record the job as done. The update matching nothing is how it
     // finds out.
     await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
        WHERE id = ${id}::uuid AND locked_until > now()
-         AND (${leaseToken ?? null}::uuid IS NULL OR EXISTS (
+         AND EXISTS (
            SELECT 1 FROM outbox_device_leases l, outbox_events e
-            WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken ?? null}::uuid))`;
+            WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken}::uuid)`;
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases l SET locked_until = now()
         FROM outbox_events e
-       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id
-         AND (${leaseToken ?? null}::uuid IS NULL OR l.token = ${leaseToken ?? null}::uuid)`;
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken}::uuid`;
   }
 
   /**
@@ -115,20 +131,18 @@ export class PrismaOutboxStore implements OutboxStore {
    * statements per job buys. The lease guard is the same as `complete` - a job whose lease expired is
    * not marked done by the worker that lost it.
    */
-  async completeMany(ids: string[], deviceId: string, leaseToken?: string): Promise<number> {
+  async completeMany(ids: string[], deviceId: string, leaseToken: string): Promise<number> {
     if (ids.length === 0) return 0;
     // Ownership is the token, not the clock: a worker whose lease expired and was taken by another
     // still has a future `locked_until` on the row, because the new holder wrote it.
     const done = await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
        WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL AND locked_until > now()
-         AND (${leaseToken ?? null}::uuid IS NULL OR EXISTS (
-           SELECT 1 FROM outbox_device_leases l
-            WHERE l.device_id = ${deviceId}::uuid AND l.token = ${leaseToken ?? null}::uuid))`;
+         AND EXISTS (SELECT 1 FROM outbox_device_leases l
+                      WHERE l.device_id = ${deviceId}::uuid AND l.token = ${leaseToken}::uuid)`;
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases SET locked_until = now()
-       WHERE device_id = ${deviceId}::uuid
-         AND (${leaseToken ?? null}::uuid IS NULL OR token = ${leaseToken ?? null}::uuid)`;
+       WHERE device_id = ${deviceId}::uuid AND token = ${leaseToken}::uuid`;
     return Number(done);
   }
 
@@ -136,27 +150,29 @@ export class PrismaOutboxStore implements OutboxStore {
    * Postpone work that has nothing to act on yet - a device not linked to a vehicle - without counting
    * an attempt. It stays pending, so the link arriving later still runs it, in order.
    */
-  async defer(ids: string[], deviceId: string, availableAt: Date, leaseToken?: string): Promise<void> {
+  async defer(ids: string[], deviceId: string, availableAt: Date, leaseToken: string): Promise<void> {
     if (ids.length === 0) return;
     await this.prisma.$executeRaw`
-      UPDATE outbox_events SET available_at = ${availableAt}, locked_until = NULL
-       WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL`;
+      UPDATE outbox_events SET available_at = ${availableAt}, deferred_until_link = true, locked_until = NULL
+       WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL
+         AND EXISTS (SELECT 1 FROM outbox_device_leases l
+                      WHERE l.device_id = ${deviceId}::uuid AND l.token = ${leaseToken}::uuid)`;
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases SET locked_until = now()
-       WHERE device_id = ${deviceId}::uuid
-         AND (${leaseToken ?? null}::uuid IS NULL OR token = ${leaseToken ?? null}::uuid)`;
+       WHERE device_id = ${deviceId}::uuid AND token = ${leaseToken}::uuid`;
   }
 
-  async retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void> {
+  async retry(id: string, error: string, availableAt: Date, leaseToken: string): Promise<void> {
     await this.prisma.$executeRaw`
       UPDATE outbox_events
-         SET available_at = ${availableAt}, locked_until = NULL, last_error = ${error}
-       WHERE id = ${id}::uuid`;
+         SET available_at = ${availableAt}, deferred_until_link = false, locked_until = NULL, last_error = ${error}
+       WHERE id = ${id}::uuid
+         AND EXISTS (SELECT 1 FROM outbox_device_leases l
+                      WHERE l.device_id = outbox_events.device_id AND l.token = ${leaseToken}::uuid)`;
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases l SET locked_until = now()
         FROM outbox_events e
-       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id
-         AND (${leaseToken ?? null}::uuid IS NULL OR l.token = ${leaseToken ?? null}::uuid)`;
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken}::uuid`;
   }
 
   /**

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   vehicle_id    uuid,
   kind          text NOT NULL,
   kind_rank     integer NOT NULL DEFAULT 0,
+  deferred_until_link boolean NOT NULL DEFAULT false,
   payload       jsonb NOT NULL,
   dedupe_key    text NOT NULL,
   attempts      integer NOT NULL DEFAULT 0,

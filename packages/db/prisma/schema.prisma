@@ -181,6 +181,9 @@ model OutboxEvent {
   /// position share a timestamp, so without this the claim could run the announce before the state it
   /// announces - `id` is a random uuid and orders nothing.
   kindRank     Int      @default(0) @map("kind_rank")
+  /// True while the job is waiting for its device to be linked to a vehicle. A different wait from a
+  /// retry after an error: the link releases this one, the clock releases that one.
+  deferredUntilLink Boolean @default(false) @map("deferred_until_link")
   payload      Json
   dedupeKey    String    @map("dedupe_key")
   /// How many times handling has been tried, so the delay can grow.

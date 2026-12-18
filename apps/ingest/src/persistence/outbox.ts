@@ -37,8 +37,8 @@ export interface OutboxEvent {
   attempts: number;
   /** When it may be claimed again. */
   availableAt: Date;
-  /** The lease the claim took for this device; a settle must present it. */
-  leaseToken?: string;
+  /** The lease the claim took for this device; every settle must present it. */
+  leaseToken: string;
 }
 
 export interface OutboxStore {
@@ -48,13 +48,13 @@ export interface OutboxStore {
    */
   claim(limit: number): Promise<OutboxEvent[]>;
   /** Mark one event done. Not called for an event that failed. */
-  complete(id: string, leaseToken?: string): Promise<void>;
+  complete(id: string, leaseToken: string): Promise<void>;
   /** Settle a device's finished jobs together, when the store can do it in one statement. */
-  completeMany?(ids: string[], deviceId: string, leaseToken?: string): Promise<number>;
+  completeMany?(ids: string[], deviceId: string, leaseToken: string): Promise<number>;
   /** Schedule another attempt, with the reason kept for the operator. */
-  retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void>;
+  retry(id: string, error: string, availableAt: Date, leaseToken: string): Promise<void>;
   /** Postpone work that cannot run yet, without counting it as a failed attempt. */
-  defer?(ids: string[], deviceId: string, availableAt: Date, leaseToken?: string): Promise<void>;
+  defer?(ids: string[], deviceId: string, availableAt: Date, leaseToken: string): Promise<void>;
 }
 
 /** The delay before the next attempt: 5 s, 30 s, 5 min, 30 min, then an hour. */
@@ -123,9 +123,9 @@ export class OutboxWorker {
       // claimable, which is the whole point of the marker being written after the work.
       try {
         if (this.store.completeMany) {
-          processed += await this.store.completeMany(ids, device, token);
+          processed += await this.store.completeMany(ids, device, token ?? '');
         } else {
-          for (const id of ids) await this.store.complete(id);
+          for (const id of ids) await this.store.complete(id, token ?? '');
           processed += ids.length;
         }
       } catch {
@@ -144,7 +144,7 @@ export class OutboxWorker {
           await this.groupedHandler(group);
           if (this.store.completeMany) processed += await this.store.completeMany(group.map((e) => e.id), group[0].deviceId, group[0].leaseToken);
           else {
-            for (const e of group) await this.store.complete(e.id);
+            for (const e of group) await this.store.complete(e.id, e.leaseToken);
             processed += group.length;
           }
         } catch (err) {
