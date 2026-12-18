@@ -16,6 +16,7 @@ import {
 import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
+import { withStoreRetry } from './store-retry';
 
 /** A record on its way to storage. */
 export interface IngestRecord extends NormalizedPosition {
@@ -136,7 +137,11 @@ export class PositionWriter {
     // rows another writer stored first. The last one used to run after the commit, which left a window:
     // a crash between the two left a row holding no sensors, with nothing to notice it. It is now part
     // of the same transaction, so either the row and its sensors commit together or neither does.
-    const outcome = await this.prisma.$transaction(async (tx) => {
+    // A transaction that cannot start is a temporary condition, not a verdict on the record: the lab
+    // round of 2026-12-18 lost 719 of 2,400 frames to exactly this error, each one refused with a 503
+    // and never sent again. `maxWait` says how long a batch may queue for a connection, and the retry
+    // covers the case where even that was not enough - bounded, so a saturated pool still answers.
+    const outcome = await withStoreRetry(() => this.prisma.$transaction(async (tx) => {
       const results: unknown[] = [];
       for (const statement of statements) results.push(await statement(tx));
       // Every record of the batch is merged into its row by an upsert in this same transaction. For a
@@ -149,7 +154,7 @@ export class PositionWriter {
       // the number of records that were sent.
       const receipts = receiptIndex >= 0 ? ((results[receiptIndex] as { count?: number }).count ?? 0) : 0;
       return { inserted: (results[0] as { count: number }).count, receipts };
-    }, { timeout: 30000 });
+    }, { timeout: 30000, maxWait: 10_000 }));
     return outcome;
   }
 

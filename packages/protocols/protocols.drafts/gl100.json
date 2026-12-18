@@ -1,0 +1,24 @@
+{
+  "id": "gl100",
+  "name": "",
+  "manufacturer": "",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5003,
+  "public": false,
+  "lifecycle": "catalogued",
+  "_todo": [
+    "name: the display name a person recognises",
+    "manufacturer: not in the Traccar source",
+    "models: the models we intend to support",
+    "identifierType: the catalog says nothing about how a device names itself, so this has to be decided and proven against a decoded record"
+  ],
+  "_catalog": {
+    "port": 5003,
+    "transports": [
+      "tcp",
+      "udp"
+    ],
+    "commands": []
+  }
+}

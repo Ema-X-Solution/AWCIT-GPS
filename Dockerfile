@@ -12,7 +12,12 @@ COPY apps/web/package.json apps/web/
 RUN npm ci
 COPY . .
 ARG API_URL=http://api:4000
+# The lab image raises the protocols it is about to exercise from catalogued to enabled, and only
+# inside this image: `catalogued` cannot take a device, and `tested` would be a claim the lab has not
+# produced yet. Empty by default, so a production build is untouched.
+ARG LAB_ENABLE_PROTOCOLS=""
 ENV API_URL=$API_URL NEXT_TELEMETRY_DISABLED=1
+RUN if [ -n "$LAB_ENABLE_PROTOCOLS" ]; then node scripts/protocols/lab-manifests.mjs --enable "$LAB_ENABLE_PROTOCOLS"; fi
 RUN npm run build && npm run build -w @awcit/web
 
 FROM node:24-bookworm-slim

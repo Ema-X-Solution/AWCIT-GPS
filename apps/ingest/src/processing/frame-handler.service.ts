@@ -6,7 +6,7 @@ import { PositionWriter } from '../persistence/position-writer.service';
 import { VehicleProcessor } from './vehicle-processor.service';
 import { RawPackets } from '../persistence/raw-packet.service';
 import { VehicleState } from '../persistence/vehicle-state.service';
-import { sanitizeRecords } from './record-guard';
+import { sanitizeRecords, futureTimeRejections } from './record-guard';
 import { routeAllows, routeEnforcementEnabled } from '../forward/routing';
 import { ProtocolStatus } from '../persistence/protocol-status.service';
 
@@ -92,6 +92,14 @@ export class FrameHandler {
           await this.raw.store(imei, frame.rawHex);
           const { kept, dropped } = sanitizeRecords(frame.records);
           if (dropped > 0) this.log.warn(`Dropped ${dropped} record(s) outside the allowed time or position range from ${imei}`);
+          // The refusal leaves no row behind, so the device's own clock being ahead is written down
+          // here or nowhere. Best effort on purpose: a packet that is otherwise fine must still be
+          // stored and acked when this one statement fails.
+          if (futureTimeRejections(frame.records) > 0) {
+            await this.devices.markFutureRejected(fresh.id).catch((e: Error) =>
+              this.log.warn(`Could not record a future-time rejection for ${imei}: ${e.message}`),
+            );
+          }
           // Nothing usable left: ack so the device drops its buffer instead of resending the same junk.
           if (kept.length === 0) return { reply: frame.ack() };
           await this.writer.save(fresh, kept);

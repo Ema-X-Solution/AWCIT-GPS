@@ -18,11 +18,14 @@ x-app: &app
     DATABASE_URL: postgresql://awcit:lab-only-password@db:5432/awcit
     JWT_SECRET: lab-only-jwt-secret-not-used-anywhere-else
     # Readiness measures the address that answers inside this network: the real gateway for a protocol
-    # Traccar decodes, our own ingest for the one we decode.
-    DEVICE_PROBE_HOSTS: teltonika=ingest,gt06=traccar,gl200=traccar
-    # What this deployment publishes. The lab maps the device ports on loopback only, and the list is
-    # what readiness reads: a protocol whose port is not here cannot be activated.
-    DEVICE_PUBLISHED_PORTS: "5027,5023,5004"
+    # Traccar decodes, our own ingest for the one we decode. Generated from the manifests this
+    # repository ships - the list `scripts/protocols/generate-manifests.mjs` prints - so a batch adds
+    # its protocols by regenerating rather than by editing this file.
+    DEVICE_PROBE_HOSTS: gps103=traccar,tk103=traccar,gl100=traccar,gl200=traccar,t55=traccar,xexun=traccar,totem=traccar,enfora=traccar,meiligao=traccar,gt06=traccar,teltonika=ingest
+    # What this deployment publishes. Every device port the lab knows is here, and each one is mapped on
+    # loopback only, so a protocol whose port is not published cannot be activated while nothing is
+    # reachable from outside this machine.
+    DEVICE_PUBLISHED_PORTS: "5001,5002,5003,5004,5005,5006,5007,5008,5009,5023,5027"
     DEVICE_ENDPOINT_HOST: ""
     # Traccar credentials for the ingest replay reader: the lab's own gateway, not production's.
     TRACCAR_URL: http://traccar:8082
@@ -130,14 +133,36 @@ services:
   # Traccar's behaviour has to be the deployment's shape, not the default one.
   traccar:
     image: traccar/traccar:6.18.1
-    restart: "no"
+    # on-failure, not "no": a lab gateway that dies must come back and show itself doing it, or the
+    # outage reads as a protocol that stopped decoding.
+    restart: on-failure
     volumes:
       - ./traccar.gl200.xml:/opt/traccar/conf/traccar.xml:ro
-    ports: ["127.0.0.1:25004:5004", "127.0.0.1:28082:8082"]
+    # Every gateway port on loopback, each on a host number of its own so nothing collides with the
+    # production stack: the device ports themselves are 5001-5009/5023, the host numbers are 2500x.
+    ports:
+      - "127.0.0.1:25001:5001"
+      - "127.0.0.1:25002:5002"
+      - "127.0.0.1:25003:5003"
+      - "127.0.0.1:25004:5004"
+      - "127.0.0.1:25005:5005"
+      - "127.0.0.1:25006:5006"
+      - "127.0.0.1:25007:5007"
+      - "127.0.0.1:25008:5008"
+      - "127.0.0.1:25009:5009"
+      - "127.0.0.1:28082:8082"
     environment:
       TZ: UTC
-      JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m
-    mem_limit: 400m
+      # Production's own JVM flags and cap, so the load test answers "does the production setting
+      # hold", not "does a bigger one hold". Measured before any larger value is tried.
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m -Duser.timezone=UTC
+    # 400m was measured too small: a 200-device run killed the gateway at 2026-12-17T05:18:24Z with
+    # exit 137 and OOMKilled=true, and with no restart policy it then stayed down - which upstream
+    # looks exactly like a DNS or network fault. 1g and a restart policy make a memory fault a visible
+    # restart instead of a silent outage. Production runs 640m with restart: unless-stopped; this lab
+    # value is the headroom the load test needs, not a proposal for production.
+    mem_limit: 640m
+    mem_reservation: 256m
     depends_on: { traccar-db: { condition: service_healthy } }
     networks: [lab]
 

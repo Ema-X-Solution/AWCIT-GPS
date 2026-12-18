@@ -19,9 +19,37 @@ import { ForwardRecord } from './traccar-payload';
  */
 export type RecordOrigin = 'live' | 'replay';
 
+/** How many batches the percentiles are computed over. */
+const TIMING_SAMPLE_LIMIT = 2000;
+
+const percentile = (values: number[], p: number): number => {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+};
+
+export interface ForwardTimings {
+  /** Resolving the identifier to a device row. */
+  lookupMs: number;
+  /** Writing the positions and their receipts. */
+  storeMs: number;
+  /** The vehicle update, the rules and the alerts that follow a stored record. */
+  publishMs: number;
+  /** The whole call, as the listener sees it. */
+  totalMs: number;
+}
+
 export interface ForwardOutcome {
   /** Records the caller handed over. */
   received: number;
+  /**
+   * Where the batch's time went. The listener answers only after this resolves, so without a
+   * breakdown a slow forward says "the receiver is slow" and names no stage: device lookup,
+   * persistence, and the publish that runs the vehicle update, rules and alerts are three different
+   * costs with three different fixes.
+   */
+  timings?: ForwardTimings;
   /** New rows in `positions`. */
   stored: number;
   /** Records the database already had: same content, same device and time, or same Traccar id. */
@@ -82,6 +110,9 @@ export class ForwardIngest {
    * tell a duplicate from a loss, and an operator can read them to see whether the forwarder is
    * delivering at all. Counters only: no ids, no coordinates, nothing that identifies a vehicle.
    */
+  /** Bounded sample of stage durations, so a percentile never grows the heap without limit. */
+  private readonly timingSamples: ForwardTimings[] = [];
+
   private readonly totals = {
     batches: 0,
     received: 0,
@@ -116,6 +147,10 @@ export class ForwardIngest {
     };
     this.totals.batches++;
     this.totals.received += records.length;
+    const startedAt = performance.now();
+    let lookupMs = 0;
+    let storeMs = 0;
+    let publishMs = 0;
 
     const byIdentifier = new Map<string, ForwardRecord[]>();
     for (const record of records) {
@@ -128,7 +163,9 @@ export class ForwardIngest {
       // Matched against every identifier the device answers to, not against the IMEI column alone:
       // a gateway tracker may be registered under a serial, and a corrected identifier must still
       // find the row it belongs to.
+      const lookupStarted = performance.now();
       const device = await this.devices.findByIdentifier(identifier);
+      lookupMs += performance.now() - lookupStarted;
       if (!device) {
         // Never retried: a device has to be registered in our own database before its data counts.
         outcome.rejected.push({ identifier, reason: 'unregistered', records: group.length });
@@ -255,7 +292,9 @@ export class ForwardIngest {
       }
 
       const kept = sane.map((r) => r.position);
+      const storeStarted = performance.now();
       const stored = await this.store(device, sane, origin);
+      storeMs += performance.now() - storeStarted;
       outcome.stored += stored.inserted;
       outcome.duplicate += stored.duplicate;
       outcome.receipts += stored.receipts;
@@ -264,10 +303,22 @@ export class ForwardIngest {
       this.totals.receipts += stored.receipts;
       // A record we already had must not run the rules again: a forwarder retry or a replay would
       // otherwise raise a second trip or a second overspeed alert for the same movement.
-      if (stored.inserted > 0) await this.publish(device, kept);
+      if (stored.inserted > 0) {
+        const publishStarted = performance.now();
+        await this.publish(device, kept);
+        publishMs += performance.now() - publishStarted;
+      }
     }
 
     this.totals.rejected += outcome.rejected.reduce((sum, r) => sum + r.records, 0);
+    outcome.timings = {
+      lookupMs: Math.round(lookupMs),
+      storeMs: Math.round(storeMs),
+      publishMs: Math.round(publishMs),
+      totalMs: Math.round(performance.now() - startedAt),
+    };
+    this.timingSamples.push(outcome.timings);
+    if (this.timingSamples.length > TIMING_SAMPLE_LIMIT) this.timingSamples.shift();
     return outcome;
   }
 
@@ -282,8 +333,29 @@ export class ForwardIngest {
     receipts: number;
     protocolMismatch: number;
     protocolUnknown: number;
+    /** Forward requests, which is what Traccar retries: one record can arrive several times. */
+    requests: number;
+    /** Positions actually written. Requests above this number are retries of records we already had. */
+    uniquePositions: number;
+    timings: {
+      lookupMsP50: number; lookupMsP95: number;
+      storeMsP50: number; storeMsP95: number;
+      publishMsP50: number; publishMsP95: number;
+    };
   } {
-    return { ...this.totals };
+    const lookup = this.timingSamples.map((t) => t.lookupMs);
+    const store = this.timingSamples.map((t) => t.storeMs);
+    const publish = this.timingSamples.map((t) => t.publishMs);
+    return {
+      ...this.totals,
+      requests: this.totals.batches,
+      uniquePositions: this.totals.stored,
+      timings: {
+        lookupMsP50: percentile(lookup, 50), lookupMsP95: percentile(lookup, 95),
+        storeMsP50: percentile(store, 50), storeMsP95: percentile(store, 95),
+        publishMsP50: percentile(publish, 50), publishMsP95: percentile(publish, 95),
+      },
+    };
   }
 
   /** Keeps the forwarder's identity keys on the records that survive the sanity check. */

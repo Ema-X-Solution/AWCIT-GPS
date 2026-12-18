@@ -1,0 +1,12 @@
+{
+  "id": "meiligao",
+  "name": "Meiligao",
+  "manufacturer": "Meiligao",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5009,
+  "public": false,
+  "identifierType": "serial",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes Meiligao on 5009 (catalog: tcp+udp, binary frames). Identity: the frame's device id, which the decoder registers together with its Luhn checksum - `getDeviceSession(channel, remoteAddress, id, id + Checksum.luhn(Long.parseLong(id)))` (MeiligaoProtocolDecoder.java:180) - so the id is a short numeric serial, not an IMEI. Catalogued, not enabled."
+}

@@ -132,8 +132,16 @@ run('protocol activation', () => {
     const rows = await list();
     const ids = rows.map((r) => r.id).sort();
     // A catalogued protocol is listed too: the screen shows what exists, and says why it cannot be
-    // switched on (its port is not published by this deployment).
-    expect(ids).toEqual(['gl200', 'gt06', 'teltonika']);
+    // switched on (its port is not published by this deployment). The eight of the batch are here
+    // from the moment their manifests exist, all catalogued and none of them reachable.
+    expect(ids).toEqual([
+      'enfora', 'gl100', 'gl200', 'gps103', 'gt06', 'meiligao', 't55', 'teltonika', 'tk103', 'totem', 'xexun',
+    ]);
+    for (const id of ['enfora', 'gl100', 'gps103', 'meiligao', 't55', 'tk103', 'totem', 'xexun']) {
+      const row = rows.find((r) => r.id === id) as { lifecycle: string; receivable: boolean; canActivate: boolean };
+      expect({ id, lifecycle: row.lifecycle, receivable: row.receivable, canActivate: row.canActivate })
+        .toEqual({ id, lifecycle: 'catalogued', receivable: false, canActivate: false });
+    }
     const gl200 = rows.find((r) => r.id === 'gl200') as {
       readiness: { published: boolean };
       canActivate: boolean;

@@ -1,0 +1,12 @@
+{
+  "id": "totem",
+  "name": "Totem trackers",
+  "manufacturer": "Totem",
+  "decoder": "traccar",
+  "route": "gateway",
+  "listenerPort": 5007,
+  "public": false,
+  "identifierType": "imei",
+  "lifecycle": "catalogued",
+  "notes": "Traccar 6.18.1 decodes Totem on 5007 (catalog: tcp only). Identity: the id that follows the length and message type inside `$$...` (for example `$$0494E2123456789012345|...`), a 15-digit IMEI the decoder registers the session with (TotemProtocolDecoder.java:260). Catalogued, not enabled."
+}

@@ -1,8 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
+import { Actor } from '../common/vehicle-scope';
 import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
+import { ListDevicesQuery } from './devices.query';
 import { DevicesService } from './devices.service';
 import { CapacityService } from './capacity.service';
+
+type Authed = { user: Actor };
 
 @AdminOnly()
 @Controller('devices')
@@ -12,8 +16,16 @@ export class DevicesController {
     private readonly capacity: CapacityService,
   ) {}
 
-  @Get() list() {
-    return this.service.list();
+  /**
+   * The devices the caller asks for, and only the ones its account may see.
+   *
+   * The query string is the request: an IMEI or a vehicle narrows it, and a page bounds it. Without
+   * either, the answer is still the account's own devices - never the fleet, and never another
+   * account's rows. The scope itself is the service's to work out; a controller does no database work.
+   */
+  @Get()
+  list(@Req() req: Authed, @Query() query: ListDevicesQuery) {
+    return this.service.list(query, req.user);
   }
 
   @Post() create(@Body() dto: CreateDeviceDto) {
