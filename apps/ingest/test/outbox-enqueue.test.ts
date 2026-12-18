@@ -88,6 +88,31 @@ describe('the work a batch creates', () => {
     expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
   });
 
+  it('keys every position of a batch by its own time, so several positions in one transaction stay distinct', async () => {
+    // A batch can carry several positions of one device with different timestamps. A key built from the
+    // batch, or from the first position, would collapse them into one job and lose the rest.
+    //
+    // The key belongs to the position and the three kinds of one position share it, because the outbox
+    // dedupes on (device, kind, key): that is what makes a replay of the same position insert its three
+    // rows once. Distinctness therefore has to be asserted per kind. An earlier version of this test
+    // expected nine distinct keys and failed on correct code - three positions produce three keys,
+    // each repeated once per kind.
+    const h = harness();
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [
+      record('2026-12-18T07:00:00Z'),
+      record('2026-12-18T07:00:10Z'),
+      record('2026-12-18T07:00:20Z'),
+    ], 'live');
+    expect(h.enqueued).toHaveLength(9);
+    expect(new Set(h.enqueued.map((e) => `${e.kind}:${e.dedupeKey}`)).size).toBe(9);
+    expect(new Set(h.enqueued.map((e) => e.dedupeKey)).size).toBe(3);
+    for (const time of ['2026-12-18T07:00:00.000Z', '2026-12-18T07:00:10.000Z', '2026-12-18T07:00:20.000Z']) {
+      expect(h.enqueued.filter((e) => e.dedupeKey.startsWith(`${time}:`)).map((e) => e.kind))
+        .toEqual(['state', 'notify', 'rules']);
+    }
+  });
+
   it('writes no work when the batch inserted nothing, so a duplicate does not re-announce a position', async () => {
     const h = harness();
     h.tx.position.createMany = async () => ({ count: 0 });
