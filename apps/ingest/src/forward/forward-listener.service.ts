@@ -75,7 +75,13 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
         this.reply(res, 401, { error: 'unauthorised' });
         return;
       }
-      this.reply(res, 200, { ...this.ingest.metrics(), uptimeSeconds: Math.round(process.uptime()) });
+      this.reply(res, 200, {
+        ...this.ingest.metrics(),
+        // Phase B: how many records are waiting for a commit, and how long they waited. Queue lag is a
+        // number here rather than something inferred from the drain afterwards.
+        queue: this.ingest.queueStats(),
+        uptimeSeconds: Math.round(process.uptime()),
+      });
       return;
     }
     if (req.method !== 'POST' || (!url.startsWith('/ingest/forward') && !url.startsWith('/ingest/replay'))) {
