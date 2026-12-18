@@ -116,6 +116,9 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
       stored: outcome.stored,
       duplicate: outcome.duplicate,
       rejected: outcome.rejected.reduce((sum, r) => sum + r.records, 0) + rejected.length,
+      // The caller waited for exactly this: the stages behind the number it just got, so a slow
+      // forward can be attributed without turning on debug logging on a live server.
+      timings: outcome.timings,
     });
   }
 
