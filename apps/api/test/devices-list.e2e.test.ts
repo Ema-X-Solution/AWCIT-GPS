@@ -1,8 +1,11 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, NotFoundException, ValidationPipe } from '@nestjs/common';
+import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { ListDevicesQuery } from '../src/devices/devices.query';
+import { DevicesService } from '../src/devices/devices.service';
 
 /**
  * GET /devices: what a caller asks for, and what a caller is allowed to see.
@@ -21,6 +24,7 @@ run('GET /devices', () => {
   let app: INestApplication;
   let admin: string;
   let viewer: string;
+  let viewerId = '';
   let vehicleA = '';
   let vehicleB = '';
   let vehicleC = '';
@@ -37,6 +41,7 @@ run('GET /devices', () => {
 
     await prisma.user.create({ data: { email: 'list-admin@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' } });
     const viewerUser = await prisma.user.create({ data: { email: 'list-viewer@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'viewer' } });
+    viewerId = viewerUser.id;
 
     // A vehicle carries one device (devices_one_per_vehicle_idx), so the fixtures are one vehicle each.
     const [a, b, c, d] = await Promise.all([
@@ -64,6 +69,9 @@ run('GET /devices', () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    // The realtime gateway needs a websocket driver, and its absence ends the process rather than
+    // failing a test: the same bootstrap the other api suites use.
+    app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
     admin = (await login('list-admin@awcit.test')).body.token;
     viewer = (await login('list-viewer@awcit.test')).body.token;
@@ -89,21 +97,41 @@ run('GET /devices', () => {
     expect(r.body.map((d: { imei: string }) => d.imei)).toEqual(['LIST-0001']);
   });
 
-  test('an account sees its own devices and no one else\'s', async () => {
-    const r = await request(app.getHttpServer()).get('/devices').set(auth(viewer)).expect(200);
-    expect(r.body.map((d: { imei: string }) => d.imei).sort()).toEqual(['LIST-0001', 'LIST-0002', 'LIST-0003']);
-    // And asking for another account's vehicle is a 404, not an empty list that confirms it exists.
-    await request(app.getHttpServer()).get(`/devices?vehicleId=${vehicleD}`).set(auth(viewer)).expect(404);
+  test('a non-admin cannot reach the route at all', async () => {
+    // The whole controller is @AdminOnly(): the devices screen is an admin's. Opening it is a product
+    // decision nobody has made, so the route keeps refusing everyone else - and the account scope
+    // below is what would bound a non-admin if it were ever opened.
+    const r = await request(app.getHttpServer()).get('/devices').set(auth(viewer));
+    expect(r.status).toBe(403);
+  });
+
+  test('the service scopes a non-admin account to its own vehicles, and refuses another account\'s vehicle', async () => {
+    // Asserted at the service, against the real database: the route cannot be reached by a non-admin,
+    // so this is where the scope has to be proven.
+    const service = app.get(DevicesService);
+    const rows = (await service.list(new ListDevicesQuery(), { sub: viewerId, role: 'viewer' })) as Array<{ imei: string }>;
+    expect(rows.map((d: { imei: string }) => d.imei).sort()).toEqual(['LIST-0001', 'LIST-0002', 'LIST-0003']);
+    const forOther = new ListDevicesQuery();
+    forOther.vehicleId = vehicleD;
+    await expect(service.list(forOther, { sub: viewerId, role: 'viewer' })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   test('pages, and says how many there are', async () => {
-    // The viewer's account holds exactly three devices, so the total is a number this file controls.
-    const first = await request(app.getHttpServer()).get('/devices?limit=2&offset=0').set(auth(viewer)).expect(200);
-    expect(first.body.total).toBe(3);
-    expect(first.body.rows).toHaveLength(2);
-    const second = await request(app.getHttpServer()).get('/devices?limit=2&offset=2').set(auth(viewer)).expect(200);
-    expect(second.body.rows).toHaveLength(1);
-    const ids = [...first.body.rows, ...second.body.rows].map((d: { id: string }) => d.id);
+    // Scoped to the viewer's account, which holds exactly three devices: a total this file controls.
+    const service = app.get(DevicesService);
+    const actor = { sub: viewerId, role: 'viewer' };
+    const first = new ListDevicesQuery();
+    first.limit = 2;
+    first.offset = 0;
+    const page = (await service.list(first, actor)) as { rows: Array<{ id: string }>; total: number };
+    expect(page.total).toBe(3);
+    expect(page.rows).toHaveLength(2);
+    const second = new ListDevicesQuery();
+    second.limit = 2;
+    second.offset = 2;
+    const rest = (await service.list(second, actor)) as { rows: Array<{ id: string }> };
+    expect(rest.rows).toHaveLength(1);
+    const ids = [...page.rows, ...rest.rows].map((d: { id: string }) => d.id);
     expect(new Set(ids).size).toBe(3);
   });
 
