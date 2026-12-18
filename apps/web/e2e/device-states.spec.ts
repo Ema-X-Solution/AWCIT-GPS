@@ -10,7 +10,6 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
  * connected and not moving has to be told whether the problem is the antenna or the device's clock.
  */
 const HOUR = 60 * 60_000;
-const now = () => new Date().toISOString();
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 /** One device per state, from the facts the api returns - not from anything the screen invents. */
@@ -56,6 +55,15 @@ async function stubApi(page: Page, capacity: unknown = CAPACITY): Promise<void> 
   await page.routeWebSocket(/\/ws/, (ws: WebSocketRoute) => { void ws; });
   await page.goto('/devices');
 }
+
+test.beforeEach(async ({ context, baseURL }) => {
+  // The session markers are readable cookies by design (the token itself is HttpOnly), so the test
+  // stands where a signed-in admin stands without a login round trip.
+  await context.addCookies([
+    { name: 'awcit_signed_in', value: '1', url: baseURL! },
+    { name: 'awcit_role', value: 'admin', url: baseURL! },
+  ]);
+});
 
 test.describe('the device states on the devices screen', () => {
   test('draws the state each device is actually in', async ({ page }) => {
