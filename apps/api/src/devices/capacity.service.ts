@@ -17,12 +17,15 @@ export class CapacityService {
   async read(): Promise<CapacityReading> {
     // Only the devices Traccar knows count against its allowance. Direct-protocol devices never reach
     // the account, and counting them made the screen read fuller than the account was.
-    const [gateway, direct, unlinked] = await Promise.all([
-      this.prisma.device.count({ where: { route: 'gateway' } }),
+    // What counts is what the Traccar account actually holds: a device that exists there. A device
+    // registered with us but never created in Traccar consumes nothing, and one Traccar holds that we
+    // never registered still counts against the account - which is why this reads the binding rather
+    // than the route or our own row count.
+    const [used, direct, unlinked] = await Promise.all([
+      this.prisma.device.count({ where: { traccarDeviceId: { not: null } } }),
       this.prisma.device.count({ where: { route: 'direct' } }),
       this.prisma.device.count({ where: { vehicleId: null } }),
     ]);
-    const used = gateway;
     const limit = await readTraccarDeviceLimit(
       { url: apiConfig.traccarUrl, token: apiConfig.traccarToken, accountId: apiConfig.traccarAccountId },
       fetch,
