@@ -88,6 +88,25 @@ describe('the work a batch creates', () => {
     expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
   });
 
+  it('keys every position of a batch by its own time, so several positions in one transaction stay distinct', async () => {
+    // A batch can carry several positions of one device with different timestamps. A key built from the
+    // batch, or from the first position, would collapse them into one job and lose the rest.
+    const h = harness();
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [
+      record('2026-12-18T07:00:00Z'),
+      record('2026-12-18T07:00:10Z'),
+      record('2026-12-18T07:00:20Z'),
+    ], 'live');
+    const keys = h.enqueued.map((e) => e.dedupeKey);
+    expect(h.enqueued).toHaveLength(9);
+    expect(new Set(keys).size).toBe(9);
+    expect(keys.some((k) => k.startsWith('2026-12-18T07:00:00.000Z:'))).toBe(true);
+    expect(keys.some((k) => k.startsWith('2026-12-18T07:00:10.000Z:'))).toBe(true);
+    expect(keys.some((k) => k.startsWith('2026-12-18T07:00:20.000Z:'))).toBe(true);
+    expect(h.enqueued.filter((e) => e.kind === 'state')).toHaveLength(3);
+  });
+
   it('writes no work when the batch inserted nothing, so a duplicate does not re-announce a position', async () => {
     const h = harness();
     h.tx.position.createMany = async () => ({ count: 0 });
