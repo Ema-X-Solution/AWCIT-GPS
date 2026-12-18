@@ -45,6 +45,16 @@ export class PrismaOutboxStore implements OutboxStore {
                 AND held.locked_until > now()
                 AND held.id <> e.id
            )
+           -- And nothing overtakes an earlier event of the same device: while an older unprocessed row
+           -- exists - including one waiting to be retried after a failure - only that row is a
+           -- candidate. Ordering per device is the whole point; a retry that let later work through
+           -- would apply a position's effects before the one before it.
+           AND NOT EXISTS (
+             SELECT 1 FROM outbox_events earlier
+              WHERE earlier.device_id = e.device_id
+                AND earlier.processed_at IS NULL
+                AND (earlier.created_at, earlier.id) < (e.created_at, e.id)
+           )
          ORDER BY e.device_id, e.created_at, e.id
          LIMIT ${limit}
          FOR UPDATE SKIP LOCKED
