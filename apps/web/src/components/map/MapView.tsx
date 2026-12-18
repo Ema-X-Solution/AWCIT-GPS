@@ -75,7 +75,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   const unit = useT().vehicle.kmh;
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { maxZoom: 19, zoomControl: false });
+    map.current = L.map(el.current, { maxZoom: 22, zoomControl: false });
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,

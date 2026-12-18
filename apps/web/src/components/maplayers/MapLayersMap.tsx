@@ -53,7 +53,7 @@ export default function MapLayersMap({ landmarks, roads, draftPin, draftLine, dr
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false });
+    const m = L.map(el.current, { zoomControl: false, maxZoom: 22 });
     m.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(m);
     // The panel changes the frame around the map without resizing the window.
