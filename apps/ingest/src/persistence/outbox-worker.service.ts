@@ -50,6 +50,11 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
    * One pass, never overlapping itself: a second pass starting while the first is still handling would
    * put a device's events in a race with each other, which is the ordering the outbox exists to keep.
    */
+  /** The queue's state, for `/metrics`: pending, the age of the oldest, and the last one processed. */
+  async health() {
+    return this.store.health();
+  }
+
   async drainOnce(): Promise<{ processed: number; failed: number }> {
     if (this.busy) return { processed: 0, failed: 0 };
     this.busy = true;

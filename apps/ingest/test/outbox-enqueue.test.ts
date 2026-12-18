@@ -24,11 +24,13 @@ const harness = () => {
   const tx = {
     position: { createMany: async () => { calls.push('position.createMany'); return { count: 1 }; } },
     traccarReceipt: { createMany: async () => ({ count: 0 }) },
-    // The real store writes the rows with one statement inside this transaction, so the fake records
-    // the statement rather than a model call: that is the guarantee being tested.
-    $executeRaw: async (_strings: TemplateStringsArray, ..._values: unknown[]) => {
-      calls.push('outbox.insert');
-      return 3;
+    // The position write also uses `$executeRaw` (the upsert-and-merge), so the fake has to tell the
+    // two statements apart by what they are, not by which method was called - otherwise the assertion
+    // counts the position statement as an outbox insert and proves nothing.
+    $executeRaw: async (strings: TemplateStringsArray, ..._values: unknown[]) => {
+      const sql = Array.isArray(strings) ? strings.join('?') : String(strings);
+      calls.push(sql.includes('outbox_events') ? 'outbox.insert' : 'position.upsert');
+      return 1;
     },
     $queryRaw: async () => [],
   };
@@ -61,7 +63,7 @@ describe('the work a batch creates', () => {
     const h = harness();
     const writer = new PositionWriter(h.prisma as never, h.outbox);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
-    expect(h.calls).toEqual(['begin', 'position.createMany', 'outbox.insert', 'commit']);
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'outbox.insert', 'commit']);
     expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
     expect(h.enqueued.every((e) => e.deviceId === '11111111-1111-1111-1111-111111111111')).toBe(true);
   });
@@ -70,7 +72,7 @@ describe('the work a batch creates', () => {
     const h = harness();
     const writer = new PositionWriter(h.prisma as never, h.outbox);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'replay');
-    expect(h.calls).toEqual(['begin', 'position.createMany', 'commit']);
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'commit']);
     expect(h.enqueued).toEqual([]);
   });
 
@@ -86,6 +88,6 @@ describe('the work a batch creates', () => {
     const h = harness();
     const writer = new PositionWriter(h.prisma as never);
     await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
-    expect(h.calls).toEqual(['begin', 'position.createMany', 'commit']);
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'position.upsert', 'commit']);
   });
 });

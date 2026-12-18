@@ -32,12 +32,20 @@ export class PrismaOutboxStore implements OutboxStore {
       available_at: Date;
     }>>`
       WITH due AS (
-        SELECT id
-          FROM outbox_events
-         WHERE processed_at IS NULL
-           AND available_at <= now()
-           AND (locked_until IS NULL OR locked_until < now())
-         ORDER BY device_id, created_at, id
+        SELECT e.id
+          FROM outbox_events e
+         WHERE e.processed_at IS NULL
+           AND e.available_at <= now()
+           AND (e.locked_until IS NULL OR e.locked_until < now())
+           -- One worker per device at a time: a row is skipped while another worker holds a row of
+           -- the same device, so two workers can never handle one device's work out of order.
+           AND NOT EXISTS (
+             SELECT 1 FROM outbox_events held
+              WHERE held.device_id = e.device_id
+                AND held.locked_until > now()
+                AND held.id <> e.id
+           )
+         ORDER BY e.device_id, e.created_at, e.id
          LIMIT ${limit}
          FOR UPDATE SKIP LOCKED
       )
@@ -69,6 +77,27 @@ export class PrismaOutboxStore implements OutboxStore {
       UPDATE outbox_events
          SET available_at = ${availableAt}, locked_until = NULL, last_error = ${error}
        WHERE id = ${id}::uuid`;
+  }
+
+  /**
+   * What the worker's health looks like from outside: how much is waiting, how old the oldest waiting
+   * item is, and when the last one was processed.
+   *
+   * Without this a stalled worker is invisible: the forward path keeps storing positions, the ack
+   * keeps going out, and the map simply stops moving with nothing to say why.
+   */
+  async health(): Promise<{ pending: number; oldestPendingAgeMs: number | null; lastProcessedAt: Date | null }> {
+    const rows = await this.prisma.$queryRaw<Array<{ pending: bigint; oldest_age_ms: number | null; last_processed_at: Date | null }>>`
+      SELECT count(*) FILTER (WHERE processed_at IS NULL) AS pending,
+             max(EXTRACT(MILLISECONDS FROM (now() - created_at))) FILTER (WHERE processed_at IS NULL) AS oldest_age_ms,
+             max(processed_at) AS last_processed_at
+        FROM outbox_events`;
+    const row = rows[0];
+    return {
+      pending: Number(row?.pending ?? 0),
+      oldestPendingAgeMs: row?.oldest_age_ms === null || row?.oldest_age_ms === undefined ? null : Math.round(Number(row.oldest_age_ms)),
+      lastProcessedAt: row?.last_processed_at ?? null,
+    };
   }
 
   /**

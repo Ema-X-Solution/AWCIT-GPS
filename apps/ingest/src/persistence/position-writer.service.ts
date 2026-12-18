@@ -193,7 +193,7 @@ export class PositionWriter {
         // the ack that follows the commit can never promise work that was not committed with it. Only
         // a live batch writes work: a replay of history must not announce an old position as a live
         // one, and re-running the rules over it would raise trips and alerts nobody was there for.
-        if (inserted > 0 && group.origin === 'live' && this.outbox) {
+        if (inserted > 0 && group.origin === 'live' && this.outbox && process.env.OUTBOX_ENABLED === '1') {
           const keys = group.fresh.map((p) => `${p.timestamp.toISOString()}:${p.fingerprint ?? ''}`);
           const payload = {
             keys,

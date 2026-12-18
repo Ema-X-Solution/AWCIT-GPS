@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 import { forwardConfig, ForwardConfig } from './forward.config';
 import { ForwardIngest } from './forward-ingest.service';
+import { OutboxWorkerService } from '../persistence/outbox-worker.service';
 import { ReplayService } from './replay.service';
 import { parseForwardBody } from './traccar-payload';
 
@@ -24,6 +25,9 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly ingest: ForwardIngest,
     private readonly replay: ReplayService,
+    // The outbox's health rides on the same endpoint as the forward metrics: a stalled worker has to be
+    // visible next to the traffic that keeps feeding it, or the map stops moving with nothing to say why.
+    private readonly outbox?: OutboxWorkerService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -80,6 +84,8 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
         // Phase B: how many records are waiting for a commit, and how long they waited. Queue lag is a
         // number here rather than something inferred from the drain afterwards.
         queue: this.ingest.queueStats(),
+        // Phase A: pending work, the age of the oldest item, and when the last one was processed.
+        outbox: this.outbox ? await this.outbox.health() : null,
         uptimeSeconds: Math.round(process.uptime()),
       });
       return;
