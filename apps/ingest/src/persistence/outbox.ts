@@ -26,6 +26,8 @@ export interface OutboxEvent {
   attempts: number;
   /** When it may be claimed again. */
   availableAt: Date;
+  /** The lease the claim took for this device; a settle must present it. */
+  leaseToken?: string;
 }
 
 export interface OutboxStore {
@@ -35,11 +37,11 @@ export interface OutboxStore {
    */
   claim(limit: number): Promise<OutboxEvent[]>;
   /** Mark one event done. Not called for an event that failed. */
-  complete(id: string): Promise<void>;
+  complete(id: string, leaseToken?: string): Promise<void>;
   /** Settle a device's finished jobs together, when the store can do it in one statement. */
-  completeMany?(ids: string[], deviceId: string): Promise<number>;
+  completeMany?(ids: string[], deviceId: string, leaseToken?: string): Promise<number>;
   /** Schedule another attempt, with the reason kept for the operator. */
-  retry(id: string, error: string, availableAt: Date): Promise<void>;
+  retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void>;
 }
 
 /** The delay before the next attempt: 5 s, 30 s, 5 min, 30 min, then an hour. */
@@ -94,6 +96,7 @@ export class OutboxWorker {
     // three per job. A failure still settles on its own, because it schedules a retry.
     let pendingIds: string[] = [];
     let pendingDevice: string | null = null;
+    let token: string | undefined;
     const flush = async () => {
       if (pendingDevice === null || pendingIds.length === 0) return;
       const ids = pendingIds;
@@ -101,7 +104,7 @@ export class OutboxWorker {
       pendingIds = [];
       pendingDevice = null;
       if (this.store.completeMany) {
-        processed += await this.store.completeMany(ids, device);
+        processed += await this.store.completeMany(ids, device, token);
       } else {
         for (const id of ids) await this.store.complete(id);
         processed += ids.length;
@@ -112,12 +115,12 @@ export class OutboxWorker {
       let i = 0;
       while (i < events.length) {
         let j = i + 1;
-        while (j < events.length && events[j].deviceId === events[i].deviceId && events[j].kind === events[i].kind) j += 1;
+        while (j < events.length && events[j].deviceId === events[i].deviceId) j += 1;
         const group = events.slice(i, j);
         i = j;
         try {
           await this.groupedHandler(group);
-          if (this.store.completeMany) processed += await this.store.completeMany(group.map((e) => e.id), group[0].deviceId);
+          if (this.store.completeMany) processed += await this.store.completeMany(group.map((e) => e.id), group[0].deviceId, group[0].leaseToken);
           else {
             for (const e of group) await this.store.complete(e.id);
             processed += group.length;
@@ -128,7 +131,7 @@ export class OutboxWorker {
           // Per-position retry survives the grouping: every job in a failed group is scheduled on its
           // own, so one bad position cannot hold back the others for more than one pass.
           for (const e of group) {
-            await this.store.retry(e.id, message, new Date(nextAttemptAt(e.attempts, now()))).catch(() => undefined);
+            await this.store.retry(e.id, message, new Date(nextAttemptAt(e.attempts, now())), e.leaseToken).catch(() => undefined);
           }
         }
       }
@@ -138,7 +141,7 @@ export class OutboxWorker {
       if (pendingDevice !== null && event.deviceId !== pendingDevice) await flush();
       try {
         await this.handler(event);
-        if (pendingDevice === null) pendingDevice = event.deviceId;
+        if (pendingDevice === null) { pendingDevice = event.deviceId; token = event.leaseToken; }
         pendingIds.push(event.id);
       } catch (err) {
         failed += 1;
@@ -147,7 +150,7 @@ export class OutboxWorker {
         // The retry is best effort: if the database is gone, the row keeps its old `available_at` and
         // is claimed again after the lock expires, which is the recovery path, not a lost event.
         await this.store
-          .retry(event.id, message, new Date(nextAttemptAt(event.attempts, now())))
+          .retry(event.id, message, new Date(nextAttemptAt(event.attempts, now())), event.leaseToken)
           .catch(() => undefined);
       }
     }

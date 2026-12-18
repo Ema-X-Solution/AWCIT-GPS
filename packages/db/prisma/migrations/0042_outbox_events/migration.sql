@@ -39,7 +39,11 @@ CREATE INDEX IF NOT EXISTS outbox_events_device_id_created_at_idx ON outbox_even
 -- is the lock the database enforces.
 CREATE TABLE IF NOT EXISTS outbox_device_leases (
   device_id    uuid PRIMARY KEY,
-  locked_until timestamptz(3) NOT NULL
+  locked_until timestamptz(3) NOT NULL,
+  -- Who holds it. A timestamp alone is not ownership: once another worker takes the device it writes a
+  -- new `locked_until`, and the first worker's `locked_until > now()` would then match the second
+  -- worker's lease. The token is written by the claim and required by every settle.
+  token        uuid NOT NULL DEFAULT gen_random_uuid()
 );
 
 -- The claim's own index: it walks a device's pending work in (kind_rank, created_at) order and the

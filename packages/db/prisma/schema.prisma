@@ -208,6 +208,7 @@ model OutboxEvent {
 model OutboxDeviceLease {
   deviceId    String   @id @map("device_id") @db.Uuid
   lockedUntil DateTime @map("locked_until") @db.Timestamptz(3)
+  token       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   @@map("outbox_device_leases")
 }

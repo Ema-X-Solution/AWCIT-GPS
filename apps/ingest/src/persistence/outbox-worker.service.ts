@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { NormalizedPosition } from '@awcit/core';
 import { PrismaOutboxStore } from './prisma-outbox.store';
+import { PrismaService } from './prisma.service';
 import { OutboxEvent, OutboxWorker } from './outbox';
 import { VehicleState } from './vehicle-state.service';
 import { Notifier } from './notifier.service';
@@ -29,6 +30,7 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
     private readonly state: VehicleState,
     private readonly notifier: Notifier,
     private readonly processor: VehicleProcessor,
+    private readonly prisma: PrismaService,
   ) {
     this.worker = new OutboxWorker(
       store,
@@ -93,23 +95,27 @@ export class OutboxWorkerService implements OnModuleInit, OnApplicationShutdown 
    */
   private async handleGroup(events: OutboxEvent[]): Promise<void> {
     if (events.length === 0) return;
-    const { deviceId, vehicleId, kind } = events[0];
-    const records = events.flatMap((e) => this.recordsOf(e));
-    if (!vehicleId) throw new Error(`outbox ${kind} events for device ${deviceId} have no vehicle`);
-    if (kind !== 'notify' && records.length === 0) throw new Error(`outbox ${kind} events for device ${deviceId} carry no records`);
-    switch (kind) {
-      case 'state':
-        await this.state.update(vehicleId, records);
-        return;
-      case 'notify':
-        await this.notifier.vehicleUpdated(vehicleId);
-        return;
-      case 'rules':
-        await this.processor.process(vehicleId, records);
-        return;
-      default:
-        throw new Error(`unknown outbox kind ${kind}`);
+    const { deviceId, vehicleId } = events[0];
+    const of = (kind: OutboxEvent['kind']) => events.filter((e) => e.kind === kind);
+    const recordsOf = (kind: OutboxEvent['kind']) => of(kind).flatMap((e) => this.recordsOf(e));
+    const records = recordsOf('state').concat(recordsOf('rules'));
+    if (!vehicleId) throw new Error(`outbox events for device ${deviceId} have no vehicle`);
+    if (records.length === 0 && of('notify').length === 0) throw new Error(`outbox events for device ${deviceId} carry no records`);
+    // state, then announce, then rules - the order one position's work has to happen in, applied to
+    // the whole group: the map shows the newest position before anything announces it, and the rules
+    // see every record of the group in one pass.
+    const stateRecords = recordsOf('state');
+    if (stateRecords.length > 0) await this.state.update(vehicleId, stateRecords);
+    if (of('notify').length > 0) {
+      const latest = records.reduce((a, b) => (b.timestamp > a.timestamp ? b : a), records[0]);
+      const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { lastPositionAt: true } });
+      // Announce only if this is still the vehicle's current position: a retry after a newer one has
+      // been applied would push the map backwards and then forwards again.
+      const stale = latest && vehicle?.lastPositionAt && vehicle.lastPositionAt.getTime() > latest.timestamp.getTime();
+      if (!stale) await this.notifier.vehicleUpdated(vehicleId);
     }
+    const ruleRecords = recordsOf('rules');
+    if (ruleRecords.length > 0) await this.processor.process(vehicleId, ruleRecords);
   }
 
   private async handle(event: OutboxEvent): Promise<void> {

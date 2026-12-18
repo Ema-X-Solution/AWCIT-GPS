@@ -18,6 +18,8 @@ import { OutboxEvent, OutboxKind, OutboxStore } from './outbox';
 export class PrismaOutboxStore implements OutboxStore {
   /** How long a claim holds a row before another worker may take it. */
   private static readonly LOCK_SECONDS = 60;
+  /** How many of a device's jobs one claim may take: enough to group, few enough to share the claim. */
+  private static readonly PER_DEVICE_PER_CLAIM = 8;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -34,32 +36,34 @@ export class PrismaOutboxStore implements OutboxStore {
       payload: unknown;
       attempts: number;
       available_at: Date;
+      lease_token: string;
     }>>`
-      WITH candidates AS (
-        SELECT e.id, e.device_id, e.created_at, e.kind_rank
+      WITH ranked AS (
+        SELECT e.id, e.device_id, e.created_at, e.kind_rank,
+               row_number() OVER (PARTITION BY e.device_id ORDER BY e.created_at, e.kind_rank, e.id) AS rn
           FROM outbox_events e
          WHERE e.processed_at IS NULL
            AND e.available_at <= now()
            AND (e.locked_until IS NULL OR e.locked_until < now())
-           -- Nothing overtakes an earlier event of the same device: while an older unprocessed row
-           -- exists - including one waiting to be retried - only that row is a candidate.
-           AND NOT EXISTS (
-             SELECT 1 FROM outbox_events earlier
-              WHERE earlier.device_id = e.device_id
-                AND earlier.processed_at IS NULL
-                AND (earlier.kind_rank, earlier.created_at, earlier.id) < (e.kind_rank, e.created_at, e.id)
-           )
-         ORDER BY e.device_id, e.kind_rank, e.created_at, e.id
+      ),
+      candidates AS (
+        -- A device's earliest few jobs, in the order the device produced them, so a claim carries
+        -- several positions of one device and the grouped handler has something to group. Capping it
+        -- per device keeps one busy device from filling the whole claim and starving the others.
+        SELECT id, device_id, created_at, kind_rank
+          FROM ranked
+         WHERE rn <= ${PrismaOutboxStore.PER_DEVICE_PER_CLAIM}
+         ORDER BY device_id, created_at, kind_rank, id
          LIMIT ${limit}
       ),
       leased AS (
-        INSERT INTO outbox_device_leases (device_id, locked_until)
-        SELECT DISTINCT device_id, now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS})
+        INSERT INTO outbox_device_leases (device_id, locked_until, token)
+        SELECT DISTINCT device_id, now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}), gen_random_uuid()
           FROM candidates
         ON CONFLICT (device_id) DO UPDATE
-           SET locked_until = EXCLUDED.locked_until
+           SET locked_until = EXCLUDED.locked_until, token = EXCLUDED.token
          WHERE outbox_device_leases.locked_until < now()
-        RETURNING device_id
+        RETURNING device_id, token
       )
       UPDATE outbox_events e
          SET locked_until = now() + make_interval(secs => ${PrismaOutboxStore.LOCK_SECONDS}),
@@ -67,7 +71,7 @@ export class PrismaOutboxStore implements OutboxStore {
         FROM candidates c
         JOIN leased l ON l.device_id = c.device_id
        WHERE e.id = c.id
-      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at`;
+      RETURNING e.id, e.device_id, e.vehicle_id, e.kind, e.payload, e.attempts, e.available_at, l.token AS lease_token`;
     return rows.map((row) => ({
       id: row.id,
       deviceId: row.device_id,
@@ -76,22 +80,25 @@ export class PrismaOutboxStore implements OutboxStore {
       payload: row.payload,
       attempts: row.attempts,
       availableAt: row.available_at,
+      leaseToken: row.lease_token,
     }));
   }
 
-  async complete(id: string): Promise<void> {
+  async complete(id: string, leaseToken?: string): Promise<void> {
     // Lease-guarded: if the lease expired while the handler ran, another worker may already be working
     // this device, and this one must not record the job as done. The update matching nothing is how it
     // finds out.
     await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
-       WHERE id = ${id}::uuid AND locked_until > now()`;
-    // The device is free the moment its batch is settled: holding the lease until it expires would cap
-    // a device at one batch per lock window for no reason.
+       WHERE id = ${id}::uuid AND locked_until > now()
+         AND (${leaseToken ?? null}::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM outbox_device_leases l, outbox_events e
+            WHERE e.id = ${id}::uuid AND l.device_id = e.device_id AND l.token = ${leaseToken ?? null}::uuid))`;
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases l SET locked_until = now()
         FROM outbox_events e
-       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id`;
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id
+         AND (${leaseToken ?? null}::uuid IS NULL OR l.token = ${leaseToken ?? null}::uuid)`;
   }
 
   /**
@@ -101,17 +108,24 @@ export class PrismaOutboxStore implements OutboxStore {
    * statements per job buys. The lease guard is the same as `complete` - a job whose lease expired is
    * not marked done by the worker that lost it.
    */
-  async completeMany(ids: string[], deviceId: string): Promise<number> {
+  async completeMany(ids: string[], deviceId: string, leaseToken?: string): Promise<number> {
     if (ids.length === 0) return 0;
+    // Ownership is the token, not the clock: a worker whose lease expired and was taken by another
+    // still has a future `locked_until` on the row, because the new holder wrote it.
     const done = await this.prisma.$executeRaw`
       UPDATE outbox_events SET processed_at = now(), locked_until = NULL, last_error = NULL
-       WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL AND locked_until > now()`;
+       WHERE id = ANY(${ids}::uuid[]) AND processed_at IS NULL AND locked_until > now()
+         AND (${leaseToken ?? null}::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM outbox_device_leases l
+            WHERE l.device_id = ${deviceId}::uuid AND l.token = ${leaseToken ?? null}::uuid))`;
     await this.prisma.$executeRaw`
-      UPDATE outbox_device_leases SET locked_until = now() WHERE device_id = ${deviceId}::uuid`;
+      UPDATE outbox_device_leases SET locked_until = now()
+       WHERE device_id = ${deviceId}::uuid
+         AND (${leaseToken ?? null}::uuid IS NULL OR token = ${leaseToken ?? null}::uuid)`;
     return Number(done);
   }
 
-  async retry(id: string, error: string, availableAt: Date): Promise<void> {
+  async retry(id: string, error: string, availableAt: Date, leaseToken?: string): Promise<void> {
     await this.prisma.$executeRaw`
       UPDATE outbox_events
          SET available_at = ${availableAt}, locked_until = NULL, last_error = ${error}
@@ -119,7 +133,8 @@ export class PrismaOutboxStore implements OutboxStore {
     await this.prisma.$executeRaw`
       UPDATE outbox_device_leases l SET locked_until = now()
         FROM outbox_events e
-       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id`;
+       WHERE e.id = ${id}::uuid AND l.device_id = e.device_id
+         AND (${leaseToken ?? null}::uuid IS NULL OR l.token = ${leaseToken ?? null}::uuid)`;
   }
 
   /**
@@ -147,7 +162,7 @@ export class PrismaOutboxStore implements OutboxStore {
   async health(): Promise<{ pending: number; oldestPendingAgeMs: number | null; lastProcessedAt: Date | null }> {
     const rows = await this.prisma.$queryRaw<Array<{ pending: bigint; oldest_age_ms: number | null; last_processed_at: Date | null }>>`
       SELECT count(*) FILTER (WHERE processed_at IS NULL) AS pending,
-             max(EXTRACT(MILLISECONDS FROM (now() - created_at))) FILTER (WHERE processed_at IS NULL) AS oldest_age_ms,
+             max(EXTRACT(EPOCH FROM (now() - created_at)) * 1000) FILTER (WHERE processed_at IS NULL) AS oldest_age_ms,
              max(processed_at) AS last_processed_at
         FROM outbox_events`;
     const row = rows[0];
