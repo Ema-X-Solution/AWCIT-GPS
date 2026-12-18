@@ -23,6 +23,20 @@ export interface CoalescerOptions {
   windowMs: number;
   /** The batch size that flushes immediately. */
   maxBatch: number;
+  /**
+   * How many records may wait for a flush. A queue with no ceiling is a memory leak with a schedule:
+   * when the database is slower than the forwarder, the honest answer is to refuse the request so
+   * Traccar keeps the record, not to hold it in this process until the heap runs out.
+   */
+  maxQueue?: number;
+  /**
+   * How many flushes may run at once. One by default: each flush holds a database connection for its
+   * whole transaction, so overlapping flushes multiply exactly the resource the coalescer exists to
+   * spare.
+   */
+  maxConcurrent?: number;
+  /** Injected so the measurements are testable. */
+  now?: () => number;
   /** Injected so tests do not depend on real time. */
   setTimeout?: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimeout?: (timer: ReturnType<typeof setTimeout>) => void;
@@ -30,15 +44,32 @@ export interface CoalescerOptions {
 
 interface Waiting<T, R> {
   item: T;
+  enqueuedAt: number;
   resolve: (value: R) => void;
   reject: (reason: unknown) => void;
+}
+
+export interface CoalescerStats {
+  /** Total time records spent waiting for a flush, in milliseconds, across every record. */
+  queueWaitMs: number;
+  /** Total time spent inside the flush function, in milliseconds. */
+  flushMs: number;
+  flushes: number;
+  records: number;
+  /** Records waiting right now. */
+  pending: number;
+  /** Records refused because the queue was full. */
+  refused: number;
 }
 
 export class WriteCoalescer<T, R> {
   private readonly waiting: Array<Waiting<T, R>> = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private running = 0;
+  private readonly totals = { queueWaitMs: 0, flushMs: 0, flushes: 0, records: 0, refused: 0 };
   private readonly setTimeoutImpl: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
   private readonly clearTimeoutImpl: (timer: ReturnType<typeof setTimeout>) => void;
+  private readonly now: () => number;
 
   constructor(
     private readonly flush: (items: T[]) => Promise<R[]>,
@@ -46,6 +77,7 @@ export class WriteCoalescer<T, R> {
   ) {
     this.setTimeoutImpl = options.setTimeout ?? ((run, ms) => setTimeout(run, ms));
     this.clearTimeoutImpl = options.clearTimeout ?? ((timer) => clearTimeout(timer));
+    this.now = options.now ?? Date.now;
   }
 
   /** How many records are waiting for the next flush. */
@@ -53,9 +85,19 @@ export class WriteCoalescer<T, R> {
     return this.waiting.length;
   }
 
+  /** What the listener exposes on `/metrics`, so lag is a number rather than an impression. */
+  stats(): CoalescerStats {
+    return { ...this.totals, pending: this.waiting.length };
+  }
+
   enqueue(item: T): Promise<R> {
+    const maxQueue = this.options.maxQueue ?? Number.POSITIVE_INFINITY;
+    if (this.waiting.length >= maxQueue) {
+      this.totals.refused += 1;
+      return Promise.reject(new Error(`write coalescer: queue is full (${this.waiting.length} records waiting)`));
+    }
     return new Promise<R>((resolve, reject) => {
-      this.waiting.push({ item, resolve, reject });
+      this.waiting.push({ item, enqueuedAt: this.now(), resolve, reject });
       if (this.waiting.length >= this.options.maxBatch) {
         void this.drain();
         return;
@@ -76,12 +118,16 @@ export class WriteCoalescer<T, R> {
    * flush is running belongs to the next batch and cannot be lost by a failure here.
    */
   private async drain(): Promise<void> {
+    const maxConcurrent = this.options.maxConcurrent ?? 1;
+    if (this.running >= maxConcurrent) return;
     if (this.timer !== null) {
       this.clearTimeoutImpl(this.timer);
       this.timer = null;
     }
     const batch = this.waiting.splice(0, this.waiting.length);
     if (batch.length === 0) return;
+    this.running += 1;
+    const flushStarted = this.now();
     try {
       const results = await this.flush(batch.map((w) => w.item));
       if (results.length !== batch.length) {
@@ -92,6 +138,15 @@ export class WriteCoalescer<T, R> {
       batch.forEach((w, index) => w.resolve(results[index]));
     } catch (err) {
       batch.forEach((w) => w.reject(err));
+    } finally {
+      this.totals.flushMs += this.now() - flushStarted;
+      this.totals.flushes += 1;
+      this.totals.records += batch.length;
+      for (const w of batch) this.totals.queueWaitMs += Math.max(0, flushStarted - w.enqueuedAt);
+      this.running -= 1;
+      // Records that arrived while this flush ran belong to the next batch: start it now rather than
+      // waiting for a window that has already been served.
+      if (this.waiting.length > 0) void this.drain();
     }
   }
 }

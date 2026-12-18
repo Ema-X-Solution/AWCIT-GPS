@@ -146,3 +146,72 @@ describe('coalescing writes', () => {
     expect(coalescer.pending()).toBe(0);
   });
 });
+
+/**
+ * Amr's conditions 3, 5 and 8: a bounded queue, a bounded number of concurrent flushes, and the
+ * three waits measured apart so a diagnosis can say which one moved.
+ */
+describe('bounds and measurement', () => {
+  const flushRecorder = () => {
+    const batches: Item[][] = [];
+    let release: (() => void) | null = null;
+    const flush = async (items: Item[]): Promise<Outcome[]> => {
+      batches.push(items.map((i) => ({ ...i })));
+      if (release) await new Promise<void>((resolve) => { release = resolve; });
+      return items.map(() => ({ stored: 1 }));
+    };
+    return { batches, flush, hold: () => { release = () => {}; }, releaseAll: () => { release?.(); release = null; } };
+  };
+
+  it('refuses a record when the queue is full instead of growing without a limit', async () => {
+    const clock = fakeClock();
+    const coalescer = new WriteCoalescer<Item, Outcome>(async (items) => items.map(() => ({ stored: 1 })), {
+      windowMs: 100, maxBatch: 10, maxQueue: 2, ...clock,
+    });
+    const a = coalescer.enqueue({ device: 'A', seq: 1 });
+    const b = coalescer.enqueue({ device: 'A', seq: 2 });
+    await expect(coalescer.enqueue({ device: 'A', seq: 3 })).rejects.toThrow(/queue is full/i);
+    await clock.advance(100);
+    await Promise.all([a, b]);
+  });
+
+  it('runs one flush at a time, so the connection count cannot be multiplied by the window', async () => {
+    const clock = fakeClock();
+    const batches: Item[][] = [];
+    let open = 0;
+    let peak = 0;
+    const coalescer = new WriteCoalescer<Item, Outcome>(async (items) => {
+      open += 1;
+      peak = Math.max(peak, open);
+      batches.push(items);
+      await Promise.resolve();
+      await Promise.resolve();
+      open -= 1;
+      return items.map(() => ({ stored: 1 }));
+    }, { windowMs: 100, maxBatch: 2, maxConcurrent: 1, ...clock });
+
+    const first = [coalescer.enqueue({ device: 'A', seq: 1 }), coalescer.enqueue({ device: 'A', seq: 2 })];
+    const second = [coalescer.enqueue({ device: 'B', seq: 1 }), coalescer.enqueue({ device: 'B', seq: 2 })];
+    await clock.advance(100);
+    await Promise.all([...first, ...second]);
+    expect(peak).toBe(1);
+    expect(batches).toHaveLength(2);
+  });
+
+  it('measures queue wait and flush duration separately from anything the database reports', async () => {
+    const clock = fakeClock();
+    const coalescer = new WriteCoalescer<Item, Outcome>(async (items) => {
+      await clock.advance(20);
+      return items.map(() => ({ stored: 1 }));
+    }, { windowMs: 100, maxBatch: 10, ...clock });
+
+    const a = coalescer.enqueue({ device: 'A', seq: 1 });
+    await clock.advance(100);
+    await a;
+    const stats = coalescer.stats();
+    expect(stats.queueWaitMs).toBeGreaterThanOrEqual(100);
+    expect(stats.flushMs).toBeGreaterThanOrEqual(20);
+    expect(stats.flushes).toBe(1);
+    expect(stats.records).toBe(1);
+  });
+});

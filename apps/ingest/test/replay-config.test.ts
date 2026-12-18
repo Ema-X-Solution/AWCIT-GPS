@@ -55,3 +55,29 @@ describe('replay reader configuration', () => {
     });
   });
 });
+
+/**
+ * The four phase-B settings, which decide when a batch is written and what stops it growing.
+ *
+ * They are deployment settings on purpose: the right window depends on how many devices a deployment
+ * carries and how fast its database answers, and a constant would have to be recompiled to find out.
+ */
+describe('coalescing settings', () => {
+  it('defaults to a 100 ms window, 200 records, a 5 000-record queue and one flush at a time', () => {
+    withEnv({
+      FORWARD_COALESCE_WINDOW_MS: undefined, FORWARD_COALESCE_MAX_BATCH: undefined,
+      FORWARD_COALESCE_MAX_QUEUE: undefined, FORWARD_COALESCE_MAX_CONCURRENT: undefined,
+    }, () => {
+      expect(forwardConfig().coalesce).toEqual({ windowMs: 100, maxBatch: 200, maxQueue: 5_000, maxConcurrent: 1 });
+    });
+  });
+
+  it('reads each one from the environment', () => {
+    withEnv({
+      FORWARD_COALESCE_WINDOW_MS: '50', FORWARD_COALESCE_MAX_BATCH: '1000',
+      FORWARD_COALESCE_MAX_QUEUE: '20000', FORWARD_COALESCE_MAX_CONCURRENT: '2',
+    }, () => {
+      expect(forwardConfig().coalesce).toEqual({ windowMs: 50, maxBatch: 1_000, maxQueue: 20_000, maxConcurrent: 2 });
+    });
+  });
+});
