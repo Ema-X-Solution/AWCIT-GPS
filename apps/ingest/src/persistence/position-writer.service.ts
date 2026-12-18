@@ -17,6 +17,7 @@ import { Prisma } from '@awcit/db';
 import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
 import { withStoreRetry } from './store-retry';
+import { PrismaOutboxStore } from './prisma-outbox.store';
 
 /** A record on its way to storage. */
 export interface IngestRecord extends NormalizedPosition {
@@ -44,7 +45,12 @@ interface PreparedGroup {
 
 @Injectable()
 export class PositionWriter {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Phase A: when the outbox is wired in, a batch that inserted rows also writes the work that
+    // follows it - in the same transaction, so the ack never depends on that work having happened.
+    private readonly outbox?: PrismaOutboxStore,
+  ) {}
 
   /**
    * Stores records and returns how many rows were inserted and how many receipts were written.
