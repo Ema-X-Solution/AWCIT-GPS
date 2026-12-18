@@ -316,6 +316,10 @@ export class ForwardIngest {
   }
 
   private async publish(device: KnownDevice, kept: NormalizedPosition[]): Promise<void> {
+    // Phase A: when the outbox is on, this work belongs to the worker. Doing it here as well would run
+    // the rules twice for the same position, which is exactly the duplicate alert the outbox exists to
+    // prevent - so the inline path stands down rather than racing the queue.
+    if (process.env.OUTBOX_ENABLED === '1') return;
     const latest = await this.state.update(device.vehicleId, kept);
     if (latest && device.vehicleId) await this.notifier.vehicleUpdated(device.vehicleId);
     if (device.vehicleId) {
