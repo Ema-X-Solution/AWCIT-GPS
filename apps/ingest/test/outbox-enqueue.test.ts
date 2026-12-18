@@ -1,0 +1,88 @@
+import { PositionWriter } from '../src/persistence/position-writer.service';
+import { PrismaOutboxStore } from '../src/persistence/prisma-outbox.store';
+
+/**
+ * The work a stored batch creates is written inside the same transaction as the batch.
+ *
+ * This is the case that caught a real gap: PR #114 took the outbox store in the constructor and never
+ * called it, so with the flag on the positions were stored and nothing followed them - no state, no
+ * announce, no trips, no alerts. Nothing failed, because a missing call compiles.
+ *
+ * The assertion is on the transaction itself, not on the outcome: `outboxEvent.createMany` has to be
+ * called on the same `tx` the positions were written on, in the same `$transaction` callback. An
+ * enqueue issued after the commit would pass a "rows exist" check and still be wrong.
+ */
+const device = { id: '11111111-1111-1111-1111-111111111111', imei: '869000000000001', vehicleId: '22222222-2222-2222-2222-222222222222', protocol: 'gps103', route: 'gateway', enabled: true } as never;
+
+const record = (iso: string) => ({
+  timestamp: new Date(iso), latitude: 31.2, longitude: 29.9, speedKmh: 12, heading: 90,
+  altitude: null, satellites: null, gpsValid: true, attributes: {}, fingerprint: `v2:${iso}`,
+}) as never;
+
+const harness = () => {
+  const calls: string[] = [];
+  const tx = {
+    position: { createMany: async () => { calls.push('position.createMany'); return { count: 1 }; } },
+    traccarReceipt: { createMany: async () => ({ count: 0 }) },
+    outboxEvent: {
+      createMany: async (args: { data: Array<{ kind: string }> }) => {
+        calls.push(`outbox.createMany:${args.data.map((d) => d.kind).join(',')}`);
+        return { count: args.data.length };
+      },
+    },
+    $queryRaw: async () => [],
+    $executeRaw: async () => 0,
+  };
+  const prisma = {
+    position: { findMany: async () => [] },
+    $transaction: async (run: (t: unknown) => Promise<unknown>) => {
+      calls.push('begin');
+      const result = await run(tx);
+      calls.push('commit');
+      return result;
+    },
+  };
+  const enqueued: Array<{ kind: string; dedupeKey: string; deviceId: string }> = [];
+  const outbox = {
+    enqueue: async (t: unknown, items: Array<{ kind: string; dedupeKey: string; deviceId: string }>) => {
+      if (t !== tx) throw new Error('the outbox was handed a different transaction than the positions');
+      enqueued.push(...items);
+      return items.length;
+    },
+  } as unknown as PrismaOutboxStore;
+  return { prisma, outbox, calls, enqueued, tx };
+};
+
+describe('the work a batch creates', () => {
+  it('is written on the same transaction as the positions', async () => {
+    const h = harness();
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'outbox.createMany:state,notify,rules', 'commit']);
+    expect(h.enqueued.map((e) => e.kind)).toEqual(['state', 'notify', 'rules']);
+    expect(h.enqueued.every((e) => e.deviceId === '11111111-1111-1111-1111-111111111111')).toBe(true);
+  });
+
+  it('writes no work for a replayed batch, which is history rather than a device reporting now', async () => {
+    const h = harness();
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [record('2026-12-18T07:00:00Z')], 'replay');
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'commit']);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('writes no work when the batch inserted nothing, so a duplicate does not re-announce a position', async () => {
+    const h = harness();
+    h.tx.position.createMany = async () => ({ count: 0 });
+    const writer = new PositionWriter(h.prisma as never, h.outbox);
+    await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('writes nothing at all when no outbox is configured, which is the default', async () => {
+    const h = harness();
+    const writer = new PositionWriter(h.prisma as never);
+    await writer.save(device, [record('2026-12-18T07:00:00Z')], 'live');
+    expect(h.calls).toEqual(['begin', 'position.createMany', 'commit']);
+  });
+});

@@ -188,7 +188,34 @@ export class PositionWriter {
         const receipts = group.receiptIndex >= 0
           ? ((results[group.receiptIndex] as { count?: number }).count ?? 0)
           : 0;
-        outcomes.push({ inserted: (results[0] as { count: number }).count, receipts });
+        const inserted = (results[0] as { count: number }).count;
+        // Phase A: the work that follows these rows is written here, inside the same transaction, so
+        // the ack that follows the commit can never promise work that was not committed with it. Only
+        // a live batch writes work: a replay of history must not announce an old position as a live
+        // one, and re-running the rules over it would raise trips and alerts nobody was there for.
+        if (inserted > 0 && group.origin === 'live' && this.outbox) {
+          const keys = group.fresh.map((p) => `${p.timestamp.toISOString()}:${p.fingerprint ?? ''}`);
+          const payload = {
+            keys,
+            records: group.fresh.map((p) => ({
+              timestamp: p.timestamp.toISOString(),
+              latitude: p.latitude,
+              longitude: p.longitude,
+              speedKmh: p.speedKmh,
+              heading: p.heading ?? null,
+              altitude: p.altitude ?? null,
+              satellites: p.satellites ?? null,
+              gpsValid: p.gpsValid,
+              attributes: (p.attributes ?? {}) as Record<string, unknown>,
+            })),
+          } as Prisma.InputJsonObject;
+          await this.outbox.enqueue(tx, [
+            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'state', payload, dedupeKey: keys[0] },
+            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'notify', payload, dedupeKey: keys[0] },
+            { deviceId: group.device.id, vehicleId: group.device.vehicleId ?? null, kind: 'rules', payload, dedupeKey: keys[0] },
+          ]);
+        }
+        outcomes.push({ inserted, receipts });
       }
       return outcomes;
     }, { timeout: 30000, maxWait: 10_000 }));
