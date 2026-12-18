@@ -1,0 +1,13 @@
+-- The last time a device's own clock was refused as being in the future.
+--
+-- A record dated more than five minutes ahead of the server is dropped by the ingest before it
+-- reaches the positions table (`isSaneRecord` in apps/ingest/src/processing/record-guard.ts), and
+-- the drop leaves nothing behind. The admin screen therefore cannot tell "connected, waiting for a
+-- valid fix" from "connected, and every record is being refused because the device's clock is
+-- wrong" - two states that need opposite actions, a trip to the antenna versus a trip to the
+-- device's time settings.
+--
+-- NULL means no record from this device has ever been refused for future time. The column is a
+-- timestamp rather than a boolean so the screen can also say how long ago it happened, and so a
+-- device whose clock was corrected stops showing the state instead of carrying a flag forever.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS future_rejected_at timestamptz(3);

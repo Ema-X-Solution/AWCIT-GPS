@@ -31,3 +31,18 @@ export function sanitizeRecords(records: NormalizedPosition[], now: number = Dat
   const kept = records.filter((r) => isSaneRecord(r, now));
   return { kept, dropped: records.length - kept.length };
 }
+
+/**
+ * How many of a packet's records were refused because the device's own clock is ahead of ours.
+ *
+ * Separated from the other reasons a record is refused because the action differs: a bad latitude or
+ * an impossible speed is a decode or an antenna problem, while a clock in the future is corrected on
+ * the device and needs a screen that names it. Counted with the same tolerance as the refusal itself,
+ * so the two can never disagree about a record.
+ */
+export function futureTimeRejections(records: NormalizedPosition[], now: number = Date.now()): number {
+  return records.filter((r) => {
+    const ts = r.timestamp.getTime();
+    return Number.isFinite(ts) && ts > now + FUTURE_TOLERANCE_MS;
+  }).length;
+}
