@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   device_id     uuid NOT NULL,
   vehicle_id    uuid,
   kind          text NOT NULL,
+  kind_rank     integer NOT NULL DEFAULT 0,
   payload       jsonb NOT NULL,
   dedupe_key    text NOT NULL,
   attempts      integer NOT NULL DEFAULT 0,
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS outbox_events (
 -- device's work is claimed in the order it was written.
 CREATE INDEX IF NOT EXISTS outbox_events_available_at_idx ON outbox_events (available_at);
 CREATE UNIQUE INDEX IF NOT EXISTS outbox_events_device_id_kind_dedupe_key_key ON outbox_events (device_id, kind, dedupe_key);
-CREATE INDEX IF NOT EXISTS outbox_events_device_id_created_at_idx ON outbox_events (device_id, created_at);
+CREATE INDEX IF NOT EXISTS outbox_events_device_id_created_at_idx ON outbox_events (device_id, created_at, kind_rank);
 
 -- A per-device lease. `FOR UPDATE SKIP LOCKED` on the events alone cannot stop two workers taking two
 -- rows of the same device: the exclusion is a predicate both can pass before either commits. This row

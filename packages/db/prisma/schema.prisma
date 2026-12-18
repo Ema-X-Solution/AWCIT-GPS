@@ -177,6 +177,10 @@ model OutboxEvent {
   vehicleId    String?   @map("vehicle_id") @db.Uuid
   /// What has to happen: `state`, `notify` or `rules`.
   kind         String
+  /// Where the kind sits in a position's own order: state 0, notify 1, rules 2. The three rows for one
+  /// position share a timestamp, so without this the claim could run the announce before the state it
+  /// announces - `id` is a random uuid and orders nothing.
+  kindRank     Int      @default(0) @map("kind_rank")
   payload      Json
   dedupeKey    String    @map("dedupe_key")
   /// How many times handling has been tried, so the delay can grow.

@@ -36,7 +36,7 @@ export class PrismaOutboxStore implements OutboxStore {
       available_at: Date;
     }>>`
       WITH candidates AS (
-        SELECT e.id, e.device_id, e.created_at
+        SELECT e.id, e.device_id, e.created_at, e.kind_rank
           FROM outbox_events e
          WHERE e.processed_at IS NULL
            AND e.available_at <= now()
@@ -47,9 +47,9 @@ export class PrismaOutboxStore implements OutboxStore {
              SELECT 1 FROM outbox_events earlier
               WHERE earlier.device_id = e.device_id
                 AND earlier.processed_at IS NULL
-                AND (earlier.created_at, earlier.id) < (e.created_at, e.id)
+                AND (earlier.created_at, earlier.kind_rank, earlier.id) < (e.created_at, e.kind_rank, e.id)
            )
-         ORDER BY e.device_id, e.created_at, e.id
+         ORDER BY e.device_id, e.created_at, e.kind_rank, e.id
       ),
       leased AS (
         INSERT INTO outbox_device_leases (device_id, locked_until)
@@ -139,18 +139,21 @@ export class PrismaOutboxStore implements OutboxStore {
     // would otherwise fail the whole position write with "cannot read properties of undefined
     // (reading 'createMany')" - which is exactly what the lab did on 2026-12-18. Raw SQL keeps the
     // same transactional guarantee and does not depend on when the client was generated.
+    // state, then notify, then rules: the order a position's work has to happen in.
+    const rank: Record<OutboxKind, number> = { state: 0, notify: 1, rules: 2 };
     const rows = items.map((item) => ({
       device_id: item.deviceId,
       vehicle_id: item.vehicleId,
       kind: item.kind,
+      kind_rank: rank[item.kind],
       payload: JSON.stringify(item.payload),
       dedupe_key: item.dedupeKey,
     }));
     const inserted = await tx.$executeRaw`
-      INSERT INTO outbox_events (device_id, vehicle_id, kind, payload, dedupe_key)
-      SELECT x.device_id, x.vehicle_id, x.kind, x.payload::jsonb, x.dedupe_key
+      INSERT INTO outbox_events (device_id, vehicle_id, kind, kind_rank, payload, dedupe_key)
+      SELECT x.device_id, x.vehicle_id, x.kind, x.kind_rank, x.payload::jsonb, x.dedupe_key
         FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-             AS x(device_id uuid, vehicle_id uuid, kind text, payload jsonb, dedupe_key text)
+             AS x(device_id uuid, vehicle_id uuid, kind text, kind_rank integer, payload jsonb, dedupe_key text)
       ON CONFLICT (device_id, kind, dedupe_key) DO NOTHING`;
     return Number(inserted);
   }
