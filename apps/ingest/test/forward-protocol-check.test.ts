@@ -62,11 +62,16 @@ function build() {
     rememberTraccarId: async () => 'ok' as const,
     touch: async () => undefined,
   };
+  // The forward path writes through the coalescer, which calls `saveBatch` with one group per
+  // request and expects one outcome per group, in the same order. The single-request `save` stays
+  // here because other paths still use it.
+  const record = (rows: unknown[]) => {
+    saved.push(...rows);
+    return { inserted: rows.length, receipts: rows.length };
+  };
   const writer = {
-    save: async (_device: unknown, rows: unknown[]) => {
-      saved.push(...rows);
-      return { inserted: rows.length, receipts: rows.length };
-    },
+    save: async (_device: unknown, rows: unknown[]) => record(rows),
+    saveBatch: async (groups: Array<{ records: unknown[] }>) => groups.map((g) => record(g.records)),
   };
   const state = { update: async () => null };
   const notifier = { vehicleUpdated: async () => undefined };
