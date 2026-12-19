@@ -174,3 +174,13 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
  */
 .group-items > li:first-child > span[aria-hidden],
 .group-items > li:last-child > span[aria-hidden] { display: none; }
+
+/* The list that opens when a cluster is hovered: a small white card beside the badge. */
+.cluster-list__card { position: fixed; z-index: 1500; background: #fff; border-radius: 12px; box-shadow: 0 6px 22px rgba(10, 21, 48, 0.18); padding: 4px; min-width: 200px; max-width: 280px; max-height: 260px; overflow-y: auto; }
+.cluster-list__row { direction: ltr; display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; background: none; border-radius: 8px; text-align: start; cursor: pointer; font-size: 12px; line-height: 18px; color: #30313D; }
+.cluster-list__row:hover { background: #F1F5F8; }
+.cluster-list__dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.cluster-list__plate { font-weight: 700; white-space: nowrap; }
+.cluster-list__meta { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: #6B7280; font-size: 11px; }
+.cluster-list__speed { font-variant-numeric: tabular-nums; }
+.cluster-list__key { color: #0AA5CA; font-size: 8px; }

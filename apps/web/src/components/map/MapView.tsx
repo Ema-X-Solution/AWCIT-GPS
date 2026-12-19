@@ -9,6 +9,7 @@ import { vehicleIcon } from './vehicle-icon';
 import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
+import { STATUS_COLOR } from '../ui/StatusBadge';
 
 
 /**
@@ -60,6 +61,9 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
+  /** The vehicles as they are right now, for the cluster list that opens on hover. */
+  const vehiclesRef = useRef<Vehicle[]>(vehicles);
+  vehiclesRef.current = vehicles;
   /** Routes, POI and traffic have their own groups, ready for the data they will draw. */
   const extra = useRef<{ routes?: L.LayerGroup; poi?: L.LayerGroup; traffic?: L.LayerGroup }>({});
   /** Whether the names switch is on; the zoom level alone used to decide it. */
@@ -197,7 +201,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh, unit: unit });
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
-      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon })
+      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
         .on('click', () => onSelectRef.current(v.id))
         .on('dblclick', () => onOpenRef.current?.(v.id)));
       if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
@@ -209,6 +213,77 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
   }, [vehicles, selectedId, unit]);
+
+  /**
+   * Hovering a cluster lists the vehicles inside it, the way the platform Amr compares us with does:
+   * one row per vehicle with its state colour and its plate. It opens only for a group (a single
+   * vehicle is its own marker), it never moves the map, and it closes as soon as the pointer leaves
+   * both the badge and the list, so the map underneath stays usable.
+   *
+   * The card is a fixed element on the body rather than a Leaflet popup: a popup lives inside the map
+   * pane and gets clipped by the panel that sits over the map's edge.
+   */
+  useEffect(() => {
+    const m = map.current;
+    // The cluster group is an Evented at runtime; its typings only carry the layer side.
+    const c = cluster.current as unknown as L.Evented | undefined;
+    if (!m || !c) return;
+    let card: HTMLDivElement | undefined;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    const remove = () => { card?.remove(); card = undefined; };
+    const keepOpen = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = undefined; } };
+    const closeSoon = () => { keepOpen(); hideTimer = setTimeout(remove, 220); };
+    const escape = (t: string) => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+    const rowsFor = (markers: L.Marker[]) => markers.map((marker) => {
+      const v = vehiclesRef.current.find((x) => x.id === (marker.options as { vehicleId?: string }).vehicleId);
+      if (!v) return '';
+      const plate = v.plate && v.plate.trim() ? v.plate : v.name;
+      const speed = v.speedKmh === null ? '' : `${Math.round(v.speedKmh)}`;
+      return `<button type="button" class="cluster-list__row" data-vehicle-id="${escape(v.id)}">`
+        + `<span class="cluster-list__dot" style="background:${STATUS_COLOR[v.status]}"></span>`
+        + `<span class="cluster-list__plate">${escape(plate)}</span>`
+        + `<span class="cluster-list__meta">${speed ? `<span class="cluster-list__speed">${speed}</span>` : ''}`
+        + `${v.ignition === true ? '<span class="cluster-list__key" title="on">&#9679;</span>' : ''}</span>`
+        + '</button>';
+    }).join('');
+    const show = (clusterMarker: MarkerCluster) => {
+      const kids = clusterMarker.getAllChildMarkers();
+      if (kids.length < 2) return;
+      remove();
+      card = document.createElement('div');
+      card.className = 'cluster-list__card';
+      card.innerHTML = `<div class="cluster-list__rows">${rowsFor(kids)}</div>`;
+      document.body.appendChild(card);
+      const point = m.latLngToContainerPoint(clusterMarker.getLatLng());
+      const box = m.getContainer().getBoundingClientRect();
+      const width = card.offsetWidth;
+      const height = card.offsetHeight;
+      let left = box.left + point.x + 38;
+      if (left + width > window.innerWidth - 8) left = box.left + point.x - width - 38;
+      let top = box.top + point.y - 24;
+      top = Math.min(Math.max(8, top), window.innerHeight - height - 8);
+      card.style.left = `${Math.round(left)}px`;
+      card.style.top = `${Math.round(top)}px`;
+      card.addEventListener('mouseenter', keepOpen);
+      card.addEventListener('mouseleave', closeSoon);
+      card.querySelectorAll<HTMLElement>('[data-vehicle-id]').forEach((row) => {
+        row.addEventListener('click', () => {
+          const id = row.dataset.vehicleId;
+          if (id) onSelectRef.current(id);
+          remove();
+        });
+      });
+    };
+    const onOver = (e: L.LeafletEvent) => { keepOpen(); show((e as unknown as { layer: MarkerCluster }).layer); };
+    c.on('clustermouseover', onOver);
+    c.on('clustermouseout', closeSoon);
+    return () => {
+      c.off('clustermouseover', onOver);
+      c.off('clustermouseout', closeSoon);
+      keepOpen();
+      remove();
+    };
+  }, []);
 
   useEffect(() => {
     const v = vehicles.find((x) => x.id === selectedId);
