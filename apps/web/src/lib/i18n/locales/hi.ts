@@ -89,7 +89,7 @@ export const hi: Strings = {
     emptyMaintenance: 'कोई रखरखाव दर्ज नहीं', emptyCameras: 'कोई कैमरा दर्ज नहीं',
     addService: 'रखरखाव जोड़ें', addCamera: 'कैमरा जोड़ें',
     pin: 'कार्ड पट्टी को पूरी चौड़ाई पर स्थिर करें', unpin: 'कार्ड पट्टी स्थिरता हटाएँ', collapse: 'कार्ड पट्टी समेटें', show: 'कार्ड पट्टी दिखाएँ',
-    duration: (h: number, m: number) => `${h}घं ${m}मि`,
+    duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
   },
    navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: {

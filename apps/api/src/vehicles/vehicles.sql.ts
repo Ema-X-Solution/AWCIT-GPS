@@ -41,6 +41,8 @@ rows AS (
          v.group_id          AS "groupId",
          g.name              AS "groupName",
          v.last_attributes -> 'batteryLevelPct' AS "batteryJson",
+         v.last_attributes          AS "lastAttributes",
+         ps.satellites              AS "satellites",
          d.imei, d.model, d.protocol,
          d.last_seen_at      AS "lastSeenAt",
          s.has_device     AS "hasDevice",
@@ -66,6 +68,13 @@ rows AS (
     FROM devices WHERE vehicle_id = v.id
     ORDER BY created_at, id LIMIT 1
   ) d ON true
+  -- The satellites of the newest stored position: the card shows the fix quality, and the count
+  -- lives on the position row, not on the vehicle.
+  LEFT JOIN LATERAL (
+    SELECT p.satellites FROM positions p
+    WHERE p.vehicle_id = v.id
+    ORDER BY p.ts DESC LIMIT 1
+  ) ps ON true
 ),
 base AS (
   SELECT rows.*,

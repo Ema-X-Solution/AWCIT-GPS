@@ -25,6 +25,12 @@ export interface Vehicle {
   online?: boolean; engineStatus?: 'on' | 'off' | null; isExpired?: boolean; active?: boolean;
   groupId?: string | null; imei?: string | null; deviceEnabled?: boolean | null; lastSeenAt?: string | null;
   power?: PowerState;
+  /** Satellites of the newest stored position; null when the protocol never reported a count. */
+  satellites?: number | null;
+  /** When the vehicle last came to a standstill, from its own stored positions (carries across days). */
+  stoppedSince?: string | null;
+  /** The io values the card's sensor rows read (io_16, io_199, io_21, io_67, io_113, io_239). */
+  io?: Record<string, number | boolean | string> | null;
   // Dialog tabs (present once the vehicle is saved with them).
   groupName?: string | null; phone?: string | null;
   installDate?: string | null; simActivatedAt?: string | null; simExpiresAt?: string | null;

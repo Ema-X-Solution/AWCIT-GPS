@@ -3,7 +3,7 @@ import { readPowerState } from '@awcit/core';
 import { Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
-import { startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
+import { MOVING_SPEED_KMH, startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
 import { STATE_COLUMNS, StateOption, StateView, stateOption, statusLabel } from './status-options';
 import { normalizeGroupName } from '../groups/groups.service';
 import { buildVehicleOrder, buildVehicleWhere } from './vehicles.filter';
@@ -25,10 +25,24 @@ interface TableRow {
   simExpiresAt: Date | null; simActivatedAt: Date | null; ownerName: string | null;
   registrationNo: string | null; vin: string | null; phone: string | null; notes: string | null;
   comment: string | null; createdAt: Date; groupId: string | null; groupName: string | null;
-  batteryJson: unknown; imei: string | null; model: string | null; protocol: string | null;
+  batteryJson: unknown; lastAttributes: unknown; satellites: number | null; imei: string | null; model: string | null; protocol: string | null;
   lastSeenAt: Date | null; deviceEnabled: boolean; online: boolean; isExpired: boolean;
   active: boolean; status: string;
   status_rank: number; total?: string;
+}
+
+
+/** The io values the vehicle card shows, out of the vehicle's last attribute map. */
+const CARD_IO = ['io_16', 'io_199', 'io_21', 'io_67', 'io_113', 'io_239'] as const;
+function pickIo(attrs: unknown): Record<string, number | boolean | string> | null {
+  if (!attrs || typeof attrs !== 'object') return null;
+  const src = attrs as Record<string, unknown>;
+  const out: Record<string, number | boolean | string> = {};
+  for (const key of CARD_IO) {
+    const v = src[key];
+    if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[key] = v;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 const RELATIONS_INCLUDE = {
@@ -99,6 +113,7 @@ export class VehiclesService {
       ignition: v.ignition, lastPositionAt: v.lastPositionAt,
       batteryPct: typeof attrs.batteryLevelPct === 'number' ? attrs.batteryLevelPct : null,
       power: readPowerState(attrs as Record<string, number | boolean | string>),
+      io: pickIo(attrs),
       address: v.lastAddress,
       // The three facts the platform sends as their own columns beside the badge.
       online: !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
@@ -134,12 +149,50 @@ export class VehiclesService {
    * The live feed. Without page/pageSize it returns the plain array the map and the
    * floating list read today; with either one it returns { items, total, page, ... }.
    */
+  /** The satellites of each vehicle's newest stored position, for the vehicles asked for. */
+
+  /**
+   * When each vehicle last went to a standstill, from its own stored positions.
+   *
+   * The moment is the first record after the last moving one, so it carries across midnight: a car
+   * stopped at 21:40 and still stopped at 02:00 has been stopped since 21:40. A vehicle that has
+   * never moved is stopped since its first record, and one with no records at all has no answer.
+   */
+  private async stoppedSinceByVehicle(ids: string[]): Promise<Record<string, Date | null>> {
+    if (!ids.length) return {};
+    const rows = await this.prisma.$queryRaw<{ vehicle_id: string; stopped_since: Date | null }[]>`
+      WITH m AS (
+        SELECT p.vehicle_id, max(p.ts) AS last_move
+        FROM positions p
+        WHERE p.vehicle_id = ANY(${ids}::uuid[]) AND p.speed_kmh > ${MOVING_SPEED_KMH}
+        GROUP BY p.vehicle_id
+      )
+      SELECT v.id AS vehicle_id, (
+        SELECT min(p.ts) FROM positions p
+        WHERE p.vehicle_id = v.id AND p.ts > coalesce(m.last_move, '-infinity'::timestamptz)
+      ) AS stopped_since
+      FROM vehicles v LEFT JOIN m ON m.vehicle_id = v.id
+      WHERE v.id = ANY(${ids}::uuid[])`;
+    return Object.fromEntries(rows.map((r) => [r.vehicle_id, r.stopped_since]));
+  }
+
+  private async satellitesByVehicle(ids: string[]): Promise<Record<string, number | null>> {
+    if (!ids.length) return {};
+    const rows = await this.prisma.$queryRaw<{ vehicle_id: string; satellites: number | null }[]>`
+      SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id, p.satellites
+      FROM positions p
+      WHERE p.vehicle_id = ANY(${ids}::uuid[])
+      ORDER BY p.vehicle_id, p.ts DESC`;
+    return Object.fromEntries(rows.map((r) => [r.vehicle_id, r.satellites]));
+  }
+
   async list(query: ListVehiclesQuery = {}, scope: string[] | null = null) {
     this.assertStates(query.state);
     this.assertSeenRange(query.seenFromSeconds, query.seenToSeconds);
     const ctx = this.ctx(new Date(), scope);
     const where = buildVehicleWhere(query, ctx);
     const orderBy = buildVehicleOrder(query.sort, query.dir);
+    // The list carries no per-vehicle position lookups: a card asks for its own vehicle instead.
     const project = (v: VehicleRow) => {
       const row = this.view(v, ctx) as Record<string, unknown>;
       if (query.fields !== 'live') return row;
@@ -204,6 +257,9 @@ export class VehiclesService {
       isExpired: r.isExpired, active: r.active,
       deviceEnabled: r.deviceEnabled, lastSeenAt: r.lastSeenAt, lastPositionAt: r.lastPositionAt,
       simExpiresAt: r.simExpiresAt, batteryPct: batteryOf(r.batteryJson), address: r.address,
+      // The card's sensor rows: the fix quality, the power source, and the io values it shows.
+      satellites: r.satellites, power: readPowerState((r.lastAttributes ?? {}) as Record<string, number | boolean | string>),
+      io: pickIo(r.lastAttributes),
     };
   }
 
@@ -221,7 +277,9 @@ export class VehiclesService {
     if (scope !== null && !scope.includes(id)) throw new NotFoundException();
     const v = await this.prisma.vehicle.findUnique({ where: { id }, include: RELATIONS_INCLUDE });
     if (!v) throw new NotFoundException();
-    return { ...this.view(v), attributes: v.lastAttributes };
+    const satellites = await this.satellitesByVehicle([v.id]);
+    const stoppedSince = await this.stoppedSinceByVehicle([v.id]);
+    return { ...this.view(v), satellites: satellites[v.id] ?? null, stoppedSince: stoppedSince[v.id] ?? null, attributes: v.lastAttributes };
   }
 
   async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null }) {

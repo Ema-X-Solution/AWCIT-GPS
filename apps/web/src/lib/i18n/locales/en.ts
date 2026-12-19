@@ -89,7 +89,7 @@ export const en: Strings = {
     emptyMaintenance: 'No maintenance recorded', emptyCameras: 'No cameras recorded',
     addService: 'Add maintenance', addCamera: 'Add camera',
     pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
-    duration: (h: number, m: number) => `${h}h ${m}m`,
+    duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
   },
    navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: {
