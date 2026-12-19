@@ -65,7 +65,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
         const title = t.history.kinds[s.kind];
         return (
           <button key={s.index} type="button" onClick={() => onSelect(s.index)} data-history-record={s.index}
-            className={`flex w-full gap-2 rounded-[12px] border p-2 text-start ${selected === s.index ? 'border-[#0AA5CA] bg-shell-2' : 'border-line'}`}>
+            className={`flex w-full gap-2 rounded-[12px] border p-2 text-start ${selected === s.index ? 'border-line bg-[#F3F5F7]' : 'border-line'}`}>
             {/* The timeline: a dot per record and the station number between them. */}
             <div className="flex flex-none flex-col items-center gap-1 pt-1">
               <span className="size-2 rounded-full bg-[#0AA5CA]" />

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, PresetKey } from '@/lib/history';
-import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon } from '../ui/icons';
+import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
@@ -95,23 +95,23 @@ export function HistoryPanel(props: Props) {
   return (
     <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
       className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
-      <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
+      <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-line px-3">
         <button type="button" onClick={() => setOpen(false)} title={t.history.collapse} aria-label={t.history.collapse}
           className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
           <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
         </button>
-        <h2 className="flex items-center gap-1.5 text-[15px] font-medium text-ink">
+        <h2 className="flex items-center gap-1.5 text-[16px] font-medium text-ink">
           <ClockIcon className="size-4 text-brand" />{t.history.title}
         </h2>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3">
         {/* The form scrolls when the panel is short; the records keep the room they are given. */}
-        <div data-history-form className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+        <div data-history-form className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto [&>*]:shrink-0">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
-          className={`h-[34px] rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-line'}`}>
+          style={{ height: 34 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-line'}`}>
           <option value="">{t.history.devicePlaceholder}</option>
           {props.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
@@ -150,7 +150,7 @@ export function HistoryPanel(props: Props) {
 
         {/* Advanced: the stop threshold and the invalid-coordinate switch */}
         <button type="button" onClick={() => setAdvanced((a) => !a)} data-history-advanced
-          className="mt-1 flex h-[30px] items-center justify-between rounded-lg text-[12px] font-medium text-ink hover:bg-shell-2">
+          className="mt-1 flex h-[37px] items-center justify-between rounded-lg text-[12px] font-medium text-ink hover:bg-shell-2">
           {t.history.advanced}
           <ChevronIcon className={`size-3.5 text-ink-dim ${advanced ? 'rotate-180' : ''}`} />
         </button>
@@ -172,25 +172,6 @@ export function HistoryPanel(props: Props) {
         {props.error && <p data-history-error className="text-[12px] text-red-500">{props.error}</p>}
 
 
-        {/* The summary is the reference's card: four label-and-value rows, not one line of numbers. */}
-        {props.data && props.data.segments.length > 0 && (
-          <div data-history-summary className="mb-1 rounded-[10px] border border-line p-2 text-[12px] text-ink">
-            <div className="font-medium">{t.history.records(props.data.segments.length)}</div>
-            <div className="mt-1 grid grid-cols-2 gap-1 text-[11.5px] text-ink-dim">
-              <span>{t.history.distance}</span><span className="text-end text-ink">{`${(props.data.totals.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</span>
-              <span>{t.history.maxSpeed}</span><span className="text-end text-ink">{`${Math.round(props.data.totals.maxSpeedKmh)} ${t.vehicle.kmh}`}</span>
-              <span>{t.history.moving}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.movingSec / 3600), Math.floor((props.data.totals.movingSec % 3600) / 60), props.data.totals.movingSec % 60)}</span>
-              <span>{t.history.stopped}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span>
-            </div>
-          </div>
-        )}
-        {props.data && props.data.segments.length > 0 && (
-          <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
-        )}
-        {props.data && props.data.segments.length === 0 && (
-          <p data-history-empty className="mt-1 text-[12px] text-ink-dim">{t.history.empty}</p>
-        )}
-        </div>
         {/* The buttons are pinned at the foot: the main action never scrolls away. */}
         {/* The buttons are pinned with the records: the main action must never be the thing a short
             panel scrolls out of sight. */}
@@ -209,6 +190,25 @@ export function HistoryPanel(props: Props) {
         {!props.vehicleId && !props.loading && !props.error && (
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
         )}
+        {/* The summary is the reference's card: four label-and-value rows, not one line of numbers. */}
+        {props.data && props.data.segments.length > 0 && (
+          <div data-history-summary className="mb-1 rounded-[10px] border border-line p-2 text-[12px] text-ink">
+            <div className="font-medium">{t.history.records(props.data.segments.length)}</div>
+            <div className="mt-1 grid grid-cols-2 gap-1 text-[11.5px] text-ink-dim">
+              <span>{t.history.distance}</span><span className="text-end text-ink">{`${(props.data.totals.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</span>
+              <span>{t.history.maxSpeed}</span><span className="text-end text-ink">{`${Math.round(props.data.totals.maxSpeedKmh)} ${t.vehicle.kmh}`}</span>
+              <span>{t.history.moving}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.movingSec / 3600), Math.floor((props.data.totals.movingSec % 3600) / 60), props.data.totals.movingSec % 60)}</span>
+              <span>{t.history.stopped}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span>
+            </div>
+          </div>
+        )}
+        {props.data && props.data.segments.length > 0 && (
+          <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
+        )}
+        {props.data && props.data.segments.length === 0 && (
+          <p data-history-empty className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-dim"><SearchIcon className="size-4" />{t.history.empty}</p>
+        )}
+        </div>
       </div>
     </aside>
   );
