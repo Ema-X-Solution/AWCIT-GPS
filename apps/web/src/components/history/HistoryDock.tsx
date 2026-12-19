@@ -83,22 +83,22 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
-    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:start-[354px] md:end-[calc(0.75rem+var(--nav-extra))]">
+    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:start-[354px] md:end-3">
       {/* The bar: the tabs, the two modes, and the delete that clears the view */}
       <div className="flex h-[46px] items-center gap-2 border-b border-line px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           {(['speed', 'altitude', 'engine', 'weight'] as Tab[]).map((k) => {
             const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude);
             return (
               <button key={k} type="button" disabled={disabled} onClick={() => setTab(k)}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`h-[46px] w-[120px] shrink-0 text-[12px] ${tab === k ? 'border-b-2 border-[#1CB4D9] font-medium text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
+                className={`h-[46px] min-w-0 flex-1 basis-[120px] text-[12px] ${tab === k ? 'border-b-2 border-[#1CB4D9] font-medium text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
                 {k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : t.popup.weight}
               </button>
             );
           })}
           <button type="button" disabled title={t.history.dock.noData}
-            className="h-[46px] w-[120px] shrink-0 text-[12px] text-[#6B7485] opacity-50">{t.popup.count}</button>
+            className="h-[46px] min-w-0 flex-1 basis-[120px] text-[12px] text-[#6B7485] opacity-50">{t.popup.count}</button>
         </div>
         {/* The reference draws two 34x34 squares here, a chart and a download, not a labelled pill. The
             chart square is the table toggle; the download is drawn and disabled, since there is no export. */}
