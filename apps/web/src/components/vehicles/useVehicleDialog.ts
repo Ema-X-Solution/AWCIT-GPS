@@ -18,7 +18,7 @@ export interface Form {
   registrationNo: string; vin: string; ownerName: string; notes: string; comment: string;
   gpsCheck: boolean; detectMoveBy: string; detectSpeedBy: string; minMoveSpeedKmh: string;
   fuelIncreaseThreshold: string; fuelTheftThreshold: string;
-  trailColor: string; trailLength: string;
+  trailColor: string; trailDistanceKm: string;
 }
 
 const EMPTY: Form = {
@@ -29,7 +29,7 @@ const EMPTY: Form = {
   registrationNo: '', vin: '', ownerName: '', notes: '', comment: '',
   gpsCheck: true, detectMoveBy: 'gps', detectSpeedBy: 'gps', minMoveSpeedKmh: '6',
   fuelIncreaseThreshold: '10', fuelTheftThreshold: '10',
-  trailColor: '#33cc33', trailLength: '5',
+  trailColor: '#33cc33', trailDistanceKm: '2',
 };
 
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : '');
@@ -49,7 +49,7 @@ function fromVehicle(v: Vehicle): Form {
     gpsCheck: v.gpsCheck ?? true, detectMoveBy: v.detectMoveBy ?? 'gps', detectSpeedBy: v.detectSpeedBy ?? 'gps',
     minMoveSpeedKmh: String(v.minMoveSpeedKmh ?? 6),
     fuelIncreaseThreshold: String(v.fuelIncreaseThreshold ?? 10), fuelTheftThreshold: String(v.fuelTheftThreshold ?? 10),
-    trailColor: v.trailColor ?? EMPTY.trailColor, trailLength: String(v.trailLength ?? 5),
+    trailColor: v.trailColor ?? EMPTY.trailColor, trailDistanceKm: String(v.trailDistanceKm ?? 2),
   };
 }
 
@@ -106,7 +106,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       minMoveSpeedKmh: Number(form.minMoveSpeedKmh) || 0,
       fuelIncreaseThreshold: Number(form.fuelIncreaseThreshold) || 0,
       fuelTheftThreshold: Number(form.fuelTheftThreshold) || 0,
-      trailColor: form.trailColor, trailLength: Number(form.trailLength) || 0,
+      trailColor: form.trailColor, trailDistanceKm: Number(form.trailDistanceKm) || 0,
     };
     try {
       let saved: Vehicle;

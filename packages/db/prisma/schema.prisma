@@ -84,6 +84,9 @@ model Vehicle {
   // Trail tab: the line drawn behind the vehicle on the map.
   trailColor  String @default("#33cc33") @map("trail_color")
   trailLength Int    @default(5) @map("trail_length")
+  // The tail is measured in distance now, not in points: the line behind the arrow keeps the last
+  // trailDistanceKm of the day. trailLength stays for the rows that still carry it.
+  trailDistanceKm Float? @default(2) @map("trail_distance_km")
 
   devices   Device[]
   trips     Trip[]

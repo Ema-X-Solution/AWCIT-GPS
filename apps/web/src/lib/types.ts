@@ -40,7 +40,7 @@ export interface Vehicle {
   iconColorEngine?: string; iconColorBlocked?: string;
   gpsCheck?: boolean; detectMoveBy?: string; detectSpeedBy?: string;
   minMoveSpeedKmh?: number; fuelIncreaseThreshold?: number; fuelTheftThreshold?: number;
-  trailColor?: string; trailLength?: number;
+  trailColor?: string; trailLength?: number; trailDistanceKm?: number;
 }
 
 export type AlertType = 'overspeed' | 'geofence_enter' | 'geofence_exit';

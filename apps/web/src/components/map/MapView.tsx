@@ -84,6 +84,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     if (!el.current || map.current) return;
     // Leaflet's own strip is off: the same credit, with its links, sits in the corner button below.
     map.current = L.map(el.current, { maxZoom: 22, zoomControl: false, attributionControl: false });
+
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
@@ -171,6 +172,16 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     trailLine.current.setStyle({ color: trailColor });
     trailLine.current.setLatLngs(tools.trail ? trail : []);
   }, [trail, trailColor, tools.trail]);
+
+  // The bullseye icon is the clustering switch: radius 0 means every vehicle stands on its own, and
+  // the count disappears with it. The car icon keeps owning the markers themselves, below.
+  useEffect(() => {
+    // The package ships its own typings and they do not carry the runtime options object.
+    const group = cluster.current as unknown as { options: { maxClusterRadius: number }; refreshClusters: () => void } | undefined;
+    if (!group) return;
+    group.options.maxClusterRadius = tools.cluster ? 55 : 0;
+    group.refreshClusters();
+  }, [tools.cluster]);
 
   // The vehicles themselves: the cluster group goes on and off the map with the switch.
   useEffect(() => {

@@ -141,7 +141,7 @@ export class VehiclesService {
       gpsCheck: v.gpsCheck, detectMoveBy: v.detectMoveBy, detectSpeedBy: v.detectSpeedBy,
       minMoveSpeedKmh: v.minMoveSpeedKmh, fuelIncreaseThreshold: v.fuelIncreaseThreshold,
       fuelTheftThreshold: v.fuelTheftThreshold,
-      trailColor: v.trailColor, trailLength: v.trailLength,
+      trailColor: v.trailColor, trailLength: v.trailLength, trailDistanceKm: v.trailDistanceKm,
     };
   }
 
