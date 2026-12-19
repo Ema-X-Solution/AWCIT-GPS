@@ -1,0 +1,85 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { fetchHistory, HistoryDay } from '@/lib/history';
+import { useT } from '@/lib/i18n';
+import type { Vehicle } from '@/lib/types';
+import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
+
+// Leaflet touches `window`, so it only loads in the browser.
+const TripMap = dynamic(() => import('../trips/TripMap'), { ssr: false });
+
+const today = () => {
+  const now = new Date();
+  return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0), to: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59) };
+};
+
+/**
+ * The history screen: the panel over the map.
+ *
+ * The panel reloads by itself when the device, the range, the stop threshold or the switch changes,
+ * and the button reloads on demand, so an operator can pick a range and see it without hunting for
+ * the button. A range that runs backwards is refused here, before any request, with a sentence that
+ * says what is wrong - the platform's own screen commits it silently.
+ */
+export function HistoryPage() {
+  const t = useT();
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicleId, setVehicleId] = useState('');
+  const [range, setRange] = useState(today);
+  const [stopSec, setStopSec] = useState(DEFAULT_STOP_SEC);
+  const [includeInvalid, setIncludeInvalid] = useState(true);
+  const [data, setData] = useState<HistoryDay | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [noDevice, setNoDevice] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  const request = useRef(0);
+
+  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
+
+  const backwards = range.to < range.from;
+
+  useEffect(() => {
+    if (!vehicleId) return;
+    if (backwards) { setError(t.history.backwards); return; }
+    setError(null);
+    const id = ++request.current;
+    setLoading(true);
+    fetchHistory(vehicleId, range.from, range.to, stopSec, includeInvalid)
+      .then((day) => { if (request.current === id) setData(day); })
+      .catch(() => { if (request.current === id) { setData(null); setError(t.history.backwards); } })
+      .finally(() => { if (request.current === id) setLoading(false); });
+  }, [vehicleId, range.from, range.to, stopSec, includeInvalid, reloadToken, backwards, t]);
+
+  const show = useCallback(() => {
+    if (!vehicleId) { setNoDevice(true); return; }
+    setNoDevice(false);
+    setReloadToken((n) => n + 1);
+  }, [vehicleId]);
+
+  return (
+    <div className="relative h-full overflow-hidden">
+      <TripMap points={[]} index={0} />
+      <HistoryPanel
+        vehicles={vehicles}
+        vehicleId={vehicleId}
+        onVehicle={(id) => { setVehicleId(id); setNoDevice(false); if (!id) setData(null); }}
+        from={range.from}
+        to={range.to}
+        onRange={(from, to) => setRange({ from, to })}
+        stopSec={stopSec}
+        onStop={setStopSec}
+        includeInvalid={includeInvalid}
+        onInvalid={setIncludeInvalid}
+        onShow={show}
+        loading={loading}
+        error={error}
+        noDevice={noDevice}
+        data={data}
+      />
+    </div>
+  );
+}

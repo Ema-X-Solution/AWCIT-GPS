@@ -189,6 +189,23 @@ export const hi: Strings = {
     unprovenFixOnly: 'इतिहास में वैध फिक्स है, पर वह उस समय से पहले का है जब हम स्थान का स्रोत दर्ज करते थे, इसलिए यह ज्ञात नहीं कि वह लाइव कनेक्शन से आया - डिवाइस ने स्वयं रिपोर्ट नहीं किया',
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
   },
+  history: {
+    title: 'इतिहास', device: 'डिवाइस', devicePlaceholder: 'डिवाइस चुनें...', date: 'तारीख',
+    presets: {
+      today: 'आज', yesterday: 'कल', twoDays: '2 दिन पहले', threeDays: '3 दिन पहले',
+      thisWeek: 'इस हफ़्ते', lastWeek: 'पिछले हफ़्ते', thisMonth: 'इस महीने', lastMonth: 'पिछले महीने',
+    },
+    advanced: 'उन्नत', stop: 'रुकना', showInvalid: 'अमान्य निर्देशांक दिखाएँ',
+    export: 'निर्यात', show: 'इतिहास दिखाएँ', from: 'से', to: 'तक', cancel: 'रद्द करें', apply: 'तारीख तय करें',
+    clear: 'साफ़ करें', collapse: 'पैनल समेटें', open: 'पैनल खोलें',
+    noDevice: 'IMEI न होने पर डिवाइस ज़रूरी है',
+    backwards: 'शुरुआत समाप्ति के बाद है। पहले तारीख या समय ठीक करें।',
+    empty: 'कोई डेटा नहीं मिला।', loading: 'लोड हो रहा है...',
+    records: (n: number) => `${n} रिकॉर्ड`,
+    distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
+    second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,
+    notYet: 'रिकॉर्ड और नक्शा अगले चरण में',
+  },
   trips: {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',
     duration: 'अवधि', start: 'शुरू', end: 'अंत', running: 'चल रही है', play: 'चलाएँ', speed: 'रीप्ले गति', pause: 'रोकें', pick: 'देखने के लिए यात्रा चुनें', km: 'किमी', min: 'मिनट', noPoints: 'इस यात्रा के कोई बिंदु नहीं',

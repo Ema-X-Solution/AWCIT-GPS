@@ -189,6 +189,23 @@ export const zh: Strings = {
     unprovenFixOnly: '历史中有有效定位，但它早于我们记录位置来源的时间，无法确认是否来自实时连接 - 设备本身尚未上报',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
+  history: {
+    title: '历史', device: '设备', devicePlaceholder: '选择设备...', date: '日期',
+    presets: {
+      today: '今天', yesterday: '昨天', twoDays: '两天前', threeDays: '三天前',
+      thisWeek: '本周', lastWeek: '上周', thisMonth: '本月', lastMonth: '上月',
+    },
+    advanced: '高级', stop: '停留', showInvalid: '显示无效坐标',
+    export: '导出', show: '显示历史', from: '从', to: '到', cancel: '取消', apply: '设定日期',
+    clear: '清除', collapse: '折叠面板', open: '打开面板',
+    noDevice: '没有 IMEI 时必须选择设备',
+    backwards: '开始时间晚于结束时间。请先修正日期或时间。',
+    empty: '未找到任何数据。', loading: '正在加载...',
+    records: (n: number) => `${n} 条记录`,
+    distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',
+    second: (n: number) => `${n} 秒`, minute: (n: number) => `${n} 分`, hour: (n: number) => `${n} 小时`,
+    notYet: '记录和地图在下一步',
+  },
   trips: {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',
     duration: '时长', start: '开始', end: '结束', running: '进行中', play: '播放', speed: '回放速度', pause: '暂停', pick: '选择要查看的行程', km: '公里', min: '分', noPoints: '此行程没有轨迹点',

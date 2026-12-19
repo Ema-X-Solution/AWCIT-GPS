@@ -193,6 +193,23 @@ export const ar = {
     unprovenFixOnly: 'فيه إحداثيات صالحة في التاريخ من قبل ما نسجّل مصدر الموقع، فمش معروف إن كانت من اتصال حي ولا استرجاع، والجهاز نفسه لسه ما بلّغش',
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
   },
+  history: {
+    title: 'السجل', device: 'جهاز', devicePlaceholder: 'يختار جهاز...', date: 'تاريخ',
+    presets: {
+      today: 'اليوم', yesterday: 'أمس', twoDays: 'قبل 2 أيام', threeDays: 'قبل 3 أيام',
+      thisWeek: 'هذا الاسبوع', lastWeek: 'الأسبوع الماضي', thisMonth: 'هذا الشهر', lastMonth: 'الشهر الماضي',
+    },
+    advanced: 'المتقدمة', stop: 'توقف', showInvalid: 'إظهار الإحداثيات غير الصالحة',
+    export: 'تصدير', show: 'عرض السجل', from: 'من', to: 'إلى', cancel: 'الغاء', apply: 'حدد التاريخ',
+    clear: 'مسح', collapse: 'طيّ البانل', open: 'فتح البانل',
+    noDevice: 'حقل جهاز مطلوب عندما تكون IMEI غير موجودة',
+    backwards: 'وقت البداية بعد وقت النهاية. صحّح التاريخ أو الوقت قبل عرض السجل.',
+    empty: 'لم يتم العثور على أي بيانات.', loading: 'جارٍ التحميل...',
+    records: (n: number) => `${n} سجل`,
+    distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
+    second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,
+    notYet: 'القائمة والخريطة في الخطوة التالية',
+  },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
     duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف مؤقت', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',

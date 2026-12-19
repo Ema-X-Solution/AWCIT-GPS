@@ -190,6 +190,23 @@ export const en: Strings = {
     unprovenFixOnly: 'There is a valid fix in the history from before we recorded where a position came from, so it is not known whether a live connection delivered it - the device itself has not reported',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
+  history: {
+    title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', date: 'Date',
+    presets: {
+      today: 'Today', yesterday: 'Yesterday', twoDays: '2 days ago', threeDays: '3 days ago',
+      thisWeek: 'This week', lastWeek: 'Last week', thisMonth: 'This month', lastMonth: 'Last month',
+    },
+    advanced: 'Advanced', stop: 'Stop', showInvalid: 'Show invalid coordinates',
+    export: 'Export', show: 'Show history', from: 'From', to: 'To', cancel: 'Cancel', apply: 'Set the date',
+    clear: 'Clear', collapse: 'Collapse the panel', open: 'Open the panel',
+    noDevice: 'A device is required when the IMEI is not there',
+    backwards: 'The start is after the end. Fix the date or the time before showing the history.',
+    empty: 'No data found.', loading: 'Loading...',
+    records: (n: number) => `${n} records`,
+    distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
+    second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,
+    notYet: 'The records and the map come next',
+  },
   trips: {
     title: 'Trips', vehicle: 'Vehicle', date: 'Date', empty: 'No trips on this day', distance: 'Distance', maxSpeed: 'Max speed',
     duration: 'Duration', start: 'Start', end: 'End', running: 'In progress', play: 'Play', speed: 'Replay speed', pause: 'Pause', pick: 'Pick a trip to view', km: 'km', min: 'min', noPoints: 'No points for this trip',
