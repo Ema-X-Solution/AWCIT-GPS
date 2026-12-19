@@ -3,7 +3,8 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import type { Geofence, GeofencePoint, GeofenceShape } from '@/lib/types';
 import { LayerToggle } from '../map/LayerToggle';
-import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { MapAttribution } from '../map/MapAttribution';
 
 export interface FenceDraft {
   shape: GeofenceShape;
@@ -54,7 +55,7 @@ export default function GeofenceMap({ fences, draft, selectedId, onPick, onFinis
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false, maxZoom: 22 });
+    const m = L.map(el.current, { zoomControl: false, maxZoom: 22, attributionControl: false });
     m.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(m);
     // The panel and the form change the frame around the map without resizing the window.
@@ -170,6 +171,7 @@ export default function GeofenceMap({ fences, draft, selectedId, onPick, onFinis
       <div className="absolute end-3 top-3 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
+      <MapAttribution html={MAP_LAYERS[base].attribution} placement="auto" />
     </div>
   );
 }

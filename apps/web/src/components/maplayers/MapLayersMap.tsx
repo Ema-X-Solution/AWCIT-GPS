@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Landmark, Road } from '@/lib/types';
 import type { Point } from '@/lib/maplayers';
 import { LayerToggle } from '../map/LayerToggle';
-import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { MapAttribution } from '../map/MapAttribution';
 
 const DRAFT_BLUE = '#3388ff';
 
@@ -53,7 +54,7 @@ export default function MapLayersMap({ landmarks, roads, draftPin, draftLine, dr
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false, maxZoom: 22 });
+    const m = L.map(el.current, { zoomControl: false, maxZoom: 22, attributionControl: false });
     m.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(m);
     // The panel changes the frame around the map without resizing the window.
@@ -127,6 +128,7 @@ export default function MapLayersMap({ landmarks, roads, draftPin, draftLine, dr
       <div className="absolute bottom-6 end-4 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
+      <MapAttribution html={MAP_LAYERS[base].attribution} placement="auto" />
     </div>
   );
 }

@@ -3,7 +3,8 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { TrackPoint } from '@/lib/types';
 import { LayerToggle } from '../map/LayerToggle';
-import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { MapAttribution } from '../map/MapAttribution';
 import { vehicleIcon } from '../map/vehicle-icon';
 
 interface Props { points: TrackPoint[]; index: number }
@@ -19,7 +20,7 @@ export default function TripMap({ points, index }: Props) {
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: false, maxZoom: 22 });
+    map.current = L.map(el.current, { zoomControl: false, maxZoom: 22, attributionControl: false });
     map.current.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
     return () => { map.current?.remove(); map.current = undefined; };
@@ -58,6 +59,7 @@ export default function TripMap({ points, index }: Props) {
       <div className="absolute end-3 top-3 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
+      <MapAttribution html={MAP_LAYERS[base].attribution} placement="auto" />
     </div>
   );
 }
