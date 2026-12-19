@@ -69,6 +69,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   const fitted = useRef(false);
   const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
+  /** The same markers with no clustering: what the cluster switch shows when it is off. */
+  const plain = useRef<L.LayerGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
   /** The vehicles as they are right now, for the cluster list that opens on hover. */
@@ -118,6 +120,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
+    // The unclustered home for the same marker objects, so the switch moves them instead of redrawing them.
+    plain.current = L.layerGroup().addTo(map.current);
     // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
     const m = map.current;
     const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current || m.getZoom() >= LABEL_ZOOM);
@@ -167,7 +171,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       if (!fitted.current) fitted.current = fitToMarkers.current();
     });
     observer.observe(el.current);
-    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
+    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; plain.current = undefined; };
   }, []);
 
   // The card an arrow opens. It is deliberately NOT a Leaflet popup: a popup lives inside the map
@@ -341,14 +345,18 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     trailLine.current.setLatLngs(tools.trail ? trail : []);
   }, [trail, trailColor, tools.trail]);
 
-  // The vehicles themselves: the cluster group goes on and off the map with the switch.
+  // The vehicles themselves: both marker groups go on and off the map with the switch, and whichever
+  // one is not in use is empty, so it draws nothing.
   useEffect(() => {
     const m = map.current;
-    const group = cluster.current as unknown as L.Layer | undefined;
-    if (!m || !group) return;
-    if (tools.objects) { if (!m.hasLayer(group)) m.addLayer(group); }
-    else if (m.hasLayer(group)) m.removeLayer(group);
-  }, [tools.objects]);
+    const groups = [cluster.current as unknown as L.Layer | undefined, plain.current];
+    if (!m) return;
+    for (const group of groups) {
+      if (!group) continue;
+      if (tools.objects) { if (!m.hasLayer(group)) m.addLayer(group); }
+      else if (m.hasLayer(group)) m.removeLayer(group);
+    }
+  }, [tools.objects, tools.cluster]);
 
   useMapOverlays(map, extra, tools, poi, routes);
 
@@ -374,17 +382,30 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       // With the names switch on, every vehicle carries its bubble with no interaction at all.
       // With it off, only the arrow he tapped carries one - and that tap is the only thing that
       // raises a bubble then. The tapped marker alone is raised over its neighbours.
-      const showLabel = tools.names || v.id === bubbleId;
+      // With clustering off there is no bubble to read a name from, so every vehicle carries its
+      // own chip - the reference's own behaviour when its cluster control is off.
+      const showLabel = tools.names || v.id === bubbleId || !tools.cluster;
       const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, showLabel ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined, v.id === bubbleId);
       const existing = markers.current.get(v.id);
-      if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
-      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
-        // Both halves of the tap: the platform selects the vehicle from the arrow and opens its card.
-        .on('click', () => { onSelectRef.current(v.id, 'marker'); openPopup.current(v.id); })
-        .on('dblclick', () => onOpenRef.current?.(v.id)));
-      if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
+      if (existing) {
+        existing.setLatLng([v.lat, v.lon]);
+        existing.setIcon(icon);
+        // A flip of the cluster switch moves the same marker object, so nothing is redrawn and the
+        // zoom never changes.
+        const inCluster = cluster.current?.hasLayer(existing) ?? false;
+        if (tools.cluster && !inCluster) { plain.current?.removeLayer(existing); cluster.current?.addLayer(existing); }
+        else if (!tools.cluster && inCluster) { cluster.current?.removeLayer(existing); plain.current?.addLayer(existing); }
+        if (tools.cluster) cluster.current?.refreshClusters(existing);
+      } else {
+        markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
+          // Both halves of the tap: the platform selects the vehicle from the arrow and opens its card.
+          .on('click', () => { onSelectRef.current(v.id, 'marker'); openPopup.current(v.id); })
+          .on('dblclick', () => onOpenRef.current?.(v.id)));
+        const marker = markers.current.get(v.id)!;
+        (tools.cluster ? cluster.current : plain.current)?.addLayer(marker);
+      }
     }
-    for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
+    for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); plain.current?.removeLayer(marker); markers.current.delete(id); }
     if (popupId.current && !live.has(popupId.current)) closePopup.current();
     if (popupId.current) drawPopup.current();
 
@@ -392,7 +413,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       // The panel and rail take part of the map, and the container may still be settling on first paint.
       requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
-  }, [vehicles, selectedId, bubbleId, unit, tools.names]);
+  }, [vehicles, selectedId, bubbleId, unit, tools.names, tools.cluster]);
 
   /**
    * Hovering a cluster lists the vehicles inside it, the way the platform Amr compares us with does:

@@ -24,6 +24,9 @@ import { CarIcon, ChevronIcon, KebabIcon, WidgetsIcon } from '../ui/icons';
 import { MAP_TOOL_BUTTON } from './LayerToggle';
 import { MapRail } from './MapRail';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
+
+/** Where the rail's switches are kept between visits. */
+const TOOLS_KEY = 'awcit.map-tools';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layer-options';
 
 // Leaflet touches `window`, so it only loads in the browser.
@@ -74,6 +77,17 @@ export function LiveMap() {
   const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
   // The rail's switches: cluster, vehicles, geofences, routes, POI, names, trail and traffic.
   const [tools, setTools] = useState<MapTools>(DEFAULT_MAP_TOOLS);
+  // The rail's switches survive a reload: read once on mount (never during render, so the server and
+  // the first client render agree) and write on every change. Per browser, not per account.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(TOOLS_KEY);
+      if (raw) setTools({ ...DEFAULT_MAP_TOOLS, ...(JSON.parse(raw) as Partial<MapTools>) });
+    } catch { /* a blocked or full store just means the defaults */ }
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem(TOOLS_KEY, JSON.stringify(tools)); } catch { /* nothing to do */ }
+  }, [tools]);
   const [fitSignal, setFitSignal] = useState(0);
   const [fences, setFences] = useState<Geofence[]>([]);
   const mapRef = useRef<L.Map | null>(null);
