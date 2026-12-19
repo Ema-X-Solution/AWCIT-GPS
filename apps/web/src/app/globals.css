@@ -153,6 +153,18 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 .map-cluster--large .map-cluster__inner::before { border-color: #0AA5CA; border-bottom-color: transparent; }
 /* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
 .leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
+/* The speed in the list pops on every position update, the platform's own pop: a quick scale and
+   fade on the number only. It is a transform on a flex item, so it never shifts the row. */
+@keyframes vehicle-speed-pop {
+  0%   { opacity: 0; transform: scale(0.3); }
+  40%  { opacity: 1; transform: scale(1.1); }
+  55%  { transform: scale(0.9); }
+  70%  { transform: scale(1.03); }
+  85%  { transform: scale(0.97); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.speed-pop { animation: vehicle-speed-pop 0.75s cubic-bezier(0.215, 0.61, 0.355, 1) 0s 1 normal both; will-change: transform; }
+
 /* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
 .vehicle-label { display: block; }
 .vehicle-marker .leaflet-interactive, .vehicle-marker svg { pointer-events: none; }
