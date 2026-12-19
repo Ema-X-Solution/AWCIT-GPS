@@ -214,7 +214,7 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
   border: 1px solid #dde3e8; border-radius: 8px; background: #fff; color: #4c4e61; cursor: pointer;
 }
 .map-popup__close:hover { background: #f3f5f7; }
-.map-popup__tabs { display: flex; flex: none; width: 160px; direction: ltr; }
+.map-popup__tabs { display: flex; flex: none; width: 160px; direction: ltr; justify-content: center; }
 .map-popup__tab {
   position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
   border: 0; background: none; color: #aab3c0; cursor: pointer;
@@ -238,7 +238,9 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
   border: 0; background: none; color: #0aa5ca; cursor: pointer;
 }
 .map-popup__body { border-top: 1px solid #dde3e8; padding: 12px 0 0; }
-.map-popup__rows { padding: 0 16px; }
+/* The label sits just inside the card's right edge and the value just inside its left, with the
+   16px either side of the centre line as the real gap between them. */
+.map-popup__rows { padding: 0 8px; }
 /* Two equal columns meet at the centre: the label starts 16px right of it, the value ends 16px left. */
 .map-popup__row { display: grid; grid-template-columns: 1fr 1fr; min-height: 24px; line-height: 24px; font-size: 12px; }
 .map-popup__row dt { font-weight: 600; text-align: start; padding-inline-end: 16px; }
