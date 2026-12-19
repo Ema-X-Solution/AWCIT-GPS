@@ -211,6 +211,7 @@ export const hi: Strings = {
     records: (n: number) => `${n} रिकॉर्ड`,
     distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
     second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,
+    driver: 'चालक', kmUnit: 'किमी', kphUnit: 'kph', expand: 'विवरण दिखाएँ',
     notYet: 'डिवाइस और तारीख चुनें, फिर इतिहास दिखाएँ दबाएँ।',
   },
   trips: {

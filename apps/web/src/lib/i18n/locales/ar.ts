@@ -215,6 +215,7 @@ export const ar = {
     records: (n: number) => `${n} سجل`,
     distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
     second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,
+    driver: 'سائق', kmUnit: 'كيلومتر', kphUnit: 'kph', expand: 'إظهار التفاصيل',
     notYet: 'اختار جهاز وحدد التاريخ، ثم اضغط عرض السجل.',
   },
   trips: {

@@ -34,7 +34,6 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const [speed, setSpeed] = useState(1);
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(50);
-  const [confirm, setConfirm] = useState(false);
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -92,11 +91,6 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
         <button type="button" onClick={() => setTable((v) => !v)} data-history-table-toggle
           className={`h-[24px] rounded-lg border px-2 text-[11.5px] ${table ? 'border-[#0AA5CA] font-medium text-ink' : 'border-line text-ink-dim'}`}>
           {t.history.dock.data}
-        </button>
-        <button type="button" onClick={() => setConfirm(true)} title={t.history.dock.delete} aria-label={t.history.dock.delete}
-          data-history-delete
-          className="grid size-8 place-items-center rounded-lg text-red-500 hover:bg-shell-2">
-          <TrashIcon className="size-4" />
         </button>
       </div>
 
@@ -166,20 +160,6 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
       )}
 
       {/* The delete asks first, and it only clears the view: nothing stored is deleted. */}
-      {confirm && (
-        <div className="absolute inset-0 z-[1200] grid place-items-center bg-black/30 p-4" data-history-confirm>
-          <div className="w-[320px] rounded-xl bg-shell p-3 shadow-2xl ring-1 ring-line">
-            <h3 className="text-[13px] font-semibold text-ink">{t.history.dock.deleteTitle}</h3>
-            <p className="mt-1 text-[12px] text-ink-dim">{t.history.dock.deleteBody}</p>
-            <div className="mt-3 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setConfirm(false)} data-history-confirm-cancel
-                className="h-[30px] rounded-lg px-3 text-[12px] text-ink-dim ring-1 ring-line">{t.history.dock.deleteCancel}</button>
-              <button type="button" onClick={() => { setConfirm(false); onClear(); }} data-history-confirm-ok
-                className="h-[30px] rounded-lg bg-red-500 px-3 text-[12px] font-medium text-white">{t.history.dock.deleteOk}</button>
-            </div>
-          </div>
-        </div>
-      )}
       <ChevronIcon className="hidden" />
     </section>
   );

@@ -212,6 +212,7 @@ export const en: Strings = {
     records: (n: number) => `${n} records`,
     distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
     second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,
+    driver: 'Driver', kmUnit: 'km', kphUnit: 'kph', expand: 'Show details',
     notYet: 'Choose a device and set the date, then press Show history.',
   },
   trips: {

@@ -93,9 +93,8 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   expect(first.get('stopSec')).toBe('180');
   expect(first.get('invalid')).toBe('1');
 
-  // The summary is the api's own numbers, formatted.
-  await expect(page.locator('[data-history-summary]')).toContainText('4 records');
-  await expect(page.locator('[data-history-summary]')).toContainText('8.20 km');
+  // The reference has no summary block: the day's numbers live on the cards themselves.
+  await expect(page.locator('[data-history-summary]')).toHaveCount(0);
 
   // The four records are the api's own, in order, each with its station number.
   await expect(page.locator('[data-history-record]')).toHaveCount(4);
@@ -103,7 +102,7 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await expect(page.locator('[data-history-record="1"]')).toContainText('Driving');
   await expect(page.locator('[data-history-record="2"]')).toContainText('Parking');
   await expect(page.locator('[data-history-record="3"]')).toContainText('End of trip');
-  await expect(page.locator('[data-history-record="1"]')).toContainText('8.20 km');
+  await expect(page.locator('[data-history-record="1"]')).toContainText('8.20');
   // The start carries no station number; the first numbered station is the drive after it.
   await expect(page.locator('[data-history-record="0"] [data-history-badge]')).toHaveCount(0);
   await expect(page.locator('[data-history-record="1"] [data-history-badge]')).toHaveText('1');
@@ -120,7 +119,7 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   // stub run the popup did not open within the test's window, so it is left as a known gap rather
   // than a green assertion that proves nothing.
   await page.locator('[data-history-record="2"]').click({ force: true });
-  await expect(page.locator('[data-history-record="2"]')).toHaveClass(/border-\[#0AA5CA\]/);
+  await expect(page.locator('[data-history-record="2"]')).toHaveClass(/bg-\[#F3F5F7\]/);
 
   // The dock: the chart, the player and the table, all from the api's readings.
   await expect(page.locator('[data-history-dock]')).toBeVisible();
@@ -200,7 +199,7 @@ test('a record opens its pin popup, and the delete asks before it clears anythin
 
   // Picking a record selects it and opens the pin's own popup with that station's number.
   await page.locator('[data-history-record="2"]').click();
-  await expect(page.locator('[data-history-record="2"]')).toHaveClass(/0AA5CA/);
+  await expect(page.locator('[data-history-record="2"]')).toHaveClass(/F3F5F7/);
   await expect(page.locator('[data-history-map] .leaflet-popup-content')).toContainText('2');
   await expect(page.locator('[data-history-map] .leaflet-popup-content')).toContainText('Parking');
 

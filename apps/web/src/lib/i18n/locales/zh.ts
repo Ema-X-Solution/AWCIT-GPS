@@ -211,6 +211,7 @@ export const zh: Strings = {
     records: (n: number) => `${n} 条记录`,
     distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',
     second: (n: number) => `${n} 秒`, minute: (n: number) => `${n} 分`, hour: (n: number) => `${n} 小时`,
+    driver: '驾驶员', kmUnit: '公里', kphUnit: 'kph', expand: '显示详情',
     notYet: '选择设备和日期，然后点击“显示历史”。',
   },
   trips: {

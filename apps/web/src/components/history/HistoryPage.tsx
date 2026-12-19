@@ -97,6 +97,7 @@ export function HistoryPage() {
         includeInvalid={includeInvalid}
         onInvalid={setIncludeInvalid}
         onShow={show}
+        onClear={() => { setData(null); setSelected(null); }}
         loading={loading}
         error={error}
         noDevice={noDevice}

@@ -1,11 +1,11 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistorySegment, SegmentKind } from '@/lib/history';
-import { CarIcon, ChevronIcon, ClockIcon, EyeIcon } from '../ui/icons';
+import { ChevronIcon, EyeIcon } from '../ui/icons';
 
-/** The card's own colour and glyph, as the platform draws them: start and end grey, parking brand, driving green. */
+/** The card's own colour and glyph, as the reference draws them: start and end grey, parking teal, driving green. */
 const LOOK: Record<SegmentKind, { bg: string; glyph: string }> = {
   start: { bg: '#AAB3C0', glyph: '↓' },
   parking: { bg: '#0AA5CA', glyph: 'P' },
@@ -21,9 +21,6 @@ function duration(sec: number, t: ReturnType<typeof useT>) {
   return t.widgets.duration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);
 }
 
-/** The room the records window aims for, in pixels; it is rounded down to whole cards. */
-const ROOM = 220;
-
 interface Props {
   segments: HistorySegment[];
   selected: number | null;
@@ -31,8 +28,9 @@ interface Props {
 }
 
 /**
- * The day's records, one card per stretch, with the station number on the timeline beside each card -
- * the same number the map pin carries.
+ * The day's records, one card per stretch, drawn the way the reference draws them: a circular badge in
+ * the header, the timestamp, the address line with its eye, a grey block of label-and-value rows, and
+ * the v-dots row that opens the four rows it hides.
  *
  * Every value is the api's own: the card lays it out and never recomputes a distance, a duration or a
  * top speed. The rows we have no data for - the driver, the engine hours, the address - are a dash,
@@ -40,69 +38,80 @@ interface Props {
  */
 export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const t = useT();
-  const list = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(0);
-
-  // The list is a window, so its height is a whole number of cards: a card cut by the window's own
-  // edge reads the same as a card cut by the dock. Measured from the first card, because the card's
-  // height follows its text.
-  useLayoutEffect(() => {
-    const first = list.current?.firstElementChild as HTMLElement | null;
-    if (!first) return;
-    const gap = 8;
-    const next = Math.round(first.getBoundingClientRect().height) + gap;
-    if (next > 0 && next !== step) setStep(next);
-  }, [segments, step]);
+  const [open, setOpen] = useState<number | null>(null);
 
   if (segments.length === 0) return null;
-  const winH = step > 0 ? step * Math.max(1, Math.floor(ROOM / step)) : ROOM;
 
   return (
-    <div ref={list} data-history-records style={{ height: winH }}
-      className="mt-1 flex shrink-0 flex-col gap-2 overflow-y-auto pe-1">
+    <div data-history-records className="mt-1 flex h-[106px] shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-3 pt-2 pe-2">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];
+        const expanded = open === s.index;
         return (
-          <button key={s.index} type="button" onClick={() => onSelect(s.index)} data-history-record={s.index}
-            className={`flex w-full gap-2 rounded-[12px] border p-2 text-start ${selected === s.index ? 'border-line bg-[#F3F5F7]' : 'border-line'}`}>
-            {/* The timeline: a dot per record and the station number between them. */}
-            <div className="flex flex-none flex-col items-center gap-1 pt-1">
-              <span className="size-2 rounded-full bg-[#0AA5CA]" />
+          <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
+            className={`flex w-full cursor-pointer gap-2 rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
+            {/* The timeline: a dot per record, the station number between them, joined by a hairline. */}
+            <div className="flex w-3 flex-none flex-col items-center pt-1">
+              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
+              <span className="w-px flex-1 bg-[#0AA5CA]" />
               {/* The start of the trip carries no station number, the way the reference draws it: the
                   first numbered station is the first stretch after it, and the pin on the map says 1. */}
-              {s.kind === 'start' ? <span className="h-5" /> : (
-                <span data-history-badge className="grid size-5 place-items-center rounded-[6px] border border-[#0AA5CA] text-[10px] font-semibold text-[#0AA5CA]">{s.index}</span>
+              {s.kind === 'start' ? <span className="h-4" /> : (
+                <span data-history-badge className="grid size-4 place-items-center rounded-[4px] bg-[#0AA5CA] text-[9px] font-semibold text-white">{s.index}</span>
               )}
-              <span className="size-2 rounded-full bg-[#0AA5CA]" />
+              <span className="w-px flex-1 bg-[#0AA5CA]" />
+              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
             </div>
+
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="grid size-[22px] flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: look.bg }}>{look.glyph}</span>
+              <div className="flex w-full items-center gap-2 text-start">
+                <span className="grid size-[22px] flex-none place-items-center rounded-full text-[12px] font-medium text-white" style={{ background: look.bg }}>{look.glyph}</span>
                 <span className="truncate text-[12px] font-medium text-ink">{title}</span>
               </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-dim">
-                {/* The range is isolated: a Latin pair of times inside an Arabic line would otherwise be
-                    reordered by the bidi algorithm and read end-first. */}
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                  {s.startedAt === s.endedAt ? `${clock(s.startedAt)} ${date(s.startedAt)}` : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`}
+
+              <div className="mt-1 text-[12px] text-ink" dir="ltr">
+                <span style={{ unicodeBidi: 'isolate' }}>
+                  {s.startedAt === s.endedAt ? `${date(s.startedAt)} ${clock(s.startedAt)}` : `${date(s.startedAt)} ${clock(s.startedAt)}`}
                 </span>
-                <EyeIcon className="size-3.5 flex-none" />
+              </div>
+
+              {/* The address line: the reference shows the reverse-geocoded address with an eye that opens
+                  the point in Google Maps. We have no geocoder in production, so the address is a dash. */}
+              <div className="mt-0.5 flex w-full items-center gap-1 text-start text-[12px] text-[#8491A3]">
+                <EyeIcon className="size-3 flex-none" />
                 <span className="truncate">{'—'}</span>
               </div>
-              <dl className="mt-1 grid grid-cols-2 gap-x-2 text-[12px]">
-                <dt className="text-ink-dim">{t.history.distance}</dt>
-                <dd className="text-end text-ink">{`${(s.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</dd>
-                <dt className="text-ink-dim">{t.history.maxSpeed}</dt>
-                <dd className="text-end text-ink">{`${Math.round(s.maxSpeedKmh)} ${t.vehicle.kmh}`}</dd>
-                {s.kind === 'parking'
-                  ? <><dt className="text-ink-dim">{t.history.stopped}</dt><dd className="text-end text-ink">{duration(s.stoppedSec, t)}</dd></>
-                  : <><dt className="text-ink-dim">{t.history.moving}</dt><dd className="text-end text-ink">{duration(s.movingSec, t)}</dd></>}
-                <dt className="text-ink-dim">{t.widgets.engineHours}</dt>
-                <dd className="text-end text-ink">—</dd>
-              </dl>
+
+              <div className="mt-1 rounded-[10px] bg-[#F3F5F7] px-2 py-1">
+                <dl className="grid grid-cols-2 gap-x-2 text-[12px] leading-6">
+                  <dt className="font-medium text-[#30313D]">{t.history.driver}</dt>
+                  <dd className="text-end text-[#30313D]">{'—'}</dd>
+                  <dt className="font-medium text-[#30313D]">{t.history.distance}</dt>
+                  <dd className="text-end text-[#30313D]">{`${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`}</dd>
+                  {expanded && (
+                    <>
+                      <dt className="font-medium text-[#30313D]">{t.history.moving}</dt>
+                      <dd className="text-end text-[#30313D]">{duration(s.movingSec, t)}</dd>
+                      <dt className="font-medium text-[#30313D]">{t.history.stopped}</dt>
+                      <dd className="text-end text-[#30313D]">{duration(s.stoppedSec, t)}</dd>
+                      <dt className="font-medium text-[#30313D]">{t.history.maxSpeed}</dt>
+                      <dd className="text-end text-[#30313D]">{`${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`}</dd>
+                      <dt className="font-medium text-[#30313D]">{t.widgets.engineHours}</dt>
+                      <dd className="text-end text-[#30313D]">{'—'}</dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+
+              {/* The reference draws this row with a v-dots icon and its rows never open; ours opens them. */}
+              <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(expanded ? null : s.index); }} data-history-expander={s.index}
+                aria-expanded={expanded} aria-label={t.history.expand}
+                className="mt-1 grid w-full place-items-center text-[#6B7485]">
+                <ChevronIcon className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
+              </button>
             </div>
-          </button>
+          </div>
         );
       })}
     </div>

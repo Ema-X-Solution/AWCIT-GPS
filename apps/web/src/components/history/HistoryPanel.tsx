@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, PresetKey } from '@/lib/history';
-import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon } from '../ui/icons';
+import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
@@ -29,6 +29,7 @@ interface Props {
   includeInvalid: boolean;
   onInvalid: (on: boolean) => void;
   onShow: () => void;
+  onClear: () => void;
   loading: boolean;
   error: string | null;
   noDevice: boolean;
@@ -52,6 +53,7 @@ export function HistoryPanel(props: Props) {
   const [open, setOpen] = useState(true);
   const [dateOpen, setDateOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   // A click anywhere outside the date popover puts it away, the way the list's own menus behave.
@@ -121,27 +123,34 @@ export function HistoryPanel(props: Props) {
         <label className="mt-1 text-[12px] font-medium text-ink">{t.history.date}</label>
         <div ref={box}>
           <button type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
-            className="flex h-[34px] w-full items-center justify-between rounded-[10px] border border-line bg-shell px-2 text-[12px] text-ink-dim">
-            <span dir="ltr" className="truncate">{`${timeText(from)} ${dateText(from)} – ${timeText(to)} ${dateText(to)}`}</span>
-            <span aria-hidden className="text-[14px] leading-none">×</span>
+            className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-line bg-shell px-2 text-[12px] font-medium text-ink-dim">
+            <span dir="ltr" className="flex items-center gap-1 truncate">
+              <span>{`${dateText(from)} ${timeText(from)}`}</span>
+              <span>–</span>
+              <span>{`${dateText(to)} ${timeText(to)}`}</span>
+            </span>
+            <span aria-hidden className="text-[12px] leading-none">×</span>
           </button>
 
           {dateOpen && (
             <div data-history-datepicker className="mt-1 w-full rounded-[10px] border border-line bg-shell p-2">
-              <div className="grid grid-cols-2 gap-1">
+              <div className="flex flex-col items-start">
                 {PRESETS.map((p) => (
                   <button key={p} type="button" onClick={() => applyPreset(p)}
-                    className="h-[30px] rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
+                    className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-start text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
                 ))}
               </div>
-              <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
-                <label className="text-[11px] text-ink-dim">{t.history.from}
+              <div className="mt-2 flex items-start justify-center gap-1 border-t border-line pt-2">
+                <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
                   <input type="time" value={timeText(from)} onChange={(e) => setTime('from', e.target.value)}
-                    className="ms-1 h-[28px] rounded-lg border border-line bg-shell px-1 text-[12px] text-ink" />
+                    className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+                  <span dir="ltr" className="text-[13px] text-ink">{dateText(from)}</span>
                 </label>
-                <label className="text-[11px] text-ink-dim">{t.history.to}
+                <span aria-hidden className="mt-8 block h-px w-[9px] bg-line" />
+                <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
                   <input type="time" value={timeText(to)} onChange={(e) => setTime('to', e.target.value)}
-                    className="ms-1 h-[28px] rounded-lg border border-line bg-shell px-1 text-[12px] text-ink" />
+                    className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+                  <span dir="ltr" className="text-[13px] text-ink">{dateText(to)}</span>
                 </label>
               </div>
             </div>
@@ -150,9 +159,9 @@ export function HistoryPanel(props: Props) {
 
         {/* Advanced: the stop threshold and the invalid-coordinate switch */}
         <button type="button" onClick={() => setAdvanced((a) => !a)} data-history-advanced
-          className="mt-1 flex h-[37px] items-center justify-between rounded-lg text-[12px] font-medium text-ink hover:bg-shell-2">
+          className="mt-1 flex h-[37px] items-center justify-between rounded-lg text-[14px] font-medium text-[#0AA5CA]">
           {t.history.advanced}
-          <ChevronIcon className={`size-3.5 text-ink-dim ${advanced ? 'rotate-180' : ''}`} />
+          <ChevronIcon className={`size-3.5 text-[#0AA5CA] ${advanced ? 'rotate-180' : ''}`} />
         </button>
         {advanced && (
           <div data-history-advanced-body className="flex flex-col gap-2">
@@ -161,7 +170,7 @@ export function HistoryPanel(props: Props) {
               className="h-[34px] rounded-[10px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
               {STOP_OPTIONS.map((sec) => <option key={sec} value={sec}>{`> ${stopLabel(sec)}`}</option>)}
             </select>
-            <label className="flex items-center gap-2 text-[12px] text-ink">
+            <label className="flex items-center gap-2 text-[14px] text-ink">
               <input type="checkbox" checked={props.includeInvalid} onChange={(e) => props.onInvalid(e.target.checked)}
                 className="size-4 rounded accent-[#0AA5CA]" />
               {t.history.showInvalid}
@@ -176,12 +185,19 @@ export function HistoryPanel(props: Props) {
         {/* The buttons are pinned with the records: the main action must never be the thing a short
             panel scrolls out of sight. */}
         <div className="mb-1 flex items-center gap-2">
+          {props.data && props.data.segments.length > 0 && (
+            <button type="button" onClick={() => setConfirm(true)} data-history-delete title={t.history.dock.delete}
+              aria-label={t.history.dock.delete}
+              className="grid h-[34px] w-[52px] place-items-center rounded-lg text-[#DC3545] hover:bg-shell-2">
+              <TrashIcon className="size-3.5" />
+            </button>
+          )}
           <button type="button" disabled title={t.history.export} aria-label={t.history.export}
-            className="grid h-[34px] w-[52px] cursor-not-allowed place-items-center rounded-lg border border-line text-ink-dim opacity-60">
-            <DownloadIcon className="size-4" />
+            className="grid h-[34px] w-[52px] cursor-not-allowed place-items-center rounded-lg text-[#0AA5CA] opacity-60">
+            <DownloadIcon className="size-3.5" />
           </button>
           <button type="button" onClick={props.onShow} data-history-show
-            className="h-[34px] flex-1 rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
+            className="h-[34px] w-[186px] rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
             disabled={props.loading}>
             {props.loading ? t.history.loading : t.history.show}
           </button>
@@ -189,18 +205,6 @@ export function HistoryPanel(props: Props) {
         {/* The instruction is for an empty panel only: the moment a device is picked it goes. */}
         {!props.vehicleId && !props.loading && !props.error && (
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
-        )}
-        {/* The summary is the reference's card: four label-and-value rows, not one line of numbers. */}
-        {props.data && props.data.segments.length > 0 && (
-          <div data-history-summary className="mb-1 rounded-[10px] border border-line p-2 text-[12px] text-ink">
-            <div className="font-medium">{t.history.records(props.data.segments.length)}</div>
-            <div className="mt-1 grid grid-cols-2 gap-1 text-[11.5px] text-ink-dim">
-              <span>{t.history.distance}</span><span className="text-end text-ink">{`${(props.data.totals.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</span>
-              <span>{t.history.maxSpeed}</span><span className="text-end text-ink">{`${Math.round(props.data.totals.maxSpeedKmh)} ${t.vehicle.kmh}`}</span>
-              <span>{t.history.moving}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.movingSec / 3600), Math.floor((props.data.totals.movingSec % 3600) / 60), props.data.totals.movingSec % 60)}</span>
-              <span>{t.history.stopped}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span>
-            </div>
-          </div>
         )}
         {props.data && props.data.segments.length > 0 && (
           <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
@@ -210,6 +214,22 @@ export function HistoryPanel(props: Props) {
         )}
         </div>
       </div>
+
+      {/* The delete asks first, and it only clears the view: nothing stored is deleted. */}
+      {confirm && (
+        <div className="absolute inset-0 z-[1200] grid place-items-center bg-black/30 p-4" data-history-confirm>
+          <div className="w-[320px] rounded-xl bg-shell p-3 shadow-2xl ring-1 ring-line">
+            <h3 className="text-[13px] font-semibold text-ink">{t.history.dock.deleteTitle}</h3>
+            <p className="mt-1 text-[12px] text-ink-dim">{t.history.dock.deleteBody}</p>
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setConfirm(false)} data-history-confirm-cancel
+                className="h-[30px] rounded-lg px-3 text-[12px] text-ink-dim ring-1 ring-line">{t.history.dock.deleteCancel}</button>
+              <button type="button" onClick={() => { setConfirm(false); props.onClear(); }} data-history-confirm-ok
+                className="h-[30px] rounded-lg bg-red-500 px-3 text-[12px] font-medium text-white">{t.history.dock.deleteOk}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }
