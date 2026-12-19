@@ -1,7 +1,8 @@
 'use client';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Vehicle } from '@/lib/types';
+import type { Vehicle, VehicleStatus } from '@/lib/types';
+import { STATUS_COLOR } from '@/components/ui/StatusBadge';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { RowMenu } from '@/components/ui/RowMenu';
 
@@ -13,13 +14,14 @@ interface Props {
 }
 
 /**
- * The platform's connection light, in three states rather than two: green while the vehicle is
- * online and moving, red when it is online but standing still (the platform calls that ACK), and
- * black once it stops reporting.
+ * The platform's connection light. Its colour is the vehicle's status colour, the same one the map
+ * arrow and the status badge paint, so a vehicle reads alike in the list, on the map and in the
+ * cluster card: green moving, amber standing with the engine on, red standing with it off, grey once
+ * it stops reporting. The chip's word keeps the list's own vocabulary (online / ACK / offline).
  */
-function link(online: boolean, speedKmh: number | null): { color: string; key: 'online' | 'ack' | 'offline' } {
-  if (!online) return { color: 'rgb(0,0,0)', key: 'offline' };
-  return (speedKmh ?? 0) > 0 ? { color: 'rgb(0,128,0)', key: 'online' } : { color: 'rgb(255,0,0)', key: 'ack' };
+export function link(status: VehicleStatus, online: boolean, speedKmh: number | null): { color: string; key: 'online' | 'ack' | 'offline' } {
+  const key = !online ? 'offline' : (speedKmh ?? 0) > 0 ? 'online' : 'ack';
+  return { color: STATUS_COLOR[status], key };
 }
 
 /**
@@ -31,7 +33,7 @@ function link(online: boolean, speedKmh: number | null): { color: string; key: '
 export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
   const t = useT();
   const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } };
-  const light = link(v.online === true, v.speedKmh);
+  const light = link(v.status, v.online === true, v.speedKmh);
   const lightLabel = light.key === 'ack' ? 'ACK' : light.key === 'online' ? t.filter.states.online : t.filter.states.offline;
 
   return (
