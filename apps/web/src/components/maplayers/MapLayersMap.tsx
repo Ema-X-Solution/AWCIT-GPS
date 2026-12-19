@@ -132,7 +132,9 @@ export default function MapLayersMap({ landmarks, roads, draftPin, draftLine, dr
   return (
     <div className="relative h-full w-full">
       <div ref={el} className="h-full w-full" />
-      <div className="absolute bottom-6 end-4 z-[1000]">
+      {/* Above Leaflet's own zoom control, which sits in the same corner: at bottom-6 the white
+          switch drew on top of its two dark cells and read as a dark box behind the switch. */}
+      <div className="absolute bottom-24 end-4 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
       <MapAttribution html={MAP_LAYERS[base].attribution} placement="auto" />
