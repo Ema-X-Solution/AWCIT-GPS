@@ -63,8 +63,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main
         className={
           FULL_BLEED.has(pathname ?? '')
-            ? 'h-full min-h-0 min-w-0 pb-14 md:pb-0 md:ps-[65px]'
-            : 'h-full min-h-0 min-w-0 pb-14 transition-[padding] duration-200 md:pb-0 md:ps-[var(--rail)]'
+            ? 'h-full min-h-0 min-w-0 md:ps-[65px]'
+            : 'h-full min-h-0 min-w-0 transition-[padding] duration-200 md:ps-[var(--rail)]'
         }
       >
         {children}

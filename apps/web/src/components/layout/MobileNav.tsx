@@ -10,16 +10,11 @@ import { CloseIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
 
 /**
- * Two shapes for the phone's navigation, side by side on a local branch so the choice is made by
- * looking at them, not by reading about them:
- *   'a' - a menu button that slides the desktop rail in as a drawer.
- *   'b' - a menu button that lifts a bottom sheet of the same items.
- * Both list exactly the rail's items (admin-only ones hidden for a viewer) and the summary row.
+ * The phone's navigation: one floating menu button that slides the desktop rail in as a drawer.
+ * It lists exactly the rail's items (admin-only ones hidden for a viewer) and the summary row.
+ * The phone has no bottom bar any more - this button is the only way in.
  */
-export type MobileNavVariant = 'a' | 'b';
-
 interface Props {
-  variant: MobileNavVariant;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -35,7 +30,7 @@ function Fab({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const t = useT();
   return (
     <button onClick={onOpen} aria-label={t.nav.expand} aria-expanded={open} aria-haspopup="dialog"
-      className="fixed bottom-[4.25rem] start-3 z-[1215] grid size-11 place-items-center rounded-full border border-line bg-shell text-ink shadow-lg transition active:scale-95 md:hidden">
+      className="fixed bottom-4 start-4 z-[1215] grid size-11 place-items-center rounded-full border border-line bg-shell text-ink shadow-lg transition active:scale-95 md:hidden">
       <MenuIcon className="size-[20px]" />
     </button>
   );
@@ -115,68 +110,11 @@ function Drawer({ open, onClose, unread, isAdmin, initial, email, onLogout }: Om
   );
 }
 
-/** Option B: the same items as a sheet that lifts from the bottom edge. */
-function Sheet({ open, onClose, unread, isAdmin, onLogout }: Omit<Props, 'variant' | 'onOpen' | 'initial' | 'email'>) {
-  const t = useT();
-  const path = usePathname();
-  useCloseOnEscape(open, onClose);
-  if (!open) return null;
-  const items = [...NAV_ITEMS.filter((i) => !i.adminOnly || isAdmin), ...NAV_FOOTER];
-  return (
-    <div className="fixed inset-0 z-[1500] md:hidden" role="dialog" aria-modal="true" aria-label={t.nav.expand}>
-      <button className="absolute inset-0 bg-black/45" aria-label={t.nav.collapse} onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-2xl border-t border-line bg-shell shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-shell px-3 py-2.5">
-          <span className="mx-auto absolute inset-x-0 -top-0" />
-          <span className="text-[13.5px] font-semibold text-ink">القائمة</span>
-          <button onClick={onClose} aria-label={t.nav.collapse} className="ms-auto grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-            <CloseIcon className="size-[18px]" />
-          </button>
-        </div>
-        <ul className="grid grid-cols-3 gap-1.5 p-2.5">
-          {items.map((item) => {
-            const active = item.href ? isActive(path, item.href) : false;
-            const inner = (
-              <>
-                <span className="relative">
-                  <item.Icon className={`size-[22px] ${item.href ? 'text-brand-ink' : 'text-ink-dim'}`} />
-                  {item.key === 'alerts' && unread > 0 && (
-                    <span className="absolute -end-2.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
-                  )}
-                </span>
-                <span className="w-full truncate text-center text-[11px] leading-4">{t.nav[item.key]}</span>
-                {!item.href && <span className="text-[9px] text-ink-dim">{t.nav.soon}</span>}
-              </>
-            );
-            const cls = `flex min-h-[74px] flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 ${
-              active ? 'border-brand/40 bg-shell-2 font-semibold text-brand-ink' : 'border-line bg-shell-2/40 text-ink'}`;
-            return (
-              <li key={item.key}>
-                {item.href
-                  ? <Link href={item.href} onClick={onClose} aria-current={active ? 'page' : undefined} className={cls}>{inner}</Link>
-                  : <span aria-disabled="true" title={t.nav.soonHint} className={`${cls} cursor-not-allowed opacity-50`}>{inner}</span>}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-          <ThemeToggle className="grid size-9 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
-          <LanguageSwitcher variant="pill" compact />
-          <button onClick={onLogout} className="ms-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-dim hover:bg-shell-2 hover:text-ink">
-            <LogoutIcon className="size-[16px]" />
-            {t.nav.logout}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function MobileNav({ variant, open, onOpen, ...rest }: Props) {
+export function MobileNav({ open, onOpen, ...rest }: Props) {
   return (
     <>
       <Fab open={open} onOpen={onOpen} />
-      {variant === 'a' ? <Drawer open={open} {...rest} /> : <Sheet open={open} {...rest} />}
+      <Drawer open={open} {...rest} />
     </>
   );
 }
