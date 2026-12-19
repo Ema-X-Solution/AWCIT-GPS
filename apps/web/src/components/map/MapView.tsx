@@ -210,7 +210,8 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     p.options.autoPan = false;
     if (v.lat !== null && v.lon !== null) {
       const at = L.latLng(v.lat, v.lon);
-      if (!p.getLatLng() || !p.getLatLng().equals(at)) p.setLatLng(at);
+      const here = p.getLatLng();
+      if (!here || !here.equals(at)) p.setLatLng(at);
     }
     if (html !== popupHtml.current) {
       popupHtml.current = html;
