@@ -53,6 +53,9 @@ export function LiveMap() {
     [vehicles, filter, offGroups],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The name bubble belongs to a real tap on the marker's arrow. Selecting from the list, the
+  // follow link or the locate button sets the selection and opens the cards without raising it.
+  const [bubbleId, setBubbleId] = useState<string | null>(null);
   const [followId, setFollowId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [canAdd, setCanAdd] = useState(false);
@@ -72,6 +75,9 @@ export function LiveMap() {
   const [fences, setFences] = useState<Geofence[]>([]);
   const mapRef = useRef<L.Map | null>(null);
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
+  // The bubble only ever sits on the vehicle that is selected, so a selection made another way
+  // cannot leave it behind on the one it was raised for.
+  const bubble = bubbleId === selectedId ? bubbleId : null;
   const following = vehicles.find((v) => v.id === followId) ?? null;
   const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
   const trail = useTrail(selected);
@@ -85,9 +91,14 @@ export function LiveMap() {
     if (id) { setSelectedId(id); setFollowId(id); }
   }, [params]);
 
-  /** A row or a marker selects the vehicle; choosing it again closes the card. */
-  function select(id: string) {
+  /**
+   * A row or a marker selects the vehicle; choosing it again closes the card.
+   * `from` says which control asked: only the marker's own tap raises the name bubble.
+   */
+  function select(id: string, from: 'marker' | 'cluster' | 'list' = 'list') {
+    const closing = selectedId === id;
     setSelectedId((prev) => (prev === id ? null : id));
+    setBubbleId(from === 'marker' && !closing ? id : null);
     setStripOpen(true); // a new selection brings the cards back if they were folded away
     setFollowId((f) => (f && f !== id ? null : f)); // picking another vehicle lets go of the followed one
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
@@ -100,7 +111,8 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} onSelect={select} onOpen={setWindowId} layer={layer}
+      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId}
+        onMapClick={() => { setBubbleId(null); setSelectedId(null); }} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
 
       {/* Inline-end corner: the theme and the language, as the platform has it. */}
@@ -110,7 +122,14 @@ export function LiveMap() {
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
-      <MapRail tools={tools} onToggle={(key) => setTools((s) => ({ ...s, [key]: !s[key] }))}
+      <MapRail tools={tools}
+        onToggle={(key) => setTools((s) => {
+          const next = { ...s, [key]: !s[key] };
+          // The bubble switch decides the bubbles: off takes every one of them away, the tapped
+          // one included, so a tap on the rail closes what it opened.
+          if (key === 'names' && !next.names) setBubbleId(null);
+          return next;
+        })}
         onFit={() => setFitSignal((n) => n + 1)}
         onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
