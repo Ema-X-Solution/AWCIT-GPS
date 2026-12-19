@@ -13,8 +13,13 @@ export const MenuIcon = ({ className }: P) => <svg {...base} className={classNam
 export const FitIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="3.5" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>;
 export const LayersIcon = ({ className }: P) => <svg {...base} className={className}><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5" /></svg>;
 export const ListIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>;
-/** The vehicle bubble switch: the platform's filled paper plane, tilted the way it draws it. */
-export const BubbleIcon = ({ className }: P) => <svg {...base} fill="currentColor" stroke="none" className={className}><path d="M21.9 2.3c.5-.2 1 .3.8.8l-6.4 18.1c-.2.6-1 .6-1.2 0l-2.6-6.9-6.9-2.6c-.6-.2-.6-1 0-1.2z" /></svg>;
+/** The vehicle bubble switch: the platform's filled vehicle arrow with three name lines beside it. */
+export const BubbleIcon = ({ className }: P) => <svg {...base} fill="currentColor" stroke="none" className={className}>
+  <path d="M4.2 3.4a.9.9 0 0 1 1.2-.5l9.9 4.8a.9.9 0 0 1-.1 1.7l-4.3 1.3-1.4 4.2a.9.9 0 0 1-1.7.1z" />
+  <rect x="12.9" y="12.6" width="7" height="2" rx="1" />
+  <rect x="12.9" y="16" width="7" height="2" rx="1" />
+  <rect x="12.9" y="19.4" width="7" height="2" rx="1" />
+</svg>;
 export const FullscreenIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
 export const ReportIcon = ({ className }: P) => <svg {...base} className={className}><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7M9 9h2" /></svg>;
 export const PlusIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 5v14M5 12h14" /></svg>;
