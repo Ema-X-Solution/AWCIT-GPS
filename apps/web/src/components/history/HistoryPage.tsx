@@ -36,11 +36,14 @@ export function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [noDevice, setNoDevice] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
   const request = useRef(0);
 
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
 
   const backwards = range.to < range.from;
+
+  useEffect(() => { setSelected(null); }, [vehicleId, range.from, range.to, stopSec, includeInvalid]);
 
   useEffect(() => {
     if (!vehicleId) return;
@@ -79,6 +82,8 @@ export function HistoryPage() {
         error={error}
         noDevice={noDevice}
         data={data}
+        selected={selected}
+        onSelect={setSelected}
       />
     </div>
   );

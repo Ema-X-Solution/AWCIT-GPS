@@ -201,6 +201,7 @@ export const hi: Strings = {
     noDevice: 'IMEI न होने पर डिवाइस ज़रूरी है',
     backwards: 'शुरुआत समाप्ति के बाद है। पहले तारीख या समय ठीक करें।',
     empty: 'कोई डेटा नहीं मिला।', loading: 'लोड हो रहा है...',
+    kinds: { start: 'यात्रा शुरू', driving: 'चल रहा है', parking: 'पार्किंग', end: 'यात्रा समाप्त' },
     records: (n: number) => `${n} रिकॉर्ड`,
     distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
     second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,

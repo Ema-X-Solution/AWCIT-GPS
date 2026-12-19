@@ -205,6 +205,7 @@ export const ar = {
     noDevice: 'حقل جهاز مطلوب عندما تكون IMEI غير موجودة',
     backwards: 'وقت البداية بعد وقت النهاية. صحّح التاريخ أو الوقت قبل عرض السجل.',
     empty: 'لم يتم العثور على أي بيانات.', loading: 'جارٍ التحميل...',
+    kinds: { start: 'بداية الرحلة', driving: 'يقود', parking: 'موقف السيارات', end: 'نهاية الرحلة' },
     records: (n: number) => `${n} سجل`,
     distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
     second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,

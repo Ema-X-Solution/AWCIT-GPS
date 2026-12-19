@@ -201,6 +201,7 @@ export const zh: Strings = {
     noDevice: '没有 IMEI 时必须选择设备',
     backwards: '开始时间晚于结束时间。请先修正日期或时间。',
     empty: '未找到任何数据。', loading: '正在加载...',
+    kinds: { start: '行程开始', driving: '行驶', parking: '停车', end: '行程结束' },
     records: (n: number) => `${n} 条记录`,
     distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',
     second: (n: number) => `${n} 秒`, minute: (n: number) => `${n} 分`, hour: (n: number) => `${n} 小时`,

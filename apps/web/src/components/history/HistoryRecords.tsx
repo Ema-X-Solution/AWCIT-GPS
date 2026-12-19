@@ -1,0 +1,82 @@
+'use client';
+
+import { useT } from '@/lib/i18n';
+import type { HistorySegment, SegmentKind } from '@/lib/history';
+import { CarIcon, ChevronIcon, ClockIcon, EyeIcon } from '../ui/icons';
+
+/** The card's own colour and glyph, as the platform draws them: start and end grey, parking brand, driving green. */
+const LOOK: Record<SegmentKind, { bg: string; glyph: string }> = {
+  start: { bg: '#AAB3C0', glyph: '↓' },
+  parking: { bg: '#0AA5CA', glyph: 'P' },
+  driving: { bg: '#00AD5C', glyph: 'D' },
+  end: { bg: '#AAB3C0', glyph: '⚑' },
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+
+function duration(sec: number, t: ReturnType<typeof useT>) {
+  return t.widgets.duration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);
+}
+
+interface Props {
+  segments: HistorySegment[];
+  selected: number | null;
+  onSelect: (index: number) => void;
+}
+
+/**
+ * The day's records, one card per stretch, with the station number on the timeline beside each card -
+ * the same number the map pin carries.
+ *
+ * Every value is the api's own: the card lays it out and never recomputes a distance, a duration or a
+ * top speed. The rows we have no data for - the driver, the engine hours, the address - are a dash,
+ * never a zero and never an invented number.
+ */
+export function HistoryRecords({ segments, selected, onSelect }: Props) {
+  const t = useT();
+  if (segments.length === 0) return null;
+
+  return (
+    <div data-history-records className="mt-1 flex max-h-[260px] flex-col gap-2 overflow-y-auto pe-1">
+      {segments.map((s) => {
+        const look = LOOK[s.kind];
+        const title = t.history.kinds[s.kind];
+        return (
+          <button key={s.index} type="button" onClick={() => onSelect(s.index)} data-history-record={s.index}
+            className={`flex w-full gap-2 rounded-[12px] border p-2 text-start ${selected === s.index ? 'border-[#0AA5CA] bg-shell-2' : 'border-line'}`}>
+            {/* The timeline: a dot per record and the station number between them. */}
+            <div className="flex flex-none flex-col items-center gap-1 pt-1">
+              <span className="size-2 rounded-full bg-[#0AA5CA]" />
+              <span className="grid size-5 place-items-center rounded-[6px] border border-[#0AA5CA] text-[10px] font-semibold text-[#0AA5CA]">{s.index}</span>
+              <span className="size-2 rounded-full bg-[#0AA5CA]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="grid size-[22px] flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: look.bg }}>{look.glyph}</span>
+                <span className="truncate text-[12px] font-medium text-ink">{title}</span>
+              </div>
+              <div className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-dim">
+                <span dir="ltr">{`${clock(s.startedAt)} ${date(s.startedAt)}`}</span>
+                <EyeIcon className="size-3.5 flex-none" />
+                <span className="truncate">{'—'}</span>
+              </div>
+              <dl className="mt-1 grid grid-cols-2 gap-x-2 text-[12px]">
+                <dt className="text-ink-dim">{t.history.distance}</dt>
+                <dd className="text-end text-ink">{`${(s.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</dd>
+                <dt className="text-ink-dim">{t.history.maxSpeed}</dt>
+                <dd className="text-end text-ink">{`${Math.round(s.maxSpeedKmh)} ${t.vehicle.kmh}`}</dd>
+                {s.kind === 'parking'
+                  ? <><dt className="text-ink-dim">{t.history.stopped}</dt><dd className="text-end text-ink">{duration(s.stoppedSec, t)}</dd></>
+                  : <><dt className="text-ink-dim">{t.history.moving}</dt><dd className="text-end text-ink">{duration(s.movingSec, t)}</dd></>}
+                <dt className="text-ink-dim">{t.widgets.engineHours}</dt>
+                <dd className="text-end text-ink">—</dd>
+              </dl>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

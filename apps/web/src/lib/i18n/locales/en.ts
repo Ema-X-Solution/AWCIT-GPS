@@ -202,6 +202,7 @@ export const en: Strings = {
     noDevice: 'A device is required when the IMEI is not there',
     backwards: 'The start is after the end. Fix the date or the time before showing the history.',
     empty: 'No data found.', loading: 'Loading...',
+    kinds: { start: 'Start of trip', driving: 'Driving', parking: 'Parking', end: 'End of trip' },
     records: (n: number) => `${n} records`,
     distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
     second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,

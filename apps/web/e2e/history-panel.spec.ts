@@ -89,6 +89,14 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await expect(page.locator('[data-history-summary]')).toContainText('4 records');
   await expect(page.locator('[data-history-summary]')).toContainText('8.20 km');
 
+  // The four records are the api's own, in order, each with its station number.
+  await expect(page.locator('[data-history-record]')).toHaveCount(4);
+  await expect(page.locator('[data-history-record="0"]')).toContainText('Start of trip');
+  await expect(page.locator('[data-history-record="1"]')).toContainText('Driving');
+  await expect(page.locator('[data-history-record="2"]')).toContainText('Parking');
+  await expect(page.locator('[data-history-record="3"]')).toContainText('End of trip');
+  await expect(page.locator('[data-history-record="1"]')).toContainText('8.20 km');
+
   // A preset moves the dates only; the request follows without pressing anything.
   await page.locator('[data-history-range]').click();
   await page.getByRole('button', { name: 'Yesterday', exact: true }).click();

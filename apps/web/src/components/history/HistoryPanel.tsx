@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, PresetKey } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon } from '../ui/icons';
+import { HistoryRecords } from './HistoryRecords';
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
 export const STOP_OPTIONS = [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600, 7200, 18000];
@@ -32,6 +33,8 @@ interface Props {
   error: string | null;
   noDevice: boolean;
   data: HistoryDay | null;
+  selected: number | null;
+  onSelect: (index: number) => void;
 }
 
 /**
@@ -187,6 +190,9 @@ export function HistoryPanel(props: Props) {
               <span>{t.history.stopped}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span>
             </div>
           </div>
+        )}
+        {props.data && props.data.segments.length > 0 && (
+          <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
         )}
         {props.data && props.data.segments.length === 0 && (
           <p data-history-empty className="mt-1 text-[12px] text-ink-dim">{t.history.empty}</p>
