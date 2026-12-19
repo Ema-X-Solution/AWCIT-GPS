@@ -147,7 +147,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
             <span className="flex items-center gap-1">
               <input type="text" inputMode="numeric" data-history-time="to" value={toTime} onChange={(e) => setToTime(e.target.value)}
                 className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
-              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
+              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-field text-[13px] text-ink">{dateText(day)}</span>
             </span>
           </label>
           <span aria-hidden className="mb-4 block h-px w-[9px] bg-line" />
@@ -155,7 +155,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
             <span className="flex items-center gap-1">
               <input type="text" inputMode="numeric" data-history-time="from" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
                 className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
-              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
+              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-field text-[13px] text-ink">{dateText(day)}</span>
             </span>
           </label>
         </div>

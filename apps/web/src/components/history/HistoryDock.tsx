@@ -89,7 +89,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
           other number here is the reference's. */}
-      <div className="flex h-[46px] items-center border-b-0 bg-white ps-2">
+      <div className="flex h-[46px] items-center border-b-0 bg-shell ps-2">
         <div className="flex min-w-0 flex-1 items-stretch">
           {(['speed', 'altitude', 'engine', 'weight'] as Tab[]).map((k) => {
             const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude);
@@ -98,14 +98,14 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
               <button key={k} type="button" disabled={disabled}
                 onClick={() => { setTab(k); setTable(false); }}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`relative h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
+                className={`relative h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
                 <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : t.popup.weight}</span>
                 {active && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0AA5CA]" />}
               </button>
             );
           })}
           <button type="button" disabled title={t.history.dock.noData}
-            className="h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium text-[#6B7485] opacity-50">
+            className="h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium text-muted opacity-50">
             <span className="block h-[18px] w-full whitespace-nowrap">{t.popup.count}</span>
           </button>
         </div>
@@ -113,19 +113,19 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
         {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
         <div className="flex w-[228px] flex-none items-center justify-end gap-2 pe-1" data-history-controls>
           <button type="button" title={t.widgets.pin} aria-label={t.widgets.pin}
-            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-[#6B7485]">
+            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-3.5"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg>
           </button>
           <button type="button" onClick={() => setOpenBody((v) => !v)} aria-label={t.widgets.collapse} title={t.widgets.collapse}
-            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-[#6B7485]">
+            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
             <ChevronIcon className={`size-3 ${openBody ? '-rotate-90' : 'rotate-90'}`} />
           </button>
           <button type="button" onClick={() => setTable(false)} data-history-chart-toggle
-            className={`h-[24px] w-[75px] flex-none rounded-[8px] border bg-transparent text-[12px] ${!table ? 'border-[#0AA5CA] text-[#30313D]' : 'border-field-line text-[#6B7485]'}`}>
+            className={`h-[24px] w-[75px] flex-none rounded-[8px] border bg-transparent text-[12px] ${!table ? 'border-[#0AA5CA] text-ink' : 'border-field-line text-muted'}`}>
             {t.history.dock.chart}
           </button>
           <button type="button" onClick={() => setTable(true)} data-history-table-toggle
-            className={`h-[24px] w-[87px] flex-none rounded-[8px] border bg-transparent text-[12px] ${table ? 'border-[#0AA5CA] text-[#30313D]' : 'border-field-line text-[#6B7485]'}`}>
+            className={`h-[24px] w-[87px] flex-none rounded-[8px] border bg-transparent text-[12px] ${table ? 'border-[#0AA5CA] text-ink' : 'border-field-line text-muted'}`}>
             {t.history.dock.data}
           </button>
         </div>
@@ -139,7 +139,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
           <div className="flex items-center">
             <div className="flex items-center gap-4" dir="ltr" data-history-zoom>
               <button type="button" title={t.history.dock.zoomOut}
-                className="grid h-[14px] w-[12px] place-items-center text-[#30313D]">
+                className="grid h-[14px] w-[12px] place-items-center text-ink">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><path d="M4 5v6h6M4 11a8 8 0 1 1 3 6" /></svg>
               </button>
               <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
@@ -153,24 +153,24 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
             </div>
 
             <div className="ms-4 flex items-center gap-3" dir="ltr" data-history-readout>
-              <span className="text-[12px] text-[#30313D]">{point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}</span>
-              <span className="text-[12px] text-[#6B7485]">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
+              <span className="text-[12px] text-ink">{point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}</span>
+              <span className="text-[12px] text-muted">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
             </div>
 
             <div className="ms-auto flex items-center" data-history-player>
               <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
-                className="mx-2 grid size-3 place-items-center text-[#30313D]">
+                className="mx-2 grid size-3 place-items-center text-ink">
                 <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-[#30313D]" />
               </button>
               <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
-                className="mx-2 grid size-3 place-items-center text-[#30313D]"><span className="block size-2.5 bg-[#30313D]" /></button>
+                className="mx-2 grid size-3 place-items-center text-ink"><span className="block size-2.5 bg-[#30313D]" /></button>
               {/* The reference's select: 74x30 with a 36 arrow beside a 38x28 output. */}
-              <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-white">
+              <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-shell">
                 <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
-                  className="h-full w-full appearance-none rounded-[10px] bg-transparent px-3 pe-9 text-[14px] font-medium text-[#30313D] outline-none">
+                  className="h-full w-full appearance-none rounded-[10px] bg-transparent px-3 pe-9 text-[14px] font-medium text-ink outline-none">
                   {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
                 </select>
-                <span className="pointer-events-none absolute inset-y-0 end-0 grid w-9 place-items-center border-s border-field-line text-[#6B7485]">
+                <span className="pointer-events-none absolute inset-y-0 end-0 grid w-9 place-items-center border-s border-field-line text-muted">
                   <ChevronIcon className="size-3 rotate-90" />
                 </span>
               </span>
