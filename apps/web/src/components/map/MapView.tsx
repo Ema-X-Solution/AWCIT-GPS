@@ -228,6 +228,9 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     // The cluster group is an Evented at runtime; its typings only carry the layer side.
     const c = cluster.current as unknown as L.Evented | undefined;
     if (!m || !c) return;
+    // A phone gets no cluster list at all: there is no hover on a touch screen, and the card covered
+    // more of the map than it explained. A tap on a cluster only zooms; the desktop keeps the list.
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) return;
     let card: HTMLDivElement | undefined;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const remove = () => { card?.remove(); card = undefined; };
