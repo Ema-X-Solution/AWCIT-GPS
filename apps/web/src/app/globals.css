@@ -184,3 +184,78 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
 .cluster-list__meta { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: #6B7280; font-size: 11px; }
 .cluster-list__speed { font-variant-numeric: tabular-nums; }
 .cluster-list__key { color: #0AA5CA; font-size: 8px; }
+
+/*
+ * The vehicle popup: the platform's floating card over the arrow. It is a Leaflet popup, so it lives
+ * in the map pane - it rides with a drag, keeps its tip on the marker, and closes on a click on the
+ * map. The numbers are the platform's own: a 320 card in a 322 wrapper, a 44 head, 24 rows with the
+ * label and the value meeting 16px either side of the centre line, and a 17px tip showing 9px below.
+ */
+.vehicle-popup .leaflet-popup-content-wrapper {
+  padding: 1px; border-radius: 12px; background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.08) 0 5px 15px, rgba(60, 66, 87, 0.16) 0 15px 35px, rgba(0, 0, 0, 0.25) 0 2px 9px;
+}
+.vehicle-popup .leaflet-popup-content { margin: 0; width: 320px !important; }
+/* The tip's own box is the 9px it shows below the card; the square inside is clipped to that. */
+.vehicle-popup .leaflet-popup-tip-container { height: 9px; }
+.vehicle-popup .leaflet-popup-tip {
+  width: 17px; height: 17px; margin: -10px auto 0; background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.08) 0 5px 15px, rgba(60, 66, 87, 0.16) 0 15px 35px, rgba(0, 0, 0, 0.25) 0 2px 9px;
+}
+.map-popup {
+  background: #fff; border-radius: 12px; padding: 0 0 16px; color: #4c4e61;
+  /* The platform's Latin face, and our own Arabic face behind it: Arial carries no Arabic glyphs, so
+     the words fall through to Cairo, which is what the rest of the screen is set in. */
+  font-family: 'Helvetica Neue', Arial, Helvetica, var(--font-sans), sans-serif;
+}
+.map-popup__head { display: flex; align-items: center; height: 44px; gap: 8px; padding-inline: 8px 12px; }
+.map-popup__close {
+  width: 23px; height: 23px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 1px solid #dde3e8; border-radius: 8px; background: #fff; color: #4c4e61; cursor: pointer;
+}
+.map-popup__close:hover { background: #f3f5f7; }
+.map-popup__tabs { display: flex; flex: none; width: 160px; direction: ltr; justify-content: center; }
+.map-popup__tab {
+  position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: none; color: #aab3c0; cursor: pointer;
+}
+.map-popup__tab.is-active { color: #0aa5ca; }
+.map-popup__tab.is-active::after { content: ''; position: absolute; inset-inline: 4px; bottom: 0; height: 2px; background: #0aa5ca; }
+.map-popup__menu {
+  width: 15px; height: 11px; background:
+    linear-gradient(#0aa5ca 0 2px, transparent 2px 4.5px, #0aa5ca 4.5px 6.5px, transparent 6.5px 9px, #0aa5ca 9px 11px);
+}
+.map-popup__dots {
+  width: 3px; height: 3px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor;
+}
+.map-popup__name {
+  flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 600; line-height: 20.8px; color: #30313d;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start;
+}
+.map-popup__locate {
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; background: none; color: #0aa5ca; cursor: pointer;
+}
+.map-popup__body { border-top: 1px solid #dde3e8; padding: 12px 0 0; }
+/* The label sits just inside the card's right edge and the value just inside its left, with the
+   16px either side of the centre line as the real gap between them. */
+.map-popup__rows { padding: 0 8px; }
+/* Two equal columns meet at the centre: the label starts 16px right of it, the value ends 16px left. */
+.map-popup__row { display: grid; grid-template-columns: 1fr 1fr; min-height: 24px; line-height: 24px; font-size: 12px; }
+.map-popup__row dt { font-weight: 600; text-align: start; padding-inline-end: 16px; }
+.map-popup__row dd { margin: 0; font-weight: 400; text-align: start; padding-inline-start: 16px; }
+.map-popup__row--address { line-height: 19px; min-height: 24px; }
+.map-popup .map-popup__address { color: #4c4e61; text-decoration: none; }
+.map-popup__address:hover { text-decoration: underline; }
+.map-popup__eye {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-start: 4px;
+  padding: 0; vertical-align: middle; border: 1px solid #dde3e8; border-radius: 4px;
+  background: #fff; color: #4c4e61; cursor: pointer;
+}
+.map-popup__eye:hover { background: #f3f5f7; }
+.map-popup__more {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 32px;
+  padding: 0; border: 0; background: none; color: #aab3c0; cursor: pointer;
+}
+.map-popup__more:hover { color: #4c4e61; }

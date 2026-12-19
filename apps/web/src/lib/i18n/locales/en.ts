@@ -91,7 +91,17 @@ export const en: Strings = {
     pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
     duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
   },
-   navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
+   /* The vehicle popup's own words; the Arabic file is the reference, and COUNT and weight stay Latin
+     there, so they stay as the platform writes them here too. */
+  popup: {
+    address: 'Address', time: 'Time', stop: 'Stopped for', engine: 'Engine state', engineHours: 'Engine hours',
+    weight: 'weight', satellites: 'Satellites', count: 'COUNT', location: 'Location', altitude: 'Altitude',
+    course: 'Course', driver: 'Driver', model: 'Model', plate: 'Plate', protocol: 'Protocol',
+    running: 'Running', stopped: 'Stopped', close: 'Close', details: 'Details',
+    expand: 'Show more', collapse: 'Show less', showOnMap: 'Show on map', countUnit: 'km', metre: 'm',
+    duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
+  },
+  navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: {
     addNew: 'Add new', title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
   groups: {

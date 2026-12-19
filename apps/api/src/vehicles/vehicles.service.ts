@@ -176,14 +176,18 @@ export class VehiclesService {
     return Object.fromEntries(rows.map((r) => [r.vehicle_id, r.stopped_since]));
   }
 
-  private async satellitesByVehicle(ids: string[]): Promise<Record<string, number | null>> {
+  /**
+   * The two facts the newest stored position carries that the vehicle row does not: how many
+   * satellites the fix had, and how high it was. One query, for the one vehicle a card asks about.
+   */
+  private async positionFactsByVehicle(ids: string[]): Promise<Record<string, { satellites: number | null; altitude: number | null }>> {
     if (!ids.length) return {};
-    const rows = await this.prisma.$queryRaw<{ vehicle_id: string; satellites: number | null }[]>`
-      SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id, p.satellites
+    const rows = await this.prisma.$queryRaw<{ vehicle_id: string; satellites: number | null; altitude: number | null }[]>`
+      SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id, p.satellites, p.altitude
       FROM positions p
       WHERE p.vehicle_id = ANY(${ids}::uuid[])
       ORDER BY p.vehicle_id, p.ts DESC`;
-    return Object.fromEntries(rows.map((r) => [r.vehicle_id, r.satellites]));
+    return Object.fromEntries(rows.map((r) => [r.vehicle_id, { satellites: r.satellites, altitude: r.altitude }]));
   }
 
   async list(query: ListVehiclesQuery = {}, scope: string[] | null = null) {
@@ -277,9 +281,12 @@ export class VehiclesService {
     if (scope !== null && !scope.includes(id)) throw new NotFoundException();
     const v = await this.prisma.vehicle.findUnique({ where: { id }, include: RELATIONS_INCLUDE });
     if (!v) throw new NotFoundException();
-    const satellites = await this.satellitesByVehicle([v.id]);
+    const facts = (await this.positionFactsByVehicle([v.id]))[v.id];
     const stoppedSince = await this.stoppedSinceByVehicle([v.id]);
-    return { ...this.view(v), satellites: satellites[v.id] ?? null, stoppedSince: stoppedSince[v.id] ?? null, attributes: v.lastAttributes };
+    return {
+      ...this.view(v), satellites: facts?.satellites ?? null, altitude: facts?.altitude ?? null,
+      stoppedSince: stoppedSince[v.id] ?? null, attributes: v.lastAttributes,
+    };
   }
 
   async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null }) {
