@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
@@ -10,6 +11,7 @@ import { Logo } from '../ui/Logo';
 import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { tokenRole } from '@/lib/auth';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
+import { MobileNav, type MobileNavVariant } from './MobileNav';
 
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
 export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
@@ -85,6 +87,14 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
+  // The phone's menu, and which of the two shapes it opens. `?nav=a|b` picks the shape on this
+  // variant branch only, so both can be looked at without rebuilding.
+  const [navOpen, setNavOpen] = useState(false);
+  const [navVariant, setNavVariant] = useState<MobileNavVariant>('a');
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('nav');
+    if (v === 'a' || v === 'b') setNavVariant(v);
+  }, []);
   const fold = collapsed ? t.nav.expand : t.nav.collapse;
 
   return (
@@ -151,6 +161,9 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           )}
         </div>
       </aside>
+
+      <MobileNav variant={navVariant} open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
+        unread={unread} isAdmin={isAdmin} initial={initial} email={me?.email} onLogout={logout} />
 
       <nav className="fixed inset-x-0 bottom-0 z-[1200] flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
         {NAV_MOBILE.map((item) => (
