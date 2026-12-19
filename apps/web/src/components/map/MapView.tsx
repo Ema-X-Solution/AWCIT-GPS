@@ -38,7 +38,11 @@ const NO_TRAIL: TrailPoint[] = [];
 const DEFAULT_TRAIL_COLOR = '#33cc33';
 
 interface Props {
-  vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
+  vehicles: Vehicle[]; selectedId: string | null;
+  /** The vehicle whose name bubble is up: a real tap on that marker's arrow, nothing else. */
+  bubbleId?: string | null;
+  /** `from` names the control that asked, so the caller decides what may raise the bubble. */
+  onSelect: (id: string, from?: 'marker' | 'cluster') => void;
   /** A double-click on a marker opens that vehicle's device window. */
   onOpen?: (id: string) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
@@ -55,7 +59,7 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
+export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -202,14 +206,14 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      // The bubble belongs to the arrow he opened, not to the map: nothing shows it until that vehicle
-      // is selected, and the names switch still decides whether the selected one carries it.
-      const labelled = v.id === selectedId && tools.names;
+      // The bubble belongs to the arrow he tapped, not to the map: nothing shows it until that
+      // marker is tapped, and the names switch still decides whether it carries its name.
+      const labelled = v.id === bubbleId && tools.names;
       const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, labelled ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined);
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
       else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
-        .on('click', () => onSelectRef.current(v.id))
+        .on('click', () => onSelectRef.current(v.id, 'marker'))
         .on('dblclick', () => onOpenRef.current?.(v.id)));
       if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
     }
@@ -219,7 +223,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       // The panel and rail take part of the map, and the container may still be settling on first paint.
       requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
-  }, [vehicles, selectedId, unit, tools.names]);
+  }, [vehicles, selectedId, bubbleId, unit, tools.names]);
 
   /**
    * Hovering a cluster lists the vehicles inside it, the way the platform Amr compares us with does:
@@ -279,7 +283,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       card.querySelectorAll<HTMLElement>('[data-vehicle-id]').forEach((row) => {
         row.addEventListener('click', () => {
           const id = row.dataset.vehicleId;
-          if (id) onSelectRef.current(id);
+          if (id) onSelectRef.current(id, 'cluster');
           remove();
         });
       });

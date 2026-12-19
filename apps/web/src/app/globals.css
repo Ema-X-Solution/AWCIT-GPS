@@ -153,8 +153,20 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 .map-cluster--large .map-cluster__inner::before { border-color: #0AA5CA; border-bottom-color: transparent; }
 /* Cluster split/merge animation (leaflet.markercluster 2 ships no stylesheet). */
 .leaflet-cluster-anim .leaflet-marker-icon { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
-/* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
-.vehicle-label { display: block; }
+/* Vehicle name chips: the name and speed in a pill above the arrow, to the platform's numbers.
+   It follows the theme, and it never takes the pointer, so a tap still lands on the marker. */
+.vehicle-label {
+  position: absolute; bottom: 41px; left: 50%; transform: translateX(-50%);
+  display: block; white-space: nowrap; padding: 4px 8px; border-radius: 10px;
+  font-size: 12px; line-height: 18px; font-weight: 400;
+  background: var(--color-shell); color: var(--color-ink);
+  border: 1px solid #dde3e8; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+}
+html[data-theme='dark'] .vehicle-label { border-color: #26334b; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); }
+.vehicle-label i { font-style: normal; }
+/* The one marker carrying a bubble sits over the rest, so the pill is never cut by a neighbour. */
+.vehicle-marker.has-bubble { z-index: 10000 !important; }
 .vehicle-marker .leaflet-interactive, .vehicle-marker svg { pointer-events: none; }
 
 /* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */

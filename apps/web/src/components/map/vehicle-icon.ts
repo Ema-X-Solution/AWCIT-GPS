@@ -12,13 +12,15 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null; unit: string }): L.DivIcon {
   const color = STATUS_COLOR[status];
   const speed = label?.speedKmh != null ? ` (${Math.round(label.speedKmh)} ${escapeHtml(label.unit)})` : '';
+  // The name and speed sit in a white pill above the arrow, the way the platform Amr compares us
+  // with draws it: 1px hairline, 10px radius, 12px text, a soft shadow, and a 17px gap over the
+  // arrow's tip. It is a child of the marker, so it travels with the vehicle as it moves.
   const chip = label
-    ? `<span class="vehicle-label${selected ? ' is-selected' : ''}" style="position:absolute;bottom:31px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 8px;border-radius:10px;font-size:12px;line-height:18px;font-weight:400;background:#fff;color:#30313D;border:1px solid #DDE3E8;box-shadow:rgba(0,0,0,0.1) -1px 1px 4px;">`
-      + `<i style="font-style:normal">${escapeHtml(label.name)}</i>${speed}</span>`
-      + `<span style="position:absolute;bottom:27px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #fff;filter:drop-shadow(0 1px 0 #DDE3E8)"></span>`
+    ? `<span class="vehicle-label${selected ? ' is-selected' : ''}">`
+      + `<i>${escapeHtml(label.name)}</i>${speed}</span>`
     : '';
   return L.divIcon({
-    className: 'vehicle-marker',
+    className: chip ? 'vehicle-marker has-bubble' : 'vehicle-marker',
     iconSize: [25, 33],
     iconAnchor: [12, 33],
     html: `<div style="position:relative;width:25px;height:33px;">
