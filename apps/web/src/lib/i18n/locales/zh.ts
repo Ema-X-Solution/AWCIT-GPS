@@ -91,7 +91,16 @@ export const zh: Strings = {
     pin: '将卡片栏固定为整页宽度', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
     duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
   },
-   navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
+   /* The vehicle popup's own words. */
+  popup: {
+    address: '地址', time: '时间', stop: '停止时长', engine: '发动机状态', engineHours: '发动机小时',
+    weight: '载重', satellites: '卫星', count: 'COUNT', location: '位置', altitude: '海拔',
+    course: '航向', driver: '驾驶员', model: '型号', plate: '车牌', protocol: '协议',
+    running: '运行', stopped: '停止', close: '关闭', details: '详情',
+    expand: '显示更多', collapse: '收起', showOnMap: '在地图上显示', countUnit: 'km', metre: '米',
+    duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
+  },
+  navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: {
     addNew: '新增', title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
   groups: {

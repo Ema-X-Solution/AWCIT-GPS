@@ -91,7 +91,16 @@ export const hi: Strings = {
     pin: 'कार्ड पट्टी को पूरी चौड़ाई पर स्थिर करें', unpin: 'कार्ड पट्टी स्थिरता हटाएँ', collapse: 'कार्ड पट्टी समेटें', show: 'कार्ड पट्टी दिखाएँ',
     duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
   },
-   navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
+   /* The vehicle popup's own words. */
+  popup: {
+    address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
+    weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
+    course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',
+    running: 'चालू', stopped: 'बंद', close: 'बंद करें', details: 'विवरण',
+    expand: 'और दिखाएँ', collapse: 'कम दिखाएँ', showOnMap: 'मैप पर दिखाएँ', countUnit: 'km', metre: 'मी',
+    duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
+  },
+  navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: {
     addNew: 'नया जोड़ें', title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', searchShort: 'खोज', groupsItem: 'समूह', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
   groups: {
