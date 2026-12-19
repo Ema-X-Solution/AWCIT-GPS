@@ -62,7 +62,11 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                 <span className="truncate text-[12px] font-medium text-ink">{title}</span>
               </div>
               <div className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-dim">
-                <span dir="ltr">{`${clock(s.startedAt)} ${date(s.startedAt)}`}</span>
+                {/* The range is isolated: a Latin pair of times inside an Arabic line would otherwise be
+                    reordered by the bidi algorithm and read end-first. */}
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                  {s.startedAt === s.endedAt ? `${clock(s.startedAt)} ${date(s.startedAt)}` : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`}
+                </span>
                 <EyeIcon className="size-3.5 flex-none" />
                 <span className="truncate">{'—'}</span>
               </div>

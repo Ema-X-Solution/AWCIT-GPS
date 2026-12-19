@@ -122,7 +122,7 @@ function popupHtml(s: HistorySegment, t: ReturnType<typeof useT>): string {
     `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#6b7485">${label}</span><span>${value}</span></div>`;
   return `<div style="min-width:200px;font:12px/1.6 system-ui;direction:${document.documentElement.dir}">
     <div style="font-weight:600;margin-bottom:4px">${s.index} · ${title}</div>
-    <div style="color:#6b7485;margin-bottom:6px">${clock(s.startedAt)} – ${clock(s.endedAt)}</div>
+    <div style="color:#6b7485;margin-bottom:6px"><span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${clock(s.startedAt)} – ${clock(s.endedAt)}</span></div>
     ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.trips.km}`)}
     ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.vehicle.kmh}`)}
     ${row(s.kind === 'parking' ? t.history.stopped : t.history.moving, s.kind === 'parking' ? stopped : moving)}
