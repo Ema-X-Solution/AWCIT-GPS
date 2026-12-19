@@ -82,11 +82,13 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
   const maps = vehicle.lat !== null && vehicle.lon !== null
     ? `https://www.google.com/maps?q=${vehicle.lat},${vehicle.lon}`
     : null;
-  const addressText = vehicle.address && vehicle.address.trim() ? escapeHtml(vehicle.address) : DASH;
-  const address = (maps
-    ? `<a class="map-popup__address" href="${maps}" target="_blank" rel="noopener noreferrer">${addressText}</a>`
-    : `<span class="map-popup__address">${addressText}</span>`)
-    + `<button type="button" class="map-popup__eye" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${EYE}</button>`;
+  const hasAddress = !!(vehicle.address && vehicle.address.trim());
+  // No address, no controls: a dash with a maps link and an eye beside it would be two buttons that
+  // lead nowhere. The row keeps its place and says "-", and the controls arrive with the address.
+  const address = !hasAddress
+    ? DASH
+    : `<a class="map-popup__address" href="${maps}" target="_blank" rel="noopener noreferrer">${escapeHtml(vehicle.address!.trim())}</a>`
+      + `<button type="button" class="map-popup__eye" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${EYE}</button>`;
 
   const engine = vehicle.ignition === null ? DASH : vehicle.ignition ? escapeHtml(s.running) : escapeHtml(s.stopped);
   const satellitesOf = state.facts ? state.facts.satellites : vehicle.satellites ?? null;
