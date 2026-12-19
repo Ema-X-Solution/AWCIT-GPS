@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
@@ -9,7 +10,8 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
 import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { tokenRole } from '@/lib/auth';
-import { NavItem, NAV_FOOTER, NAV_ITEMS, NAV_MOBILE, isActive } from './nav';
+import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
+import { MobileNav } from './MobileNav';
 
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
 export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
@@ -69,8 +71,6 @@ function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; c
  */
 export function Sidebar({ unread, collapsed, onToggle }: { unread: number; collapsed: boolean; onToggle: () => void }) {
   const t = useT();
-  // The phone bar keeps one line per tab, so it uses the short labels.
-  const short = t.navShort as Partial<Record<string, string>>;
   const path = usePathname();
   const router = useRouter();
   const me = useMe();
@@ -85,6 +85,8 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
   );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
+  // The phone's menu: one floating button, one drawer. The phone has no bottom bar.
+  const [navOpen, setNavOpen] = useState(false);
   const fold = collapsed ? t.nav.expand : t.nav.collapse;
 
   return (
@@ -152,21 +154,9 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
         </div>
       </aside>
 
-      <nav className="fixed inset-x-0 bottom-0 z-[1200] flex h-14 shrink-0 items-stretch border-t border-line bg-shell md:hidden">
-        {NAV_MOBILE.map((item) => (
-          <Link key={item.key} href={item.href ?? '/'} aria-label={t.nav[item.key]}
-            className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] leading-4 ${item.href && isActive(path, item.href) ? 'font-semibold text-brand-ink' : 'text-ink-dim'}`}>
-            <span className="relative"><item.Icon className="size-[20px]" />{item.key === 'alerts' && unread > 0 && (
-              <span className="absolute -end-2 -top-1 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">{unread}</span>
-            )}</span>
-            <span className="w-full truncate whitespace-nowrap text-center">{short[item.key] ?? t.nav[item.key]}</span>
-          </Link>
-        ))}
-        <button onClick={logout} aria-label={t.nav.logout} className="flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] leading-4 text-ink-dim">
-          <LogoutIcon className="size-[20px]" />
-          <span className="w-full truncate whitespace-nowrap text-center">{t.navShort.logout}</span>
-        </button>
-      </nav>
+      <MobileNav open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
+        unread={unread} isAdmin={isAdmin} initial={initial} email={me?.email} onLogout={logout} />
+
     </>
   );
 }
