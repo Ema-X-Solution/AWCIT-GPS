@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistorySegment, SegmentKind } from '@/lib/history';
-import { EyeIcon, KebabIcon } from '../ui/icons';
+import { EyeIcon } from '../ui/icons';
 
 /** The card's own colour and glyph, as the reference draws them: start and end grey, parking teal, driving green. */
 const LOOK: Record<SegmentKind, { bg: string; glyph: string }> = {
@@ -101,7 +101,10 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
               }} data-history-expander={s.index}
                 aria-expanded={expanded} aria-label={t.history.expand}
                 className="grid h-[28px] w-[262px] place-items-center text-[#6B7485]">
-                <KebabIcon className="size-4" />
+                {/* The reference's glyph is three dots in a row, not stacked. */}
+                <svg viewBox="0 0 16 16" fill="currentColor" className="size-4" aria-hidden>
+                  <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
+                </svg>
               </button>
             </div>
 
