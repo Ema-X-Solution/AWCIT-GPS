@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
+import { loadDevice, loadFacts, vehiclePopupHtml, type VehicleFacts } from './vehicle-popup';
 import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from './layers';
 import { MapAttribution, type AttributionPlacement } from './MapAttribution';
@@ -78,6 +79,16 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   /** Whether the names switch is on; the zoom level alone used to decide it. */
   const namesOn = useRef(true);
   const applyLabels = useRef<() => void>(() => {});
+  /** The vehicle popup: one Leaflet popup, moved to whichever arrow was clicked. */
+  const popup = useRef<L.Popup | undefined>(undefined);
+  const popupId = useRef<string | null>(null);
+  const popupExpanded = useRef(false);
+  const popupExtra = useRef<{ device: import('@/lib/types').Device | null; facts: VehicleFacts | null }>({ device: null, facts: null });
+  const popupHtml = useRef('');
+  const vehiclesById = useRef(new Map<string, Vehicle>());
+  const drawPopup = useRef<() => void>(() => {});
+  const wirePopup = useRef<() => void>(() => {});
+  const openPopup = useRef<(id: string) => void>(() => {});
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const onOpenRef = useRef(onOpen);
@@ -87,11 +98,18 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   /** Fits the map to the vehicles, but only once the container has a real size. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
-  const unit = useT().vehicle.kmh;
+  const t = useT();
+  const unit = t.vehicle.kmh;
   useEffect(() => {
     if (!el.current || map.current) return;
     // Leaflet's own strip is off: the same credit, with its links, sits in the corner button below.
     map.current = L.map(el.current, { maxZoom: 22, zoomControl: false, attributionControl: false });
+    // The vehicle popup is a card the operator asked for, so it sits above the floating panels - the
+    // list at 1000, the locate button at 1100, the bottom strip at 1001 - and still under the page's
+    // context menus at 3000. Its own pane carries that height; the panels themselves are untouched.
+    map.current.createPane('vehiclePopup');
+    const popupPane = map.current.getPane('vehiclePopup');
+    if (popupPane) popupPane.style.zIndex = '2000';
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
@@ -148,6 +166,107 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
   }, []);
+
+  // The popup an arrow opens: one Leaflet popup for the whole map, moved to whichever arrow was
+  // clicked. Because it is a Leaflet popup it lives in the map pane, so it rides with a drag, keeps
+  // its tip on the marker, and closes on a click on the map. A second click on the same arrow leaves
+  // it open, and picking a vehicle in the list never opens it.
+  useEffect(() => {
+    const p = L.popup({
+      className: 'vehicle-popup', pane: 'vehiclePopup', closeButton: false, autoPan: true, autoClose: true, closeOnClick: true,
+      offset: L.point(0, 7.5), minWidth: 322, maxWidth: 322,
+    });
+    p.on('remove', () => { popupId.current = null; popupHtml.current = ''; });
+    popup.current = p;
+    return () => { p.remove(); popup.current = undefined; };
+  }, []);
+
+  // The card's own controls: the X, the two tabs, the strip at the bottom, and the two locate buttons.
+  wirePopup.current = () => {
+    const el = popup.current?.getElement();
+    if (!el || el.dataset.wired === '1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('click', (event) => {
+      // A click inside the card is the card's own business: it must never reach the map, or the
+      // map's own close-on-click would shut the card the moment one of its buttons was used.
+      event.stopPropagation();
+      const target = event.target as HTMLElement;
+      if (target.closest('[data-popup-close]')) { popup.current?.close(); return; }
+      if (target.closest('[data-popup-more]') || target.closest('[data-popup-tab="more"]')) {
+        popupExpanded.current = !popupExpanded.current;
+        drawPopup.current();
+        return;
+      }
+      if (target.closest('[data-popup-tab="main"]')) { popupExpanded.current = false; drawPopup.current(); return; }
+      if (target.closest('[data-popup-locate]')) {
+        const id = popupId.current;
+        const v = id ? vehiclesById.current.get(id) : undefined;
+        if (v && v.lat !== null && v.lon !== null) map.current?.panTo([v.lat, v.lon]);
+      }
+    });
+  };
+
+  vehiclesById.current = new Map(vehicles.map((v) => [v.id, v]));
+
+  // Redraw only when the card's own text changed, so a live clock does not fight the layout.
+  drawPopup.current = () => {
+    const p = popup.current;
+    const id = popupId.current;
+    if (!p || !id) return;
+    const v = vehiclesById.current.get(id);
+    if (!v) return;
+    const html = vehiclePopupHtml(v, t.popup, {
+      device: popupExtra.current.device, facts: popupExtra.current.facts,
+      now: Date.now(), expanded: popupExpanded.current,
+    });
+    // The card grows upward from its tip, and it must not drag the map with it: Leaflet's autoPan
+    // would re-centre the ground every time a row appeared or the vehicle moved a metre. It is held
+    // off for the redraw alone, so a card opened near the edge still pans into view once.
+    const autoPan = p.options.autoPan;
+    p.options.autoPan = false;
+    if (v.lat !== null && v.lon !== null) {
+      const at = L.latLng(v.lat, v.lon);
+      const here = p.getLatLng();
+      if (!here || !here.equals(at)) p.setLatLng(at);
+    }
+    if (html !== popupHtml.current) {
+      popupHtml.current = html;
+      p.setContent(html);
+    }
+    p.options.autoPan = autoPan;
+  };
+
+  openPopup.current = (id: string) => {
+    const m = map.current;
+    const p = popup.current;
+    if (!m || !p) return;
+    const v = vehiclesById.current.get(id);
+    if (!v || v.lat === null || v.lon === null) return;
+    // A second click on the same arrow keeps the card where it is; another arrow moves it there.
+    const reopening = popupId.current !== id || !m.hasLayer(p);
+    popupId.current = id;
+    if (reopening) {
+      popupExpanded.current = false;
+      popupExtra.current = { device: null, facts: null };
+      popupHtml.current = '';
+      void loadFacts(id).then((facts) => { if (popupId.current === id) { popupExtra.current.facts = facts; drawPopup.current(); } });
+      void loadDevice(id).then((device) => { if (popupId.current === id) { popupExtra.current.device = device; drawPopup.current(); } });
+    }
+    p.setLatLng([v.lat, v.lon]);
+    drawPopup.current();
+    if (reopening) p.openOn(m);
+    wirePopup.current();
+  };
+
+  // The stop duration ticks in front of the operator, so the card is redrawn once a second while it
+  // is open. A redraw whose text did not change does nothing.
+  useEffect(() => {
+    const timer = setInterval(() => { if (popupId.current) drawPopup.current(); }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // A language change rewrites the card's labels.
+  useEffect(() => { drawPopup.current(); }, [t]);
 
   useEffect(() => {
     const m = map.current;
@@ -220,11 +339,14 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
       else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
-        .on('click', () => onSelectRef.current(v.id, 'marker'))
+        // Both halves of the tap: the platform selects the vehicle from the arrow and opens its card.
+        .on('click', () => { onSelectRef.current(v.id, 'marker'); openPopup.current(v.id); })
         .on('dblclick', () => onOpenRef.current?.(v.id)));
       if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
     }
     for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
+    if (popupId.current && !live.has(popupId.current)) popup.current?.close();
+    if (popupId.current) drawPopup.current();
 
     if (!fitted.current && live.size > 0) {
       // The panel and rail take part of the map, and the container may still be settling on first paint.

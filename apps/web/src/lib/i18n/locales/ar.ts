@@ -95,7 +95,17 @@ export const ar = {
     pin: 'تثبيت الشريط بعرض الصفحة', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
     duration: (h: number, m: number, s: number) => `${h} س ${m} د ${s} ث`,
   },
-   navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
+   /* The vehicle popup's own words. The platform's Arabic is kept exactly as it reads there, including
+     the two Latin rows it leaves in Latin (weight, COUNT). */
+  popup: {
+    address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك',
+    weight: 'weight', satellites: 'الاقمار', count: 'COUNT', location: 'الموقع', altitude: 'الارتفاع',
+    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول',
+    running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق', details: 'التفاصيل',
+    expand: 'عرض المزيد', collapse: 'عرض أقل', showOnMap: 'إظهار على الخريطة', countUnit: 'km', metre: 'م',
+    duration: (h: number, m: number, s: number) => `${h}ساعه ${m}دقيقة ${s}ثانيه`,
+  },
+  navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: {
     addNew: 'اضف جديد', title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
   groups: {
