@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistoryDay } from '@/lib/history';
-import { ChevronIcon, ClockIcon, SearchIcon } from '../ui/icons';
+import { ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, SummaryIcon } from '../ui/icons';
 
 type Tab = 'speed' | 'altitude' | 'engine' | 'weight';
 
@@ -78,6 +78,8 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
 
   const rows = table ? route.slice(page * perPage, page * perPage + perPage) : [];
   const pages = Math.max(1, Math.ceil(route.length / perPage));
+  // Seven page buttons at a time, centred on the page the operator is on.
+  const pageButtons = Array.from({ length: Math.min(7, pages) }, (_, i) => Math.max(0, Math.min(pages - 7, page - 3)) + i);
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
@@ -98,9 +100,16 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
           <button type="button" disabled title={t.history.dock.noData}
             className="h-[46px] shrink-0 px-3 text-[12px] text-[#6B7485] opacity-50">COUNT</button>
         </div>
+        {/* The reference draws two 34x34 squares here, a chart and a download, not a labelled pill. The
+            chart square is the table toggle; the download is drawn and disabled, since there is no export. */}
         <button type="button" onClick={() => setTable((v) => !v)} data-history-table-toggle
-          className={`h-[24px] rounded-lg border px-2 text-[11.5px] ${table ? 'border-[#0AA5CA] font-medium text-ink' : 'border-line text-ink-dim'}`}>
-          {t.history.dock.data}
+          aria-label={t.history.dock.data} title={t.history.dock.data}
+          className={`grid size-[34px] flex-none place-items-center rounded-lg border ${table ? 'border-[#0AA5CA] text-[#0AA5CA]' : 'border-line text-ink-dim'}`}>
+          <SummaryIcon className="size-4" />
+        </button>
+        <button type="button" disabled aria-label={t.history.export} title={t.history.export}
+          className="grid size-[34px] flex-none cursor-not-allowed place-items-center rounded-lg border border-line text-ink-dim opacity-50">
+          <DownloadIcon className="size-4" />
         </button>
       </div>
 
@@ -184,15 +193,23 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
               ))}
             </tbody>
           </table>
-          <div className="mt-2 flex items-center gap-2 text-[11.5px] text-ink-dim">
-            <button type="button" onClick={() => setPage((n) => Math.max(0, n - 1))} className="rounded px-2 py-1 ring-1 ring-line">‹</button>
-            <span dir="ltr">{`${page + 1} / ${pages}`}</span>
-            <button type="button" onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} className="rounded px-2 py-1 ring-1 ring-line">›</button>
-            <span className="ms-auto">{t.history.dock.rows}</span>
+          {/* The pager as the reference draws it: a strip of numbered pages, the per-page control and
+              the day's own total at the other end. */}
+          <div className="mt-2 flex h-[27px] items-center gap-1 text-[11.5px] text-ink-dim" data-history-pager>
+            <button type="button" onClick={() => setPage((n) => Math.max(0, n - 1))} aria-label={t.history.dock.page}
+              className="grid h-[27px] w-[27px] place-items-center rounded border border-line">‹</button>
+            {pageButtons.map((p) => (
+              <button key={p} type="button" onClick={() => setPage(p)}
+                className={`h-[27px] w-[27px] rounded border text-[11.5px] ${p === page ? 'border-[#0AA5CA] font-medium text-[#0AA5CA]' : 'border-line'}`}>{p + 1}</button>
+            ))}
+            <button type="button" onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} aria-label={t.history.dock.page}
+              className="grid h-[27px] w-[27px] place-items-center rounded border border-line">›</button>
             <select value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(0); }}
-              className="h-[24px] rounded border border-line bg-shell px-1">
+              aria-label={t.history.dock.rows}
+              className="ms-2 h-[26px] w-[52px] rounded border border-line bg-shell px-1 text-[11.5px]">
               {[25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
+            <span className="ms-auto" dir="ltr">{t.history.dock.ofTotal(route.length)}</span>
           </div>
         </div>
       )}

@@ -202,6 +202,7 @@ export const zh: Strings = {
     backwards: '开始时间晚于结束时间。请先修正日期或时间。',
     empty: '未找到任何数据。', loading: '正在加载...',
     dock: {
+      ofTotal: (n: number) => `共 ${n}`,
       altitude: '海拔', data: '数据记录', chart: '图表', page: '转到页面', rows: '每页行数',
       delete: '删除', deleteTitle: '清空视图', deleteBody: '只从屏幕清空记录。不会删除任何已存储的数据，点击“显示历史”即可恢复。',
       deleteOk: '清空视图', deleteCancel: '取消',

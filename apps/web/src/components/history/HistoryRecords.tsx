@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistorySegment, SegmentKind } from '@/lib/history';
-import { ChevronIcon, EyeIcon } from '../ui/icons';
+import { EyeIcon, KebabIcon } from '../ui/icons';
 
 /** The card's own colour and glyph, as the reference draws them: start and end grey, parking teal, driving green. */
 const LOOK: Record<SegmentKind, { bg: string; glyph: string }> = {
@@ -52,74 +52,69 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
         const expanded = open.includes(s.index);
         return (
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
-            className={`flex w-[304px] shrink-0 cursor-pointer gap-2 rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
-            {/* The timeline: a dot per record, the station number between them, joined by a hairline. */}
-            <div className="flex w-3 flex-none flex-col items-center pt-1">
-              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
-              <span className="w-px flex-1 bg-[#0AA5CA]" />
-              {/* The start of the trip carries no station number, the way the reference draws it: the
-                  first numbered station is the first stretch after it, and the pin on the map says 1. */}
-              {s.kind === 'start' ? <span className="h-4" /> : (
-                <span data-history-badge className="grid size-4 place-items-center rounded-[4px] bg-[#0AA5CA] text-[9px] font-semibold text-white">{s.index}</span>
-              )}
-              <span className="w-px flex-1 bg-[#0AA5CA]" />
-              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex w-full items-center gap-2 text-start">
+            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
+            {/* The content is the reference's 58: a 22px header row and two 18px lines under it, no gap. */}
+            <div className="ps-5">
+              <div className="flex h-[22px] items-center gap-2 text-start">
                 <span className="grid size-[22px] flex-none place-items-center rounded-full text-[12px] font-medium text-white" style={{ background: look.bg }}>{look.glyph}</span>
-                <span className="truncate text-[12px] font-medium text-ink">{title}</span>
+                <span className="truncate text-[12px] font-medium leading-[18px] text-ink">{title}</span>
               </div>
 
-              <div className="mt-1 text-[12px] text-ink" dir="ltr">
-                <span style={{ unicodeBidi: 'isolate' }}>
-                  {s.startedAt === s.endedAt ? `${date(s.startedAt)} ${clock(s.startedAt)}` : `${date(s.startedAt)} ${clock(s.startedAt)}`}
-                </span>
+              <div className="h-[18px] text-[12px] leading-[18px] text-ink" dir="ltr">
+                <span style={{ unicodeBidi: 'isolate' }}>{`${date(s.startedAt)} ${clock(s.startedAt)}`}</span>
               </div>
 
               {/* The address line: the reference shows the reverse-geocoded address with an eye that opens
                   the point in Google Maps. We have no geocoder in production, so the address is a dash. */}
-              <div className="mt-0.5 flex w-full items-center gap-1 text-start text-[12px] text-[#8491A3]">
+              <div className="flex h-[18px] items-center gap-1 text-start text-[12px] leading-[18px] text-[#8491A3]">
                 <EyeIcon className="size-3 flex-none" />
                 <span className="truncate">{'—'}</span>
               </div>
+            </div>
 
-              {/* The reference's own cells: 131 on the right for the label, 131 on the left for the
-                  value, 18 high on a 27 pitch, and no separators between the rows. */}
-              <div className="mt-1 w-[268px] rounded-[10px] bg-[#F3F5F7] px-[3px] py-1">
-                <dl className="grid w-[262px] grid-cols-[131px_131px] gap-y-[9px] text-[12px] [&>dd]:h-[18px] [&>dd]:leading-[18px] [&>dt]:h-[18px] [&>dt]:leading-[18px]">
-                  <dt className="font-medium text-[#30313D]">{t.history.driver}</dt>
-                  <dd className="text-end text-[#30313D]">{'—'}</dd>
-                  <dt className="font-medium text-[#30313D]">{t.history.distance}</dt>
-                  <dd className="text-end text-[#30313D]">{`${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`}</dd>
-                  {expanded && (
-                    <>
-                      <dt className="font-medium text-[#30313D]">{t.history.moving}</dt>
-                      <dd className="text-end text-[#30313D]">{duration(s.movingSec, t)}</dd>
-                      <dt className="font-medium text-[#30313D]">{t.history.stopped}</dt>
-                      <dd className="text-end text-[#30313D]">{duration(s.stoppedSec, t)}</dd>
-                      <dt className="font-medium text-[#30313D]">{t.history.maxSpeed}</dt>
-                      <dd className="text-end text-[#30313D]">{`${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`}</dd>
-                      <dt className="font-medium text-[#30313D]">{t.widgets.engineHours}</dt>
-                      <dd className="text-end text-[#30313D]">{'—'}</dd>
-                    </>
-                  )}
-                </dl>
-              </div>
+            {/* The grey block is the reference's 98: 12 padding at the top, 4 at the foot, two 27px meta
+                rows and the 28px dots row that is its third row, not something under it. The four rows
+                it hides are 4 x 27 = 108, which is exactly how much the card grows. */}
+            <div className="mt-2 w-[286px] rounded-[10px] bg-[#F3F5F7] px-3 pb-1 pt-3">
+              <dl className="w-[262px] text-[12px]">
+                {[
+                  [t.history.driver, '—'],
+                  [t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`],
+                  ...(expanded ? [
+                    [t.history.moving, duration(s.movingSec, t)],
+                    [t.history.stopped, duration(s.stoppedSec, t)],
+                    [t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`],
+                    [t.widgets.engineHours, '—'],
+                  ] : []),
+                ].map(([label, value], i) => (
+                  <div key={i} className="flex h-[27px] items-center justify-between">
+                    <dt className="font-medium text-[#30313D]">{label}</dt>
+                    <dd className="text-[#30313D]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
 
-              {/* The reference draws this row with a v-dots icon. Its own control does open, and so
-                  does this one: the four hidden rows appear in place, the window keeps the height the
-                  layout gives it, and a card that runs past the window's edge is clipped and scrolled
-                  to. Nothing grows, nothing auto-scrolls. */}
+              {/* The reference's own v-dots row, 28 tall, its 16px glyph centred and 8 above the foot. */}
               <button type="button" onClick={(e) => {
                 e.stopPropagation();
                 setOpen((cur) => (cur.includes(s.index) ? cur.filter((i) => i !== s.index) : [...cur, s.index]));
               }} data-history-expander={s.index}
                 aria-expanded={expanded} aria-label={t.history.expand}
-                className="mt-1 grid w-full place-items-center text-[#6B7485]">
-                <ChevronIcon className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
+                className="grid h-[28px] w-[262px] place-items-center text-[#6B7485]">
+                <KebabIcon className="size-4" />
               </button>
+            </div>
+
+            {/* The timeline runs the card's whole height at its start edge, as the reference draws it: a
+                dot, a hairline, the station number, a hairline and a dot. The start carries no number. */}
+            <div className="pointer-events-none absolute inset-y-2 start-2 flex w-3 flex-col items-center pt-1">
+              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
+              <span className="w-px flex-1 bg-[#0AA5CA]" />
+              {s.kind === 'start' ? <span className="h-4" /> : (
+                <span data-history-badge className="grid size-4 place-items-center rounded-[4px] bg-[#0AA5CA] text-[9px] font-semibold text-white">{s.index}</span>
+              )}
+              <span className="w-px flex-1 bg-[#0AA5CA]" />
+              <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
             </div>
           </div>
         );

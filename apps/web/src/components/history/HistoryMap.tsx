@@ -17,13 +17,14 @@ interface Props {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
 
-/** The station pin: the platform's own shape, a teal disc with the station number in white. */
+/** The station pin: the reference's own 32x32 disc, #1cb4d9, with the station number in white 12px. */
 const pinIcon = (n: number) => L.divIcon({
   className: '',
-  html: `<div style="display:grid;place-items:center;width:26px;height:26px;border-radius:9999px;background:#1B99BD;color:#fff;font:600 12px/1 system-ui;box-shadow:0 2px 6px rgba(10,21,48,.35);border:2px solid #fff">${n}</div>`,
-  iconSize: [26, 26],
-  iconAnchor: [13, 13],
+  html: `<div style="display:grid;place-items:center;width:32px;height:32px;border-radius:9999px;background:#1cb4d9;color:#fff;font:500 12px/1 system-ui;box-shadow:0 2px 6px rgba(10,21,48,.35)">${n}</div>`,
+  iconSize: [32, 32],
+  iconAnchor: [16, 16],
 });
 
 /**
@@ -113,19 +114,31 @@ export default function HistoryMap({ day, selected, onSelect, cursor }: Props) {
   );
 }
 
-/** What the pin's popup says: the same numbers the card carries, for the stretch it belongs to. */
+/**
+ * What the pin's popup says: the reference's own ten rows, in its own order - the address, the two
+ * coordinates, the time, the driver, the distance, the two durations, the top speed and the engine
+ * hours - at the reference's ~322px width. The rows we have no data for are a dash, never a zero.
+ */
 function popupHtml(s: HistorySegment, t: ReturnType<typeof useT>): string {
-  const title = t.history.kinds[s.kind];
-  const moving = t.widgets.duration(Math.floor(s.movingSec / 3600), Math.floor((s.movingSec % 3600) / 60), s.movingSec % 60);
-  const stopped = t.widgets.duration(Math.floor(s.stoppedSec / 3600), Math.floor((s.stoppedSec % 3600) / 60), s.stoppedSec % 60);
-  const row = (label: string, value: string) =>
-    `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#6b7485">${label}</span><span>${value}</span></div>`;
-  return `<div style="min-width:200px;font:12px/1.6 system-ui;direction:${document.documentElement.dir}">
-    <div style="font-weight:600;margin-bottom:4px">${s.index} · ${title}</div>
-    <div style="color:#6b7485;margin-bottom:6px"><span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${clock(s.startedAt)} – ${clock(s.endedAt)}</span></div>
-    ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.trips.km}`)}
-    ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.vehicle.kmh}`)}
-    ${row(s.kind === 'parking' ? t.history.stopped : t.history.moving, s.kind === 'parking' ? stopped : moving)}
+  const d = t.history.cardDuration;
+  const moving = d(Math.floor(s.movingSec / 3600), Math.floor((s.movingSec % 3600) / 60), s.movingSec % 60);
+  const stopped = d(Math.floor(s.stoppedSec / 3600), Math.floor((s.stoppedSec % 3600) / 60), s.stoppedSec % 60);
+  const when = s.startedAt === s.endedAt
+    ? `${clock(s.startedAt)} ${date(s.startedAt)}`
+    : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`;
+  const row = (label: string, value: string, ltr = false) =>
+    `<div style="display:flex;justify-content:space-between;gap:12px;height:18px;line-height:18px"><span style="color:#6b7485">${label}</span><span${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${value}</span></div>`;
+  return `<div style="width:322px;font:12px/1.5 system-ui;direction:${document.documentElement.dir};color:#30313d">
+    <div style="font-weight:500;margin-bottom:4px">${s.index} · ${t.history.kinds[s.kind]}</div>
+    ${row(t.popup.address, '—')}
+    ${row(t.history.dock.lat, s.start.lat.toFixed(6), true)}
+    ${row(t.history.dock.lon, s.start.lon.toFixed(6), true)}
+    ${row(t.popup.time, when, true)}
+    ${row(t.popup.driver, '—')}
+    ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`)}
+    ${row(t.history.moving, moving)}
+    ${row(t.history.stopped, stopped)}
+    ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`)}
     ${row(t.widgets.engineHours, '—')}
   </div>`;
 }

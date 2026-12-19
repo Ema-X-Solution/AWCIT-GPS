@@ -120,10 +120,12 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   return createPortal(
     <div ref={box} data-history-datepicker style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: 678 }}
       className="z-[1400] rounded-[12px] bg-shell p-3 shadow-2xl ring-1 ring-line">
-      <div className="mb-2 flex items-center justify-end gap-2">
-        <button type="button" onClick={onClose} aria-label={t.history.cancel} className="grid size-6 place-items-center text-ink-dim">×</button>
-        <span className="text-[14px] font-medium text-ink">{t.history.apply}</span>
+      {/* The header cluster sits at the dialog's own start, 18px off that edge, as the reference has it:
+          the calendar glyph, the title, then the close. */}
+      <div className="mb-2 flex items-center gap-2 pe-1.5">
         <CalendarIcon className="size-5 text-[#0AA5CA]" />
+        <span className="text-[14px] font-medium text-ink">{t.history.apply}</span>
+        <button type="button" onClick={onClose} aria-label={t.history.cancel} className="ms-1 grid size-6 place-items-center text-ink-dim">×</button>
       </div>
 
       <div className="flex items-start gap-3" dir="ltr">
@@ -134,10 +136,12 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
               className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
           ))}
         </div>
-        <div className="flex flex-1 items-start justify-between gap-2">{months.map((m, i) => <div key={i}>{grid(m)}</div>)}</div>
+        {/* The current month takes the right grid and the next month sits to its left, as the reference
+            orders them. The strip is LTR, so the pair is drawn next-month first. */}
+        <div className="flex flex-1 items-start justify-between gap-2">{[...months].reverse().map((m, i) => <div key={i}>{grid(m)}</div>)}</div>
       </div>
 
-      <div className="mt-3 flex items-end justify-between border-t border-line pt-3">
+      <div className="mt-3 flex items-end border-t border-line pt-3">
         <div className="flex items-end gap-2" dir="ltr">
           <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
             <span className="flex items-center gap-1">
@@ -155,10 +159,13 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
             </span>
           </label>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={commit} data-history-apply className="h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12px] font-medium text-white">{t.history.apply}</button>
-          <button type="button" onClick={onClose} className="h-[34px] rounded-lg px-3 text-[12px] text-ink-dim ring-1 ring-line">{t.history.cancel}</button>
-        </div>
+      </div>
+
+      {/* The two buttons own the dialog's bottom corners: إلغاء alone at the end corner, حدد التاريخ
+          at the start corner. */}
+      <div className="mt-3 flex items-center justify-between">
+        <button type="button" onClick={onClose} className="h-[34px] rounded-lg px-4 text-[12px] text-ink-dim ring-1 ring-line">{t.history.cancel}</button>
+        <button type="button" onClick={commit} data-history-apply className="h-[34px] rounded-lg bg-[#0AA5CA] px-4 text-[12px] font-medium text-white">{t.history.apply}</button>
       </div>
     </div>,
     document.body,

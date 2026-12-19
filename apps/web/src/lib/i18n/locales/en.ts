@@ -203,6 +203,7 @@ export const en: Strings = {
     backwards: 'The start is after the end. Fix the date or the time before showing the history.',
     empty: 'No data found.', loading: 'Loading...',
     dock: {
+      ofTotal: (n: number) => `of ${n}`,
       altitude: 'Altitude', data: 'Data log', chart: 'Chart', page: 'Go to page', rows: 'Rows per page',
       delete: 'Delete', deleteTitle: 'Clear the view', deleteBody: 'This clears the records from the screen only. Nothing stored is deleted, and Show history brings them back.',
       deleteOk: 'Clear the view', deleteCancel: 'Cancel',
