@@ -35,6 +35,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(50);
   const [zoom, setZoom] = useState(1);
+  const [openBody, setOpenBody] = useState(true);
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -83,65 +84,97 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
-    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:start-[354px] md:end-3">
-      {/* The bar: the tabs, the two modes, and the delete that clears the view */}
-      <div className="flex h-[46px] items-center gap-2 border-b border-line px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:start-[354px] md:end-3">
+      {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
+          that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
+          controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
+          other number here is the reference's. */}
+      <div className="flex h-[46px] items-center border-b-0 bg-white ps-2">
+        <div className="flex min-w-0 flex-1 items-stretch">
           {(['speed', 'altitude', 'engine', 'weight'] as Tab[]).map((k) => {
             const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude);
+            const active = tab === k && !table;
             return (
-              <button key={k} type="button" disabled={disabled} onClick={() => setTab(k)}
+              <button key={k} type="button" disabled={disabled}
+                onClick={() => { setTab(k); setTable(false); }}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`h-[46px] min-w-0 flex-1 basis-[120px] text-[12px] ${tab === k ? 'border-b-2 border-[#1CB4D9] font-medium text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
-                {k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : t.popup.weight}
+                className={`relative h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
+                <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : t.popup.weight}</span>
+                {active && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0AA5CA]" />}
               </button>
             );
           })}
           <button type="button" disabled title={t.history.dock.noData}
-            className="h-[46px] min-w-0 flex-1 basis-[120px] text-[12px] text-[#6B7485] opacity-50">{t.popup.count}</button>
+            className="h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium text-[#6B7485] opacity-50">
+            <span className="block h-[18px] w-full whitespace-nowrap">{t.popup.count}</span>
+          </button>
         </div>
-        {/* The reference draws two 34x34 squares here, a chart and a download, not a labelled pill. The
-            chart square is the table toggle; the download is drawn and disabled, since there is no export. */}
-        <button type="button" onClick={() => setTable((v) => !v)} data-history-table-toggle
-          aria-label={t.history.dock.data} title={t.history.dock.data}
-          className={`grid size-[34px] flex-none place-items-center rounded-lg border ${table ? 'border-[#0AA5CA] text-[#0AA5CA]' : 'border-line text-ink-dim'}`}>
-          <SummaryIcon className="size-4" />
-        </button>
-        <button type="button" disabled aria-label={t.history.export} title={t.history.export}
-          className="grid size-[34px] flex-none cursor-not-allowed place-items-center rounded-lg border border-line text-ink-dim opacity-50">
-          <DownloadIcon className="size-4" />
-        </button>
+
+        {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
+        <div className="flex w-[228px] flex-none items-center justify-end gap-2 pe-1" data-history-controls>
+          <button type="button" title={t.widgets.pin} aria-label={t.widgets.pin}
+            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-[#6B7485]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-3.5"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg>
+          </button>
+          <button type="button" onClick={() => setOpenBody((v) => !v)} aria-label={t.widgets.collapse} title={t.widgets.collapse}
+            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-[#6B7485]">
+            <ChevronIcon className={`size-3 ${openBody ? '-rotate-90' : 'rotate-90'}`} />
+          </button>
+          <button type="button" onClick={() => setTable(false)} data-history-chart-toggle
+            className={`h-[24px] w-[75px] flex-none rounded-[8px] border bg-transparent text-[12px] ${!table ? 'border-[#0AA5CA] text-[#30313D]' : 'border-field-line text-[#6B7485]'}`}>
+            {t.history.dock.chart}
+          </button>
+          <button type="button" onClick={() => setTable(true)} data-history-table-toggle
+            className={`h-[24px] w-[87px] flex-none rounded-[8px] border bg-transparent text-[12px] ${table ? 'border-[#0AA5CA] text-[#30313D]' : 'border-field-line text-[#6B7485]'}`}>
+            {t.history.dock.data}
+          </button>
+        </div>
       </div>
 
-      {!table && chart && (
-        <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 py-1" data-history-chart-panel>
-          {/* The toolbar row: the two clocks, the two magnifiers, the timestamp and the live readout,
-              then the player at the far edge. */}
-          <div className="flex items-center gap-2">
-            <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
-              className="grid size-6 place-items-center text-[#6B7485]"><ClockIcon className="size-4" /></button>
-            <button type="button" title={t.history.dock.zoomIn} onClick={() => setZoom((z) => Math.min(8, z + 1))}
-              className="grid size-6 place-items-center text-[#6B7485]"><ClockIcon className="size-4" /></button>
-            <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
-              className="grid size-6 place-items-center text-[#6B7485]"><SearchIcon className="size-4" /></button>
-            <button type="button" title={t.history.dock.zoomIn} onClick={() => setZoom((z) => Math.min(8, z + 1))}
-              className="grid size-6 place-items-center text-[#6B7485]"><SearchIcon className="size-4" /></button>
-            <span className="text-[12px] text-[#6B7485]" dir="ltr">
-              {point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}
-            </span>
-            <span className="text-[12px] text-[#6B7485]" dir="ltr">
-              {point ? `${unit} ${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)}` : '—'}
-            </span>
-            <span className="ms-auto flex items-center gap-2">
-              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
-                className="h-[28px] w-[52px] rounded-lg border border-line bg-shell px-1 text-[12px] text-ink">
-                {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
-              </select>
-              <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
-                className="grid size-6 place-items-center text-ink"><span className="block size-2.5 bg-ink" /></button>
+      {openBody && !table && chart && (
+        <div className="flex min-h-0 flex-1 flex-col gap-0.5 px-2 py-1" data-history-chart-panel>
+          {/* The toolbar, one row, in the reference's three groups with margins between them: the zoom
+              group, the info group and the player. The readout reads number then unit; only the y axis
+              labels put the unit first. */}
+          <div className="flex items-center">
+            <div className="flex items-center gap-4" dir="ltr" data-history-zoom>
+              <button type="button" title={t.history.dock.zoomOut}
+                className="grid h-[14px] w-[12px] place-items-center text-[#30313D]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><path d="M4 5v6h6M4 11a8 8 0 1 1 3 6" /></svg>
+              </button>
+              <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
+                className="grid h-[14px] w-[12px] place-items-center text-[#0AA5CA]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5M8.5 11h5" /></svg>
+              </button>
+              <button type="button" title={t.history.dock.zoomIn} onClick={() => setZoom((z) => Math.min(8, z + 1))}
+                className="grid h-[14px] w-[12px] place-items-center text-[#0AA5CA]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5M8.5 11h5M11 8.5v5" /></svg>
+              </button>
+            </div>
+
+            <div className="ms-4 flex items-center gap-3" dir="ltr" data-history-readout>
+              <span className="text-[12px] text-[#30313D]">{point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}</span>
+              <span className="text-[12px] text-[#6B7485]">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
+            </div>
+
+            <div className="ms-auto flex items-center" data-history-player>
               <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
-                className="grid size-6 place-items-center text-ink"><span className="block size-0 border-y-[5px] border-s-[7px] border-y-transparent border-s-ink" /></button>
-            </span>
+                className="mx-2 grid size-3 place-items-center text-[#30313D]">
+                <span className="block size-0 border-y-[6px] border-s-[9px] border-y-transparent border-s-[#30313D]" />
+              </button>
+              <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
+                className="mx-2 grid size-3 place-items-center text-[#30313D]"><span className="block size-2.5 bg-[#30313D]" /></button>
+              {/* The reference's select: 74x30 with a 36 arrow beside a 38x28 output. */}
+              <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-white">
+                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
+                  className="h-full w-full appearance-none rounded-[10px] bg-transparent px-3 pe-9 text-[14px] font-medium text-[#30313D] outline-none">
+                  {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
+                </select>
+                <span className="pointer-events-none absolute inset-y-0 end-0 grid w-9 place-items-center border-s border-field-line text-[#6B7485]">
+                  <ChevronIcon className="size-3 rotate-90" />
+                </span>
+              </span>
+            </div>
           </div>
 
           {/* The plot with its unit-first labels stacked on the left, one per gridline. */}
@@ -149,7 +182,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
             <div className="flex w-[52px] flex-none flex-col justify-between pb-4 text-[12px] text-[#919191]">
               {chart.ticks.map((v) => <span key={v}>{`${unit} ${v}`}</span>)}
             </div>
-            <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="h-[186px] flex-1" data-history-chart>
+            <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="h-[195px] flex-1" data-history-chart>
               {chart.ticks.map((v) => (
                 <line key={v} x1={0} x2={chart.W} y1={chart.y(v)} y2={chart.y(v)} stroke="#E3E7EC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               ))}
@@ -167,7 +200,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
         </div>
       )}
 
-      {table && (
+      {openBody && table && (
         <div className="min-h-0 flex-1 overflow-auto p-2" data-history-table>
           <table className="w-full text-[11.5px]">
             <thead className="text-ink-dim">
@@ -197,16 +230,16 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
               the day's own total at the other end. */}
           <div className="mt-2 flex h-[27px] items-center gap-1 text-[11.5px] text-ink-dim" data-history-pager>
             <button type="button" onClick={() => setPage((n) => Math.max(0, n - 1))} aria-label={t.history.dock.page}
-              className="grid h-[27px] w-[27px] place-items-center rounded border border-line">‹</button>
+              className="grid h-[27px] w-[27px] place-items-center rounded border border-field-line">‹</button>
             {pageButtons.map((p) => (
               <button key={p} type="button" onClick={() => setPage(p)}
-                className={`h-[27px] w-[27px] rounded border text-[11.5px] ${p === page ? 'border-[#0AA5CA] font-medium text-[#0AA5CA]' : 'border-line'}`}>{p + 1}</button>
+                className={`h-[27px] w-[27px] rounded border text-[11.5px] ${p === page ? 'border-[#0AA5CA] font-medium text-[#0AA5CA]' : 'border-field-line'}`}>{p + 1}</button>
             ))}
             <button type="button" onClick={() => setPage((n) => Math.min(pages - 1, n + 1))} aria-label={t.history.dock.page}
-              className="grid h-[27px] w-[27px] place-items-center rounded border border-line">›</button>
+              className="grid h-[27px] w-[27px] place-items-center rounded border border-field-line">›</button>
             <select value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(0); }}
               aria-label={t.history.dock.rows}
-              className="ms-2 h-[26px] w-[52px] rounded border border-line bg-shell px-1 text-[11.5px]">
+              className="ms-2 h-[26px] w-[52px] rounded border border-field-line bg-shell px-1 text-[11.5px]">
               {[25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             <span className="ms-auto" dir="ltr">{t.history.dock.ofTotal(route.length)}</span>

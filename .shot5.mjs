@@ -81,5 +81,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 const tabs = await page.evaluate(() => Array.from(document.querySelectorAll('[data-history-dock] button')).slice(0,6).map((e) => { const b = e.getBoundingClientRect(); return { t: e.textContent.trim().slice(0,14), w: Math.round(b.width), h: Math.round(b.height) }; }));
 console.log('tabs', JSON.stringify(tabs));
+const trunc = await page.evaluate(() => Array.from(document.querySelectorAll('[data-history-dock] .whitespace-nowrap')).map((e) => ({ t: e.textContent.trim(), clip: e.scrollWidth > e.clientWidth, sw: e.scrollWidth, cw: e.clientWidth })));
+console.log('trunc', JSON.stringify(trunc));
 await page.screenshot({ path: '/downloads/history-tabs.png' });
 await browser.close();

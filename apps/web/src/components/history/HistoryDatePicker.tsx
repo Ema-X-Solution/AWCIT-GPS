@@ -130,7 +130,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
 
       <div className="flex items-start gap-3" dir="ltr">
         {/* The eight templates: one column on the left edge, 33 high on a 37px pitch. */}
-        <div className="flex w-[180px] flex-none flex-col items-end border-e border-line pe-3">
+        <div className="flex w-[180px] flex-none flex-col items-end border-e border-field-line pe-3">
           {PRESETS.map((p) => (
             <button key={p} type="button" onClick={() => onPreset(p)}
               className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
@@ -141,12 +141,12 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
         <div className="flex flex-1 items-start justify-between gap-2">{[...months].reverse().map((m, i) => <div key={i}>{grid(m)}</div>)}</div>
       </div>
 
-      <div className="mt-3 flex items-end border-t border-line pt-3">
+      <div className="mt-3 flex items-end border-t border-field-line pt-3">
         <div className="flex items-end gap-2" dir="ltr">
           <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
             <span className="flex items-center gap-1">
               <input type="text" inputMode="numeric" data-history-time="to" value={toTime} onChange={(e) => setToTime(e.target.value)}
-                className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+                className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
               <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
             </span>
           </label>
@@ -154,7 +154,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
           <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
             <span className="flex items-center gap-1">
               <input type="text" inputMode="numeric" data-history-time="from" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
-                className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+                className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
               <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
             </span>
           </label>

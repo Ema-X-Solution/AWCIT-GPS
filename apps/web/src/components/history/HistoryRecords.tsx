@@ -52,7 +52,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
         const expanded = open.includes(s.index);
         return (
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
-            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
+            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
             {/* The content is the reference's 58: a 22px header row and two 18px lines under it, no gap. */}
             <div className="ps-5">
               <div className="flex h-[22px] items-center gap-2 text-start">

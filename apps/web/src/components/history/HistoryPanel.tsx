@@ -93,8 +93,8 @@ export function HistoryPanel(props: Props) {
 
   return (
     <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
-      className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
-      <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-line px-3">
+      className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_15px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.12),0_2px_9px_rgba(0,0,0,.15)] ring-1 ring-field-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
+      <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-field-line px-3">
         <button type="button" onClick={() => setOpen(false)} title={t.history.collapse} aria-label={t.history.collapse}
           className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
           <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
@@ -111,7 +111,7 @@ export function HistoryPanel(props: Props) {
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
-          style={{ height: 34 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-line'}`}>
+          style={{ height: 34 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-field-line'}`}>
           <option value="">{t.history.devicePlaceholder}</option>
           {props.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
@@ -121,7 +121,7 @@ export function HistoryPanel(props: Props) {
         <label className="mt-1 text-[12px] font-medium text-ink">{t.history.date}</label>
         <div ref={box}>
           <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
-            className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
+            className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
             <span dir="ltr" className="flex items-center gap-1 truncate">
               <span>{`${dateText(from)} ${timeText(from)}`}</span>
               <span>–</span>
@@ -146,7 +146,7 @@ export function HistoryPanel(props: Props) {
           <div data-history-advanced-body className="flex flex-col gap-2">
             <select value={props.stopSec} onChange={(e) => props.onStop(Number(e.target.value))}
               aria-label={t.history.stop}
-              className="h-[34px] rounded-[10px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
+              className="h-[34px] rounded-[10px] border border-field-line bg-shell px-2 text-[12px] text-ink outline-none">
               {STOP_OPTIONS.map((sec) => <option key={sec} value={sec}>{`> ${stopLabel(sec)}`}</option>)}
             </select>
             <label className="flex items-center gap-2 text-[14px] text-ink">
