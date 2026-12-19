@@ -122,7 +122,14 @@ export function LiveMap() {
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
-      <MapRail tools={tools} onToggle={(key) => setTools((s) => ({ ...s, [key]: !s[key] }))}
+      <MapRail tools={tools}
+        onToggle={(key) => setTools((s) => {
+          const next = { ...s, [key]: !s[key] };
+          // The bubble switch decides the bubbles: off takes every one of them away, the tapped
+          // one included, so a tap on the rail closes what it opened.
+          if (key === 'names' && !next.names) setBubbleId(null);
+          return next;
+        })}
         onFit={() => setFitSignal((n) => n + 1)}
         onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
