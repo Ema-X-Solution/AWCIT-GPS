@@ -160,10 +160,10 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
             <div className="ms-auto flex items-center" data-history-player>
               <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
                 className="mx-2 grid size-3 place-items-center text-ink">
-                <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-[#30313D]" />
+                <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-ink" />
               </button>
               <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
-                className="mx-2 grid size-3 place-items-center text-ink"><span className="block size-2.5 bg-[#30313D]" /></button>
+                className="mx-2 grid size-3 place-items-center text-ink"><span className="block size-2.5 bg-ink" /></button>
               {/* The reference's select: 74x30 with a 36 arrow beside a 38x28 output. */}
               <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-shell">
                 <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
