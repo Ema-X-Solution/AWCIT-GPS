@@ -11,6 +11,8 @@ interface Props {
   day: HistoryDay | null;
   selected: number | null;
   onSelect: (index: number) => void;
+  /** The reading the dock's player is standing on, drawn as a moving dot on the route. */
+  cursor: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -32,12 +34,13 @@ const pinIcon = (n: number) => L.divIcon({
  * numbers as the cards' timeline badges, and a pin is only drawn for a station that has a number: the
  * start of the trip is unnumbered in the reference and unnumbered here.
  */
-export default function HistoryMap({ day, selected, onSelect }: Props) {
+export default function HistoryMap({ day, selected, onSelect, cursor }: Props) {
   const t = useT();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const drawn = useRef<L.FeatureGroup | undefined>(undefined);
   const pins = useRef(new Map<number, L.Marker>());
+  const cursorDot = useRef<L.CircleMarker | undefined>(undefined);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
 
@@ -64,7 +67,7 @@ export default function HistoryMap({ day, selected, onSelect }: Props) {
     if (!day || day.route.length === 0) return;
 
     L.polyline(day.route.map((p) => [p.lat, p.lon] as [number, number]), {
-      color: '#0000FF', weight: 3, opacity: 1, interactive: false,
+      color: '#0000FF', weight: 3, opacity: 1, interactive: false, className: 'history-route',
     }).addTo(group);
 
     for (const s of day.segments) {
@@ -88,6 +91,19 @@ export default function HistoryMap({ day, selected, onSelect }: Props) {
     if (corners.isValid()) m.fitBounds(corners.pad(0.4), { maxZoom: 17 });
     pins.current.get(s.index)?.openPopup();
   }, [selected, day]);
+
+  // The player's dot: one reading at a time, on the same route the chart walks.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const p = day?.route[Math.min(cursor, (day?.route.length ?? 1) - 1)];
+    if (!p) { cursorDot.current?.remove(); cursorDot.current = undefined; return; }
+    if (!cursorDot.current) {
+      cursorDot.current = L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#0AA5CA', fillOpacity: 1 }).addTo(m);
+    } else {
+      cursorDot.current.setLatLng([p.lat, p.lon]);
+    }
+  }, [cursor, day]);
 
   return (
     <div className="relative h-full w-full">

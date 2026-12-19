@@ -39,7 +39,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
   if (segments.length === 0) return null;
 
   return (
-    <div data-history-records className="mt-1 flex max-h-[260px] flex-col gap-2 overflow-y-auto pe-1">
+    <div data-history-records className="mt-1 flex h-[220px] shrink-0 flex-col gap-2 overflow-y-auto pe-1">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];

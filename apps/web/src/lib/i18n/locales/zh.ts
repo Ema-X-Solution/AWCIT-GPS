@@ -201,6 +201,12 @@ export const zh: Strings = {
     noDevice: '没有 IMEI 时必须选择设备',
     backwards: '开始时间晚于结束时间。请先修正日期或时间。',
     empty: '未找到任何数据。', loading: '正在加载...',
+    dock: {
+      altitude: '海拔', data: '数据记录', chart: '图表', page: '转到页面', rows: '每页行数',
+      delete: '删除', deleteTitle: '清空视图', deleteBody: '只从屏幕清空记录。不会删除任何已存储的数据，点击“显示历史”即可恢复。',
+      deleteOk: '清空视图', deleteCancel: '取消',
+      time: '时间', lat: '纬度', lon: '经度', valid: '定位有效', yes: '是', no: '否', noData: '此标签页没有数据',
+    },
     kinds: { start: '行程开始', driving: '行驶', parking: '停车', end: '行程结束' },
     records: (n: number) => `${n} 条记录`,
     distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',

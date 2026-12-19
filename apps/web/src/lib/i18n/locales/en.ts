@@ -202,6 +202,12 @@ export const en: Strings = {
     noDevice: 'A device is required when the IMEI is not there',
     backwards: 'The start is after the end. Fix the date or the time before showing the history.',
     empty: 'No data found.', loading: 'Loading...',
+    dock: {
+      altitude: 'Altitude', data: 'Data log', chart: 'Chart', page: 'Go to page', rows: 'Rows per page',
+      delete: 'Delete', deleteTitle: 'Clear the view', deleteBody: 'This clears the records from the screen only. Nothing stored is deleted, and Show history brings them back.',
+      deleteOk: 'Clear the view', deleteCancel: 'Cancel',
+      time: 'Time', lat: 'Latitude', lon: 'Longitude', valid: 'Valid fix', yes: 'Yes', no: 'No', noData: 'No data for this tab',
+    },
     kinds: { start: 'Start of trip', driving: 'Driving', parking: 'Parking', end: 'End of trip' },
     records: (n: number) => `${n} records`,
     distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',

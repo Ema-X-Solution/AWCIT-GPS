@@ -35,6 +35,8 @@ interface Props {
   data: HistoryDay | null;
   selected: number | null;
   onSelect: (index: number) => void;
+  /** The room above the dock, measured by the page: the panel never runs under it. */
+  maxHeight: number | null;
 }
 
 /**
@@ -91,7 +93,8 @@ export function HistoryPanel(props: Props) {
   }
 
   return (
-    <aside data-history-panel="" className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
+    <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
+      className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
       <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
         <button type="button" onClick={() => setOpen(false)} title={t.history.collapse} aria-label={t.history.collapse}
           className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -102,7 +105,7 @@ export function HistoryPanel(props: Props) {
         </h2>
       </div>
 
-      <div className="flex flex-col gap-2 p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}

@@ -7,6 +7,7 @@ import { fetchHistory, HistoryDay } from '@/lib/history';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
+import { HistoryDock } from './HistoryDock';
 
 // Leaflet touches `window`, so it only loads in the browser.
 const HistoryMap = dynamic(() => import('./HistoryMap'), { ssr: false });
@@ -37,6 +38,8 @@ export function HistoryPage() {
   const [noDevice, setNoDevice] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [panelMax, setPanelMax] = useState<number | null>(null);
   const request = useRef(0);
 
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
@@ -44,6 +47,22 @@ export function HistoryPage() {
   const backwards = range.to < range.from;
 
   useEffect(() => { setSelected(null); }, [vehicleId, range.from, range.to, stopSec, includeInvalid]);
+
+  // The panel stops above the dock, measured from the page rather than guessed: the dock is only there
+  // once a day is loaded, and its height changes with the table.
+  useEffect(() => {
+    const measure = () => {
+      const dock = document.querySelector('[data-history-dock]');
+      const floor = dock ? dock.getBoundingClientRect().top : window.innerHeight - 12;
+      setPanelMax(Math.max(240, Math.round(floor - 12 - 8)));
+    };
+    measure();
+    const dock = document.querySelector('[data-history-dock]');
+    const observer = new ResizeObserver(measure);
+    if (dock) observer.observe(dock);
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [data]);
 
   useEffect(() => {
     if (!vehicleId) return;
@@ -65,7 +84,7 @@ export function HistoryPage() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <HistoryMap day={data} selected={selected} onSelect={setSelected} />
+      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}
@@ -84,7 +103,11 @@ export function HistoryPage() {
         data={data}
         selected={selected}
         onSelect={setSelected}
+        maxHeight={panelMax}
       />
+      {data && data.segments.length > 0 && (
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onClear={() => { setData(null); setSelected(null); }} />
+      )}
     </div>
   );
 }

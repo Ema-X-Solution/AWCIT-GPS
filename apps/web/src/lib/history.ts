@@ -30,6 +30,8 @@ export interface HistoryPoint {
   lat: number;
   lon: number;
   speedKmh: number;
+  /** Metres above sea level, as the device reported it on that reading. */
+  altitude: number;
   valid: boolean;
 }
 
