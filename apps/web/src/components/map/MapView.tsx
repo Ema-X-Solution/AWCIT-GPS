@@ -206,10 +206,11 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      // The bubble belongs to the arrow he tapped, not to the map: nothing shows it until that
-      // marker is tapped, and the names switch still decides whether it carries its name.
-      const labelled = v.id === bubbleId && tools.names;
-      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, labelled ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined);
+      // With the names switch on, every vehicle carries its bubble with no interaction at all.
+      // With it off, only the arrow he tapped carries one - and that tap is the only thing that
+      // raises a bubble then. The tapped marker alone is raised over its neighbours.
+      const showLabel = tools.names || v.id === bubbleId;
+      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, showLabel ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined, v.id === bubbleId);
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
       else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)

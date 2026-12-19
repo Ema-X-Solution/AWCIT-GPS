@@ -9,7 +9,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * colour, inside a 25x33 box, with the name and the live speed on a white chip above it and a
  * little tail pointing down at the car. The chip is always on, as the platform keeps it.
  */
-export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null; unit: string }): L.DivIcon {
+export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null; unit: string }, raised = false): L.DivIcon {
   const color = STATUS_COLOR[status];
   const speed = label?.speedKmh != null ? ` (${Math.round(label.speedKmh)} ${escapeHtml(label.unit)})` : '';
   // The name and speed sit in a white pill above the arrow, the way the platform Amr compares us
@@ -20,7 +20,7 @@ export function vehicleIcon(status: VehicleStatus, heading: number, selected: bo
       + `<i>${escapeHtml(label.name)}</i>${speed}</span>`
     : '';
   return L.divIcon({
-    className: chip ? 'vehicle-marker has-bubble' : 'vehicle-marker',
+    className: raised ? 'vehicle-marker has-bubble' : 'vehicle-marker',
     iconSize: [25, 33],
     iconAnchor: [12, 33],
     html: `<div style="position:relative;width:25px;height:33px;">
