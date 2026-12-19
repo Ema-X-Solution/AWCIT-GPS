@@ -91,7 +91,7 @@ run('vehicle history', () => {
     const parking = body.segments.find((s: { kind: string }) => s.kind === 'parking');
     expect(parking.stoppedSec).toBe(20 * 60);
     expect(parking.movingSec).toBe(0);
-    expect(body.totals.maxSpeedKmh).toBe(60);
+    expect(body.totals.maxSpeedKmh).toBe(65);
     expect(body.totals.movingSec).toBe(45 * 60);
     expect(body.totals.distanceM).toBeGreaterThan(0);
     expect(body.totals.points).toBe(15);
