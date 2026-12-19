@@ -49,7 +49,10 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
           <div className="truncate text-[10px] text-row-sub">{timeAgo(v.lastPositionAt, t)}</div>
         </div>
 
-        <span className="shrink-0 text-[10px] text-muted" title={`${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh}`}>
+        {/* The number pops on every position update: the span is keyed on the position, so a new
+            report remounts it and the animation plays again. The row keeps its 51px height. */}
+        <span key={`${v.lastPositionAt ?? ''}:${v.lat ?? ''}:${v.lon ?? ''}`}
+          className="speed-pop shrink-0 text-[10px] text-muted" title={`${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh}`}>
           {Math.round(v.speedKmh ?? 0)} {t.vehicle.kmh}
         </span>
 
