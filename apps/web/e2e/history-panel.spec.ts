@@ -96,6 +96,10 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await expect(page.locator('[data-history-record="2"]')).toContainText('Parking');
   await expect(page.locator('[data-history-record="3"]')).toContainText('End of trip');
   await expect(page.locator('[data-history-record="1"]')).toContainText('8.20 km');
+  // The start carries no station number; the first numbered station is the drive after it.
+  await expect(page.locator('[data-history-record="0"] [data-history-badge]')).toHaveCount(0);
+  await expect(page.locator('[data-history-record="1"] [data-history-badge]')).toHaveText('1');
+  await expect(page.locator('[data-history-record="3"] [data-history-badge]')).toHaveText('3');
 
   // A preset moves the dates only; the request follows without pressing anything.
   await page.locator('[data-history-range]').click();

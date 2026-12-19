@@ -49,7 +49,11 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
             {/* The timeline: a dot per record and the station number between them. */}
             <div className="flex flex-none flex-col items-center gap-1 pt-1">
               <span className="size-2 rounded-full bg-[#0AA5CA]" />
-              <span className="grid size-5 place-items-center rounded-[6px] border border-[#0AA5CA] text-[10px] font-semibold text-[#0AA5CA]">{s.index}</span>
+              {/* The start of the trip carries no station number, the way the reference draws it: the
+                  first numbered station is the first stretch after it, and the pin on the map says 1. */}
+              {s.kind === 'start' ? <span className="h-5" /> : (
+                <span data-history-badge className="grid size-5 place-items-center rounded-[6px] border border-[#0AA5CA] text-[10px] font-semibold text-[#0AA5CA]">{s.index}</span>
+              )}
               <span className="size-2 rounded-full bg-[#0AA5CA]" />
             </div>
             <div className="min-w-0 flex-1">
