@@ -52,7 +52,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
         const expanded = open.includes(s.index);
         return (
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
-            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
+            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-field' : ''}`}>
             {/* The content is the reference's 58: a 22px header row and two 18px lines under it, no gap. */}
             <div className="ps-5">
               <div className="flex h-[22px] items-center gap-2 text-start">
@@ -75,7 +75,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
             {/* The grey block is the reference's 98: 12 padding at the top, 4 at the foot, two 27px meta
                 rows and the 28px dots row that is its third row, not something under it. The four rows
                 it hides are 4 x 27 = 108, which is exactly how much the card grows. */}
-            <div className="mt-2 w-[286px] rounded-[10px] bg-[#F3F5F7] px-3 pb-1 pt-3">
+            <div className="mt-2 w-[286px] rounded-[10px] bg-field px-3 pb-1 pt-3">
               <dl className="w-[262px] text-[12px]">
                 {[
                   [t.history.driver, '—'],
@@ -88,8 +88,8 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                   ] : []),
                 ].map(([label, value], i) => (
                   <div key={i} className="flex h-[27px] items-center justify-between">
-                    <dt className="font-medium text-[#30313D]">{label}</dt>
-                    <dd className="text-[#30313D]">{value}</dd>
+                    <dt className="font-medium text-ink">{label}</dt>
+                    <dd className="text-ink">{value}</dd>
                   </div>
                 ))}
               </dl>
@@ -100,7 +100,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                 setOpen((cur) => (cur.includes(s.index) ? cur.filter((i) => i !== s.index) : [...cur, s.index]));
               }} data-history-expander={s.index}
                 aria-expanded={expanded} aria-label={t.history.expand}
-                className="grid h-[28px] w-[262px] place-items-center text-[#6B7485]">
+                className="grid h-[28px] w-[262px] place-items-center text-muted">
                 {/* The reference's glyph is three dots in a row, not stacked. */}
                 <svg viewBox="0 0 16 16" fill="currentColor" className="size-4" aria-hidden>
                   <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
