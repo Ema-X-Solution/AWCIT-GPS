@@ -45,7 +45,7 @@ export class HistoryService {
       },
       orderBy: { ts: 'asc' },
       take: MAX_POINTS + 1,
-      select: { ts: true, lat: true, lon: true, speedKmh: true, gpsValid: true, attributes: true },
+      select: { ts: true, lat: true, lon: true, speedKmh: true, altitude: true, gpsValid: true, attributes: true },
     });
     if (rows.length > MAX_POINTS) {
       throw new BadRequestException(`the range holds more than ${MAX_POINTS} readings; narrow it or raise the stop threshold's range`);
@@ -73,7 +73,7 @@ export class HistoryService {
       segments,
       // The route is the same points the records were cut from, at full resolution: the screen draws
       // a line through them and the data table pages through them.
-      route: rows.map((row) => ({ ts: row.ts.getTime(), lat: row.lat, lon: row.lon, speedKmh: row.speedKmh, valid: row.gpsValid })),
+      route: rows.map((row) => ({ ts: row.ts.getTime(), lat: row.lat, lon: row.lon, speedKmh: row.speedKmh, altitude: row.altitude, valid: row.gpsValid })),
       totals,
     };
   }
