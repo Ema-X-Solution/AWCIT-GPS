@@ -6,7 +6,6 @@ import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
-import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
 import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { tokenRole } from '@/lib/auth';
@@ -129,8 +128,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
           {collapsed ? (
             <div className="rail-foot-group flex flex-col items-center gap-1">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
-              <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
-              <LanguageSwitcher variant="pill" compact />
+                  <LanguageSwitcher variant="pill" compact />
               <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
                 className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
                 <LogoutIcon className="size-[18px]" />
@@ -143,8 +141,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
                 <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={me?.email}>{me?.email ?? t.account.title}</div>
                 <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
               </div>
-              <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
-              <LanguageSwitcher variant="pill" compact />
+                  <LanguageSwitcher variant="pill" compact />
               <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
                 className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
                 <LogoutIcon className="size-[18px]" />

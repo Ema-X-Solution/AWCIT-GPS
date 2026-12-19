@@ -22,9 +22,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
-        {/* The saved choice, or the system preference on a first visit, applied before first paint. */}
+        {/* Light only, applied before first paint. A stored choice from before this change is dropped
+            here rather than read, so a stale value cannot bring dark back. */}
         <script dangerouslySetInnerHTML={{ __html:
-          "try{var s=localStorage.getItem('awcit.theme');var d=s==='dark'||(s!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}" }} />
+          "try{localStorage.removeItem('awcit.theme');}catch(e){}document.documentElement.dataset.theme='light';document.documentElement.style.colorScheme='light';" }} />
       </head>
       <body className="font-sans antialiased"><Providers>{children}</Providers></body>
     </html>

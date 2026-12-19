@@ -4,7 +4,6 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { useT } from '@/lib/i18n';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
-import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
 import { CloseIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
@@ -99,7 +98,6 @@ function Drawer({ open, onClose, unread, isAdmin, initial, email, onLogout }: Om
           <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-semibold text-ink" dir="ltr" title={email}>{email}</div>
           </div>
-          <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
           <LanguageSwitcher variant="pill" compact />
           <button onClick={onLogout} aria-label={t.nav.logout} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
             <LogoutIcon className="size-[18px]" />
