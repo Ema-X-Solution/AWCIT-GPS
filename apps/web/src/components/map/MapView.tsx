@@ -45,6 +45,8 @@ interface Props {
   onSelect: (id: string, from?: 'marker' | 'cluster') => void;
   /** A double-click on a marker opens that vehicle's device window. */
   onOpen?: (id: string) => void;
+  /** A tap on the map itself, away from any marker: the tapped bubble is put away. */
+  onMapClick?: () => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** The trail tab's colour for the selected vehicle. */
   trailColor?: string;
@@ -59,7 +61,7 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
+export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -80,6 +82,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   onSelectRef.current = onSelect;
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
   /** Fits the map to the vehicles, but only once the container has a real size. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
@@ -98,6 +102,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     const m = map.current;
     const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current || m.getZoom() >= LABEL_ZOOM);
     m.on('zoomend', toggleLabels);
+    // A tap on bare map puts the tapped bubble away; a marker's own click does not bubble here.
+    m.on('click', () => onMapClickRef.current?.());
     applyLabels.current = toggleLabels;
     toggleLabels();
     onReady?.(m);

@@ -111,7 +111,8 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId} layer={layer}
+      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId}
+        onMapClick={() => setBubbleId(null)} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
 
       {/* Inline-end corner: the theme and the language, as the platform has it. */}
