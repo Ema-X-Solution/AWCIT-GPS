@@ -23,7 +23,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { key: 'vehicles', Icon: CarIcon, href: '/' },
   { key: 'alerts', Icon: BellIcon, href: '/alerts' },
-  { key: 'history', Icon: ClockIcon, href: '/trips' },
+  { key: 'history', Icon: ClockIcon, href: '/history' },
   { key: 'reports', Icon: ReportIcon, href: '/reports' },
   { key: 'commands', Icon: SendIcon },
   { key: 'camera', Icon: CameraIcon },
