@@ -6,6 +6,7 @@ import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, PresetKey } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
+import { HistoryDatePicker } from './HistoryDatePicker';
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
 export const STOP_OPTIONS = [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600, 7200, 18000];
@@ -55,14 +56,10 @@ export function HistoryPanel(props: Props) {
   const [advanced, setAdvanced] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const rangeBtn = useRef<HTMLButtonElement>(null);
 
   // A click anywhere outside the date popover puts it away, the way the list's own menus behave.
-  useEffect(() => {
-    if (!dateOpen) return;
-    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setDateOpen(false); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [dateOpen]);
+  // The datepicker is a portal outside this panel now: it closes itself on an outside click.
 
   const stopLabel = (sec: number) =>
     sec < 60 ? t.history.second(sec) : sec < 3600 ? t.history.minute(sec / 60) : t.history.hour(sec / 3600);
@@ -122,7 +119,7 @@ export function HistoryPanel(props: Props) {
         {/* The range: a field that opens the presets and the two times */}
         <label className="mt-1 text-[12px] font-medium text-ink">{t.history.date}</label>
         <div ref={box}>
-          <button type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
+          <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
             className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-line bg-shell px-2 text-[12px] font-medium text-ink-dim">
             <span dir="ltr" className="flex items-center gap-1 truncate">
               <span>{`${dateText(from)} ${timeText(from)}`}</span>
@@ -133,27 +130,8 @@ export function HistoryPanel(props: Props) {
           </button>
 
           {dateOpen && (
-            <div data-history-datepicker className="mt-1 w-full rounded-[10px] border border-line bg-shell p-2">
-              <div className="flex flex-col items-start">
-                {PRESETS.map((p) => (
-                  <button key={p} type="button" onClick={() => applyPreset(p)}
-                    className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-start text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
-                ))}
-              </div>
-              <div className="mt-2 flex items-start justify-center gap-1 border-t border-line pt-2">
-                <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
-                  <input type="time" value={timeText(from)} onChange={(e) => setTime('from', e.target.value)}
-                    className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
-                  <span dir="ltr" className="text-[13px] text-ink">{dateText(from)}</span>
-                </label>
-                <span aria-hidden className="mt-8 block h-px w-[9px] bg-line" />
-                <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
-                  <input type="time" value={timeText(to)} onChange={(e) => setTime('to', e.target.value)}
-                    className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
-                  <span dir="ltr" className="text-[13px] text-ink">{dateText(to)}</span>
-                </label>
-              </div>
-            </div>
+            <HistoryDatePicker from={from} to={to} anchor={rangeBtn.current}
+              onRange={props.onRange} onPreset={applyPreset} onClose={() => setDateOpen(false)} />
           )}
         </div>
 

@@ -144,12 +144,19 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   const yesterday = new Date(startOfDay.getTime() - 86_400_000);
   expect(Date.parse(second.get('from')!)).toBe(new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 0, 0).getTime());
 
-  // A range that runs backwards is refused here, and nothing is asked for. Moving the start alone is
-  // still a valid range, so it reloads; moving the end behind the start is what must not.
+  // The dialog is a floating one, and it commits on its own button: a time set there does not reload
+  // anything until that button is pressed.
   await page.locator('[data-history-range]').click();
+  await expect(page.locator('[data-history-datepicker]')).toBeVisible();
   await page.locator('input[type=time]').first().fill('23:30');
+  expect(calls.length).toBe(2);
+  await page.locator('[data-history-apply]').click();
   await expect.poll(() => calls.length).toBe(3);
+
+  // A range that runs backwards is refused here, and nothing is asked for.
+  await page.locator('[data-history-range]').click();
   await page.locator('input[type=time]').nth(1).fill('01:00');
+  await page.locator('[data-history-apply]').click();
   await expect(page.locator('[data-history-error]')).toContainText('start is after the end');
   expect(calls.length).toBe(3);
 

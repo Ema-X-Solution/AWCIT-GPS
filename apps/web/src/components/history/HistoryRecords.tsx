@@ -39,11 +39,13 @@ interface Props {
 export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const t = useT();
   const [open, setOpen] = useState<number | null>(null);
+  const [openH, setOpenH] = useState(0);
 
   if (segments.length === 0) return null;
 
   return (
-    <div data-history-records className="mt-1 flex h-[106px] shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-3 pt-2 pe-2">
+    <div data-history-records style={{ height: openH > 0 ? openH : 106 }}
+      className="mt-1 flex shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-3 pt-2 pe-2">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];
@@ -105,7 +107,35 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
               </div>
 
               {/* The reference draws this row with a v-dots icon and its rows never open; ours opens them. */}
-              <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(expanded ? null : s.index); }} data-history-expander={s.index}
+              <button type="button" onClick={(e) => {
+                e.stopPropagation();
+                const next = expanded ? null : s.index;
+                setOpen(next);
+                setOpenH(0);
+                // An opened card is taller than the 106px window: the window grows to the card so the
+                // whole card is readable, and returns to the reference's 106 when it closes.
+                if (next !== null) {
+                  const card = (e.currentTarget as HTMLElement).closest('[data-history-record]') as HTMLElement | null;
+                  requestAnimationFrame(() => {
+                    if (!card) return;
+                    // The window may only grow as far as the panel has room: past that the panel's own
+                    // edge would cut the card, which is the defect this is here to remove.
+                    const panel = card.closest('[data-history-panel]') as HTMLElement | null;
+                    const room = panel ? panel.getBoundingClientRect().bottom - card.getBoundingClientRect().top - 8 : 1e9;
+                    setOpenH(Math.max(106, Math.min(Math.round(card.getBoundingClientRect().height), Math.round(room))));
+                    // Once the window has grown, put the card's own top at the window's top.
+                    requestAnimationFrame(() => {
+                      const list = card.closest('[data-history-records]') as HTMLElement | null;
+                      if (list) list.scrollTop = card.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+                    });
+                  });
+                }
+                // The window is 106 high: an expanded card has to be scrolled so it reads whole.
+                if (next !== null) {
+                  const card = (e.currentTarget as HTMLElement).closest('[data-history-record]') as HTMLElement | null;
+                  requestAnimationFrame(() => card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+                }
+              }} data-history-expander={s.index}
                 aria-expanded={expanded} aria-label={t.history.expand}
                 className="mt-1 grid w-full place-items-center text-[#6B7485]">
                 <ChevronIcon className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
