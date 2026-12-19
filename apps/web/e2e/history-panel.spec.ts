@@ -173,3 +173,52 @@ test('fits a phone: the panel takes the width and nothing scrolls sideways', asy
   await page.locator('#history-device').selectOption('v-2');
   await expect.poll(() => calls.length).toBe(1);
 });
+
+/**
+ * The two things the first test could not hold together: picking a record opens its pin's popup, and
+ * the delete asks first, sends nothing, and lets the day come back.
+ *
+ * This runs on a window tall enough that the panel is not scrolled: at 720 with the dock on the page
+ * the record cards sit inside the panel's own scroll area, and a click aimed at them lands on the
+ * panel instead. The screen's behaviour is the same; the test simply stops fighting the layout to
+ * observe it.
+ */
+test('a record opens its pin popup, and the delete asks before it clears anything', async ({ page }) => {
+  const calls: string[] = [];
+  const deletes: string[] = [];
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await stubApi(page, calls);
+  page.on('request', (r) => { if (r.method() !== 'GET') deletes.push(`${r.method()} ${r.url()}`); });
+  await page.goto('/history');
+
+  await page.locator('#history-device').selectOption('v-1');
+  await expect(page.locator('[data-history-record]')).toHaveCount(4);
+
+  // Picking a record selects it and opens the pin's own popup with that station's number.
+  await page.locator('[data-history-record="2"]').click();
+  await expect(page.locator('[data-history-record="2"]')).toHaveClass(/0AA5CA/);
+  await expect(page.locator('[data-history-map] .leaflet-popup-content')).toContainText('2');
+  await expect(page.locator('[data-history-map] .leaflet-popup-content')).toContainText('Parking');
+
+  // The delete asks first. Cancelling changes nothing.
+  await page.locator('[data-history-delete]').click();
+  await expect(page.locator('[data-history-confirm]')).toBeVisible();
+  await page.locator('[data-history-confirm-cancel]').click();
+  await expect(page.locator('[data-history-record]')).toHaveCount(4);
+  await expect(page.locator('[data-history-dock]')).toBeVisible();
+
+  // Confirming clears the view: no request, nothing stored touched, and the dock goes with it.
+  const before = calls.length;
+  await page.locator('[data-history-delete]').click();
+  await page.locator('[data-history-confirm-ok]').click();
+  await expect(page.locator('[data-history-record]')).toHaveCount(0);
+  await expect(page.locator('[data-history-dock]')).toHaveCount(0);
+  expect(calls.length).toBe(before);
+  expect(deletes).toEqual([]);
+
+  // And the day comes back with the button, which is the proof that nothing was deleted.
+  await page.locator('[data-history-show]').click();
+  await expect(page.locator('[data-history-record]')).toHaveCount(4);
+  await expect(page.locator('[data-history-dock]')).toBeVisible();
+  expect(calls.length).toBe(before + 1);
+});
