@@ -34,7 +34,7 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
   const t = useT();
   const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } };
   const light = link(v.status, v.online === true, v.speedKmh);
-  const lightLabel = light.key === 'ack' ? 'ACK' : light.key === 'online' ? t.filter.states.online : t.filter.states.offline;
+  const statusLabel = t.status[v.status];
 
   return (
     <li className="relative px-1">
@@ -53,11 +53,11 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
           {Math.round(v.speedKmh ?? 0)} {t.vehicle.kmh}
         </span>
 
-        {/* The light carries its state in a 52x34 chip that appears above it on hover. */}
+        {/* The light names its colour in a 34px chip that appears above it on hover, in the same
+            words the badge and the vehicle card use, and never moves the row it sits in. */}
         <span className="group/dot relative grid shrink-0 place-items-center">
-          <span className="size-2 rounded-full" style={{ backgroundColor: light.color }} aria-label={lightLabel} role="img" />
-          <span className="pointer-events-none absolute bottom-[14px] start-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-[6px] bg-[#0a1530] px-2 py-[7px] text-[10px] text-white shadow group-hover/dot:block rtl:translate-x-1/2"
-            style={{ width: 52, height: 34 }}>{lightLabel}</span>
+          <span className="size-2 rounded-full" style={{ backgroundColor: light.color }} aria-label={statusLabel} role="img" />
+          <span className="pointer-events-none absolute bottom-[14px] start-1/2 z-10 hidden h-[34px] min-w-[52px] -translate-x-[calc(50%-12px)] place-items-center whitespace-nowrap rounded-[6px] bg-shell px-2 text-center text-[10px] leading-[34px] text-ink shadow-lg ring-1 ring-line group-hover/dot:grid rtl:translate-x-[calc(50%+12px)]">{statusLabel}</span>
         </span>
 
         <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={menu}
