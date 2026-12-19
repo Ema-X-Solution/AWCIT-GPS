@@ -160,7 +160,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
             <div className="ms-auto flex items-center" data-history-player>
               <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
                 className="mx-2 grid size-3 place-items-center text-[#30313D]">
-                <span className="block size-0 border-y-[6px] border-s-[9px] border-y-transparent border-s-[#30313D]" />
+                <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-[#30313D]" />
               </button>
               <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
                 className="mx-2 grid size-3 place-items-center text-[#30313D]"><span className="block size-2.5 bg-[#30313D]" /></button>

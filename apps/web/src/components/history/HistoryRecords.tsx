@@ -45,7 +45,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
 
   return (
     <div data-history-records
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-[13px] pb-3 pt-1">
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto ps-3 pe-2 pb-3 pt-2">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];

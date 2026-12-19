@@ -107,7 +107,7 @@ export function HistoryPanel(props: Props) {
       <div className="flex min-h-0 flex-1 flex-col">
         {/* The form keeps its own height and the records take every pixel that is left: opening the
             advanced block takes 108 off the window, exactly as it does in the reference. */}
-        <div data-history-form className="flex shrink-0 flex-col gap-1.5 p-3 pb-2 [&>*]:shrink-0">
+        <div data-history-form className="flex shrink-0 flex-col gap-2 px-3 pb-2 pt-2 [&>*]:shrink-0">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
@@ -143,7 +143,7 @@ export function HistoryPanel(props: Props) {
           <ChevronIcon className={`size-3.5 text-[#0AA5CA] ${advanced ? 'rotate-180' : ''}`} />
         </button>
         {advanced && (
-          <div data-history-advanced-body className="flex flex-col gap-2">
+          <div data-history-advanced-body className="flex flex-col gap-[15px] pt-[17px]">
             <select value={props.stopSec} onChange={(e) => props.onStop(Number(e.target.value))}
               aria-label={t.history.stop}
               className="h-[34px] rounded-[10px] border border-field-line bg-shell px-2 text-[12px] text-ink outline-none">
