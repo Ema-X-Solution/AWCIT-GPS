@@ -105,7 +105,9 @@ export function HistoryPanel(props: Props) {
         </h2>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3">
+        {/* The form scrolls when the panel is short; the records keep the room they are given. */}
+        <div data-history-form className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
@@ -169,37 +171,41 @@ export function HistoryPanel(props: Props) {
 
         {props.error && <p data-history-error className="text-[12px] text-red-500">{props.error}</p>}
 
-        {/* The two buttons: the export the platform disables until there is something to export */}
-        <div className="mt-1 flex items-center gap-2">
-          <button type="button" disabled title={t.history.export} aria-label={t.history.export}
-            className="grid h-[34px] w-[52px] cursor-not-allowed place-items-center rounded-lg border border-line text-ink-dim opacity-60">
-            <DownloadIcon className="size-4" />
-          </button>
-          <button type="button" onClick={props.onShow} data-history-show
-            className="h-[34px] flex-1 rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
-            disabled={props.loading}>
-            {props.loading ? t.history.loading : t.history.show}
-          </button>
-        </div>
 
-        {/* What the api answered: the count and the day's totals, until the records list lands */}
-        {props.data && props.data.segments.length > 0 && (
-          <div data-history-summary className="mt-1 rounded-[10px] border border-line p-2 text-[12px] text-ink">
-            <div className="font-medium">{t.history.records(props.data.segments.length)}</div>
-            <div className="mt-1 grid grid-cols-2 gap-1 text-[11.5px] text-ink-dim">
-              <span>{t.history.distance}</span><span className="text-end text-ink">{`${(props.data.totals.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</span>
-              <span>{t.history.maxSpeed}</span><span className="text-end text-ink">{`${Math.round(props.data.totals.maxSpeedKmh)} ${t.vehicle.kmh}`}</span>
-              <span>{t.history.moving}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.movingSec / 3600), Math.floor((props.data.totals.movingSec % 3600) / 60), props.data.totals.movingSec % 60)}</span>
-              <span>{t.history.stopped}</span><span className="text-end text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span>
-            </div>
+        </div>
+        {/* The summary and the records sit at the foot of the panel, so the dock's top edge is the
+            floor for both. The summary is one row: on a 720-high window a two-column card left no room
+            for a whole record card above the dock. */}
+        <div data-history-records-block className="flex shrink-0 flex-col">
+          {/* The buttons are pinned with the records: the main action must never be the thing a short
+              panel scrolls out of sight. */}
+          <div className="mb-1 flex items-center gap-2">
+            <button type="button" disabled title={t.history.export} aria-label={t.history.export}
+              className="grid h-[34px] w-[52px] cursor-not-allowed place-items-center rounded-lg border border-line text-ink-dim opacity-60">
+              <DownloadIcon className="size-4" />
+            </button>
+            <button type="button" onClick={props.onShow} data-history-show
+              className="h-[34px] flex-1 rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
+              disabled={props.loading}>
+              {props.loading ? t.history.loading : t.history.show}
+            </button>
           </div>
-        )}
-        {props.data && props.data.segments.length > 0 && (
-          <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
-        )}
-        {props.data && props.data.segments.length === 0 && (
-          <p data-history-empty className="mt-1 text-[12px] text-ink-dim">{t.history.empty}</p>
-        )}
+          {props.data && props.data.segments.length > 0 && (
+            <div data-history-summary className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-[10px] border border-line px-2 py-1 text-[11.5px] text-ink-dim">
+              <span className="font-medium text-ink">{t.history.records(props.data.segments.length)}</span>
+              <span>{t.history.distance} <span className="text-ink">{`${(props.data.totals.distanceM / 1000).toFixed(2)} ${t.trips.km}`}</span></span>
+              <span>{t.history.maxSpeed} <span className="text-ink">{`${Math.round(props.data.totals.maxSpeedKmh)} ${t.vehicle.kmh}`}</span></span>
+              <span>{t.history.moving} <span className="text-ink">{t.widgets.duration(Math.floor(props.data.totals.movingSec / 3600), Math.floor((props.data.totals.movingSec % 3600) / 60), props.data.totals.movingSec % 60)}</span></span>
+              <span>{t.history.stopped} <span className="text-ink">{t.widgets.duration(Math.floor(props.data.totals.stoppedSec / 3600), Math.floor((props.data.totals.stoppedSec % 3600) / 60), props.data.totals.stoppedSec % 60)}</span></span>
+            </div>
+          )}
+          {props.data && props.data.segments.length > 0 && (
+            <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
+          )}
+          {props.data && props.data.segments.length === 0 && (
+            <p data-history-empty className="mt-1 text-[12px] text-ink-dim">{t.history.empty}</p>
+          )}
+        </div>
         {/* The instruction is for an empty panel only: the moment a device is picked it goes. */}
         {!props.vehicleId && !props.loading && !props.error && (
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>

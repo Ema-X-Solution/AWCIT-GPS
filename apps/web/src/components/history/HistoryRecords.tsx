@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistorySegment, SegmentKind } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, EyeIcon } from '../ui/icons';
@@ -20,6 +21,9 @@ function duration(sec: number, t: ReturnType<typeof useT>) {
   return t.widgets.duration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);
 }
 
+/** The room the records window aims for, in pixels; it is rounded down to whole cards. */
+const ROOM = 220;
+
 interface Props {
   segments: HistorySegment[];
   selected: number | null;
@@ -36,10 +40,26 @@ interface Props {
  */
 export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const t = useT();
+  const list = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState(0);
+
+  // The list is a window, so its height is a whole number of cards: a card cut by the window's own
+  // edge reads the same as a card cut by the dock. Measured from the first card, because the card's
+  // height follows its text.
+  useLayoutEffect(() => {
+    const first = list.current?.firstElementChild as HTMLElement | null;
+    if (!first) return;
+    const gap = 8;
+    const next = Math.round(first.getBoundingClientRect().height) + gap;
+    if (next > 0 && next !== step) setStep(next);
+  }, [segments, step]);
+
   if (segments.length === 0) return null;
+  const winH = step > 0 ? step * Math.max(1, Math.floor(ROOM / step)) : ROOM;
 
   return (
-    <div data-history-records className="mt-1 flex h-[220px] shrink-0 flex-col gap-2 overflow-y-auto pe-1">
+    <div ref={list} data-history-records style={{ height: winH }}
+      className="mt-1 flex shrink-0 flex-col gap-2 overflow-y-auto pe-1">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];
