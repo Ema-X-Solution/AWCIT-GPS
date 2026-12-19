@@ -156,23 +156,29 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 /* Vehicle name chips: the name and speed in a pill above the arrow, to the platform's numbers.
    It follows the theme, and it never takes the pointer, so a tap still lands on the marker. */
 .vehicle-label {
-  position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
-  display: block; white-space: nowrap; padding: 4px 8px; border-radius: 10px;
-  font-size: 12px; line-height: 18px; font-weight: 400;
-  background: var(--color-shell); color: #30313d;
-  border: 1px solid #dde3e8; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  position: absolute; bottom: 37.5px; left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; height: 28px; padding: 4px 8px; border-radius: 10px; white-space: nowrap;
+  font-size: 0.75rem; line-height: 18px; letter-spacing: 0.4px; font-weight: 600;
+  font-family: 'Helvetica Neue', Arial, Helvetica, sans-serif;
+  background: #fff; color: #30313d; border: 1px solid #dde3e8;
+  box-shadow: rgba(0, 0, 0, 0.1) -1px 1px 4px 0px;
   pointer-events: none;
 }
-/* The caret under the pill: a square turned 45 degrees, so its two lower edges carry the pill's
-   hairline and it ends just above the arrow. */
+/* The caret is the platform's own: a 20px by 10px downward triangle whose top edge overlaps the
+   pill's bottom border by a pixel, its tip 6px above the top of the arrow. */
 .vehicle-label::after {
-  content: ''; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px;
-  transform: translateX(-50%) rotate(45deg);
-  background: var(--color-shell);
-  border-right: 1px solid #dde3e8; border-bottom: 1px solid #dde3e8;
+  content: ''; display: inline-block; position: absolute;
+  left: calc(50% - 0.625rem); bottom: -0.5625rem;
+  width: 0; height: 0;
+  border-width: 0.625rem 0.625rem 0; border-style: solid solid none;
+  border-left-color: transparent; border-right-color: transparent;
+  border-top-color: #fff; border-bottom: 0;
 }
-html[data-theme='dark'] .vehicle-label { border-color: #26334b; color: #e8eef8; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); }
-html[data-theme='dark'] .vehicle-label::after { border-color: #26334b; }
+html[data-theme='dark'] .vehicle-label {
+  background: #0f1727; color: #e8eef8; border-color: #26334b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+html[data-theme='dark'] .vehicle-label::after { border-top-color: #0f1727; }
 .vehicle-label i { font-style: normal; }
 /* The one marker carrying a bubble sits over the rest, so the pill is never cut by a neighbour. */
 .vehicle-marker.has-bubble { z-index: 10000 !important; }
