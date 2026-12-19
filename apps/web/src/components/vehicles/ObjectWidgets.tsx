@@ -10,6 +10,21 @@ import { CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '.
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null }
 
+/**
+ * One in-flight/answered request per vehicle, kept for the page's lifetime: React's dev double-mount
+ * would otherwise ask twice, and reopening the same card should not ask again.
+ */
+const stoppedSinceCache = new Map<string, Promise<string | null>>();
+function fetchStoppedSince(vehicleId: string): Promise<string | null> {
+  const hit = stoppedSinceCache.get(vehicleId);
+  if (hit) return hit;
+  const p = api<Vehicle>(`/vehicles/${vehicleId}`)
+    .then((full) => full.stoppedSince ?? null)
+    .catch(() => null);
+  stoppedSinceCache.set(vehicleId, p);
+  return p;
+}
+
 function useDayStats(vehicleId: string): DayStats | null {
   const [stats, setStats] = useState<DayStats | null>(null);
   useEffect(() => {
@@ -19,9 +34,7 @@ function useDayStats(vehicleId: string): DayStats | null {
     api<Trip[]>(`/vehicles/${vehicleId}/trips?from=${from}&to=${to}`)
       .then((trips) => {
         if (!alive) return;
-        const running = trips.some((t) => !t.endedAt);
-        const ends = trips.map((t) => t.endedAt).filter((e): e is string => !!e).sort();
-        setStats({ distanceM: trips.reduce((sum, t) => sum + t.distanceM, 0), stoppedSince: running ? null : ends.at(-1) ?? null });
+        setStats({ distanceM: trips.reduce((sum, t) => sum + t.distanceM, 0), stoppedSince: null });
       })
       .catch(() => { if (alive) setStats(null); });
     return () => { alive = false; };
@@ -101,14 +114,54 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   const fold = (key: string) => () => setFolded((s) => ({ ...s, [key]: !s[key] }));
   const isFolded = (key: string) => folded[key] === true;
 
-  const stopped = vehicle.status !== 'moving' && stats?.stoppedSince
-    ? Math.max(0, Date.now() - new Date(stats.stoppedSince).getTime())
+  // Stopped since the vehicle's own last movement, from the api: not from today's trips, so a car
+  // stopped before midnight keeps counting after it.
+  // The card asks for its own vehicle once, when it opens: the duration is a per-vehicle position
+  // lookup, so it is not carried by the list that every other card would pay for.
+  const [stoppedSinceIso, setStoppedSinceIso] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setStoppedSinceIso(null);
+    fetchStoppedSince(vehicle.id).then((iso) => { if (alive) setStoppedSinceIso(iso); });
+    return () => { alive = false; };
+  }, [vehicle.id]);
+  const stoppedSinceMs = vehicle.status !== 'moving' && stoppedSinceIso
+    ? new Date(stoppedSinceIso).getTime()
     : null;
-  const stopText = stopped === null ? '—' : t.widgets.duration(Math.floor(stopped / 3_600_000), Math.round((stopped % 3_600_000) / 60_000));
+  // A live counter: while the card is open it ticks once a second from the api's stoppedSince, so
+  // the number moves in front of the operator without asking the server again.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (stoppedSinceMs === null) return undefined;
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [stoppedSinceMs]);
+  const stopped = stoppedSinceMs === null ? null : Math.max(0, Date.now() - stoppedSinceMs);
+  const stopText = stopped === null ? '—'
+    : t.widgets.duration(Math.floor(stopped / 3_600_000), Math.floor((stopped % 3_600_000) / 60_000), Math.floor((stopped % 60_000) / 1000));
 
   const dash = '—';
-  const powerText = vehicle.power?.source === 'vehicle' ? t.vehicle.powerVehicle
-    : vehicle.power?.source === 'battery' ? t.vehicle.powerInternal : dash;
+  // The io values the card reads, straight from the vehicle's last attribute map. A value that was
+  // never reported stays a dash: the card never turns a missing number into a zero.
+  const io = vehicle.io ?? {};
+  const ioNum = (key: string): number | null => (typeof io[key] === 'number' ? (io[key] as number) : null);
+  const milliVolts = (mv: number | null) => (mv === null ? null : (mv / 1000).toFixed(1));
+  const power = vehicle.power;
+  const externalVolts = power?.externalVoltageV != null ? `${power.externalVoltageV.toFixed(1)} ${t.vehicle.volt}` : null;
+  const trackerVolts = milliVolts(ioNum('io_67'));
+  const trackerLevel = ioNum('io_113');
+  const powerText = power?.source === 'vehicle'
+    ? (externalVolts ? `${t.vehicle.powerVehicle} · ${externalVolts}` : t.vehicle.powerVehicle)
+    : power?.source === 'battery'
+      ? `${t.vehicle.powerInternal}${trackerVolts ? ` · ${trackerVolts} ${t.vehicle.volt}` : trackerLevel !== null ? ` · ${trackerLevel}%` : ''}`
+      : dash;
+  // The tracker's own battery, and only while the tracker is running on it: io_113 is the tracker's
+  // level, not the car's, so a 0 there says nothing about the vehicle's battery.
+  const batteryText = power?.source !== 'battery' ? dash
+    : trackerLevel !== null ? `${trackerLevel}%`
+      : trackerVolts ? `${trackerVolts} ${t.vehicle.volt}` : dash;
+  const odometerM = ioNum('io_16') ?? ioNum('io_199');
+  const odometerText = odometerM === null ? dash : `${(odometerM / 1000).toFixed(1)} ${t.trips.km}`;
   const soon = t.nav.soon;
 
   return (
@@ -136,10 +189,9 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
             <Line label={t.widgets.engineHours} value={dash} />
             <Line label={t.widgets.weight} value={dash} />
-            <Line label={t.widgets.satellites} value={dash} />
-            <Line label={t.widgets.odometer} value={dash} />
+            <Line label={t.widgets.odometer} value={odometerText} />
             <Line label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
-            <Line label={t.vehicle.battery} value={vehicle.batteryPct === null ? dash : `${vehicle.batteryPct}%`} />
+            <Line label={t.vehicle.battery} value={batteryText} />
             <Line label={t.vehicle.power} value={powerText} />
           </Column>
 

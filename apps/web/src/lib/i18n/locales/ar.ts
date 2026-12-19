@@ -93,7 +93,7 @@ export const ar = {
     emptyMaintenance: 'لا توجد أعمال صيانة مسجّلة', emptyCameras: 'لا توجد كاميرات مسجّلة',
     addService: 'إضافة عمل صيانة', addCamera: 'إضافة كاميرا',
     pin: 'تثبيت الشريط بعرض الصفحة', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
-    duration: (h: number, m: number) => `${h} س ${m} د`,
+    duration: (h: number, m: number, s: number) => `${h} س ${m} د ${s} ث`,
   },
    navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: {

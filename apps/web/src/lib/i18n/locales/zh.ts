@@ -89,7 +89,7 @@ export const zh: Strings = {
     emptyMaintenance: '暂无保养记录', emptyCameras: '暂无摄像头记录',
     addService: '添加保养', addCamera: '添加摄像头',
     pin: '将卡片栏固定为整页宽度', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
-    duration: (h: number, m: number) => `${h}小时${m}分`,
+    duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
   },
    navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: {
