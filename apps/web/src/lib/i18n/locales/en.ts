@@ -199,7 +199,7 @@ export const en: Strings = {
     advanced: 'Advanced', stop: 'Stop', showInvalid: 'Show invalid coordinates',
     export: 'Export', show: 'Show history', from: 'From', to: 'To', cancel: 'Cancel', apply: 'Set the date',
     clear: 'Clear', collapse: 'Collapse the panel', open: 'Open the panel',
-    noDevice: 'A device is required when the IMEI is not there',
+    noDevice: 'Choose a device to show its history.',
     backwards: 'The start is after the end. Fix the date or the time before showing the history.',
     empty: 'No data found.', loading: 'Loading...',
     dock: {
@@ -212,7 +212,7 @@ export const en: Strings = {
     records: (n: number) => `${n} records`,
     distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
     second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,
-    notYet: 'The records and the map come next',
+    notYet: 'Choose a device and set the date, then press Show history.',
   },
   trips: {
     title: 'Trips', vehicle: 'Vehicle', date: 'Date', empty: 'No trips on this day', distance: 'Distance', maxSpeed: 'Max speed',

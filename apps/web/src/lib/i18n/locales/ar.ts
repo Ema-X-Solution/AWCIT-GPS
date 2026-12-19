@@ -202,7 +202,7 @@ export const ar = {
     advanced: 'المتقدمة', stop: 'توقف', showInvalid: 'إظهار الإحداثيات غير الصالحة',
     export: 'تصدير', show: 'عرض السجل', from: 'من', to: 'إلى', cancel: 'الغاء', apply: 'حدد التاريخ',
     clear: 'مسح', collapse: 'طيّ البانل', open: 'فتح البانل',
-    noDevice: 'حقل جهاز مطلوب عندما تكون IMEI غير موجودة',
+    noDevice: 'اختار جهاز لعرض سجله.',
     backwards: 'وقت البداية بعد وقت النهاية. صحّح التاريخ أو الوقت قبل عرض السجل.',
     empty: 'لم يتم العثور على أي بيانات.', loading: 'جارٍ التحميل...',
     dock: {
@@ -215,7 +215,7 @@ export const ar = {
     records: (n: number) => `${n} سجل`,
     distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
     second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,
-    notYet: 'القائمة والخريطة في الخطوة التالية',
+    notYet: 'اختار جهاز وحدد التاريخ، ثم اضغط عرض السجل.',
   },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',

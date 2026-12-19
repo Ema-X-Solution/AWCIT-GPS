@@ -198,7 +198,7 @@ export const zh: Strings = {
     advanced: '高级', stop: '停留', showInvalid: '显示无效坐标',
     export: '导出', show: '显示历史', from: '从', to: '到', cancel: '取消', apply: '设定日期',
     clear: '清除', collapse: '折叠面板', open: '打开面板',
-    noDevice: '没有 IMEI 时必须选择设备',
+    noDevice: '请选择设备以查看其历史。',
     backwards: '开始时间晚于结束时间。请先修正日期或时间。',
     empty: '未找到任何数据。', loading: '正在加载...',
     dock: {
@@ -211,7 +211,7 @@ export const zh: Strings = {
     records: (n: number) => `${n} 条记录`,
     distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',
     second: (n: number) => `${n} 秒`, minute: (n: number) => `${n} 分`, hour: (n: number) => `${n} 小时`,
-    notYet: '记录和地图在下一步',
+    notYet: '选择设备和日期，然后点击“显示历史”。',
   },
   trips: {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',

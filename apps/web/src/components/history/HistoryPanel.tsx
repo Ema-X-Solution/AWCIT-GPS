@@ -200,8 +200,9 @@ export function HistoryPanel(props: Props) {
         {props.data && props.data.segments.length === 0 && (
           <p data-history-empty className="mt-1 text-[12px] text-ink-dim">{t.history.empty}</p>
         )}
-        {!props.data && !props.error && (
-          <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
+        {/* The instruction is for an empty panel only: the moment a device is picked it goes. */}
+        {!props.vehicleId && !props.loading && !props.error && (
+          <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
         )}
       </div>
     </aside>

@@ -73,6 +73,9 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await expect(panel).toBeVisible();
   // Nothing is asked for until a device is chosen.
   expect(calls).toHaveLength(0);
+  // An empty panel carries one plain instruction, and it goes as soon as a device is picked.
+  await expect(page.locator('[data-history-hint]')).toContainText('Choose a device and set the date, then press Show history');
+  expect(await page.locator('[data-history-hint]').innerText()).not.toMatch(/next|step|later|coming/i);
 
   // The advanced section carries the platform's thresholds and the switch, on by default.
   await page.locator('[data-history-advanced]').click();
@@ -82,6 +85,7 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
 
   await page.locator('#history-device').selectOption('v-1');
   await expect.poll(() => calls.length).toBe(1);
+  await expect(page.locator('[data-history-hint]')).toHaveCount(0);
   const first = new URLSearchParams(calls[0]);
   const today = new Date();
   const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0);
@@ -154,7 +158,7 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await page.locator('[data-history-panel] h2').click();
   await page.locator('#history-device').selectOption('');
   await page.locator('[data-history-show]').click();
-  await expect(page.locator('[data-history-no-device]')).toContainText('device is required');
+  await expect(page.locator('[data-history-no-device]')).toContainText('Choose a device to show its history');
 
 });
 

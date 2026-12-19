@@ -198,7 +198,7 @@ export const hi: Strings = {
     advanced: 'उन्नत', stop: 'रुकना', showInvalid: 'अमान्य निर्देशांक दिखाएँ',
     export: 'निर्यात', show: 'इतिहास दिखाएँ', from: 'से', to: 'तक', cancel: 'रद्द करें', apply: 'तारीख तय करें',
     clear: 'साफ़ करें', collapse: 'पैनल समेटें', open: 'पैनल खोलें',
-    noDevice: 'IMEI न होने पर डिवाइस ज़रूरी है',
+    noDevice: 'इतिहास देखने के लिए डिवाइस चुनें।',
     backwards: 'शुरुआत समाप्ति के बाद है। पहले तारीख या समय ठीक करें।',
     empty: 'कोई डेटा नहीं मिला।', loading: 'लोड हो रहा है...',
     dock: {
@@ -211,7 +211,7 @@ export const hi: Strings = {
     records: (n: number) => `${n} रिकॉर्ड`,
     distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
     second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,
-    notYet: 'रिकॉर्ड और नक्शा अगले चरण में',
+    notYet: 'डिवाइस और तारीख चुनें, फिर इतिहास दिखाएँ दबाएँ।',
   },
   trips: {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',
