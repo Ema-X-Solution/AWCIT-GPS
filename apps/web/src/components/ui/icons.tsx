@@ -35,6 +35,7 @@ export const DriversIcon = ({ className }: P) => <svg {...base} className={class
 export const RoadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M7 3 4 21M17 3l3 18M12 4v3M12 11v3M12 18v3" /></svg>;
 export const CasesIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 8v5M12 16h.01" /></svg>;
 export const SummaryIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
+export const InfoIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 10.5V16M12 8h.01" /></svg>;
 export const CloseIcon = ({ className }: P) => <svg {...base} className={className}><path d="m6 6 12 12M18 6 6 18" /></svg>;
 export const CheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="m4 12.5 5 5L20 6.5" /></svg>;
 export const EyeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;

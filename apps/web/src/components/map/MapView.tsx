@@ -7,7 +7,8 @@ import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
 import { useT } from '@/lib/i18n';
-import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from './layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from './layers';
+import { MapAttribution, type AttributionPlacement } from './MapAttribution';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
 import { STATUS_COLOR } from '../ui/StatusBadge';
 
@@ -49,10 +50,12 @@ interface Props {
   tools?: MapTools;
   /** Landmarks and roads a share link carries. */
   poi?: Landmark[]; routes?: Road[];
+  /** Which corner carries the credit button. */
+  attributionPlacement?: AttributionPlacement;
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS }: Props) {
+export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -79,7 +82,8 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   const unit = useT().vehicle.kmh;
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { maxZoom: 22, zoomControl: false });
+    // Leaflet's own strip is off: the same credit, with its links, sits in the corner button below.
+    map.current = L.map(el.current, { maxZoom: 22, zoomControl: false, attributionControl: false });
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
@@ -304,5 +308,10 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     m.setView([v.lat, v.lon], Math.max(m.getZoom(), 15));
   }, [followId, vehicles]);
 
-  return <div ref={el} className="h-full w-full" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={el} className="h-full w-full" />
+      <MapAttribution html={MAP_LAYERS[layer].attribution} placement={attributionPlacement} />
+    </div>
+  );
 }
