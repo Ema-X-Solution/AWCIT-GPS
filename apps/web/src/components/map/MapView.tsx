@@ -96,6 +96,12 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     if (!el.current || map.current) return;
     // Leaflet's own strip is off: the same credit, with its links, sits in the corner button below.
     map.current = L.map(el.current, { maxZoom: 22, zoomControl: false, attributionControl: false });
+    // The vehicle popup is a card the operator asked for, so it sits above the floating panels - the
+    // list at 1000, the locate button at 1100, the bottom strip at 1001 - and still under the page's
+    // context menus at 3000. Its own pane carries that height; the panels themselves are untouched.
+    map.current.createPane('vehiclePopup');
+    const popupPane = map.current.getPane('vehiclePopup');
+    if (popupPane) popupPane.style.zIndex = '2000';
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
@@ -157,7 +163,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   // it open, and picking a vehicle in the list never opens it.
   useEffect(() => {
     const p = L.popup({
-      className: 'vehicle-popup', closeButton: false, autoPan: true, autoClose: true, closeOnClick: true,
+      className: 'vehicle-popup', pane: 'vehiclePopup', closeButton: false, autoPan: true, autoClose: true, closeOnClick: true,
       offset: L.point(0, 7.5), minWidth: 322, maxWidth: 322,
     });
     p.on('remove', () => { popupId.current = null; popupHtml.current = ''; });
