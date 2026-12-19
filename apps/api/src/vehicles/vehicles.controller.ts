@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
@@ -69,6 +69,7 @@ class UpdateVehicleDto {
   // Trail tab
   @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) trailColor?: string;
   @IsOptional() @IsInt() @Min(0) @Max(10) trailLength?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(50) trailDistanceKm?: number;
 }
 
 /** A response object we only set headers on, so the api needs no express types. */
