@@ -202,7 +202,10 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, { name: v.name, speedKmh: v.speedKmh, unit: unit });
+      // The bubble belongs to the arrow he opened, not to the map: nothing shows it until that vehicle
+      // is selected, and the names switch still decides whether the selected one carries it.
+      const labelled = v.id === selectedId && tools.names;
+      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, labelled ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined);
       const existing = markers.current.get(v.id);
       if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
       else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
@@ -216,7 +219,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       // The panel and rail take part of the map, and the container may still be settling on first paint.
       requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
-  }, [vehicles, selectedId, unit]);
+  }, [vehicles, selectedId, unit, tools.names]);
 
   /**
    * Hovering a cluster lists the vehicles inside it, the way the platform Amr compares us with does:
