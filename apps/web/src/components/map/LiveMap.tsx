@@ -60,6 +60,9 @@ export function LiveMap() {
   const [addOpen, setAddOpen] = useState(false);
   const [canAdd, setCanAdd] = useState(false);
   const [listOpen, setListOpen] = useState(true);
+  // The vehicles panel's own ceiling, measured against the cards under it (see the effect below).
+  const listRef = useRef<HTMLElement | null>(null);
+  const [listMaxH, setListMaxH] = useState<number | null>(null);
   const [stripOpen, setStripOpen] = useState(true);
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,6 +86,32 @@ export function LiveMap() {
   const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
+
+  // The vehicles list stops above the cards instead of guessing where they are. Both edges are read
+  // from the layout: the panel's own top and the cards' own top, so a short window, a folded card
+  // rail, a phone sheet or a pinned strip all leave the same 8px of air, and the list scrolls inside
+  // whatever height is left. The cards are found by attribute because they are rendered beside this
+  // panel, not inside it.
+  useEffect(() => {
+    const panel = listRef.current;
+    if (!listOpen || !panel) { setListMaxH(null); return; }
+    const measure = () => {
+      const box = panel.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      const strip = document.querySelector<HTMLElement>('[data-vehicle-strip]');
+      const floor = strip ? strip.getBoundingClientRect().top : window.innerHeight - 12;
+      setListMaxH(Math.max(128, Math.round(floor - box.top - 8)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    const strip = document.querySelector<HTMLElement>('[data-vehicle-strip]');
+    if (strip) observer.observe(strip);
+    // A strip that mounts later is picked up by the next run of this effect, which the selection and
+    // the fold state each re-trigger; the window listener covers a resize in between.
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [listOpen, selectedId, stripOpen, stripPinned]);
   useEffect(() => { if (isPhone()) setListOpen(false); setCanAdd(tokenRole() === 'admin'); }, []);
 
   // "Follow" from the vehicles page arrives as ?follow=<id>.
@@ -135,7 +164,7 @@ export function LiveMap() {
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
 
       {listOpen ? (
-        <aside className={`absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
+        <aside ref={listRef} style={listMaxH === null ? undefined : { maxHeight: listMaxH }} className={`absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
           stripOpen && stripPinned && selected ? 'max-h-[calc(100dvh-14.75rem)]' : 'max-h-[calc(100dvh-1.5rem)]'}`}>
           <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
             <button onClick={() => setListOpen(false)} title={t.map.hideList} aria-label={t.map.hideList}
