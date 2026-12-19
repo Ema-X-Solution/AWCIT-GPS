@@ -18,6 +18,15 @@ describe('vehicles list dot tooltip', () => {
     expect(source).not.toContain("light.key === 'ack' ? 'ACK'");
   });
 
+  test('the bubble follows the theme and keeps a gap from the panel edge', () => {
+    const source = row();
+    expect(source).toContain('bg-shell');
+    expect(source).toContain('text-ink');
+    expect(source).not.toContain('bg-[#0a1530]');
+    expect(source).toContain('-translate-x-[calc(50%-12px)]');
+    expect(source).toContain('rtl:translate-x-[calc(50%+12px)]');
+  });
+
   test('the words come from the app dictionary, so the tooltip reads like the badge', () => {
     expect(en.status.idle).toBe('Idle (engine on)');
     expect(en.status.stopped).toBe('Stopped (engine off)');

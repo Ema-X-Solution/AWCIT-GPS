@@ -57,7 +57,7 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
             words the badge and the vehicle card use, and never moves the row it sits in. */}
         <span className="group/dot relative grid shrink-0 place-items-center">
           <span className="size-2 rounded-full" style={{ backgroundColor: light.color }} aria-label={statusLabel} role="img" />
-          <span className="pointer-events-none absolute bottom-[14px] start-1/2 z-10 hidden h-[34px] min-w-[52px] -translate-x-1/2 place-items-center whitespace-nowrap rounded-[6px] bg-[#0a1530] px-2 text-center text-[10px] leading-[34px] text-white shadow-lg ring-1 ring-white/25 group-hover/dot:grid rtl:translate-x-1/2">{statusLabel}</span>
+          <span className="pointer-events-none absolute bottom-[14px] start-1/2 z-10 hidden h-[34px] min-w-[52px] -translate-x-[calc(50%-12px)] place-items-center whitespace-nowrap rounded-[6px] bg-shell px-2 text-center text-[10px] leading-[34px] text-ink shadow-lg ring-1 ring-line group-hover/dot:grid rtl:translate-x-[calc(50%+12px)]">{statusLabel}</span>
         </span>
 
         <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={menu}
