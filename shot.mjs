@@ -1,8 +1,7 @@
 import { chromium } from '@playwright/test';
-const BASE = 'http://127.0.0.1:3121';
+const BASE = 'http://127.0.0.1:3122';
 const VEHICLES = [
   { id: 'v-1', name: 'ALBASET 1002', plate: null, type: null, speedLimitKmh: 120, lat: 24.7, lon: 46.6, speedKmh: 0, heading: 0, ignition: false, lastPositionAt: new Date().toISOString(), status: 'stopped', batteryPct: null, address: null, online: true },
-  { id: 'v-2', name: 'AWCIT_1', plate: null, type: null, speedLimitKmh: 120, lat: 24.8, lon: 46.7, speedKmh: 0, heading: 0, ignition: false, lastPositionAt: new Date().toISOString(), status: 'stopped', batteryPct: null, address: null, online: true },
 ];
 function day(vehicleId, from, to) {
   const s = Date.parse(from);
@@ -12,7 +11,7 @@ function day(vehicleId, from, to) {
     route: [], totals: { distanceM: 8200, maxSpeedKmh: 92, movingSec: 1800, stoppedSec: 1200, points: 52, firstAt: s, lastAt: s+3060000 } };
 }
 const browser = await chromium.launch({ channel: 'chrome' });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 await ctx.addCookies([{ name: 'awcit_signed_in', value: '1', url: BASE }, { name: 'awcit_role', value: 'admin', url: BASE }]);
 const page = await ctx.newPage();
 await page.addInitScript(() => localStorage.setItem('awcit.lang', 'ar'));
@@ -35,8 +34,5 @@ await page.waitForSelector('[data-history-summary]');
 await page.click('[data-history-advanced]');
 await page.click('[data-history-range]');
 await page.waitForTimeout(600);
-await page.screenshot({ path: '/downloads/history-panel-1280.png' });
-await page.setViewportSize({ width: 390, height: 844 });
-await page.waitForTimeout(600);
-await page.screenshot({ path: '/downloads/history-panel-390.png' });
+await page.screenshot({ path: '/downloads/history-panel-390-inline.png', fullPage: false });
 await browser.close();

@@ -111,7 +111,7 @@ export function HistoryPanel(props: Props) {
 
         {/* The range: a field that opens the presets and the two times */}
         <label className="mt-1 text-[12px] font-medium text-ink">{t.history.date}</label>
-        <div className="relative" ref={box}>
+        <div ref={box}>
           <button type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
             className="flex h-[34px] w-full items-center justify-between rounded-[10px] border border-line bg-shell px-2 text-[12px] text-ink-dim">
             <span dir="ltr" className="truncate">{`${timeText(from)} ${dateText(from)} – ${timeText(to)} ${dateText(to)}`}</span>
@@ -119,7 +119,7 @@ export function HistoryPanel(props: Props) {
           </button>
 
           {dateOpen && (
-            <div data-history-datepicker className="absolute end-0 top-[38px] z-[1100] w-[300px] rounded-[10px] bg-shell p-2 shadow-[rgba(60,66,87,0.2)_0_15px_35px] ring-1 ring-line">
+            <div data-history-datepicker className="mt-1 w-full rounded-[10px] border border-line bg-shell p-2">
               <div className="grid grid-cols-2 gap-1">
                 {PRESETS.map((p) => (
                   <button key={p} type="button" onClick={() => applyPreset(p)}
