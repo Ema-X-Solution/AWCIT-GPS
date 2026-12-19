@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistoryDay } from '@/lib/history';
-import { ChevronIcon, TrashIcon } from '../ui/icons';
+import { ChevronIcon, ClockIcon, SearchIcon } from '../ui/icons';
 
 type Tab = 'speed' | 'altitude' | 'engine' | 'weight';
 
@@ -34,6 +34,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const [speed, setSpeed] = useState(1);
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(50);
+  const [zoom, setZoom] = useState(1);
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -58,22 +59,29 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   );
   const chart = useMemo(() => {
     if (values.length < 2) return null;
-    const max = Math.max(1, ...values);
-    const min = tab === 'altitude' ? Math.min(...values) : 0;
-    const span = Math.max(1, max - min);
-    const W = 1000, H = 100;
+    const max = Math.max(tab === 'altitude' ? 0 : 200, ...values);
+    const W = 826, H = 195;
     const x = (i: number) => (i / (values.length - 1)) * W;
-    const y = (v: number) => H - ((v - min) / span) * H;
-    const d = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    return { d, x, y, max, min };
+    const y = (v: number) => H - (v / Math.max(1, max)) * H;
+    // The reference draws a stepped filled area, one step per reading, not a smoothed line.
+    let d = `M0,${H}`;
+    values.forEach((v, i) => {
+      d += ` L${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      if (i < values.length - 1) d += ` L${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`;
+    });
+    d += ` L${W},${H} Z`;
+    const ticks = Array.from({ length: 5 }, (_, i) => Math.round((max / 4) * (4 - i)));
+    return { d, x, y, max, ticks, W, H };
   }, [values, tab]);
+
+  const unit = tab === 'altitude' ? 'متر' : tab === 'engine' ? 'ساعه' : tab === 'weight' ? 'KG' : 'kph';
 
   const rows = table ? route.slice(page * perPage, page * perPage + perPage) : [];
   const pages = Math.max(1, Math.ceil(route.length / perPage));
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
-    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:end-[calc(0.75rem+var(--nav-extra))]">
+    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line md:start-[354px] md:end-[calc(0.75rem+var(--nav-extra))]">
       {/* The bar: the tabs, the two modes, and the delete that clears the view */}
       <div className="flex h-[46px] items-center gap-2 border-b border-line px-3">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -82,11 +90,13 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
             return (
               <button key={k} type="button" disabled={disabled} onClick={() => setTab(k)}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`h-[46px] shrink-0 px-2 text-[12px] ${tab === k ? 'border-b border-[#DDE3E8] font-medium text-[#1CB4D9]' : disabled ? 'text-ink-dim opacity-50' : 'text-ink-dim'}`}>
-                {k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.widgets.engineHours : t.widgets.weight}
+                className={`h-[46px] shrink-0 px-3 text-[12px] ${tab === k ? 'border-b-2 border-[#1CB4D9] font-medium text-[#1CB4D9]' : disabled ? 'text-[#6B7485] opacity-50' : 'text-[#6B7485]'}`}>
+                {k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : k === 'weight' ? 'weight' : 'COUNT'}
               </button>
             );
           })}
+          <button type="button" disabled title={t.history.dock.noData}
+            className="h-[46px] shrink-0 px-3 text-[12px] text-[#6B7485] opacity-50">COUNT</button>
         </div>
         <button type="button" onClick={() => setTable((v) => !v)} data-history-table-toggle
           className={`h-[24px] rounded-lg border px-2 text-[11.5px] ${table ? 'border-[#0AA5CA] font-medium text-ink' : 'border-line text-ink-dim'}`}>
@@ -95,33 +105,61 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
       </div>
 
       {!table && chart && (
-        <div className="flex flex-col gap-1 p-2">
+        <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 py-1" data-history-chart-panel>
+          {/* The toolbar row: the two clocks, the two magnifiers, the timestamp and the live readout,
+              then the player at the far edge. */}
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play
-              className="grid size-7 place-items-center rounded-lg bg-shell-2 text-ink">
-              {playing ? '■' : '▶'}
-            </button>
-            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
-              className="h-[26px] rounded-lg border border-line bg-shell px-1 text-[11.5px] text-ink">
-              {[1, 2, 3, 4, 5, 6].map((s) => <option key={s} value={s}>{`x${s}`}</option>)}
-            </select>
-            <span className="text-[11.5px] text-ink-dim" dir="ltr">
-              {point ? `${date(point.ts)} ${clock(point.ts)}` : '—'}
+            <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
+              className="grid size-6 place-items-center text-[#6B7485]"><ClockIcon className="size-4" /></button>
+            <button type="button" title={t.history.dock.zoomIn} onClick={() => setZoom((z) => Math.min(8, z + 1))}
+              className="grid size-6 place-items-center text-[#6B7485]"><ClockIcon className="size-4" /></button>
+            <button type="button" title={t.history.dock.zoomOut} onClick={() => setZoom((z) => Math.max(1, z - 1))}
+              className="grid size-6 place-items-center text-[#6B7485]"><SearchIcon className="size-4" /></button>
+            <button type="button" title={t.history.dock.zoomIn} onClick={() => setZoom((z) => Math.min(8, z + 1))}
+              className="grid size-6 place-items-center text-[#6B7485]"><SearchIcon className="size-4" /></button>
+            <span className="text-[12px] text-[#6B7485]" dir="ltr">
+              {point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}
             </span>
-            <span className="ms-auto text-[12px] font-medium text-ink">
-              {point ? `${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)} ${tab === 'altitude' ? 'm' : t.vehicle.kmh}` : '—'}
+            <span className="text-[12px] text-[#6B7485]" dir="ltr">
+              {point ? `${unit} ${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)}` : '—'}
+            </span>
+            <span className="ms-auto flex items-center gap-2">
+              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
+                className="h-[28px] w-[52px] rounded-lg border border-line bg-shell px-1 text-[12px] text-ink">
+                {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
+              </select>
+              <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
+                className="grid size-6 place-items-center text-ink"><span className="block size-2.5 bg-ink" /></button>
+              <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
+                className="grid size-6 place-items-center text-ink"><span className="block size-0 border-y-[5px] border-s-[7px] border-y-transparent border-s-ink" /></button>
             </span>
           </div>
-          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="h-[120px] w-full" data-history-chart>
-            <path d={chart.d} fill="none" stroke="#0AA5CA" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            <line x1={chart.x(cursor)} y1="0" x2={chart.x(cursor)} y2="100" stroke="#6B7485" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-            <circle cx={chart.x(cursor)} cy={chart.y(values[Math.min(cursor, values.length - 1)])} r="3" fill="#0AA5CA" />
-          </svg>
+
+          {/* The plot with its unit-first labels stacked on the left, one per gridline. */}
+          <div className="flex items-stretch gap-1" dir="ltr">
+            <div className="flex w-[52px] flex-none flex-col justify-between pb-4 text-[12px] text-[#919191]">
+              {chart.ticks.map((v) => <span key={v}>{`${unit} ${v}`}</span>)}
+            </div>
+            <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="h-[186px] flex-1" data-history-chart>
+              {chart.ticks.map((v) => (
+                <line key={v} x1={0} x2={chart.W} y1={chart.y(v)} y2={chart.y(v)} stroke="#E3E7EC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              ))}
+              <path d={chart.d} fill="#C3C8D2" stroke="#9AA3B2" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <line x1={chart.x(cursor)} y1={0} x2={chart.x(cursor)} y2={chart.H} stroke="#6B7485" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+
+          <div className="ms-[56px] flex justify-between text-[12px] text-[#919191]" dir="ltr">
+            {Array.from({ length: 10 }, (_, i) => {
+              const p = route[Math.min(route.length - 1, Math.round((i / 9) * (route.length - 1)))];
+              return <span key={i}>{p ? clock(p.ts).slice(0, 5) : ''}</span>;
+            })}
+          </div>
         </div>
       )}
 
       {table && (
-        <div className="max-h-[220px] overflow-auto p-2" data-history-table>
+        <div className="min-h-0 flex-1 overflow-auto p-2" data-history-table>
           <table className="w-full text-[11.5px]">
             <thead className="text-ink-dim">
               <tr>

@@ -18,7 +18,7 @@ const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours
 const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
 
 function duration(sec: number, t: ReturnType<typeof useT>) {
-  return t.widgets.duration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);
+  return t.history.cardDuration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);
 }
 
 interface Props {
@@ -38,21 +38,21 @@ interface Props {
  */
 export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const t = useT();
-  const [open, setOpen] = useState<number | null>(null);
-  const [openH, setOpenH] = useState(0);
+  // No accordion: the reference lets two cards stand open at once, each keeping its own block.
+  const [open, setOpen] = useState<number[]>([]);
 
   if (segments.length === 0) return null;
 
   return (
-    <div data-history-records style={{ height: openH > 0 ? openH : 106 }}
-      className="mt-1 flex shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-3 pt-2 pe-2">
+    <div data-history-records
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-[13px] pb-3 pt-1">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const title = t.history.kinds[s.kind];
-        const expanded = open === s.index;
+        const expanded = open.includes(s.index);
         return (
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
-            className={`flex w-full cursor-pointer gap-2 rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
+            className={`flex w-[304px] shrink-0 cursor-pointer gap-2 rounded-[12px] border border-line p-2 text-start ${selected === s.index ? 'bg-[#F3F5F7]' : ''}`}>
             {/* The timeline: a dot per record, the station number between them, joined by a hairline. */}
             <div className="flex w-3 flex-none flex-col items-center pt-1">
               <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
@@ -85,8 +85,10 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                 <span className="truncate">{'—'}</span>
               </div>
 
-              <div className="mt-1 rounded-[10px] bg-[#F3F5F7] px-2 py-1">
-                <dl className="grid grid-cols-2 gap-x-2 text-[12px] leading-6">
+              {/* The reference's own cells: 131 on the right for the label, 131 on the left for the
+                  value, 18 high on a 27 pitch, and no separators between the rows. */}
+              <div className="mt-1 w-[268px] rounded-[10px] bg-[#F3F5F7] px-[3px] py-1">
+                <dl className="grid w-[262px] grid-cols-[131px_131px] gap-y-[9px] text-[12px] [&>dd]:h-[18px] [&>dd]:leading-[18px] [&>dt]:h-[18px] [&>dt]:leading-[18px]">
                   <dt className="font-medium text-[#30313D]">{t.history.driver}</dt>
                   <dd className="text-end text-[#30313D]">{'—'}</dd>
                   <dt className="font-medium text-[#30313D]">{t.history.distance}</dt>
@@ -106,35 +108,13 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                 </dl>
               </div>
 
-              {/* The reference draws this row with a v-dots icon and its rows never open; ours opens them. */}
+              {/* The reference draws this row with a v-dots icon. Its own control does open, and so
+                  does this one: the four hidden rows appear in place, the window keeps the height the
+                  layout gives it, and a card that runs past the window's edge is clipped and scrolled
+                  to. Nothing grows, nothing auto-scrolls. */}
               <button type="button" onClick={(e) => {
                 e.stopPropagation();
-                const next = expanded ? null : s.index;
-                setOpen(next);
-                setOpenH(0);
-                // An opened card is taller than the 106px window: the window grows to the card so the
-                // whole card is readable, and returns to the reference's 106 when it closes.
-                if (next !== null) {
-                  const card = (e.currentTarget as HTMLElement).closest('[data-history-record]') as HTMLElement | null;
-                  requestAnimationFrame(() => {
-                    if (!card) return;
-                    // The window may only grow as far as the panel has room: past that the panel's own
-                    // edge would cut the card, which is the defect this is here to remove.
-                    const panel = card.closest('[data-history-panel]') as HTMLElement | null;
-                    const room = panel ? panel.getBoundingClientRect().bottom - card.getBoundingClientRect().top - 8 : 1e9;
-                    setOpenH(Math.max(106, Math.min(Math.round(card.getBoundingClientRect().height), Math.round(room))));
-                    // Once the window has grown, put the card's own top at the window's top.
-                    requestAnimationFrame(() => {
-                      const list = card.closest('[data-history-records]') as HTMLElement | null;
-                      if (list) list.scrollTop = card.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-                    });
-                  });
-                }
-                // The window is 106 high: an expanded card has to be scrolled so it reads whole.
-                if (next !== null) {
-                  const card = (e.currentTarget as HTMLElement).closest('[data-history-record]') as HTMLElement | null;
-                  requestAnimationFrame(() => card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }
+                setOpen((cur) => (cur.includes(s.index) ? cur.filter((i) => i !== s.index) : [...cur, s.index]));
               }} data-history-expander={s.index}
                 aria-expanded={expanded} aria-label={t.history.expand}
                 className="mt-1 grid w-full place-items-center text-[#6B7485]">

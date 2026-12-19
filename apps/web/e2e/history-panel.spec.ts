@@ -148,14 +148,14 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   // anything until that button is pressed.
   await page.locator('[data-history-range]').click();
   await expect(page.locator('[data-history-datepicker]')).toBeVisible();
-  await page.locator('input[type=time]').first().fill('23:30');
+  await page.locator('[data-history-time="from"]').fill('23:30');
   expect(calls.length).toBe(2);
   await page.locator('[data-history-apply]').click();
   await expect.poll(() => calls.length).toBe(3);
 
   // A range that runs backwards is refused here, and nothing is asked for.
   await page.locator('[data-history-range]').click();
-  await page.locator('input[type=time]').nth(1).fill('01:00');
+  await page.locator('[data-history-time="to"]').fill('01:00');
   await page.locator('[data-history-apply]').click();
   await expect(page.locator('[data-history-error]')).toContainText('start is after the end');
   expect(calls.length).toBe(3);

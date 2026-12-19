@@ -9,6 +9,13 @@ import { ChevronIcon } from '../ui/icons';
 const PRESETS: PresetKey[] = ['today', 'yesterday', 'twoDays', 'threeDays', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The reference's calendar glyph beside the dialog title. */
+const CalendarIcon = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={className}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
+  </svg>
+);
 const dateText = (d: Date) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
 const timeText = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -65,7 +72,8 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   }, [anchor, onClose]);
 
   const months = [month, new Date(month.getFullYear(), month.getMonth() + 1, 1)];
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat('ar', { weekday: 'narrow' }).format(new Date(2024, 0, 7 + i)));
+  // The reference's own weekday row prints "ال" in every cell; matching it is cheaper than explaining it.
+  const weekdays = Array.from({ length: 7 }, () => 'ال');
 
   const commit = () => {
     const [fh, fm] = fromTime.split(':').map(Number);
@@ -112,39 +120,44 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   return createPortal(
     <div ref={box} data-history-datepicker style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: 678 }}
       className="z-[1400] rounded-[12px] bg-shell p-3 shadow-2xl ring-1 ring-line">
-      <div className="mb-2 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[14px] font-medium text-ink">{t.history.apply}</div>
+      <div className="mb-2 flex items-center justify-end gap-2">
         <button type="button" onClick={onClose} aria-label={t.history.cancel} className="grid size-6 place-items-center text-ink-dim">×</button>
+        <span className="text-[14px] font-medium text-ink">{t.history.apply}</span>
+        <CalendarIcon className="size-5 text-[#0AA5CA]" />
       </div>
 
-      <div className="flex items-start gap-3">
-        {/* The eight templates: one column of 130x33 cells on a 37px pitch. */}
-        <div className="flex w-[130px] flex-none flex-col items-start">
+      <div className="flex items-start gap-3" dir="ltr">
+        {/* The eight templates: one column on the left edge, 33 high on a 37px pitch. */}
+        <div className="flex w-[180px] flex-none flex-col items-end border-e border-line pe-3">
           {PRESETS.map((p) => (
             <button key={p} type="button" onClick={() => onPreset(p)}
-              className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-start text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
+              className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
           ))}
         </div>
         <div className="flex flex-1 items-start justify-between gap-2">{months.map((m, i) => <div key={i}>{grid(m)}</div>)}</div>
       </div>
 
       <div className="mt-3 flex items-end justify-between border-t border-line pt-3">
-        <div className="flex items-end gap-1">
-          <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
-            <input type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
-              className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
-            <span dir="ltr" className="text-[13px] text-ink">{dateText(day)}</span>
-          </label>
-          <span aria-hidden className="mb-9 block h-px w-[9px] bg-line" />
+        <div className="flex items-end gap-2" dir="ltr">
           <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
-            <input type="time" value={toTime} onChange={(e) => setToTime(e.target.value)}
-              className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
-            <span dir="ltr" className="text-[13px] text-ink">{dateText(day)}</span>
+            <span className="flex items-center gap-1">
+              <input type="text" inputMode="numeric" data-history-time="to" value={toTime} onChange={(e) => setToTime(e.target.value)}
+                className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
+            </span>
+          </label>
+          <span aria-hidden className="mb-4 block h-px w-[9px] bg-line" />
+          <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
+            <span className="flex items-center gap-1">
+              <input type="text" inputMode="numeric" data-history-time="from" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
+                className="h-[32px] w-[88px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink" />
+              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-[#F3F5F7] text-[13px] text-ink">{dateText(day)}</span>
+            </span>
           </label>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onClose} className="h-[34px] rounded-lg px-3 text-[12px] text-ink-dim ring-1 ring-line">{t.history.cancel}</button>
           <button type="button" onClick={commit} data-history-apply className="h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12px] font-medium text-white">{t.history.apply}</button>
+          <button type="button" onClick={onClose} className="h-[34px] rounded-lg px-3 text-[12px] text-ink-dim ring-1 ring-line">{t.history.cancel}</button>
         </div>
       </div>
     </div>,

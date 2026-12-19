@@ -104,9 +104,10 @@ export function HistoryPanel(props: Props) {
         </h2>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3">
-        {/* The form scrolls when the panel is short; the records keep the room they are given. */}
-        <div data-history-form className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* The form keeps its own height and the records take every pixel that is left: opening the
+            advanced block takes 108 off the window, exactly as it does in the reference. */}
+        <div data-history-form className="flex shrink-0 flex-col gap-1.5 p-3 pb-2 [&>*]:shrink-0">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
@@ -184,13 +185,14 @@ export function HistoryPanel(props: Props) {
         {!props.vehicleId && !props.loading && !props.error && (
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
         )}
+        </div>
+
         {props.data && props.data.segments.length > 0 && (
           <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
         )}
         {props.data && props.data.segments.length === 0 && (
           <p data-history-empty className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-dim"><SearchIcon className="size-4" />{t.history.empty}</p>
         )}
-        </div>
       </div>
 
       {/* The delete asks first, and it only clears the view: nothing stored is deleted. */}

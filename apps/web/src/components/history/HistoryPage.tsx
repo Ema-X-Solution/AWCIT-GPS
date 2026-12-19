@@ -52,9 +52,20 @@ export function HistoryPage() {
   // once a day is loaded, and its height changes with the table.
   useEffect(() => {
     const measure = () => {
-      const dock = document.querySelector('[data-history-dock]');
-      const floor = dock ? dock.getBoundingClientRect().top : window.innerHeight - 12;
-      setPanelMax(Math.max(240, Math.round(floor - 12 - 8)));
+      // The dock starts beside the panel column, not under it: only when the two overlap across the
+      // page does the dock's top edge cap the panel. Measured, because the dock is only there once a
+      // day is loaded and its height changes with the table.
+      const dock = document.querySelector('[data-history-dock]') as HTMLElement | null;
+      const panel = document.querySelector('[data-history-panel]') as HTMLElement | null;
+      let floor = window.innerHeight - 12;
+      if (dock) {
+        const dr = dock.getBoundingClientRect();
+        const pr = panel?.getBoundingClientRect();
+        const overlaps = pr ? Math.min(pr.right, dr.right) - Math.max(pr.left, dr.left) > 0 : true;
+        if (overlaps) floor = dr.top - 8;
+      }
+      // Beside the dock the panel runs the page's full height, as the reference's does: 12 top, 12 foot.
+      setPanelMax(Math.max(240, Math.round(floor - 12)));
     };
     measure();
     const dock = document.querySelector('[data-history-dock]');
