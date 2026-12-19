@@ -218,16 +218,19 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
  * map. The numbers are the platform's own: a 320 card in a 322 wrapper, a 44 head, 24 rows with the
  * label and the value meeting 16px either side of the centre line, and a 17px tip showing 9px below.
  */
-.vehicle-popup .leaflet-popup-content-wrapper {
+/* The card is a fixed element on the body, above the floating panels: the map pane it used to live
+   in paints under them, so a Leaflet popup was always covered by the vehicles list. */
+.vehicle-popup-overlay { position: fixed; z-index: 2000; width: 322px; pointer-events: auto; }
+.vehicle-popup-card {
   padding: 1px; border-radius: 12px; background: #fff;
   box-shadow: rgba(0, 0, 0, 0.08) 0 5px 15px, rgba(60, 66, 87, 0.16) 0 15px 35px, rgba(0, 0, 0, 0.25) 0 2px 9px;
 }
-.vehicle-popup .leaflet-popup-content { margin: 0; width: 320px !important; }
-/* The tip's own box is the 9px it shows below the card; the square inside is clipped to that. */
-.vehicle-popup .leaflet-popup-tip-container { height: 9px; }
-.vehicle-popup .leaflet-popup-tip {
-  width: 17px; height: 17px; margin: -10px auto 0; background: #fff;
-  box-shadow: rgba(0, 0, 0, 0.08) 0 5px 15px, rgba(60, 66, 87, 0.16) 0 15px 35px, rgba(0, 0, 0, 0.25) 0 2px 9px;
+/* The tip: 17px across at the card's edge, showing the 9px the card leaves above the marker. */
+.vehicle-popup-tip {
+  position: absolute; left: calc(50% + var(--tip-offset, 0px)); bottom: -9px; transform: translateX(-50%);
+  width: 0; height: 0; border-style: solid; border-width: 9px 8.5px 0;
+  border-color: #fff transparent transparent;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
 }
 .map-popup {
   background: #fff; border-radius: 12px; padding: 0 0 16px; color: #4c4e61;

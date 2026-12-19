@@ -79,8 +79,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   /** Whether the names switch is on; the zoom level alone used to decide it. */
   const namesOn = useRef(true);
   const applyLabels = useRef<() => void>(() => {});
-  /** The vehicle popup: one Leaflet popup, moved to whichever arrow was clicked. */
-  const popup = useRef<L.Popup | undefined>(undefined);
+  /** The vehicle popup: one fixed card on the body, moved to whichever arrow was clicked. */
+  const overlay = useRef<HTMLDivElement | undefined>(undefined);
   const popupId = useRef<string | null>(null);
   const popupExpanded = useRef(false);
   const popupExtra = useRef<{ device: import('@/lib/types').Device | null; facts: VehicleFacts | null }>({ device: null, facts: null });
@@ -88,6 +88,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   const vehiclesById = useRef(new Map<string, Vehicle>());
   const drawPopup = useRef<() => void>(() => {});
   const wirePopup = useRef<() => void>(() => {});
+  const placePopup = useRef<(pan: boolean) => void>(() => {});
+  const closePopup = useRef<() => void>(() => {});
   const openPopup = useRef<(id: string) => void>(() => {});
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -121,7 +123,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current || m.getZoom() >= LABEL_ZOOM);
     m.on('zoomend', toggleLabels);
     // A tap on bare map puts the tapped bubble away; a marker's own click does not bubble here.
-    m.on('click', () => onMapClickRef.current?.());
+    m.on('click', () => { closePopup.current(); onMapClickRef.current?.(); });
+    m.on('move zoom viewreset resize', () => placePopup.current(false));
     applyLabels.current = toggleLabels;
     toggleLabels();
     onReady?.(m);
@@ -167,23 +170,24 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
   }, []);
 
-  // The popup an arrow opens: one Leaflet popup for the whole map, moved to whichever arrow was
-  // clicked. Because it is a Leaflet popup it lives in the map pane, so it rides with a drag, keeps
-  // its tip on the marker, and closes on a click on the map. A second click on the same arrow leaves
-  // it open, and picking a vehicle in the list never opens it.
+  // The card an arrow opens. It is deliberately NOT a Leaflet popup: a popup lives inside the map
+  // pane, and the map pane paints under this app's floating panels, so the card was covered by the
+  // vehicles list - its own pane at 2000 was trapped inside the map's stacking context. It is a
+  // fixed element on the body instead, exactly the way this map already draws its cluster list, so
+  // it wins against the list and the bottom strip, and it is re-placed on every map move.
   useEffect(() => {
-    const p = L.popup({
-      className: 'vehicle-popup', pane: 'vehiclePopup', closeButton: false, autoPan: true, autoClose: true, closeOnClick: true,
-      offset: L.point(0, 7.5), minWidth: 322, maxWidth: 322,
-    });
-    p.on('remove', () => { popupId.current = null; popupHtml.current = ''; });
-    popup.current = p;
-    return () => { p.remove(); popup.current = undefined; };
+    const host = document.createElement('div');
+    host.className = 'vehicle-popup-overlay';
+    host.hidden = true;
+    host.innerHTML = '<div class="vehicle-popup-card"><div class="vehicle-popup-body"></div></div><span class="vehicle-popup-tip"></span>';
+    document.body.appendChild(host);
+    overlay.current = host;
+    return () => { host.remove(); overlay.current = undefined; };
   }, []);
 
   // The card's own controls: the X, the two tabs, the strip at the bottom, and the two locate buttons.
   wirePopup.current = () => {
-    const el = popup.current?.getElement();
+    const el = overlay.current;
     if (!el || el.dataset.wired === '1') return;
     el.dataset.wired = '1';
     el.addEventListener('click', (event) => {
@@ -191,7 +195,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       // map's own close-on-click would shut the card the moment one of its buttons was used.
       event.stopPropagation();
       const target = event.target as HTMLElement;
-      if (target.closest('[data-popup-close]')) { popup.current?.close(); return; }
+      if (target.closest('[data-popup-close]')) { closePopup.current(); return; }
       if (target.closest('[data-popup-more]') || target.closest('[data-popup-tab="more"]')) {
         popupExpanded.current = !popupExpanded.current;
         drawPopup.current();
@@ -208,42 +212,78 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
 
   vehiclesById.current = new Map(vehicles.map((v) => [v.id, v]));
 
+  // Where the card sits: its tip 13.5px above the marker's own anchor, centred on it, in viewport
+  // coordinates taken from the map container's own rect. Re-run on every move, zoom and resize.
+  placePopup.current = (pan: boolean) => {
+    const m = map.current;
+    const host = overlay.current;
+    const id = popupId.current;
+    if (!m || !host || !id || host.hidden) return;
+    const v = vehiclesById.current.get(id);
+    if (!v || v.lat === null || v.lon === null) return;
+    const box = m.getContainer().getBoundingClientRect();
+    const width = host.offsetWidth || 322;
+    const height = host.offsetHeight || 300;
+    const at = () => {
+      const point = m.latLngToContainerPoint([v.lat as number, v.lon as number]);
+      return { x: box.left + point.x, y: box.top + point.y };
+    };
+    let anchor = at();
+    let top = anchor.y - 13.5 - height;
+    let left = anchor.x - width / 2;
+    // Opened near an edge: slide the ground once so the whole card is in view, the way the platform's
+    // own popup does, and never again for a redraw or for a vehicle that moves.
+    if (pan) {
+      const dx = left < 8 ? left - 8 : left + width > window.innerWidth - 8 ? left + width - (window.innerWidth - 8) : 0;
+      const below = top + height - (window.innerHeight - 8);
+      const dy = top < 5 ? top - 5 : below > 0 ? -below : 0;
+      if (dx || dy) {
+        m.panBy([Math.ceil(dx), Math.ceil(dy)], { animate: false });
+        anchor = at();
+        top = anchor.y - 13.5 - height;
+        left = anchor.x - width / 2;
+      }
+    }
+    // A last clamp: the card never leaves the window, even when the ground could not move enough.
+    const clamped = Math.min(Math.max(left, 8), Math.max(8, window.innerWidth - width - 8));
+    host.style.left = `${Math.round(clamped)}px`;
+    host.style.top = `${Math.round(Math.min(Math.max(top, 5), Math.max(5, window.innerHeight - height - 8)))}px`;
+    host.style.setProperty('--tip-offset', `${Math.round(anchor.x - clamped - width / 2)}px`);
+  };
+
+  closePopup.current = () => {
+    if (overlay.current) overlay.current.hidden = true;
+    popupId.current = null;
+    popupHtml.current = '';
+  };
+
   // Redraw only when the card's own text changed, so a live clock does not fight the layout.
   drawPopup.current = () => {
-    const p = popup.current;
+    const host = overlay.current;
     const id = popupId.current;
-    if (!p || !id) return;
+    if (!host || !id) return;
     const v = vehiclesById.current.get(id);
     if (!v) return;
     const html = vehiclePopupHtml(v, t.popup, {
       device: popupExtra.current.device, facts: popupExtra.current.facts,
       now: Date.now(), expanded: popupExpanded.current,
     });
-    // The card grows upward from its tip, and it must not drag the map with it: Leaflet's autoPan
-    // would re-centre the ground every time a row appeared or the vehicle moved a metre. It is held
-    // off for the redraw alone, so a card opened near the edge still pans into view once.
-    const autoPan = p.options.autoPan;
-    p.options.autoPan = false;
-    if (v.lat !== null && v.lon !== null) {
-      const at = L.latLng(v.lat, v.lon);
-      const here = p.getLatLng();
-      if (!here || !here.equals(at)) p.setLatLng(at);
-    }
     if (html !== popupHtml.current) {
       popupHtml.current = html;
-      p.setContent(html);
+      const body = host.querySelector('.vehicle-popup-body');
+      if (body) body.innerHTML = html;
     }
-    p.options.autoPan = autoPan;
+    placePopup.current(false);
   };
 
   openPopup.current = (id: string) => {
     const m = map.current;
-    const p = popup.current;
-    if (!m || !p) return;
+    const host = overlay.current;
+    if (!m || !host) return;
     const v = vehiclesById.current.get(id);
     if (!v || v.lat === null || v.lon === null) return;
     // A second click on the same arrow keeps the card where it is; another arrow moves it there.
-    const reopening = popupId.current !== id || !m.hasLayer(p);
+    const reopening = popupId.current !== id || host.hidden;
     popupId.current = id;
     if (reopening) {
       popupExpanded.current = false;
@@ -252,9 +292,9 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       void loadFacts(id).then((facts) => { if (popupId.current === id) { popupExtra.current.facts = facts; drawPopup.current(); } });
       void loadDevice(id).then((device) => { if (popupId.current === id) { popupExtra.current.device = device; drawPopup.current(); } });
     }
-    p.setLatLng([v.lat, v.lon]);
+    host.hidden = false;
     drawPopup.current();
-    if (reopening) p.openOn(m);
+    placePopup.current(reopening);
     wirePopup.current();
   };
 
@@ -345,7 +385,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
     }
     for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
-    if (popupId.current && !live.has(popupId.current)) popup.current?.close();
+    if (popupId.current && !live.has(popupId.current)) closePopup.current();
     if (popupId.current) drawPopup.current();
 
     if (!fitted.current && live.size > 0) {
