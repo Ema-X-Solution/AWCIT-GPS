@@ -27,7 +27,11 @@ function day(vehicleId: string, from: string, to: string, stopSec: number, inclu
       { index: 2, kind: 'parking', startedAt: start + 1_860_000, endedAt: start + 3_060_000, start: { lat: 24.75, lon: 46.65 }, end: { lat: 24.75, lon: 46.65 }, distanceM: 0, maxSpeedKmh: 0, movingSec: 0, stoppedSec: 1200, points: 20 },
       { index: 3, kind: 'end', startedAt: start + 3_060_000, endedAt: start + 3_060_000, start: { lat: 24.75, lon: 46.65 }, end: { lat: 24.75, lon: 46.65 }, distanceM: 0, maxSpeedKmh: 0, movingSec: 0, stoppedSec: 0, points: 1 },
     ],
-    route: [],
+    route: [
+      { ts: start, lat: 24.70, lon: 46.60, speedKmh: 0, valid: true },
+      { ts: start + 600_000, lat: 24.72, lon: 46.62, speedKmh: 60, valid: true },
+      { ts: start + 1_860_000, lat: 24.75, lon: 46.65, speedKmh: 0, valid: true },
+    ],
     totals: { distanceM: 8200, maxSpeedKmh: 92, movingSec: 1800, stoppedSec: 1200, points: 52, firstAt: start, lastAt: start + 3_060_000 },
   };
 }
@@ -100,6 +104,14 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   await expect(page.locator('[data-history-record="0"] [data-history-badge]')).toHaveCount(0);
   await expect(page.locator('[data-history-record="1"] [data-history-badge]')).toHaveText('1');
   await expect(page.locator('[data-history-record="3"] [data-history-badge]')).toHaveText('3');
+
+  // The map draws the route and a numbered pin per station: the start is unnumbered, so three pins.
+  await expect(page.locator('[data-history-map] .leaflet-overlay-pane path')).toHaveCount(1);
+  await expect(page.locator('[data-history-map] .leaflet-marker-icon')).toHaveCount(3);
+
+  // Selecting a record opens its own pin popup.
+  await page.locator('[data-history-record="2"]').click();
+  await expect(page.locator('[data-history-map] .leaflet-popup-content')).toContainText('2');
 
   // A preset moves the dates only; the request follows without pressing anything.
   await page.locator('[data-history-range]').click();

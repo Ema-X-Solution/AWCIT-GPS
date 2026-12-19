@@ -9,7 +9,7 @@ import type { Vehicle } from '@/lib/types';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
 
 // Leaflet touches `window`, so it only loads in the browser.
-const TripMap = dynamic(() => import('../trips/TripMap'), { ssr: false });
+const HistoryMap = dynamic(() => import('./HistoryMap'), { ssr: false });
 
 const today = () => {
   const now = new Date();
@@ -65,7 +65,7 @@ export function HistoryPage() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <TripMap points={[]} index={0} />
+      <HistoryMap day={data} selected={selected} onSelect={setSelected} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}
