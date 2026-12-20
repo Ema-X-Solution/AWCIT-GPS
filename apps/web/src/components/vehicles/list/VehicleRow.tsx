@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import type { Vehicle, VehicleStatus } from '@/lib/types';
@@ -32,6 +33,15 @@ export function link(status: VehicleStatus, online: boolean, speedKmh: number | 
  */
 export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
   const t = useT();
+  // The speed pops only when the number actually changes: a report that repeats the same speed
+  // leaves the row still, and the first paint is not a change either.
+  const speed = Math.round(v.speedKmh ?? 0);
+  const [pops, setPops] = useState(0);
+  const lastSpeed = useRef<number | null>(null);
+  useEffect(() => {
+    if (lastSpeed.current === null) { lastSpeed.current = speed; return; }
+    if (lastSpeed.current !== speed) { lastSpeed.current = speed; setPops((n) => n + 1); }
+  }, [speed]);
   const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } };
   const light = link(v.status, v.online === true, v.speedKmh);
   const statusLabel = t.status[v.status];
@@ -49,8 +59,11 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
           <div className="truncate text-[10px] text-row-sub">{timeAgo(v.lastPositionAt, t)}</div>
         </div>
 
-        <span className="shrink-0 text-[10px] text-muted" title={`${Math.round(v.speedKmh ?? 0)} ${t.vehicle.kmh}`}>
-          {Math.round(v.speedKmh ?? 0)} {t.vehicle.kmh}
+        {/* The span is keyed on the pop count, so a change remounts it and the animation plays; a
+            report that repeats the same speed leaves it alone. The row keeps its 51px height. */}
+        <span key={pops} className={`${pops > 0 ? 'speed-pop ' : ''}shrink-0 text-[10px] text-muted`}
+          title={`${speed} ${t.vehicle.kmh}`}>
+          {speed} {t.vehicle.kmh}
         </span>
 
         {/* The light names its colour in a 34px chip that appears above it on hover, in the same
