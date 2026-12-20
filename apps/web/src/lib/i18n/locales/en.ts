@@ -191,6 +191,7 @@ export const en: Strings = {
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
   },
   history: {
+    map: { route: 'Route', arrows: 'Arrows', stops: 'Stops', events: 'Events', expand: 'Full screen', noEvents: 'No events on this route' },
     title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', date: 'Date',
     presets: {
       today: 'Today', yesterday: 'Yesterday', twoDays: '2 days ago', threeDays: '3 days ago',

@@ -40,6 +40,8 @@ export function HistoryPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [cursor, setCursor] = useState(0);
   const [panelMax, setPanelMax] = useState<number | null>(null);
+  // Whether the panel is folded to its 35px square: the dock takes the whole width when it is.
+  const [collapsed, setCollapsed] = useState(false);
   const request = useRef(0);
 
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
@@ -116,9 +118,11 @@ export function HistoryPage() {
         selected={selected}
         onSelect={setSelected}
         maxHeight={panelMax}
+        collapsed={collapsed}
+        onCollapsed={setCollapsed}
       />
       {data && data.segments.length > 0 && (
-        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onClear={() => { setData(null); setSelected(null); }} />
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={collapsed} onClear={() => { setData(null); setSelected(null); }} />
       )}
     </div>
   );
