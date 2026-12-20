@@ -129,7 +129,7 @@ export function HistoryPanel(props: Props) {
         <div ref={box}>
           <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
             className="flex h-[30px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
-            <span dir="ltr" className="flex items-center gap-1 truncate">
+            <span className="flex items-center gap-1 truncate">
               <span>{`${timeText(from)} ${dateText(from)}`}</span>
               <span>–</span>
               <span>{`${timeText(to)} ${dateText(to)}`}</span>
@@ -171,13 +171,11 @@ export function HistoryPanel(props: Props) {
         {/* The buttons are pinned with the records: the main action must never be the thing a short
             panel scrolls out of sight. */}
         <div className="mb-1 flex items-center gap-2">
-          {props.data && props.data.segments.length > 0 && (
-            <button type="button" onClick={() => setConfirm(true)} data-history-delete title={t.history.dock.delete}
-              aria-label={t.history.dock.delete}
-              className="grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] hover:bg-shell-2">
-              <TrashIcon className="size-3.5" />
-            </button>
-          )}
+          <button type="button" onClick={props.onShow} data-history-show
+            className="h-[34px] w-[186px] rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
+            disabled={props.loading}>
+            {props.loading ? t.history.loading : t.history.show}
+          </button>
           {/* The reference's download button opens its own menu of file formats beside the panel. */}
           <div className="relative">
             <button type="button" onClick={() => setExportOpen((o) => !o)} disabled={!props.data} data-history-export
@@ -203,12 +201,15 @@ export function HistoryPanel(props: Props) {
               </div>
             )}
           </div>
-          <button type="button" onClick={props.onShow} data-history-show
-            className="h-[34px] w-[186px] rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
-            disabled={props.loading}>
-            {props.loading ? t.history.loading : t.history.show}
-          </button>
+          {props.data && props.data.segments.length > 0 && (
+            <button type="button" onClick={() => setConfirm(true)} data-history-delete title={t.history.dock.delete}
+              aria-label={t.history.dock.delete}
+              className="grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] hover:bg-shell-2">
+              <TrashIcon className="size-3.5" />
+            </button>
+          )}
         </div>
+
         {/* The instruction is for an empty panel only: the moment a device is picked it goes. */}
         {!props.vehicleId && !props.loading && !props.error && (
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>

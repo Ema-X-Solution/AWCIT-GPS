@@ -185,12 +185,13 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
               </span>
             </div>
 
-            <div className="ms-4 flex items-center gap-3" data-history-readout>
+            <span className="flex-1" />
+            <div className="flex items-center gap-3" data-history-readout>
               <span className="text-[12px] text-muted">{shownPoint ? `${tab === 'altitude' ? Math.round(shownPoint.altitude) : tab === 'count' ? Math.round((shownPoint.odometerM ?? 0) / 1000) : Math.round(shownPoint.speedKmh)} ${unit}` : '\u2014'}</span>
               <span className="text-[12px] text-ink">{shownPoint ? stamp(shownPoint.ts) : '\u2014'}</span>
             </div>
 
-            <div className="ms-auto flex items-center gap-4" dir="ltr" data-history-zoom>
+            <div className="ms-4 flex items-center gap-4" dir="ltr" data-history-zoom>
               <button type="button" title={t.history.dock.zoomOut}
                 className="grid h-[14px] w-[12px] place-items-center text-ink">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><path d="M4 5v6h6M4 11a8 8 0 1 1 3 6" /></svg>

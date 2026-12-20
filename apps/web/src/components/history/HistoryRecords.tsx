@@ -135,7 +135,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                         to the next one, and the station number centred on the line between them. */}
                     <span aria-hidden className="absolute w-px" style={{ left: -20, top: 5, height: 'calc(100% + 12px)', background: accent }} />
                     <span aria-hidden className="absolute flex items-center justify-center" style={{ left: -20, top: 5, height: 'calc(100% + 12px)', width: 0 }}>
-                      <span data-history-badge className="grid size-[14px] place-items-center rounded-[4px] border bg-shell text-[8px] font-medium leading-none" style={{ borderColor: accent, color: accent }}>{ordinals.get(s.index)}</span>
+                      <span data-history-badge className="grid size-[14px] flex-none place-items-center rounded-[4px] border bg-shell text-[8px] font-medium leading-none" style={{ borderColor: accent, color: accent }}>{ordinals.get(s.index)}</span>
                     </span>
                     <span aria-hidden className="absolute size-[9px] rounded-full" style={{ left: -24, top: 5, background: accent }} />
                   </div>
