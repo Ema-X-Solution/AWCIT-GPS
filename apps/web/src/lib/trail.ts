@@ -1,3 +1,29 @@
+/** A reading on the trail with the moment it was recorded, in epoch milliseconds. */
+export interface TimedPoint { lat: number; lon: number; t: number }
+
+/** How long the tail behind a vehicle stays on the map. */
+export const TRAIL_WINDOW_SECONDS = 60;
+
+/**
+ * The tail as a sliding window of time rather than a length of road: only the readings from the last
+ * `seconds` stay, and the older stretch is erased as the vehicle moves. Devices report roughly every
+ * 30 seconds, so a strict window would usually hold the newest reading alone; when the newest two
+ * readings are further apart than the window, the newest pair is kept instead, which is the short
+ * tail a tracker shows while the vehicle is moving.
+ */
+export function tailBySeconds(points: TimedPoint[], seconds = TRAIL_WINDOW_SECONDS, maxPoints = 400): [number, number][] {
+  if (points.length < 2) return points.map((p): [number, number] => [p.lat, p.lon]);
+  const newest = points[points.length - 1];
+  const windowMs = Math.max(0, seconds) * 1000;
+  let start = points.length - 1;
+  while (start > 0 && newest.t - points[start - 1].t <= windowMs) start -= 1;
+  // Nothing inside the window but the newest reading: the gap is wider than the window, so the last
+  // two readings are the shortest tail that still shows where the vehicle just came from.
+  if (start === points.length - 1) start = points.length - 2;
+  const from = Math.max(start, points.length - maxPoints);
+  return points.slice(from).map((p): [number, number] => [p.lat, p.lon]);
+}
+
 /**
  * The tail behind the arrow: the last `maxKm` kilometres of the line, walking back from the newest
  * point, and never more than `maxPoints` points so a long idle stretch cannot flood the polyline.
