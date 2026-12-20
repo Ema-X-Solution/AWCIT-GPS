@@ -11,9 +11,9 @@ import { useVehicles } from '@/lib/use-vehicles';
 import { useT } from '@/lib/i18n';
 import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { FullscreenIcon } from '../ui/icons';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
-import { FullscreenIcon } from '../ui/icons';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
@@ -164,7 +164,7 @@ export function LiveMap() {
 
       {/* The screen's top corner, in the reference's own order: full screen beside the language and
           the light/dark switch, on the page's inline-end edge. */}
-      <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
+      <div className="absolute end-[60px] top-3 z-[1000] flex items-center gap-2">
         <button type="button" onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
           className={MAP_TOOL_BUTTON}>
           <FullscreenIcon className="size-4" />
@@ -174,7 +174,7 @@ export function LiveMap() {
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
-      <MapRail tools={tools} raise={selected && stripOpen ? 110 : 0}
+      <MapRail tools={tools}
         onToggle={(key) => setTools((s) => {
           const next = { ...s, [key]: !s[key] };
           // The bubble switch decides the bubbles: off takes every one of them away, the tapped
