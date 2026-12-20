@@ -30,6 +30,8 @@ interface Props {
   /** Reports whether the player is walking the day, so the map can follow it. */
   onPlaying?: (playing: boolean) => void;
   onClear: () => void;
+  /** Puts the whole strip away: the bar folds to the one small button that brings it back. */
+  onAway: () => void;
 }
 
 /**
@@ -40,7 +42,7 @@ interface Props {
  * record, which is why its clock jumps unevenly; a reading is the unit our data actually has, so the
  * clock moves as evenly as the device reported and the map marker never skips a stretch.
  */
-export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, onClear }: Props) {
+export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, onClear, onAway }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('speed');
   const [table, setTable] = useState(false);
@@ -49,7 +51,6 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(50);
   const [zoom, setZoom] = useState(1);
-  const [openBody, setOpenBody] = useState(true);
   // The reference's crosshair: moving over the plot reads the point under the mouse and drives the
   // readout with it, then the player's own reading takes the readout back when the mouse leaves.
   const [hover, setHover] = useState<number | null>(null);
@@ -138,7 +139,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const shownValue = values[shownIndex];
 
   return (
-    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? (table ? 'h-[480px]' : 'h-[300px]') : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
+    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${table ? 'h-[480px]' : 'h-[300px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
@@ -169,9 +170,10 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
             className={`grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-muted'}`}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-3.5"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg>
           </button>
-          <button type="button" onClick={() => setOpenBody((v) => !v)} aria-label={t.widgets.collapse} title={t.widgets.collapse}
+          <button type="button" onClick={onAway} aria-label={t.widgets.collapse} title={t.widgets.collapse}
+            data-history-strip-fold
             className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
-            <ChevronIcon className={`size-3 ${openBody ? 'rotate-90' : '-rotate-90'}`} />
+            <ChevronIcon className="size-3 rotate-90" />
           </button>
           <button type="button" onClick={() => setTable(false)} data-history-chart-toggle
             className={`h-[24px] w-[75px] flex-none rounded-[8px] border bg-transparent text-[12px] ${!table ? 'border-[#0AA5CA] text-ink' : 'border-field-line text-muted'}`}>
@@ -184,7 +186,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
         </div>
       </div>
 
-      {openBody && !table && chart && (
+      {!table && chart && (
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 px-2 py-1" data-history-chart-panel>
           {/* The toolbar, one row, in the reference's own order: the player at the start edge, the
               readout next to it, and the zoom group pushed to the far edge. The readout prints the value
@@ -275,7 +277,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
         </div>
       )}
 
-      {openBody && table && (
+      {table && (
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-history-table>
           {/* On a phone the eight columns cannot share the width without printing over each other, so
               the table keeps a readable minimum and scrolls inside its own box; the desktop table is

@@ -43,6 +43,8 @@ export function HistoryPage() {
   // Whether the strip under the map is put away. The vehicle panel above it stays open: the two are
   // separate, and folding the strip leaves one small button in the bottom-left corner to bring it back.
   const [stripAway, setStripAway] = useState(false);
+  /** The vehicle panel's own fold, the way the vehicles screen folds its panel. */
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
   /** The player is walking the day: the map follows it, as the reference does. */
   const [playing, setPlaying] = useState(false);
   const request = useRef(0);
@@ -121,11 +123,11 @@ export function HistoryPage() {
         selected={selected}
         onSelect={setSelected}
         maxHeight={panelMax}
-        collapsed={false}
-        onCollapsed={setStripAway}
+        collapsed={panelCollapsed}
+        onCollapsed={setPanelCollapsed}
       />
       {!stripAway && data && data.segments.length > 0 && (
-        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={false} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} />
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} onAway={() => setStripAway(true)} panelCollapsed={panelCollapsed} />
       )}
       {/* The strip is put away: one button in the bottom-left corner, clear of the map's compass and its
           credit line, brings it back. Its glyph is the strip itself, not the screen's clock. */}
