@@ -52,7 +52,7 @@ export default function LoginPage() {
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-ink">{t.login.password}</span>
             <span className="relative block">
-              <input className={`${field} pe-12`} type={reveal ? 'text' : 'password'} dir="ltr" autoComplete="current-password" required
+              <input className={`${field} rtl:ps-12 ltr:pe-12`} type={reveal ? 'text' : 'password'} dir="ltr" autoComplete="current-password" required
                 value={password} onChange={(e) => setPassword(e.target.value)} />
               <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}
                 aria-label={reveal ? t.login.hidePassword : t.login.showPassword}
