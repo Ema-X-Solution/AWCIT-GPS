@@ -284,7 +284,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
           <table className="w-full min-w-[560px] table-fixed text-[11.5px] md:min-w-0">
             <thead className="text-[11.5px] font-normal text-[#8491A3]">
               <tr>
-                <th className="h-[26px] w-[30px] px-1">
+                <th className="h-[26px] w-[30px] px-1 text-center">
                   <input type="checkbox" aria-label={t.list.select} data-history-check-all
                     checked={rows.length > 0 && rows.every((_, i) => picked.has(page * perPage + i))}
                     onChange={(e) => setPicked((prev) => {
@@ -306,7 +306,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
               {rows.map((p, i) => (
                 <tr key={`${p.ts}-${i}`} data-history-row={page * perPage + i} onClick={() => setDetail(i)}
                   className={`cursor-pointer ${page * perPage + i === cursor ? 'bg-shell-2' : ''}`}>
-                  <td className="p-1" onClick={(e) => e.stopPropagation()}>
+                  <td className="p-1 text-center" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" aria-label={t.list.select} checked={picked.has(page * perPage + i)}
                       onChange={(e) => setPicked((prev) => {
                         const next = new Set(prev);
@@ -314,12 +314,12 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
                         return next;
                       })} />
                   </td>
-                  <td className="whitespace-nowrap p-1" dir="ltr">{`${clock(p.ts)} ${date(p.ts)}`}</td>
-                  <td className="p-1" dir="ltr">{p.lat.toFixed(5)}</td>
-                  <td className="p-1" dir="ltr">{p.lon.toFixed(5)}</td>
-                  <td className="p-1" dir="ltr">{Math.round(p.altitude)}</td>
-                  <td className="p-1" dir="ltr">{Math.round(p.speedKmh)}</td>
-                  <td className="p-1" dir="ltr">{`${headings[page * perPage + i] ?? 0}\u00b0`}</td>
+                  <td className="whitespace-nowrap p-1"><span dir="ltr" className="inline-block">{`${clock(p.ts)} ${date(p.ts)}`}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{p.lat.toFixed(5)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{p.lon.toFixed(5)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{Math.round(p.altitude)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{Math.round(p.speedKmh)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{`${headings[page * perPage + i] ?? 0}\u00b0`}</span></td>
                   <td className="p-1">{p.valid ? t.history.dock.yes : t.history.dock.no}</td>
                 </tr>
               ))}
