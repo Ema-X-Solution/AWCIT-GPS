@@ -192,7 +192,7 @@ export const en: Strings = {
   },
   history: {
     map: { ruler: 'Ruler', rulerOn: 'On', rulerOff: 'Off', rulerClear: 'Clear', centre: 'Centre on the vehicle', route: 'Route', arrows: 'Arrows', stops: 'Stops', events: 'Events', expand: 'Full screen', noEvents: 'No events on this route' },
-    title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', date: 'Date',
+    title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', searchDevice: 'Search devices by name', noDeviceMatch: 'No device matches', date: 'Date',
     presets: {
       today: 'Today', yesterday: 'Yesterday', twoDays: '2 days ago', threeDays: '3 days ago',
       thisWeek: 'This week', lastWeek: 'Last week', thisMonth: 'This month', lastMonth: 'Last month',
