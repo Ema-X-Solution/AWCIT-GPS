@@ -33,6 +33,8 @@ export interface HistoryPoint {
   /** Metres above sea level, as the device reported it on that reading. */
   altitude: number;
   valid: boolean;
+  /** The device's own odometer on that reading, when it reported one. */
+  odometerM?: number | null;
 }
 
 export interface HistoryTotals {
