@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n';
 import type { HistoryDay } from '@/lib/history';
 import { ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, SummaryIcon } from '../ui/icons';
 
-type Tab = 'speed' | 'altitude' | 'engine' | 'weight';
+type Tab = 'speed' | 'altitude' | 'engine' | 'weight' | 'count';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
@@ -43,6 +43,9 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
+  // COUNT is the device's own odometer: the reference reads it straight off the unit, so the tab has
+  // nothing to draw on a reading that never carried one.
+  const hasOdometer = route.some((p) => typeof p.odometerM === 'number');
 
   useEffect(() => { setPlaying(false); setPage(0); setCursorSafe(0); }, [day]);
   const setCursorSafe = (i: number) => onCursor(Math.max(0, Math.min(route.length - 1, i)));
@@ -62,12 +65,16 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   useEffect(() => { onPlaying?.(playing); }, [playing, onPlaying]);
 
   const values = useMemo(
-    () => route.map((p) => (tab === 'altitude' ? p.altitude : p.speedKmh)),
+    () => route.map((p) => {
+      if (tab === 'altitude') return p.altitude;
+      if (tab === 'count') return (p.odometerM ?? 0) / 1000;
+      return p.speedKmh;
+    }),
     [route, tab],
   );
   const chart = useMemo(() => {
     if (values.length < 2) return null;
-    const max = Math.max(tab === 'altitude' ? 0 : 200, ...values);
+    const max = tab === 'count' ? Math.max(1, ...values) : Math.max(tab === 'altitude' ? 0 : 200, ...values);
     const W = 826, H = 195;
     const x = (i: number) => (i / (values.length - 1)) * W;
     const y = (v: number) => H - (v / Math.max(1, max)) * H;
@@ -82,7 +89,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
     return { d, x, y, max, ticks, W, H };
   }, [values, tab]);
 
-  const unit = tab === 'altitude' ? 'متر' : tab === 'engine' ? 'ساعه' : tab === 'weight' ? 'KG' : 'kph';
+  const unit = tab === 'altitude' ? 'متر' : tab === 'engine' ? 'ساعه' : tab === 'weight' ? 'KG' : tab === 'count' ? 'km' : 'kph';
 
   const rows = table ? route.slice(page * perPage, page * perPage + perPage) : [];
   const pages = Math.max(1, Math.ceil(route.length / perPage));
@@ -98,23 +105,19 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
           other number here is the reference's. */}
       <div className="flex h-[46px] items-center border-b-0 bg-shell ps-2">
         <div className="flex min-w-0 flex-1 items-stretch">
-          {(['speed', 'altitude', 'engine', 'weight'] as Tab[]).map((k) => {
-            const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude);
+          {(['speed', 'altitude', 'engine', 'weight', 'count'] as Tab[]).map((k) => {
+            const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude) || (k === 'count' && !hasOdometer);
             const active = tab === k && !table;
             return (
               <button key={k} type="button" disabled={disabled}
                 onClick={() => { setTab(k); setTable(false); }}
                 title={disabled ? t.history.dock.noData : undefined}
                 className={`relative h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
-                <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : t.popup.weight}</span>
+                <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : k === 'count' ? t.popup.count : t.popup.weight}</span>
                 {active && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0AA5CA]" />}
               </button>
             );
           })}
-          <button type="button" disabled title={t.history.dock.noData}
-            className="h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium text-muted opacity-50">
-            <span className="block h-[18px] w-full whitespace-nowrap">{t.popup.count}</span>
-          </button>
         </div>
 
         {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
@@ -161,7 +164,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
             <div className="ms-4 flex items-center gap-3" dir="ltr" data-history-readout>
               <span className="text-[12px] text-ink">{point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}</span>
-              <span className="text-[12px] text-muted">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
+              <span className="text-[12px] text-muted">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : tab === 'count' ? Math.round((point.odometerM ?? 0) / 1000) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
             </div>
 
             <div className="ms-auto flex items-center" data-history-player>
@@ -215,14 +218,14 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
       {openBody && table && (
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-history-table>
           <table className="w-full table-fixed text-[11.5px]">
-            <thead className="text-ink-dim">
+            <thead className="text-[11.5px] font-normal text-[#8491A3]">
               <tr>
-                <th className="p-1 text-start">{t.history.dock.time}</th>
-                <th className="p-1 text-start">{t.history.dock.lat}</th>
-                <th className="p-1 text-start">{t.history.dock.lon}</th>
-                <th className="p-1 text-start">{t.history.dock.altitude}</th>
-                <th className="p-1 text-start">{t.vehicle.speed}</th>
-                <th className="p-1 text-start">{t.history.dock.valid}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.time}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lat}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lon}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.altitude}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.vehicle.speed}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.valid}</th>
               </tr>
             </thead>
             <tbody>
