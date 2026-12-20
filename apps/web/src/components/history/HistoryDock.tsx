@@ -143,16 +143,18 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
           other number here is the reference's. */}
-      <div className="flex h-[46px] items-center border-b-0 bg-shell ps-2">
-        <div className="flex min-w-0 flex-1 items-stretch">
-          {(['speed', 'heading', 'altitude', 'engine', 'weight', 'count'] as Tab[]).map((k) => {
+      <div className="flex h-[46px] items-center border-b-0 bg-shell ps-2 max-md:gap-1">
+        <div className="flex min-w-0 flex-1 items-stretch max-md:overflow-x-auto max-md:pe-1">
+          {/* The series tabs choose what the chart plots, so they belong to the chart alone: with the
+              data table open the table's own header is the only header over the rows. */}
+          {!table && (['speed', 'heading', 'altitude', 'engine', 'weight', 'count'] as Tab[]).map((k) => {
             const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude) || (k === 'count' && !hasOdometer);
             const active = tab === k && !table;
             return (
               <button key={k} type="button" disabled={disabled}
                 onClick={() => { setTab(k); setTable(false); }}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`relative h-[46px] min-w-0 flex-1 basis-[100px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
+                className={`relative h-[46px] min-w-0 flex-none whitespace-nowrap px-2.5 pb-0.5 text-[12px] font-medium md:flex-1 md:basis-[100px] ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
                 <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'heading' ? t.popup.course : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : k === 'count' ? t.popup.count : t.popup.weight}</span>
                 {active && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0AA5CA]" />}
               </button>
@@ -161,7 +163,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
         </div>
 
         {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
-        <div className="flex w-[228px] flex-none items-center justify-end gap-2 pe-1" data-history-controls>
+        <div className="flex w-auto flex-none items-center justify-end gap-1 pe-1 md:w-[228px] md:gap-2" data-history-controls>
           <button type="button" onClick={() => setPinned((v) => !v)} aria-pressed={pinned}
             data-history-pin title={pinned ? t.widgets.unpin : t.widgets.pin} aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
             className={`grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-muted'}`}>
@@ -275,10 +277,14 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
       {openBody && table && (
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-history-table>
-          <table className="w-full table-fixed text-[11.5px]">
+          {/* On a phone the eight columns cannot share the width without printing over each other, so
+              the table keeps a readable minimum and scrolls inside its own box; the desktop table is
+              untouched and still takes the whole dock. */}
+          <div className="overflow-x-auto md:overflow-visible">
+          <table className="w-full min-w-[560px] table-fixed text-[11.5px] md:min-w-0">
             <thead className="text-[11.5px] font-normal text-[#8491A3]">
               <tr>
-                <th className="h-[26px] w-[30px] px-1">
+                <th className="h-[26px] w-[30px] px-1 text-center">
                   <input type="checkbox" aria-label={t.list.select} data-history-check-all
                     checked={rows.length > 0 && rows.every((_, i) => picked.has(page * perPage + i))}
                     onChange={(e) => setPicked((prev) => {
@@ -300,7 +306,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
               {rows.map((p, i) => (
                 <tr key={`${p.ts}-${i}`} data-history-row={page * perPage + i} onClick={() => setDetail(i)}
                   className={`cursor-pointer ${page * perPage + i === cursor ? 'bg-shell-2' : ''}`}>
-                  <td className="p-1" onClick={(e) => e.stopPropagation()}>
+                  <td className="p-1 text-center" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" aria-label={t.list.select} checked={picked.has(page * perPage + i)}
                       onChange={(e) => setPicked((prev) => {
                         const next = new Set(prev);
@@ -308,17 +314,18 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
                         return next;
                       })} />
                   </td>
-                  <td className="whitespace-nowrap p-1" dir="ltr">{`${clock(p.ts)} ${date(p.ts)}`}</td>
-                  <td className="p-1" dir="ltr">{p.lat.toFixed(5)}</td>
-                  <td className="p-1" dir="ltr">{p.lon.toFixed(5)}</td>
-                  <td className="p-1" dir="ltr">{Math.round(p.altitude)}</td>
-                  <td className="p-1" dir="ltr">{Math.round(p.speedKmh)}</td>
-                  <td className="p-1" dir="ltr">{`${headings[page * perPage + i] ?? 0}\u00b0`}</td>
+                  <td className="whitespace-nowrap p-1"><span dir="ltr" className="inline-block">{`${clock(p.ts)} ${date(p.ts)}`}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{p.lat.toFixed(5)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{p.lon.toFixed(5)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{Math.round(p.altitude)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{Math.round(p.speedKmh)}</span></td>
+                  <td className="p-1"><span dir="ltr" className="inline-block">{`${headings[page * perPage + i] ?? 0}\u00b0`}</span></td>
                   <td className="p-1">{p.valid ? t.history.dock.yes : t.history.dock.no}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           {/* The pager as the reference draws it: a strip of numbered pages, the per-page control and
               the day's own total at the other end. */}
           <div className="mt-2 flex h-[27px] items-center gap-1 text-[11.5px] text-ink-dim" data-history-pager>
