@@ -39,6 +39,9 @@ interface Props {
   onSelect: (index: number) => void;
   /** The room above the dock, measured by the page: the panel never runs under it. */
   maxHeight: number | null;
+  /** Folded to the reference's own 35x35 square, so the map and the dock take the width. */
+  collapsed: boolean;
+  onCollapsed: (collapsed: boolean) => void;
 }
 
 /**
@@ -51,7 +54,6 @@ interface Props {
 export function HistoryPanel(props: Props) {
   const t = useT();
   const { from, to } = props;
-  const [open, setOpen] = useState(true);
   const [dateOpen, setDateOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -81,11 +83,13 @@ export function HistoryPanel(props: Props) {
     if (which === 'from') props.onRange(next, to); else props.onRange(from, next);
   };
 
-  if (!open) {
+  if (props.collapsed) {
+    // The reference folds the panel to a 35x35 square holding the screen's own icon: the map keeps the
+    // room, and the dock underneath runs the full width of the page.
     return (
-      <button type="button" onClick={() => setOpen(true)} title={t.history.open} aria-label={t.history.open}
-        className="absolute start-3 top-3 z-[1000] flex h-10 items-center gap-1.5 rounded-xl bg-shell px-2.5 text-brand shadow-xl ring-1 ring-line">
-        <ChevronIcon className="size-4 rtl:rotate-180" />
+      <button type="button" onClick={() => props.onCollapsed(false)} title={t.history.open} aria-label={t.history.open}
+        data-history-panel-collapsed
+        className="absolute start-3 top-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line">
         <ClockIcon className="size-5" />
       </button>
     );
@@ -95,7 +99,7 @@ export function HistoryPanel(props: Props) {
     <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
       className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_15px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.12),0_2px_9px_rgba(0,0,0,.15)] ring-1 ring-field-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
       <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-field-line px-3">
-        <button type="button" onClick={() => setOpen(false)} title={t.history.collapse} aria-label={t.history.collapse}
+        <button type="button" onClick={() => props.onCollapsed(true)} title={t.history.collapse} aria-label={t.history.collapse}
           className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
           <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
         </button>

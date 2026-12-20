@@ -190,6 +190,7 @@ export const zh: Strings = {
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
   },
   history: {
+    map: { route: '路线', arrows: '箭头', stops: '停靠点', events: '事件', expand: '全屏', noEvents: '此路线没有事件' },
     title: '历史', device: '设备', devicePlaceholder: '选择设备...', date: '日期',
     presets: {
       today: '今天', yesterday: '昨天', twoDays: '两天前', threeDays: '三天前',

@@ -15,6 +15,8 @@ interface Props {
   day: HistoryDay;
   cursor: number;
   onCursor: (index: number) => void;
+  /** The panel is folded to its square: the dock takes the width the panel was holding. */
+  panelCollapsed: boolean;
   onClear: () => void;
 }
 
@@ -26,7 +28,7 @@ interface Props {
  * record, which is why its clock jumps unevenly; a reading is the unit our data actually has, so the
  * clock moves as evenly as the device reported and the map marker never skips a stretch.
  */
-export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
+export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onClear }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('speed');
   const [table, setTable] = useState(false);
@@ -84,7 +86,7 @@ export function HistoryDock({ day, cursor, onCursor, onClear }: Props) {
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
-    <section data-history-dock className="absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:start-[354px] md:end-3">
+    <section data-history-dock className={`absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every

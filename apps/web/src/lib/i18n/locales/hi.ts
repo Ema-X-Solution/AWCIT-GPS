@@ -190,6 +190,7 @@ export const hi: Strings = {
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
   },
   history: {
+    map: { route: 'मार्ग', arrows: 'तीर', stops: 'ठहराव', events: 'इवेंट', expand: 'पूरी स्क्रीन', noEvents: 'इस मार्ग पर कोई इवेंट नहीं' },
     title: 'इतिहास', device: 'डिवाइस', devicePlaceholder: 'डिवाइस चुनें...', date: 'तारीख',
     presets: {
       today: 'आज', yesterday: 'कल', twoDays: '2 दिन पहले', threeDays: '3 दिन पहले',
