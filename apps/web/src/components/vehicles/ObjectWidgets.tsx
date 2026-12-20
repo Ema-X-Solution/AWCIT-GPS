@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
@@ -112,6 +112,11 @@ interface Props {
  */
 export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onCollapse, onLocate }: Props) {
   const t = useT();
+  // Where the strip must stop: the sidebar's own inner edge, measured from the element rather than
+  // read off a custom property, so a folded rail, a narrow window or a different theme all agree.
+  // The cards run under nothing - not the nav, not the list panel that sits above them.
+  const [startInset, setStartInset] = useState<number | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
   const stats = useDayStats(vehicle.id);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const fold = (key: string) => () => setFolded((s) => ({ ...s, [key]: !s[key] }));
@@ -167,14 +172,38 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   const odometerText = odometerM === null ? dash : `${(odometerM / 1000).toFixed(1)} ${t.trips.km}`;
   const soon = t.nav.soon;
 
+  useEffect(() => {
+    const measure = () => {
+      const nav = document.querySelector<HTMLElement>('[data-app-nav]');
+      if (!nav) { setStartInset(null); return; }
+      const box = nav.getBoundingClientRect();
+      if (!box.width) { setStartInset(null); return; }
+      const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+      // Measured against the strip's own containing block, so the inset lands on the nav's edge
+      // whatever the map's own box turns out to be.
+      const host = (stripRef.current?.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+      const edge = host
+        ? (rtl ? host.right - box.left : box.right - host.left)
+        : (rtl ? window.innerWidth - box.left : box.right);
+      setStartInset(Math.round(edge + 12));
+    };
+    measure();
+    const nav = document.querySelector<HTMLElement>('[data-app-nav]');
+    const observer = nav ? new ResizeObserver(measure) : null;
+    if (nav && observer) observer.observe(nav);
+    window.addEventListener('resize', measure);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
+  }, []);
+
   return (
-    <div data-vehicle-card={vehicle.id} data-vehicle-strip
-      className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[calc(354px+var(--nav-extra))]'}`}>
+    <div ref={stripRef} data-vehicle-card={vehicle.id} data-vehicle-strip
+      style={startInset === null ? undefined : { insetInlineStart: startInset }}
+      className="absolute bottom-3 end-3 start-3 z-[1001] flex">
       {/* The reference's own strip: separate cards, 184 tall, 8 apart, each with its own hairline
           border, starting at the vehicle panel's edge. They shrink together instead of running past
           the page, so no card is ever cut and none is left as a thin empty column. */}
       <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden max-md:snap-x max-md:snap-mandatory">
-        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:basis-[280px] md:grow-0 md:shrink"
+        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:basis-[280px] md:grow md:shrink"
           actions={
             <>
               <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
@@ -201,7 +230,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line label={t.widgets.driver} value={dash} />
         </Column>
 
-        <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:basis-[395px] md:grow-0 md:shrink">
+        <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:basis-[395px] md:grow md:shrink">
           <Line label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
           <Line label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
           <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
@@ -213,7 +242,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line label={t.vehicle.power} value={powerText} />
         </Column>
 
-        <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} collapsed={isFolded('maintenance')} onToggle={fold('maintenance')} width="md:basis-[280px] md:grow-0 md:shrink">
+        <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} collapsed={isFolded('maintenance')} onToggle={fold('maintenance')} width="md:basis-[280px] md:grow md:shrink">
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
             <button type="button" disabled
@@ -225,7 +254,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>
 
         {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
-        <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} collapsed={isFolded('cameras')} onToggle={fold('cameras')} width="md:basis-[280px] md:grow-0 md:shrink">
+        <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} collapsed={isFolded('cameras')} onToggle={fold('cameras')} width="md:basis-[280px] md:grow md:shrink">
           <div className="flex h-full items-center justify-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
           </div>
