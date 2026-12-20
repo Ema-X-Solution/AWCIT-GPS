@@ -19,6 +19,9 @@ interface Props {
   onToggleMap: () => void;
   /** The one item on the group's kebab: start a new group. */
   onAddGroup?: () => void;
+  /** Vehicles switched off one by one; a group that is off shows all of its rows unchecked. */
+  hiddenVehicles: string[];
+  onToggleVehicle: (id: string) => void;
 }
 
 /**
@@ -26,7 +29,7 @@ interface Props {
  * and a quiet count, then the kebab at the far end. The kebab carries a single item, «اضف جديد»,
  * which opens the create-group dialog.
  */
-export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor, onMap, onToggleMap, onAddGroup }: Props) {
+export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor, onMap, onToggleMap, onAddGroup, hiddenVehicles, onToggleVehicle }: Props) {
   const t = useT();
   const items: MenuAction[] = onAddGroup
     ? [{ key: 'add-group', label: t.list.addNew, onSelect: onAddGroup }]
@@ -48,14 +51,15 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
         <button type="button" onClick={onToggle} aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-start">
           <span className="min-w-0 truncate text-[12px] font-medium text-group-head">{section.name ?? t.filter.noGroup}</span>
-          <span className="shrink-0 rounded-[4px] bg-badge text-[10px] font-normal leading-none text-badge-ink" style={{ padding: '3.5px 6.5px 4px', minWidth: 31 }}>{section.count}</span>
+          <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-badge px-1 text-[10px] font-normal leading-none text-badge-ink">{section.count}</span>
         </button>
         {items.length > 0 && <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={items} className="shrink-0" />}
       </div>
       {open && (
         <ul className="group-items py-1">
           {section.rows.map((v) => (
-            <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)} menu={menuFor(v)} />
+            <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)}
+              visible={onMap && !hiddenVehicles.includes(v.id)} onToggleVisible={() => onToggleVehicle(v.id)} menu={menuFor(v)} />
           ))}
         </ul>
       )}

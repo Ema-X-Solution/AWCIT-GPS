@@ -48,13 +48,18 @@ export function LiveMap() {
   const { groups } = useGroups(filter);
   // The group switches: a group turned off keeps its vehicles off the map, nothing else changes.
   const [offGroups, setOffGroups] = useState<string[]>([]);
+  // The per-vehicle switch: a vehicle unchecked in the list stays off the map. Everything starts
+  // visible, the way the reference opens.
+  const [hiddenVehicles, setHiddenVehicles] = useState<string[]>([]);
   const [groupDialog, setGroupDialog] = useState(false);
   // The search box narrows the list only; the filter panel decides which of the list and the map it touches.
   const [query, setQuery] = useState('');
   const listVehicles = useMemo(() => applyFilter(vehicles, { ...filter, q: query.trim() }, 'list'), [vehicles, filter, query]);
   const mapVehicles = useMemo(
-    () => applyFilter(vehicles, filter, 'map').filter((v) => !v.groupId || !offGroups.includes(v.groupId)),
-    [vehicles, filter, offGroups],
+    () => applyFilter(vehicles, filter, 'map')
+      .filter((v) => !v.groupId || !offGroups.includes(v.groupId))
+      .filter((v) => !hiddenVehicles.includes(v.id)),
+    [vehicles, filter, offGroups, hiddenVehicles],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The name bubble belongs to a real tap on the marker's arrow. Selecting from the list, the
@@ -226,6 +231,8 @@ export function LiveMap() {
               onEdit={(id) => setEditingId(id)}
               offGroups={offGroups}
               onToggleGroupMap={(id) => setOffGroups((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]))}
+              hiddenVehicles={hiddenVehicles}
+              onToggleVehicle={(id) => setHiddenVehicles((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]))}
               onAddGroup={() => setGroupDialog(true)} />
           </div>
         </aside>
