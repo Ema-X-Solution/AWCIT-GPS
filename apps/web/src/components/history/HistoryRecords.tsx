@@ -40,6 +40,8 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const t = useT();
   // No accordion: the reference lets two cards stand open at once, each keeping its own block.
   const [open, setOpen] = useState<number[]>([]);
+  // The start and the end cards carry the whole route's length, as the reference does, not their own 0.
+  const routeM = segments.reduce((sum, seg) => sum + seg.distanceM, 0);
 
   if (segments.length === 0) return null;
 
@@ -56,22 +58,25 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
             {/* The content is the reference's 58: a 22px header row and two 18px lines under it, no gap. */}
             {/* No inset: the reference lays the card's content across its whole inner width and lets the
                 timeline sit over the start edge, so the badge, the title and the rows line up with it. */}
-            <div>
+            <div className="pe-[31px]">
               <div className="flex h-[22px] items-center gap-2 text-start">
                 <span className="grid size-[22px] flex-none place-items-center rounded-full text-[12px] font-medium text-white" style={{ background: look.bg }}>{look.glyph}</span>
                 <span className="truncate text-[12px] font-medium leading-[18px] text-ink">{title}</span>
               </div>
 
-              <div className="h-[18px] text-[12px] leading-[18px] text-ink" dir="ltr">
+              <div className="h-[18px] text-end text-[12px] leading-[18px] text-ink" dir="ltr">
                 <span style={{ unicodeBidi: 'isolate' }}>{`${clock(s.startedAt)} ${date(s.startedAt)}`}</span>
               </div>
 
               {/* The address line: the reference shows the reverse-geocoded address with an eye that opens
-                  the point in Google Maps. We have no geocoder in production, so the address is a dash. */}
-              <div className="flex h-[18px] items-center gap-1 text-start text-[12px] leading-[18px] text-[#8491A3]">
-                <EyeIcon className="size-3 flex-none" />
-                <span className="truncate">{'—'}</span>
-              </div>
+                  the point in Google Maps. We have no geocoder in production, so the address is a dash. Only
+                  the start and the end cards carry it here; a span card carries one under each of its ends. */}
+              {(s.kind === 'start' || s.kind === 'end') && (
+                <div className="flex h-[18px] items-center gap-1 text-[12px] leading-[18px] text-[#8491A3]">
+                  <span className="truncate">{'—'}</span>
+                  <EyeIcon className="size-3 flex-none" />
+                </div>
+              )}
             </div>
 
             {/* The grey block is the reference's 98: 12 padding at the top, 4 at the foot, two 27px meta
@@ -79,27 +84,47 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                 it hides are 4 x 27 = 108, which is exactly how much the card grows. */}
             <div className="mt-2 w-[286px] rounded-[10px] bg-field px-3 pb-1 pt-3">
               <dl className="w-[262px] text-[12px]">
-                {[
-                  // The reference's stop card carries the two ends of the stop above the driver line, so a
-                  // parking record reads as a span with its own start and end without being opened.
-                  ...(s.kind === 'parking' ? [
-                    [t.history.parkingStart, `${clock(s.startedAt)} ${date(s.startedAt)}`],
-                    [t.history.parkingEnd, `${clock(s.endedAt)} ${date(s.endedAt)}`],
-                  ] : []),
-                  [t.history.driver, '—'],
-                  [t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`],
-                  ...(expanded ? [
-                    [t.history.moving, duration(s.movingSec, t)],
-                    [t.history.stopped, duration(s.stoppedSec, t)],
-                    [t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`],
-                    [t.widgets.engineHours, '—'],
-                  ] : []),
-                ].map(([label, value], i) => (
-                  <div key={i} className="flex h-[27px] items-center justify-between">
-                    <dt className="font-medium text-ink">{label}</dt>
-                    <dd className="text-ink">{value}</dd>
-                  </div>
-                ))}
+                {(() => {
+                  // The reference's card carries the span's two ends above the driver line, so a parking or a
+                  // driving record reads as a span without being opened: parking shows the stop's start and end
+                  // and the speed it stood at, driving shows the drive's start and end and its top speed, and
+                  // each end carries its own address line with the eye. The start and the end cards carry no
+                  // span, only the driver and the whole route's length.
+                  const stamp = (ms: number) => `${clock(ms)} ${date(ms)}`;
+                  type Item = { label?: string; value?: string; ltr?: boolean; addr?: boolean };
+                  const items: Item[] = [];
+                  if (s.kind === 'parking') {
+                    items.push({ label: t.history.parkingStart, value: stamp(s.startedAt), ltr: true }, { addr: true });
+                    items.push({ label: t.history.parkingEnd, value: stamp(s.endedAt), ltr: true }, { addr: true });
+                  }
+                  if (s.kind === 'driving') {
+                    items.push({ label: t.history.driveStart, value: stamp(s.startedAt), ltr: true }, { addr: true });
+                    items.push({ label: t.history.driveEnd, value: stamp(s.endedAt), ltr: true }, { addr: true });
+                  }
+                  items.push({ label: t.history.driver, value: '\u2014' });
+                  if (s.kind === 'parking') items.push({ label: t.history.speed, value: `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`, ltr: true });
+                  if (s.kind === 'driving') items.push({ label: t.history.maxSpeed, value: `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`, ltr: true });
+                  if (s.kind === 'start' || s.kind === 'end') {
+                    items.push({ label: t.history.distance, value: `${(routeM / 1000).toFixed(2)} ${t.history.kmUnit}` });
+                  }
+                  if (expanded) {
+                    items.push({ label: t.history.moving, value: duration(s.movingSec, t) });
+                    items.push({ label: t.history.stopped, value: duration(s.stoppedSec, t) });
+                    items.push({ label: t.history.distance, value: `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}` });
+                    items.push({ label: t.widgets.engineHours, value: '\u2014' });
+                  }
+                  return items.map((r, i) => r.addr ? (
+                    <div key={i} className="flex h-[18px] items-center gap-1 text-[12px] leading-[18px] text-[#8491A3]">
+                      <span className="truncate">{String.fromCharCode(8212)}</span>
+                      <EyeIcon className="size-3 flex-none" />
+                    </div>
+                  ) : (
+                    <div key={i} className={`flex h-[27px] items-center justify-between ${i < items.length - 1 ? 'border-b border-[#EEF1F4]' : ''}`}>
+                      <dt className="font-medium text-ink">{`${r.label}:`}</dt>
+                      <dd className="text-ink" dir={r.ltr ? 'ltr' : undefined} style={r.ltr ? { unicodeBidi: 'isolate' } : undefined}>{r.value}</dd>
+                    </div>
+                  ));
+                })()}
               </dl>
 
               {/* The reference's own v-dots row, 28 tall, its 16px glyph centred and 8 above the foot. */}

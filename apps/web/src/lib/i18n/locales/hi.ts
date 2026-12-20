@@ -213,6 +213,7 @@ export const hi: Strings = {
     cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}घं ${m}मि ${s}से` : `${m}मि ${s}से`),
     kinds: { start: 'यात्रा शुरू', driving: 'चल रहा है', parking: 'पार्किंग', end: 'यात्रा समाप्त' },
     parkingStart: 'Parking started', parkingEnd: 'Parking ended',
+    driveStart: 'ड्राइविंग शुरू', driveEnd: 'ड्राइविंग समाप्त', speed: 'गति',
     records: (n: number) => `${n} रिकॉर्ड`,
     distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
     second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,
