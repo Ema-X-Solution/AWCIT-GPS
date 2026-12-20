@@ -347,12 +347,17 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       <div ref={el} className="h-full w-full" data-history-map />
 
       {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
-      <div className="absolute end-[60px] top-3 z-[1001] hidden gap-2 md:flex" data-history-tools>
-        <div className="relative">
-          <RailButton label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
+      <div className="absolute end-[60px] top-3 z-[1001] hidden md:block" data-history-tools>
+        <div className="flex flex-col overflow-hidden rounded-[10px] bg-shell shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line">
+          <RailButton flat label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
             <RulerIcon />
           </RailButton>
-          {rulerMenu && (
+          <span className="mx-[6px] h-px flex-none bg-field-line" />
+          <RailButton flat label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
+            <TargetIcon />
+          </RailButton>
+        </div>
+        {rulerMenu && (
             <div className="absolute end-[44px] top-0 w-[300px] rounded-xl bg-shell p-3 shadow-[0_6px_24px_rgba(10,21,48,.22)] ring-1 ring-field-line" data-history-ruler-menu>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-ink">{t.history.map.ruler}</span>
@@ -370,11 +375,7 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
               <button type="button" onClick={clearRuler}
                 className="mt-2 w-full rounded-lg py-2 text-sm text-ink ring-1 ring-field-line hover:bg-shell-2">{t.history.map.rulerClear}</button>
             </div>
-          )}
-        </div>
-        <RailButton label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
-          <TargetIcon />
-        </RailButton>
+        )}
       </div>
 
       {/* The reference's own rail: 36x36 squares, 8px apart, the active one in the brand's cyan. */}
@@ -408,13 +409,14 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
   );
 }
 
-function RailButton({ label, active, disabled, onClick, children }: {
-  label: string; active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode;
+function RailButton({ label, active, disabled, onClick, children, flat }: {
+  label: string; active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; flat?: boolean;
 }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} title={label} aria-label={label} aria-pressed={active}
-      className={`grid size-9 place-items-center rounded-[10px] shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line transition ${
-        active ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'
+      className={`grid size-9 place-items-center transition ${
+        flat ? '' : 'rounded-[10px] shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line'
+      } ${active ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'
       } ${disabled ? 'cursor-not-allowed opacity-40' : 'hover:text-ink'}`}>
       {children}
     </button>
