@@ -118,7 +118,7 @@ export function HistoryPanel(props: Props) {
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
         <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
-          style={{ height: 34 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-field-line'}`}>
+          style={{ height: 32 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-field-line'}`}>
           <option value="">{t.history.devicePlaceholder}</option>
           {props.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
@@ -128,7 +128,7 @@ export function HistoryPanel(props: Props) {
         <label className="mt-1 text-[12px] font-medium text-ink">{t.history.date}</label>
         <div ref={box}>
           <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
-            className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
+            className="flex h-[30px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
             <span dir="ltr" className="flex items-center gap-1 truncate">
               <span>{`${timeText(from)} ${dateText(from)}`}</span>
               <span>–</span>
@@ -174,7 +174,7 @@ export function HistoryPanel(props: Props) {
           {props.data && props.data.segments.length > 0 && (
             <button type="button" onClick={() => setConfirm(true)} data-history-delete title={t.history.dock.delete}
               aria-label={t.history.dock.delete}
-              className="grid h-[34px] w-[52px] place-items-center rounded-lg text-[#DC3545] hover:bg-shell-2">
+              className="grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] hover:bg-shell-2">
               <TrashIcon className="size-3.5" />
             </button>
           )}
@@ -182,7 +182,7 @@ export function HistoryPanel(props: Props) {
           <div className="relative">
             <button type="button" onClick={() => setExportOpen((o) => !o)} disabled={!props.data} data-history-export
               title={t.history.export} aria-label={t.history.export}
-              className={`grid h-[34px] w-[52px] place-items-center rounded-lg text-[#0AA5CA] ${props.data ? 'hover:bg-shell-2' : 'cursor-not-allowed opacity-60'}`}>
+              className={`grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] ${props.data ? 'hover:bg-shell-2' : 'cursor-not-allowed opacity-60'}`}>
               <DownloadIcon className="size-3.5" />
             </button>
             {exportOpen && props.data && (
