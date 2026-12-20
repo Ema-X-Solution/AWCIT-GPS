@@ -7,6 +7,7 @@ import type { HistoryDay, PresetKey } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 import { HistoryDatePicker } from './HistoryDatePicker';
+import { downloadText, historyCsv, historyGpx, historyKml } from '@/lib/history-export';
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
 export const STOP_OPTIONS = [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600, 7200, 18000];
@@ -57,6 +58,8 @@ export function HistoryPanel(props: Props) {
   const [dateOpen, setDateOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  /** The export menu beside the download button, as the reference opens it. */
+  const [exportOpen, setExportOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const rangeBtn = useRef<HTMLButtonElement>(null);
 
@@ -175,10 +178,31 @@ export function HistoryPanel(props: Props) {
               <TrashIcon className="size-3.5" />
             </button>
           )}
-          <button type="button" disabled title={t.history.export} aria-label={t.history.export}
-            className="grid h-[34px] w-[52px] cursor-not-allowed place-items-center rounded-lg text-[#0AA5CA] opacity-60">
-            <DownloadIcon className="size-3.5" />
-          </button>
+          {/* The reference's download button opens its own menu of file formats beside the panel. */}
+          <div className="relative">
+            <button type="button" onClick={() => setExportOpen((o) => !o)} disabled={!props.data} data-history-export
+              title={t.history.export} aria-label={t.history.export}
+              className={`grid h-[34px] w-[52px] place-items-center rounded-lg text-[#0AA5CA] ${props.data ? 'hover:bg-shell-2' : 'cursor-not-allowed opacity-60'}`}>
+              <DownloadIcon className="size-3.5" />
+            </button>
+            {exportOpen && props.data && (
+              <div data-history-export-menu
+                className="absolute bottom-10 start-0 z-[1200] w-[136px] overflow-hidden rounded-lg border border-field-line bg-shell py-1 shadow-lg">
+                {([['csv', 'CSV'], ['kml', 'KML'], ['gpx', 'GPX']] as const).map(([kind, label]) => (
+                  <button key={kind} type="button" data-history-export-kind={kind}
+                    onClick={() => {
+                      const day = props.data!;
+                      const name = `${day.vehicleName}-${dateText(new Date(day.route[0]?.ts ?? Date.now()))}`;
+                      if (kind === 'csv') downloadText(`${name}.csv`, 'text/csv;charset=utf-8', historyCsv(day, ['وقت', 'خط العرض', 'خط الطول', 'الارتفاع', 'السرعة', 'إحداثيات صالحة']));
+                      else if (kind === 'kml') downloadText(`${name}.kml`, 'application/vnd.google-earth.kml+xml', historyKml(day, day.vehicleName));
+                      else downloadText(`${name}.gpx`, 'application/gpx+xml', historyGpx(day, day.vehicleName));
+                      setExportOpen(false);
+                    }}
+                    className="block w-full px-3 py-1.5 text-start text-[12px] text-ink hover:bg-shell-2">{label}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <button type="button" onClick={props.onShow} data-history-show
             className="h-[34px] w-[186px] rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
             disabled={props.loading}>

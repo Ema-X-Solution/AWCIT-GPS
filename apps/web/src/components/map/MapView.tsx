@@ -73,6 +73,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   const plain = useRef<L.LayerGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
+  /** What the trail polyline is currently showing, so new readings are appended rather than redrawn. */
+  const trailDrawn = useRef<[number, number][]>([]);
   /** The vehicles as they are right now, for the cluster list that opens on hover. */
   const vehiclesRef = useRef<Vehicle[]>(vehicles);
   vehiclesRef.current = vehicles;
@@ -342,7 +344,35 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     if (!m) return;
     if (!trailLine.current) trailLine.current = L.polyline([], { color: trailColor, weight: 4, opacity: 0.85, interactive: false }).addTo(m);
     trailLine.current.setStyle({ color: trailColor });
-    trailLine.current.setLatLngs(tools.trail ? trail : []);
+    const pts = (tools.trail ? trail : []).map((p) => [p[0], p[1]] as [number, number]);
+    // The trail is laid down a segment at a time, the way the reference does it: the new stretch is
+    // appended frame by frame instead of the whole tail appearing at once, so the line runs out
+    // ahead of the vehicle and the arrow follows it.
+    const drawn = trailDrawn.current;
+    const tail = drawn[drawn.length - 1];
+    const at = tail ? pts.findIndex((p) => p[0] === tail[0] && p[1] === tail[1]) : -1;
+    if (!tail || at < 0) {
+      trailDrawn.current = pts;
+      trailLine.current.setLatLngs(pts);
+      return;
+    }
+    const fresh = pts.slice(at + 1);
+    if (fresh.length === 0) {
+      trailDrawn.current = pts;
+      trailLine.current.setLatLngs(pts);
+      return;
+    }
+    let i = 0;
+    let frame = 0;
+    const step = () => {
+      if (i >= fresh.length) return;
+      drawn.push(fresh[i]);
+      i += 1;
+      trailLine.current?.setLatLngs(drawn);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [trail, trailColor, tools.trail]);
 
   // The vehicles themselves: both marker groups go on and off the map with the switch, and whichever

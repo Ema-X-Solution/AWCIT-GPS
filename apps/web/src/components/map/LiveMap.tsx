@@ -143,7 +143,10 @@ export function LiveMap() {
     setSelectedId((prev) => (prev === id ? null : id));
     setBubbleId(from === 'marker' && !closing ? id : null);
     setStripOpen(true); // a new selection brings the cards back if they were folded away
-    setFollowId((f) => (f && f !== id ? null : f)); // picking another vehicle lets go of the followed one
+    // Picking a vehicle is the same act as following it, as the reference does: one click on the car
+    // in the list or on the map starts the tracking, and the right-click menu's follow is no longer
+    // the only way in. Choosing a vehicle that is already open lets go of it.
+    setFollowId(closing ? null : id);
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
   const editing = editingId ? vehicles.find((v) => v.id === editingId) ?? null : null;

@@ -22,7 +22,10 @@ export function vehicleIcon(status: VehicleStatus, heading: number, selected: bo
   return L.divIcon({
     className: raised ? 'vehicle-marker has-bubble' : 'vehicle-marker',
     iconSize: [25, 33],
-    iconAnchor: [12, 33],
+    // The arrow fills the bottom 24px of the 33px box, so its centre sits at y=21: anchoring the
+    // marker there puts the arrow's middle on the vehicle's own position. Anchoring the box's foot
+    // instead drew the arrow 12px above the car, which is the offset the client saw.
+    iconAnchor: [12, 21],
     html: `<div style="position:relative;width:25px;height:33px;">
       <svg width="24" height="24" viewBox="0 0 24 24" style="position:absolute;left:0;bottom:0;transform:rotate(${heading}deg);filter:drop-shadow(0 1px 3px rgba(0,0,0,0.45))">
         <path d="M12 1.5 21.5 22 12 17.6 2.5 22z" fill="${color}" stroke="${selected ? '#ffffff' : 'rgba(10,21,48,0.55)'}" stroke-width="1.4" stroke-linejoin="round"/>
