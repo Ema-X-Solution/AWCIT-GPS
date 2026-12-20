@@ -5,7 +5,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
-import { CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '../ui/icons';
+import { CameraIcon, CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null }
@@ -59,8 +59,10 @@ function Line({ label, value, action }: { label: string; value: React.ReactNode;
  * One column of the strip: a fixed header (icon, title, fold chevron) and a body that
  * scrolls on its own. Folding a column leaves its icon and chevron on the edge.
  */
-function Column({ icon, title, collapsed, onToggle, children, width }: {
+function Column({ icon, title, collapsed, onToggle, children, width, actions }: {
   icon: React.ReactNode; title: string; collapsed: boolean; onToggle: () => void; children: React.ReactNode;
+  /** Buttons the card carries beside its title, in the reference's own header. */
+  actions?: React.ReactNode;
   /** The platform's width for this card, on a screen wide enough to hold it. */
   width?: string;
 }) {
@@ -76,10 +78,11 @@ function Column({ icon, title, collapsed, onToggle, children, width }: {
     );
   }
   return (
-    <section className={`flex min-w-0 flex-1 flex-col border-s border-line first:border-s-0 max-md:w-full max-md:flex-none max-md:snap-start ${width ? `${width} md:flex-none` : ''}`}>
-      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
+    <section className={`flex h-[184px] min-w-0 flex-col rounded-[12px] border border-[#DDE3E8] bg-shell max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#EEF1F4] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-ink md:text-[13px]">{title}</h3>
+        {actions}
         <button type="button" onClick={onToggle} title={title} aria-label={title} aria-expanded
           className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink">
           <ChevronIcon className="size-3.5 -rotate-90" />
@@ -166,61 +169,67 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
 
   return (
     <div data-vehicle-card={vehicle.id} data-vehicle-strip
-      className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
-      {/* One surface: the columns and the rail share it, hairlines only. */}
-      <div className="flex h-[200px] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
-        <div className="flex min-w-0 flex-1 max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:overflow-y-hidden">
-          <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:w-[280px]">
-            <Line label={t.widgets.state} value={t.status[vehicle.status]} />
-            <Line label={t.vehicle.address} value={vehicle.address ?? dash}
-              action={
-                <button type="button" onClick={onLocate} title={t.widgets.showOnMap} aria-label={t.widgets.showOnMap}
-                  className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-brand">
-                  <EyeIcon className="size-3.5" />
-                </button>
-              } />
-            <Line label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
-            <Line label={t.widgets.stopDuration} value={stopText} />
-            <Line label={t.widgets.driver} value={dash} />
-          </Column>
-
-          <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:w-[381px]">
-            <Line label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
-            <Line label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
-            <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
-            <Line label={t.widgets.engineHours} value={dash} />
-            <Line label={t.widgets.weight} value={dash} />
-            <Line label={t.widgets.odometer} value={odometerText} />
-            <Line label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
-            <Line label={t.vehicle.battery} value={batteryText} />
-            <Line label={t.vehicle.power} value={powerText} />
-          </Column>
-
-          <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} collapsed={isFolded('maintenance')} onToggle={fold('maintenance')}>
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
-              <button type="button" disabled
-                className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-dim">
-                <span className="text-sm leading-none">+</span>{t.widgets.addService}
-                <span className="rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold">{soon}</span>
+      className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[calc(354px+var(--nav-extra))]'}`}>
+      {/* The reference's own strip: separate cards, 184 tall, 8 apart, each with its own hairline
+          border, starting at the vehicle panel's edge. They shrink together instead of running past
+          the page, so no card is ever cut and none is left as a thin empty column. */}
+      <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden max-md:snap-x max-md:snap-mandatory">
+        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:basis-[280px] md:grow-0 md:shrink"
+          actions={
+            <>
+              <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
+                aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
+                className={`grid size-6 shrink-0 place-items-center rounded-md transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
+                <PinIcon className="size-3.5" />
               </button>
-            </div>
-          </Column>
+              <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
+                className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+                <ChevronIcon className="size-3.5 rotate-90" />
+              </button>
+            </>
+          }>
+          <Line label={t.widgets.state} value={t.status[vehicle.status]} />
+          <Line label={t.vehicle.address} value={vehicle.address ?? dash}
+            action={
+              <button type="button" onClick={onLocate} title={t.widgets.showOnMap} aria-label={t.widgets.showOnMap}
+                className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-brand">
+                <EyeIcon className="size-3.5" />
+              </button>
+            } />
+          <Line label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
+          <Line label={t.widgets.stopDuration} value={stopText} />
+          <Line label={t.widgets.driver} value={dash} />
+        </Column>
 
-        </div>
+        <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:basis-[395px] md:grow-0 md:shrink">
+          <Line label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
+          <Line label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
+          <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
+          <Line label={t.widgets.engineHours} value={dash} />
+          <Line label={t.widgets.weight} value={dash} />
+          <Line label={t.widgets.odometer} value={odometerText} />
+          <Line label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
+          <Line label={t.vehicle.battery} value={batteryText} />
+          <Line label={t.vehicle.power} value={powerText} />
+        </Column>
 
-        {/* The strip's own controls on its inline-end edge: fold it away, or pin it to the page width. */}
-        <div className="hidden w-9 flex-none flex-col items-center gap-1 border-s border-line py-1.5 md:flex">
-          <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
-            className="grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 hover:text-ink">
-            <ChevronIcon className="size-4 rotate-90" />
-          </button>
-          <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
-            aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
-            className={`grid size-7 place-items-center rounded-lg transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
-            <PinIcon className="size-4" />
-          </button>
-        </div>
+        <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} collapsed={isFolded('maintenance')} onToggle={fold('maintenance')} width="md:basis-[280px] md:grow-0 md:shrink">
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
+            <button type="button" disabled
+              className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-dim">
+              <span className="text-sm leading-none">+</span>{t.widgets.addService}
+              <span className="rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold">{soon}</span>
+            </button>
+          </div>
+        </Column>
+
+        {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
+        <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} collapsed={isFolded('cameras')} onToggle={fold('cameras')} width="md:basis-[280px] md:grow-0 md:shrink">
+          <div className="flex h-full items-center justify-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
+          </div>
+        </Column>
       </div>
 
         {/* Phones: the strip's buttons float above it, so they never take width from a card. */}
