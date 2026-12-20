@@ -348,11 +348,11 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
 
       {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
       <div className="absolute end-[60px] top-3 z-[1001] hidden md:block" data-history-tools>
-        <div className="flex flex-col overflow-hidden rounded-[10px] bg-shell shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line">
+        <div className="flex overflow-hidden rounded-[10px] bg-shell shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line">
           <RailButton flat label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
             <RulerIcon />
           </RailButton>
-          <span className="mx-[6px] h-px flex-none bg-field-line" />
+          <span className="my-[6px] w-px flex-none bg-field-line" />
           <RailButton flat label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
             <TargetIcon />
           </RailButton>
