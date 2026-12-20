@@ -200,7 +200,7 @@ export const ar = {
       today: 'اليوم', yesterday: 'أمس', twoDays: 'قبل 2 أيام', threeDays: 'قبل 3 أيام',
       thisWeek: 'هذا الاسبوع', lastWeek: 'الأسبوع الماضي', thisMonth: 'هذا الشهر', lastMonth: 'الشهر الماضي',
     },
-    advanced: 'المتقدمة', stop: 'توقف', showInvalid: 'إظهار الإحداثيات غير الصالحة',
+    advanced: 'المتقدمة', stop: 'توقف', showInvalid: 'إظهار الأحداث غير الصالحة',
     export: 'تصدير', show: 'عرض السجل', from: 'من', to: 'إلى', cancel: 'الغاء', apply: 'حدد التاريخ',
     clear: 'مسح', collapse: 'طيّ البانل', open: 'فتح البانل',
     noDevice: 'اختار جهاز لعرض سجله.',

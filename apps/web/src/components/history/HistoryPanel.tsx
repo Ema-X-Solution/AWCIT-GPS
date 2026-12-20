@@ -127,9 +127,9 @@ export function HistoryPanel(props: Props) {
           <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
             className="flex h-[36px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
             <span dir="ltr" className="flex items-center gap-1 truncate">
-              <span>{`${dateText(from)} ${timeText(from)}`}</span>
+              <span>{`${timeText(from)} ${dateText(from)}`}</span>
               <span>–</span>
-              <span>{`${dateText(to)} ${timeText(to)}`}</span>
+              <span>{`${timeText(to)} ${dateText(to)}`}</span>
             </span>
             <span aria-hidden className="text-[12px] leading-none">×</span>
           </button>

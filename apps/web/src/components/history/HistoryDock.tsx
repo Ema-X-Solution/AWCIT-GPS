@@ -208,8 +208,8 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
       )}
 
       {openBody && table && (
-        <div className="min-h-0 flex-1 overflow-auto p-2" data-history-table>
-          <table className="w-full text-[11.5px]">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-history-table>
+          <table className="w-full table-fixed text-[11.5px]">
             <thead className="text-ink-dim">
               <tr>
                 <th className="p-1 text-start">{t.history.dock.time}</th>
