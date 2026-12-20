@@ -40,8 +40,9 @@ export function HistoryPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [cursor, setCursor] = useState(0);
   const [panelMax, setPanelMax] = useState<number | null>(null);
-  // Whether the panel is folded to its 35px square: the dock takes the whole width when it is.
-  const [collapsed, setCollapsed] = useState(false);
+  // Whether the strip under the map is put away. The vehicle panel above it stays open: the two are
+  // separate, and folding the strip leaves one small button in the bottom-left corner to bring it back.
+  const [stripAway, setStripAway] = useState(false);
   /** The player is walking the day: the map follows it, as the reference does. */
   const [playing, setPlaying] = useState(false);
   const request = useRef(0);
@@ -120,11 +121,25 @@ export function HistoryPage() {
         selected={selected}
         onSelect={setSelected}
         maxHeight={panelMax}
-        collapsed={collapsed}
-        onCollapsed={setCollapsed}
+        collapsed={false}
+        onCollapsed={setStripAway}
       />
-      {data && data.segments.length > 0 && (
-        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={collapsed} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} />
+      {!stripAway && data && data.segments.length > 0 && (
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={false} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} />
+      )}
+      {/* The strip is put away: one button in the bottom-left corner, clear of the map's compass and its
+          credit line, brings it back. Its glyph is the strip itself, not the screen's clock. */}
+      {stripAway && data && data.segments.length > 0 && (
+        <button type="button" onClick={() => setStripAway(false)} title={t.history.open} aria-label={t.history.open}
+          data-history-strip-away
+          className="absolute end-3 bottom-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)]">
+          {/* The reference's own folded control: a 35x35 white square, 12px off the corner, carrying the
+              chart glyph - the strip it brings back. */}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="size-[19px]">
+            <path d="M4 4v15.5h16" />
+            <path d="M7.5 15.5 11.5 11l3 3 4.5-6" />
+          </svg>
+        </button>
       )}
     </div>
   );
