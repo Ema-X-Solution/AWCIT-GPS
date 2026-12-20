@@ -462,19 +462,24 @@ function popupHtml(s: HistorySegment, t: ReturnType<typeof useT>): string {
   const when = s.startedAt === s.endedAt
     ? `${clock(s.startedAt)} ${date(s.startedAt)}`
     : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`;
+  // The card wears the vehicle popup's own classes, so the two popups are one style by construction:
+  // the same 12px rows in two columns, the same 44px head, the same body rule and the same frame.
+  // Only the content differs - a record's rows here, a vehicle's there.
   const row = (label: string, value: string, ltr = false) =>
-    `<div style="display:flex;justify-content:space-between;gap:12px;height:18px;line-height:18px"><span style="color:#6b7485">${label}</span><span${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${value}</span></div>`;
-  return `<div style="width:322px;font:12px/1.5 system-ui;direction:${document.documentElement.dir};color:#30313d">
-    <div style="font-weight:500;margin-bottom:4px">${s.index} · ${t.history.kinds[s.kind]}</div>
-    ${row(t.popup.address, '—')}
-    ${row(t.history.dock.lat, s.start.lat.toFixed(6), true)}
-    ${row(t.history.dock.lon, s.start.lon.toFixed(6), true)}
-    ${row(t.popup.time, when, true)}
-    ${row(t.popup.driver, '—')}
-    ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`)}
-    ${row(t.history.moving, moving)}
-    ${row(t.history.stopped, stopped)}
-    ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`)}
-    ${row(t.widgets.engineHours, '—')}
+    `<div class="map-popup__row"><dt>${label}</dt><dd${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${value}</dd></div>`;
+  return `<div class="map-popup map-popup--record" data-history-segment="${s.index}">
+    <div class="map-popup__head"><div class="map-popup__name">${s.index} · ${t.history.kinds[s.kind]}</div></div>
+    <div class="map-popup__body"><div class="map-popup__rows">
+      ${row(t.popup.address, '—')}
+      ${row(t.history.dock.lat, s.start.lat.toFixed(6), true)}
+      ${row(t.history.dock.lon, s.start.lon.toFixed(6), true)}
+      ${row(t.popup.time, when, true)}
+      ${row(t.popup.driver, '—')}
+      ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`)}
+      ${row(t.history.moving, moving)}
+      ${row(t.history.stopped, stopped)}
+      ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`)}
+      ${row(t.widgets.engineHours, '—')}
+    </div></div>
   </div>`;
 }
