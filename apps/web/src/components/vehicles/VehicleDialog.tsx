@@ -217,7 +217,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           {tab === 'trail' && (
             <div className="grid grid-cols-2 gap-2.5">
               {color('trailColor', t.dialog.trailColor)}
-              {text('trailLength', t.dialog.trailLength, { type: 'number' })}
+              {text('trailDistanceKm', t.dialog.trailDistance, { type: 'number' })}
             </div>
           )}
 
