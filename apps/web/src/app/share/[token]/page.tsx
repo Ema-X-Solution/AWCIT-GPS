@@ -1,10 +1,14 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import MapView from '@/components/map/MapView';
+import dynamic from 'next/dynamic';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Landmark, Road, Vehicle } from '@/lib/types';
+
+// Leaflet touches `window` at module scope, so the map loads in the browser only - the same way
+// every other screen mounts it. Imported statically it broke server rendering of this page.
+const MapView = dynamic(() => import('@/components/map/MapView'), { ssr: false });
 
 interface PublicShare {
   available: boolean;
