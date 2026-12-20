@@ -91,7 +91,16 @@ export const hi: Strings = {
     pin: 'कार्ड पट्टी को पूरी चौड़ाई पर स्थिर करें', unpin: 'कार्ड पट्टी स्थिरता हटाएँ', collapse: 'कार्ड पट्टी समेटें', show: 'कार्ड पट्टी दिखाएँ',
     duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
   },
-   navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
+   /* The vehicle popup's own words. */
+  popup: {
+    address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
+    weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
+    course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',
+    running: 'चालू', stopped: 'बंद', close: 'बंद करें', details: 'विवरण',
+    expand: 'और दिखाएँ', collapse: 'कम दिखाएँ', showOnMap: 'मैप पर दिखाएँ', countUnit: 'km', metre: 'मी',
+    duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
+  },
+  navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: {
     addNew: 'नया जोड़ें', title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', searchShort: 'खोज', groupsItem: 'समूह', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
   groups: {
@@ -179,6 +188,35 @@ export const hi: Strings = {
     historicalFixOnly: 'इतिहास में वैध फिक्स है, पर वह रीप्ले से आया है - डिवाइस ने स्वयं रिपोर्ट नहीं किया',
     unprovenFixOnly: 'इतिहास में वैध फिक्स है, पर वह उस समय से पहले का है जब हम स्थान का स्रोत दर्ज करते थे, इसलिए यह ज्ञात नहीं कि वह लाइव कनेक्शन से आया - डिवाइस ने स्वयं रिपोर्ट नहीं किया',
     notYet: 'अभी नहीं', done: 'पूर्ण', back: 'वापस', cancel: 'रद्द करें', next: 'आगे', required: 'पहले एक मॉडल चुनें',
+  },
+  history: {
+    map: { ruler: 'मापनी', rulerOn: 'चालू', rulerOff: 'बंद', rulerClear: 'साफ़ करें', centre: 'वाहन पर केंद्रित करें', route: 'मार्ग', arrows: 'तीर', stops: 'ठहराव', events: 'इवेंट', expand: 'पूरी स्क्रीन', noEvents: 'इस मार्ग पर कोई इवेंट नहीं' },
+    title: 'इतिहास', device: 'डिवाइस', devicePlaceholder: 'डिवाइस चुनें...', date: 'तारीख',
+    presets: {
+      today: 'आज', yesterday: 'कल', twoDays: '2 दिन पहले', threeDays: '3 दिन पहले',
+      thisWeek: 'इस हफ़्ते', lastWeek: 'पिछले हफ़्ते', thisMonth: 'इस महीने', lastMonth: 'पिछले महीने',
+    },
+    advanced: 'उन्नत', stop: 'रुकना', showInvalid: 'अमान्य निर्देशांक दिखाएँ',
+    export: 'निर्यात', show: 'इतिहास दिखाएँ', from: 'से', to: 'तक', cancel: 'रद्द करें', apply: 'तारीख तय करें',
+    clear: 'साफ़ करें', collapse: 'पैनल समेटें', open: 'पैनल खोलें',
+    noDevice: 'इतिहास देखने के लिए डिवाइस चुनें।',
+    backwards: 'शुरुआत समाप्ति के बाद है। पहले तारीख या समय ठीक करें।',
+    empty: 'कोई डेटा नहीं मिला।', loading: 'लोड हो रहा है...',
+    dock: {
+      ofTotal: (n: number) => `${n} में`,
+      altitude: 'ऊँचाई', data: 'डेटा लॉग', chart: 'चार्ट', page: 'पृष्ठ पर जाएँ', rows: 'प्रति पृष्ठ पंक्तियाँ',
+      delete: 'हटाएँ', deleteTitle: 'दृश्य साफ़ करें', deleteBody: 'यह केवल स्क्रीन से रिकॉर्ड हटाता है। संग्रहीत कुछ भी नहीं मिटता, और इतिहास दिखाएँ से वापस आ जाता है।',
+      deleteOk: 'दृश्य साफ़ करें', deleteCancel: 'रद्द करें',
+      engine: 'इंजन कार्य', zoomIn: 'ज़ूम इन', zoomOut: 'ज़ूम आउट',
+      time: 'समय', lat: 'अक्षांश', lon: 'देशांतर', valid: 'मान्य फ़िक्स', yes: 'हाँ', no: 'नहीं', noData: 'इस टैब के लिए कोई डेटा नहीं',
+    },
+    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}घं ${m}मि ${s}से` : `${m}मि ${s}से`),
+    kinds: { start: 'यात्रा शुरू', driving: 'चल रहा है', parking: 'पार्किंग', end: 'यात्रा समाप्त' },
+    records: (n: number) => `${n} रिकॉर्ड`,
+    distance: 'दूरी', maxSpeed: 'अधिकतम गति', moving: 'चलने का समय', stopped: 'रुकने का समय',
+    second: (n: number) => `${n} सेकंड`, minute: (n: number) => `${n} मिनट`, hour: (n: number) => `${n} घंटे`,
+    driver: 'चालक', kmUnit: 'किमी', kphUnit: 'kph', expand: 'विवरण दिखाएँ',
+    notYet: 'डिवाइस और तारीख चुनें, फिर इतिहास दिखाएँ दबाएँ।',
   },
   trips: {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',

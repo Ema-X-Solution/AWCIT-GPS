@@ -8,6 +8,7 @@ import { DevicesModule } from './devices/devices.module';
 import { GeofencesModule } from './geofences/geofences.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
+import { HistoryModule } from './history/history.module';
 import { MapLayersModule } from './maplayers/maplayers.module';
 import { MapModule } from './map/map.module';
 import { PositionsModule } from './positions/positions.module';
@@ -19,7 +20,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule],
   controllers: [HealthController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
 })

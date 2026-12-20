@@ -1,0 +1,131 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { fetchHistory, HistoryDay } from '@/lib/history';
+import { useT } from '@/lib/i18n';
+import type { Vehicle } from '@/lib/types';
+import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
+import { HistoryDock } from './HistoryDock';
+
+// Leaflet touches `window`, so it only loads in the browser.
+const HistoryMap = dynamic(() => import('./HistoryMap'), { ssr: false });
+
+const today = () => {
+  const now = new Date();
+  return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0), to: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59) };
+};
+
+/**
+ * The history screen: the panel over the map.
+ *
+ * The panel reloads by itself when the device, the range, the stop threshold or the switch changes,
+ * and the button reloads on demand, so an operator can pick a range and see it without hunting for
+ * the button. A range that runs backwards is refused here, before any request, with a sentence that
+ * says what is wrong - the platform's own screen commits it silently.
+ */
+export function HistoryPage() {
+  const t = useT();
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicleId, setVehicleId] = useState('');
+  const [range, setRange] = useState(today);
+  const [stopSec, setStopSec] = useState(DEFAULT_STOP_SEC);
+  const [includeInvalid, setIncludeInvalid] = useState(true);
+  const [data, setData] = useState<HistoryDay | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [noDevice, setNoDevice] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [panelMax, setPanelMax] = useState<number | null>(null);
+  // Whether the panel is folded to its 35px square: the dock takes the whole width when it is.
+  const [collapsed, setCollapsed] = useState(false);
+  /** The player is walking the day: the map follows it, as the reference does. */
+  const [playing, setPlaying] = useState(false);
+  const request = useRef(0);
+
+  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
+
+  const backwards = range.to < range.from;
+
+  useEffect(() => { setSelected(null); }, [vehicleId, range.from, range.to, stopSec, includeInvalid]);
+
+  // The panel stops above the dock, measured from the page rather than guessed: the dock is only there
+  // once a day is loaded, and its height changes with the table.
+  useEffect(() => {
+    const measure = () => {
+      // The dock starts beside the panel column, not under it: only when the two overlap across the
+      // page does the dock's top edge cap the panel. Measured, because the dock is only there once a
+      // day is loaded and its height changes with the table.
+      const dock = document.querySelector('[data-history-dock]') as HTMLElement | null;
+      const panel = document.querySelector('[data-history-panel]') as HTMLElement | null;
+      let floor = window.innerHeight - 12;
+      if (dock) {
+        const dr = dock.getBoundingClientRect();
+        const pr = panel?.getBoundingClientRect();
+        const overlaps = pr ? Math.min(pr.right, dr.right) - Math.max(pr.left, dr.left) > 0 : true;
+        if (overlaps) floor = dr.top - 8;
+      }
+      // Beside the dock the panel runs the page's full height, as the reference's does: 12 top, 12 foot.
+      setPanelMax(Math.max(240, Math.round(floor - 12)));
+    };
+    measure();
+    const dock = document.querySelector('[data-history-dock]');
+    const observer = new ResizeObserver(measure);
+    if (dock) observer.observe(dock);
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [data]);
+
+  useEffect(() => {
+    if (!vehicleId) return;
+    if (backwards) { setError(t.history.backwards); return; }
+    setError(null);
+    const id = ++request.current;
+    setLoading(true);
+    fetchHistory(vehicleId, range.from, range.to, stopSec, includeInvalid)
+      .then((day) => { if (request.current === id) setData(day); })
+      .catch(() => { if (request.current === id) { setData(null); setError(t.history.backwards); } })
+      .finally(() => { if (request.current === id) setLoading(false); });
+  }, [vehicleId, range.from, range.to, stopSec, includeInvalid, reloadToken, backwards, t]);
+
+  const show = useCallback(() => {
+    if (!vehicleId) { setNoDevice(true); return; }
+    setNoDevice(false);
+    setReloadToken((n) => n + 1);
+  }, [vehicleId]);
+
+  return (
+    <div className="relative h-full overflow-hidden">
+      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
+      <HistoryPanel
+        vehicles={vehicles}
+        vehicleId={vehicleId}
+        onVehicle={(id) => { setVehicleId(id); setNoDevice(false); if (!id) setData(null); }}
+        from={range.from}
+        to={range.to}
+        onRange={(from, to) => setRange({ from, to })}
+        stopSec={stopSec}
+        onStop={setStopSec}
+        includeInvalid={includeInvalid}
+        onInvalid={setIncludeInvalid}
+        onShow={show}
+        onClear={() => { setData(null); setSelected(null); }}
+        loading={loading}
+        error={error}
+        noDevice={noDevice}
+        data={data}
+        selected={selected}
+        onSelect={setSelected}
+        maxHeight={panelMax}
+        collapsed={collapsed}
+        onCollapsed={setCollapsed}
+      />
+      {data && data.segments.length > 0 && (
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={collapsed} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} />
+      )}
+    </div>
+  );
+}
