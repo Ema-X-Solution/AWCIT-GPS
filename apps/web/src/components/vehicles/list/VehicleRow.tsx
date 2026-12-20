@@ -11,6 +11,9 @@ interface Props {
   vehicle: Vehicle;
   selected: boolean;
   onSelect: () => void;
+  /** Drawn on the map: the checkbox in the row, checked for every visible vehicle by default. */
+  visible: boolean;
+  onToggleVisible: () => void;
   menu: MenuAction[];
 }
 
@@ -31,7 +34,7 @@ export function link(status: VehicleStatus, online: boolean, speedKmh: number | 
  * right the checkbox, the name with its time under it, the speed, the connection light and the
  * kebab, which only shows on hover or on the selected row.
  */
-export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
+export function VehicleRow({ vehicle: v, selected, onSelect, visible, onToggleVisible, menu }: Props) {
   const t = useT();
   // The speed pops only when the number actually changes: a report that repeats the same speed
   // leaves the row still, and the first paint is not a change either.
@@ -42,15 +45,17 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
     if (lastSpeed.current === null) { lastSpeed.current = speed; return; }
     if (lastSpeed.current !== speed) { lastSpeed.current = speed; setPops((n) => n + 1); }
   }, [speed]);
-  const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } };
+  // The row is the vehicle's switch, as the reference has it: a click toggles the checkbox, which is
+  // what puts the vehicle on the map. Opening the vehicle is the kebab's business, not the row's.
+  const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleVisible(); } };
   const light = link(v.status, v.online === true, v.speedKmh);
   const statusLabel = t.status[v.status];
 
   return (
     <li className="relative px-1">
-      <div role="button" tabIndex={0} onClick={onSelect} onKeyDown={onKey} aria-pressed={selected}
+      <div role="button" tabIndex={0} onClick={onToggleVisible} onKeyDown={onKey} aria-pressed={visible}
         className={`group relative flex h-[51px] cursor-pointer items-center gap-2 rounded-[10px] border px-1 transition ${selected ? 'border-[#0AA5CA] bg-row-hover' : 'border-transparent hover:bg-row-hover'}`}>
-        <input type="checkbox" checked={selected} onChange={onSelect} onClick={(e) => e.stopPropagation()}
+        <input type="checkbox" checked={visible} onChange={onToggleVisible} onClick={(e) => e.stopPropagation()}
           aria-label={`${t.list.select} ${v.name}`}
           className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
 
