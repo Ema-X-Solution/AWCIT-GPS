@@ -5,7 +5,15 @@ import { useT } from '@/lib/i18n';
 import type { HistoryDay } from '@/lib/history';
 import { ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, SummaryIcon } from '../ui/icons';
 
-type Tab = 'speed' | 'altitude' | 'engine' | 'weight' | 'count';
+type Tab = 'speed' | 'heading' | 'altitude' | 'engine' | 'weight' | 'count';
+
+/** The course from one reading to the next, in degrees clockwise from north. */
+const bearing = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const y = Math.sin(toRad(b.lon - a.lon)) * Math.cos(toRad(b.lat));
+  const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lon - a.lon));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+};
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
@@ -48,6 +56,9 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   // The pin takes the dock out of the panel's shadow and across the whole screen, as the reference's
   // own pin does; unpinning puts it back beside the panel.
   const [pinned, setPinned] = useState(false);
+  /** The row whose card is open over the screen, and the rows ticked for the reference's own selection. */
+  const [detail, setDetail] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -72,20 +83,32 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   // The map follows the player while it walks the day, the way the reference does.
   useEffect(() => { onPlaying?.(playing); }, [playing, onPlaying]);
 
+  // The device's course, worked out the way the map's arrow works it out: the direction from the
+  // reading before to the reading itself, and the last course it knew on a reading that never moved.
+  const headings = useMemo(() => {
+    let last = 0;
+    return route.map((p, i) => {
+      const prev = route[i - 1];
+      if (prev && (prev.lat !== p.lat || prev.lon !== p.lon)) last = bearing(prev, p);
+      return Math.round(last);
+    });
+  }, [route]);
+
   const values = useMemo(
-    () => route.map((p) => {
+    () => route.map((p, i) => {
+      if (tab === 'heading') return headings[i] ?? 0;
       if (tab === 'altitude') return p.altitude;
       if (tab === 'count') return (p.odometerM ?? 0) / 1000;
       return p.speedKmh;
     }),
-    [route, tab],
+    [route, tab, headings],
   );
   const chart = useMemo(() => {
     if (values.length < 2) return null;
     // The reference scales the axis to the day rather than to a fixed ceiling: the speed axis climbs in
     // 50s to the next step above the day's peak, so a 148 kph day tops out at 150 and never at 200.
     const peak = Math.max(1, ...values);
-    const max = tab === 'speed' ? Math.max(50, Math.ceil(peak / 50) * 50) : Math.max(1, peak);
+    const max = tab === 'speed' ? Math.max(50, Math.ceil(peak / 50) * 50) : tab === 'heading' ? 360 : Math.max(1, peak);
     const W = 826, H = 195;
     const x = (i: number) => (i / (values.length - 1)) * W;
     const y = (v: number) => H - (v / Math.max(1, max)) * H;
@@ -96,12 +119,12 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
       if (i < values.length - 1) d += ` L${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`;
     });
     d += ` L${W},${H} Z`;
-    const step = tab === 'speed' ? 50 : max / 3;
+    const step = tab === 'speed' ? 50 : tab === 'heading' ? 90 : max / 3;
     const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(max - i * step));
     return { d, x, y, max, ticks, W, H };
   }, [values, tab]);
 
-  const unit = tab === 'altitude' ? 'متر' : tab === 'engine' ? 'ساعه' : tab === 'weight' ? 'KG' : tab === 'count' ? 'km' : 'kph';
+  const unit = tab === 'heading' ? '°' : tab === 'altitude' ? 'متر' : tab === 'engine' ? 'ساعه' : tab === 'weight' ? 'KG' : tab === 'count' ? 'km' : 'kph';
 
   const rows = table ? route.slice(page * perPage, page * perPage + perPage) : [];
   const pages = Math.max(1, Math.ceil(route.length / perPage));
@@ -115,22 +138,22 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const shownValue = values[shownIndex];
 
   return (
-    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? 'h-[300px]' : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
+    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? (table ? 'h-[480px]' : 'h-[300px]') : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
           other number here is the reference's. */}
       <div className="flex h-[46px] items-center border-b-0 bg-shell ps-2">
         <div className="flex min-w-0 flex-1 items-stretch">
-          {(['speed', 'altitude', 'engine', 'weight', 'count'] as Tab[]).map((k) => {
+          {(['speed', 'heading', 'altitude', 'engine', 'weight', 'count'] as Tab[]).map((k) => {
             const disabled = k === 'engine' || k === 'weight' || (k === 'altitude' && !hasAltitude) || (k === 'count' && !hasOdometer);
             const active = tab === k && !table;
             return (
               <button key={k} type="button" disabled={disabled}
                 onClick={() => { setTab(k); setTable(false); }}
                 title={disabled ? t.history.dock.noData : undefined}
-                className={`relative h-[46px] min-w-0 flex-1 basis-[120px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
-                <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : k === 'count' ? t.popup.count : t.popup.weight}</span>
+                className={`relative h-[46px] min-w-0 flex-1 basis-[100px] px-2 pb-0.5 text-[12px] font-medium ${active ? 'text-[#1CB4D9]' : disabled ? 'text-muted opacity-50' : 'text-muted'}`}>
+                <span className="block h-[18px] w-full whitespace-nowrap">{k === 'speed' ? t.vehicle.speed : k === 'heading' ? t.popup.course : k === 'altitude' ? t.history.dock.altitude : k === 'engine' ? t.history.dock.engine : k === 'count' ? t.popup.count : t.popup.weight}</span>
                 {active && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0AA5CA]" />}
               </button>
             );
@@ -255,22 +278,42 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
           <table className="w-full table-fixed text-[11.5px]">
             <thead className="text-[11.5px] font-normal text-[#8491A3]">
               <tr>
-                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.time}</th>
+                <th className="h-[26px] w-[30px] px-1">
+                  <input type="checkbox" aria-label={t.list.select} data-history-check-all
+                    checked={rows.length > 0 && rows.every((_, i) => picked.has(page * perPage + i))}
+                    onChange={(e) => setPicked((prev) => {
+                      const next = new Set(prev);
+                      rows.forEach((_, i) => { if (e.target.checked) next.add(page * perPage + i); else next.delete(page * perPage + i); });
+                      return next;
+                    })} />
+                </th>
+                <th className="h-[26px] w-[132px] whitespace-nowrap px-1 text-start font-normal">{t.history.dock.time}</th>
                 <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lat}</th>
                 <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lon}</th>
                 <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.altitude}</th>
                 <th className="h-[26px] px-1 text-start font-normal">{t.vehicle.speed}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.popup.course}</th>
                 <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.valid}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((p, i) => (
-                <tr key={p.ts} className={page * perPage + i === cursor ? 'bg-shell-2' : ''}>
-                  <td className="p-1" dir="ltr">{`${clock(p.ts)} ${date(p.ts)}`}</td>
+                <tr key={`${p.ts}-${i}`} data-history-row={page * perPage + i} onClick={() => setDetail(i)}
+                  className={`cursor-pointer ${page * perPage + i === cursor ? 'bg-shell-2' : ''}`}>
+                  <td className="p-1" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={t.list.select} checked={picked.has(page * perPage + i)}
+                      onChange={(e) => setPicked((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.add(page * perPage + i); else next.delete(page * perPage + i);
+                        return next;
+                      })} />
+                  </td>
+                  <td className="whitespace-nowrap p-1" dir="ltr">{`${clock(p.ts)} ${date(p.ts)}`}</td>
                   <td className="p-1" dir="ltr">{p.lat.toFixed(5)}</td>
                   <td className="p-1" dir="ltr">{p.lon.toFixed(5)}</td>
                   <td className="p-1" dir="ltr">{Math.round(p.altitude)}</td>
                   <td className="p-1" dir="ltr">{Math.round(p.speedKmh)}</td>
+                  <td className="p-1" dir="ltr">{`${headings[page * perPage + i] ?? 0}\u00b0`}</td>
                   <td className="p-1">{p.valid ? t.history.dock.yes : t.history.dock.no}</td>
                 </tr>
               ))}
@@ -296,6 +339,37 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
           </div>
         </div>
       )}
+
+      {/* A row's card: the vehicle popup's own frame and rows, centred over the screen, with the
+          reading that row holds. The reference opens a card on a row click; so do we. */}
+      {detail !== null && rows[detail] && (() => {
+        const p = rows[detail];
+        const at = page * perPage + detail;
+        const row = (label: string, value: string, ltr = false) => (
+          <div className="map-popup__row"><dt>{label}</dt><dd dir={ltr ? 'ltr' : undefined} style={ltr ? { unicodeBidi: 'isolate' } : undefined}>{value}</dd></div>
+        );
+        return (
+          <div className="fixed inset-0 z-[2000] grid place-items-center bg-black/30 p-4" data-history-detail onClick={() => setDetail(null)}>
+            <div className="map-popup map-popup--record" onClick={(e) => e.stopPropagation()}>
+              <div className="map-popup__head">
+                <div className="map-popup__name">{`${at + 1} \u00b7 ${t.history.dock.time}`}</div>
+                <button type="button" className="map-popup__close" onClick={() => setDetail(null)} aria-label={t.popup.close}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+              <div className="map-popup__body"><div className="map-popup__rows">
+                {row(t.popup.time, stamp(p.ts), true)}
+                {row(t.history.dock.lat, p.lat.toFixed(6), true)}
+                {row(t.history.dock.lon, p.lon.toFixed(6), true)}
+                {row(t.history.dock.altitude, String(Math.round(p.altitude)), true)}
+                {row(t.vehicle.speed, `${Math.round(p.speedKmh)} kph`, true)}
+                {row(t.popup.course, `${headings[at] ?? 0}\u00b0`, true)}
+                {row(t.history.dock.valid, p.valid ? t.history.dock.yes : t.history.dock.no)}
+              </div></div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* The delete asks first, and it only clears the view: nothing stored is deleted. */}
       <ChevronIcon className="hidden" />
