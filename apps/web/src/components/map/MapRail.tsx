@@ -22,6 +22,8 @@ interface Props {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFullscreen: () => void;
+  /** Pixels to lift the rail by, so a strip or a dock along the foot never covers its last cells. */
+  raise?: number;
   layer: MapLayer;
   onLayer: (layer: MapLayer) => void;
 }
@@ -30,7 +32,7 @@ interface Props {
  * The tool rail on the edge of the map, in the platform's own order: full screen, map type,
  * cluster, fit, vehicles, geofences, routes, POI, names, trail, traffic, then zoom in and out.
  */
-export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscreen, layer, onLayer }: Props) {
+export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscreen, raise = 0, layer, onLayer }: Props) {
   const t = useT();
   const toggle = (key: keyof MapTools, label: string, Icon: (p: { className?: string }) => React.ReactElement) => (
     <button type="button" title={label} aria-label={label} aria-pressed={tools[key]} onClick={() => onToggle(key)}
@@ -40,7 +42,8 @@ export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscr
   );
 
   return (
-    <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2" role="toolbar" aria-label={t.map.tools}>
+    <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2" role="toolbar" aria-label={t.map.tools}
+      style={raise ? { marginTop: -raise } : undefined}>
       <div className={GROUP}>
         <LayerToggle rail layer={layer} onChange={onLayer} />
       </div>
