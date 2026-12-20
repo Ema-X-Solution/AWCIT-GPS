@@ -216,6 +216,8 @@ export const ar = {
     },
     cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}ساعه ${m}دقيقة ${s}ثانيه` : `${m}دقيقة ${s}ثانيه`),
     kinds: { start: 'بداية الرحلة', driving: 'يقود', parking: 'موقف السيارات', end: 'نهاية الرحلة' },
+    parkingStart: 'بدء وقوف السيارات', parkingEnd: 'نهاية موقف السيارات',
+    driveStart: 'بدء القيادة', driveEnd: 'نهاية القيادة', speed: 'السرعة',
     records: (n: number) => `${n} سجل`,
     distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
     second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,

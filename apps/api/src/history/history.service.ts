@@ -73,7 +73,16 @@ export class HistoryService {
       segments,
       // The route is the same points the records were cut from, at full resolution: the screen draws
       // a line through them and the data table pages through them.
-      route: rows.map((row) => ({ ts: row.ts.getTime(), lat: row.lat, lon: row.lon, speedKmh: row.speedKmh, altitude: row.altitude, valid: row.gpsValid })),
+      // The odometer the device itself reports (Teltonika IO 16), when the reading carries one. The
+      // screen's COUNT tab plots it; a reading without it leaves the tab with nothing to draw.
+      route: rows.map((row) => {
+        const attrs = (row.attributes ?? {}) as Record<string, unknown>;
+        const odo = attrs.totalOdometerM;
+        return {
+          ts: row.ts.getTime(), lat: row.lat, lon: row.lon, speedKmh: row.speedKmh, altitude: row.altitude,
+          valid: row.gpsValid, odometerM: typeof odo === 'number' ? odo : null,
+        };
+      }),
       totals,
     };
   }
