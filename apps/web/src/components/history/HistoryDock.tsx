@@ -210,14 +210,14 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
       {openBody && table && (
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2" data-history-table>
           <table className="w-full table-fixed text-[11.5px]">
-            <thead className="text-ink-dim">
+            <thead className="text-[11.5px] font-normal text-[#8491A3]">
               <tr>
-                <th className="p-1 text-start">{t.history.dock.time}</th>
-                <th className="p-1 text-start">{t.history.dock.lat}</th>
-                <th className="p-1 text-start">{t.history.dock.lon}</th>
-                <th className="p-1 text-start">{t.history.dock.altitude}</th>
-                <th className="p-1 text-start">{t.vehicle.speed}</th>
-                <th className="p-1 text-start">{t.history.dock.valid}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.time}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lat}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.lon}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.altitude}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.vehicle.speed}</th>
+                <th className="h-[26px] px-1 text-start font-normal">{t.history.dock.valid}</th>
               </tr>
             </thead>
             <tbody>

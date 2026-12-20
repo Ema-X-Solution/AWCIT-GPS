@@ -54,7 +54,9 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
             className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-field' : ''}`}>
             {/* The content is the reference's 58: a 22px header row and two 18px lines under it, no gap. */}
-            <div className="ps-5">
+            {/* No inset: the reference lays the card's content across its whole inner width and lets the
+                timeline sit over the start edge, so the badge, the title and the rows line up with it. */}
+            <div>
               <div className="flex h-[22px] items-center gap-2 text-start">
                 <span className="grid size-[22px] flex-none place-items-center rounded-full text-[12px] font-medium text-white" style={{ background: look.bg }}>{look.glyph}</span>
                 <span className="truncate text-[12px] font-medium leading-[18px] text-ink">{title}</span>
