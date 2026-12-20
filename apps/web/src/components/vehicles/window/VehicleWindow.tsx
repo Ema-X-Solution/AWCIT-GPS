@@ -147,7 +147,7 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
             <div className="grid gap-3 md:grid-cols-2">
               <Panel title={t.window.trail}>
                 <Row label={t.window.trailColor} value={vehicle.trailColor ?? dash} />
-                <Row label={t.window.trailLength} value={vehicle.trailLength === undefined ? dash : String(vehicle.trailLength)} />
+                <Row label={t.window.trailDistance} value={vehicle.trailDistanceKm === undefined ? dash : `${vehicle.trailDistanceKm} كم`} />
               </Panel>
               <Panel title={t.window.history}>
                 <div className="flex flex-wrap gap-2 pt-1">

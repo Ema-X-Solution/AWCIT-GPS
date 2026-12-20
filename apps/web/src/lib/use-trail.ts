@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { dayRange } from './trip-format';
 import { TrackPoint, Vehicle } from './types';
-import { tailPoints } from './trail';
+import { tailByDistance } from './trail';
 
 export type TrailPoint = [number, number];
 
@@ -36,7 +36,7 @@ export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
     });
   }, [lat, lon]);
 
-  const length = vehicle?.trailLength;
-  // The dialog's number is the number of points drawn, so a shorter tail is a slice, not a shorter load.
-  return useMemo(() => tailPoints(trail, length), [trail, length]);
+  const km = vehicle?.trailDistanceKm;
+  // The dialog's number is kilometres now, so a shorter tail is a slice of the day, not a shorter load.
+  return useMemo(() => tailByDistance(trail, km), [trail, km]);
 }

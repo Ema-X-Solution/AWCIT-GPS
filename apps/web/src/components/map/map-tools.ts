@@ -10,7 +10,7 @@ export interface MapTools {
   traffic: boolean;
 }
 
-/** The platform's own defaults: cluster, vehicles, routes, POI and names are on; fences, trail and traffic are off. */
+/** The platform's own defaults: cluster, vehicles, routes, POI, names and the trail are on; fences and traffic are off. */
 export const DEFAULT_MAP_TOOLS: MapTools = {
   cluster: true,
   objects: true,
@@ -18,6 +18,6 @@ export const DEFAULT_MAP_TOOLS: MapTools = {
   routes: true,
   poi: true,
   names: true,
-  trail: false,
+  trail: true,
   traffic: false,
 };
