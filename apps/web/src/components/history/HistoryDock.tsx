@@ -10,6 +10,8 @@ type Tab = 'speed' | 'altitude' | 'engine' | 'weight' | 'count';
 const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+/** The reference's readout stamp: year-month-day first, then the clock, as its own header prints it. */
+const stamp = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock(ms)}`; };
 
 interface Props {
   day: HistoryDay;
@@ -40,6 +42,12 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const [perPage, setPerPage] = useState(50);
   const [zoom, setZoom] = useState(1);
   const [openBody, setOpenBody] = useState(true);
+  // The reference's crosshair: moving over the plot reads the point under the mouse and drives the
+  // readout with it, then the player's own reading takes the readout back when the mouse leaves.
+  const [hover, setHover] = useState<number | null>(null);
+  // The pin takes the dock out of the panel's shadow and across the whole screen, as the reference's
+  // own pin does; unpinning puts it back beside the panel.
+  const [pinned, setPinned] = useState(false);
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -74,7 +82,10 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   );
   const chart = useMemo(() => {
     if (values.length < 2) return null;
-    const max = tab === 'count' ? Math.max(1, ...values) : Math.max(tab === 'altitude' ? 0 : 200, ...values);
+    // The reference scales the axis to the day rather than to a fixed ceiling: the speed axis climbs in
+    // 50s to the next step above the day's peak, so a 148 kph day tops out at 150 and never at 200.
+    const peak = Math.max(1, ...values);
+    const max = tab === 'speed' ? Math.max(50, Math.ceil(peak / 50) * 50) : Math.max(1, peak);
     const W = 826, H = 195;
     const x = (i: number) => (i / (values.length - 1)) * W;
     const y = (v: number) => H - (v / Math.max(1, max)) * H;
@@ -85,7 +96,8 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
       if (i < values.length - 1) d += ` L${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`;
     });
     d += ` L${W},${H} Z`;
-    const ticks = Array.from({ length: 5 }, (_, i) => Math.round((max / 4) * (4 - i)));
+    const step = tab === 'speed' ? 50 : max / 3;
+    const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(max - i * step));
     return { d, x, y, max, ticks, W, H };
   }, [values, tab]);
 
@@ -96,9 +108,14 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   // Seven page buttons at a time, centred on the page the operator is on.
   const pageButtons = Array.from({ length: Math.min(7, pages) }, (_, i) => Math.max(0, Math.min(pages - 7, page - 3)) + i);
   const point = route[Math.min(cursor, route.length - 1)];
+  // What the readout prints: the point under the mouse while it is over the plot, the player's own
+  // reading the rest of the time, as the reference behaves.
+  const shownIndex = Math.min(hover ?? cursor, route.length - 1);
+  const shownPoint = route[shownIndex];
+  const shownValue = values[shownIndex];
 
   return (
-    <section data-history-dock className={`absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
+    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? 'h-[300px]' : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
@@ -122,13 +139,14 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
         {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
         <div className="flex w-[228px] flex-none items-center justify-end gap-2 pe-1" data-history-controls>
-          <button type="button" title={t.widgets.pin} aria-label={t.widgets.pin}
-            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
+          <button type="button" onClick={() => setPinned((v) => !v)} aria-pressed={pinned}
+            data-history-pin title={pinned ? t.widgets.unpin : t.widgets.pin} aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
+            className={`grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-muted'}`}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-3.5"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg>
           </button>
           <button type="button" onClick={() => setOpenBody((v) => !v)} aria-label={t.widgets.collapse} title={t.widgets.collapse}
             className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
-            <ChevronIcon className={`size-3 ${openBody ? '-rotate-90' : 'rotate-90'}`} />
+            <ChevronIcon className={`size-3 ${openBody ? 'rotate-90' : '-rotate-90'}`} />
           </button>
           <button type="button" onClick={() => setTable(false)} data-history-chart-toggle
             className={`h-[24px] w-[75px] flex-none rounded-[8px] border bg-transparent text-[12px] ${!table ? 'border-[#0AA5CA] text-ink' : 'border-field-line text-muted'}`}>
@@ -143,11 +161,41 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
       {openBody && !table && chart && (
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 px-2 py-1" data-history-chart-panel>
-          {/* The toolbar, one row, in the reference's three groups with margins between them: the zoom
-              group, the info group and the player. The readout reads number then unit; only the y axis
-              labels put the unit first. */}
+          {/* The toolbar, one row, in the reference's own order: the player at the start edge, the
+              readout next to it, and the zoom group pushed to the far edge. The readout prints the value
+              first and the stamp after it, the way the reference's own header does. */}
           <div className="flex items-center">
-            <div className="flex items-center gap-4" dir="ltr" data-history-zoom>
+            <div className="flex items-center" data-history-player>
+              {/* One button, as the reference has: play turns into pause while the day is walking. */}
+              <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play
+                title={playing ? t.trips.pause : t.trips.play} aria-label={playing ? t.trips.pause : t.trips.play}
+                className="mx-2 grid size-3 place-items-center text-ink">
+                {playing
+                  ? <span className="flex items-center gap-[3px]"><span className="block h-3 w-[3px] bg-ink" /><span className="block h-3 w-[3px] bg-ink" /></span>
+                  : <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-ink" />}
+              </button>
+              <button type="button" onClick={() => { setPlaying(false); setCursorSafe(0); }} data-history-stop
+                title={t.trips.pause} aria-label={t.trips.pause}
+                className="mx-2 grid size-3 place-items-center text-ink"><span className="block size-2.5 bg-ink" /></button>
+              {/* The reference's select: 74x30 with a 36 arrow beside a 38x28 output. */}
+              <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-shell">
+                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
+                  className="h-full w-full appearance-none rounded-[10px] bg-transparent px-3 pe-9 text-[14px] font-medium text-ink outline-none">
+                  {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
+                </select>
+                <span className="pointer-events-none absolute inset-y-0 end-0 grid w-9 place-items-center border-s border-field-line text-muted">
+                  <ChevronIcon className="size-3 rotate-90" />
+                </span>
+              </span>
+            </div>
+
+            <span className="flex-1" />
+            <div className="flex items-center gap-3" data-history-readout>
+              <span className="text-[12px] text-muted">{shownPoint ? `${tab === 'altitude' ? Math.round(shownPoint.altitude) : tab === 'count' ? Math.round((shownPoint.odometerM ?? 0) / 1000) : Math.round(shownPoint.speedKmh)} ${unit}` : '\u2014'}</span>
+              <span className="text-[12px] text-ink">{shownPoint ? stamp(shownPoint.ts) : '\u2014'}</span>
+            </div>
+
+            <div className="ms-4 flex items-center gap-4" dir="ltr" data-history-zoom>
               <button type="button" title={t.history.dock.zoomOut}
                 className="grid h-[14px] w-[12px] place-items-center text-ink">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><path d="M4 5v6h6M4 11a8 8 0 1 1 3 6" /></svg>
@@ -161,30 +209,6 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="size-3"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5M8.5 11h5M11 8.5v5" /></svg>
               </button>
             </div>
-
-            <div className="ms-4 flex items-center gap-3" dir="ltr" data-history-readout>
-              <span className="text-[12px] text-ink">{point ? `${clock(point.ts)} ${date(point.ts)}` : '—'}</span>
-              <span className="text-[12px] text-muted">{point ? `${tab === 'altitude' ? Math.round(point.altitude) : tab === 'count' ? Math.round((point.odometerM ?? 0) / 1000) : Math.round(point.speedKmh)} ${unit}` : '—'}</span>
-            </div>
-
-            <div className="ms-auto flex items-center" data-history-player>
-              <button type="button" onClick={() => setPlaying((p) => !p)} data-history-play title={t.trips.play}
-                className="mx-2 grid size-3 place-items-center text-ink">
-                <span className="block size-0 border-y-[6px] border-e-[9px] border-y-transparent border-e-ink" />
-              </button>
-              <button type="button" onClick={() => setPlaying(false)} title={t.trips.pause}
-                className="mx-2 grid size-3 place-items-center text-ink"><span className="block size-2.5 bg-ink" /></button>
-              {/* The reference's select: 74x30 with a 36 arrow beside a 38x28 output. */}
-              <span className="relative ms-4 block h-[30px] w-[74px] rounded-[10px] border border-field-line bg-shell">
-                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t.trips.speed}
-                  className="h-full w-full appearance-none rounded-[10px] bg-transparent px-3 pe-9 text-[14px] font-medium text-ink outline-none">
-                  {[1, 2, 3, 4, 5, 6].map((sp) => <option key={sp} value={sp}>{`x${sp}`}</option>)}
-                </select>
-                <span className="pointer-events-none absolute inset-y-0 end-0 grid w-9 place-items-center border-s border-field-line text-muted">
-                  <ChevronIcon className="size-3 rotate-90" />
-                </span>
-              </span>
-            </div>
           </div>
 
           {/* The plot with its unit-first labels stacked on the left, one per gridline. */}
@@ -192,16 +216,27 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
             <div className="flex w-[52px] flex-none flex-col justify-between pb-4 text-[12px] text-[#919191]">
               {chart.ticks.map((v) => <span key={v}>{`${unit} ${v}`}</span>)}
             </div>
-            <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="h-[195px] flex-1" data-history-chart>
+            <svg viewBox={`0 0 ${chart.W} ${chart.H}`} preserveAspectRatio="none" className="h-[195px] flex-1" data-history-chart
+              onMouseMove={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                const f = Math.min(1, Math.max(0, (e.clientX - box.left) / Math.max(1, box.width)));
+                setHover(Math.round(f * (values.length - 1)));
+              }}
+              onMouseLeave={() => setHover(null)}>
+              {/* The reference's grid: a line for every value step across, and one for every time step down. */}
               {chart.ticks.map((v) => (
-                <line key={v} x1={0} x2={chart.W} y1={chart.y(v)} y2={chart.y(v)} stroke="#E3E7EC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                <line key={`h${v}`} x1={0} x2={chart.W} y1={chart.y(v)} y2={chart.y(v)} stroke="#E3E7EC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              ))}
+              {Array.from({ length: 10 }, (_, i) => (
+                <line key={`v${i}`} x1={(i / 9) * chart.W} x2={(i / 9) * chart.W} y1={0} y2={chart.H} stroke="#E3E7EC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               ))}
               <path d={chart.d} fill="#C3C8D2" stroke="#9AA3B2" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-              <line x1={chart.x(cursor)} y1={0} x2={chart.x(cursor)} y2={chart.H} stroke="#6B7485" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-              {/* The reading the player stands on, marked on the line: the reference's own dot rides the
-                  chart as the day plays, so the current speed is read off the curve and not only in text. */}
-              {typeof values[cursor] === 'number' && (
-                <circle data-history-chart-dot cx={chart.x(cursor)} cy={chart.y(values[cursor])} r={4.5} fill="#0AA5CA" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              <line x1={chart.x(shownIndex)} y1={0} x2={chart.x(shownIndex)} y2={chart.H} stroke="#6B7485" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+              {/* The reading the readout stands on, marked on the curve: it rides the mouse while the
+                  mouse is over the plot and the player's own reading otherwise. The dot is kept inside
+                  the plot so a reading at zero still shows above the baseline. */}
+              {typeof shownValue === 'number' && (
+                <circle data-history-chart-dot cx={chart.x(shownIndex)} cy={Math.min(chart.H - 5, Math.max(5, chart.y(shownValue)))} r={5} fill="#0AA5CA" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
               )}
             </svg>
           </div>

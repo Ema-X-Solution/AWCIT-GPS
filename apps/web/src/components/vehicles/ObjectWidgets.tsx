@@ -78,7 +78,7 @@ function Column({ icon, title, collapsed, onToggle, children, width, actions }: 
     );
   }
   return (
-    <section className={`flex h-[184px] min-w-0 flex-col rounded-[12px] border border-[#DDE3E8] bg-shell max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+    <section className={`flex h-[184px] min-w-0 flex-col border-s border-[#EEF1F4] bg-transparent first:border-s-0 max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#EEF1F4] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-ink md:text-[13px]">{title}</h3>
@@ -202,7 +202,9 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
       {/* The reference's own strip: separate cards, 184 tall, 8 apart, each with its own hairline
           border, starting at the vehicle panel's edge. They shrink together instead of running past
           the page, so no card is ever cut and none is left as a thin empty column. */}
-      <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden max-md:snap-x max-md:snap-mandatory">
+      {/* The strip is one white sheet, as the reference draws it: a single rounded frame holding the
+          four cards, with a hairline between them instead of four separate frames. */}
+      <div className="flex w-full min-w-0 items-stretch gap-0 overflow-x-auto overflow-y-hidden rounded-[12px] border border-[#DDE3E8] bg-shell max-md:snap-x max-md:snap-mandatory">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} collapsed={isFolded('car')} onToggle={fold('car')} width="md:basis-[280px] md:grow md:shrink"
           actions={
             <>

@@ -276,29 +276,52 @@ export class PositionWriter {
     origin: 'live' | 'replay' = 'live',
   ): Prisma.PrismaPromise<number> {
     const attributes = JSON.stringify(p.attributes);
+    // Two keys identify a stored position: the content fingerprint, which is the table's primary
+    // identity, and Traccar's own position id, which is the replay path's second key and its own
+    // unique index. An INSERT ... ON CONFLICT can only name one of them, so a record that arrives
+    // twice with the same Traccar id but a recomputed attribute (Traccar recomputes on read, so the
+    // content hash moves) slips past the fingerprint target and hits the other index with 23505.
+    //
+    // So the insert names no target and never throws: DO NOTHING covers every unique index on the
+    // table. When it stored nothing, the row is already there under one key or the other, and the
+    // merge runs against it, exactly as the DO UPDATE did. The merge never touches a row this call
+    // inserted - a fresh v1 row must keep its own map, not have it wrapped under the preserved key.
     return tx.$executeRaw`
-      INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
-                             gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source,
-                             live_received_at)
-      VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
-              ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
-              ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
-              ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin},
-              ${origin === 'live' ? new Date() : null})
-      ON CONFLICT (device_id, ts, fingerprint) DO UPDATE
-         SET record_source = CASE
-                               WHEN positions.record_source = 'live' OR EXCLUDED.record_source = 'live' THEN 'live'
-                               WHEN positions.record_source = 'replay' OR EXCLUDED.record_source = 'replay' THEN 'replay'
-                               ELSE positions.record_source
-                             END,
-             live_received_at = COALESCE(positions.live_received_at, EXCLUDED.live_received_at),
-             attributes = EXCLUDED.attributes || positions.attributes
-                          || CASE WHEN positions.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
-                                  THEN '{}'::jsonb
-                                  WHEN positions.fingerprint LIKE 'v2:%'
-                                    OR positions.fingerprint LIKE 'unverified:%'
-                                  THEN '{}'::jsonb
-                                  ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, positions.attributes) END`;
+      WITH ins AS (
+        INSERT INTO positions (device_id, vehicle_id, ts, lat, lon, speed_kmh, heading, altitude, satellites,
+                               gps_valid, attributes, fingerprint, device_time, traccar_position_id, record_source,
+                               live_received_at)
+        VALUES (${device.id}::uuid, ${device.vehicleId}::uuid, ${p.timestamp}, ${p.latitude}, ${p.longitude},
+                ${p.speedKmh}, ${p.heading}, ${p.altitude}, ${p.satellites}, ${p.gpsValid},
+                ${attributes}::jsonb, ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))},
+                ${p.deviceTime ?? p.timestamp}, ${p.traccarPositionId ?? null}, ${origin},
+                ${origin === 'live' ? new Date() : null})
+        ON CONFLICT DO NOTHING
+        RETURNING 1
+      ), upd AS (
+        UPDATE positions p
+           SET record_source = CASE
+                                 WHEN p.record_source = 'live' OR ${origin} = 'live' THEN 'live'
+                                 WHEN p.record_source = 'replay' OR ${origin} = 'replay' THEN 'replay'
+                                 ELSE p.record_source
+                               END,
+               live_received_at = COALESCE(p.live_received_at, ${origin === 'live' ? new Date() : null}),
+               attributes = ${attributes}::jsonb || p.attributes
+                            || CASE WHEN p.attributes ? ${PRESERVED_ATTRIBUTES_KEY}::text
+                                    THEN '{}'::jsonb
+                                    WHEN p.fingerprint LIKE 'v2:%'
+                                      OR p.fingerprint LIKE 'unverified:%'
+                                    THEN '{}'::jsonb
+                                    ELSE jsonb_build_object(${PRESERVED_ATTRIBUTES_KEY}::text, p.attributes) END
+         WHERE p.device_id = ${device.id}::uuid
+           AND p.ts = ${p.timestamp}
+           AND (p.fingerprint = ${p.fingerprint ?? positionFingerprintV2(identityV2(device, p))}
+                OR (${p.traccarPositionId ?? null}::bigint IS NOT NULL
+                    AND p.traccar_position_id = ${p.traccarPositionId ?? null}::bigint))
+           AND NOT EXISTS (SELECT 1 FROM ins)
+        RETURNING 1
+      )
+      SELECT (SELECT count(*) FROM ins)::int`;
   }
 
   /**

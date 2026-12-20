@@ -13,6 +13,7 @@ import { Geofence } from '@/lib/types';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
+import { FullscreenIcon } from '../ui/icons';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
@@ -161,14 +162,19 @@ export function LiveMap() {
         onMapClick={() => { setBubbleId(null); setSelectedId(null); }} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
 
-      {/* Inline-end corner: the theme and the language, as the platform has it. */}
+      {/* The screen's top corner, in the reference's own order: full screen beside the language and
+          the light/dark switch, on the page's inline-end edge. */}
       <div className="absolute end-3 top-3 z-[1000] flex items-center gap-2">
+        <button type="button" onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
+          className={MAP_TOOL_BUTTON}>
+          <FullscreenIcon className="size-4" />
+        </button>
         <ThemeToggle className={MAP_TOOL_BUTTON} />
         <LanguageSwitcher variant="pill" />
       </div>
 
       {/* Tool rail on the inline-end edge of the map. */}
-      <MapRail tools={tools}
+      <MapRail tools={tools} raise={selected && stripOpen ? 110 : 0}
         onToggle={(key) => setTools((s) => {
           const next = { ...s, [key]: !s[key] };
           // The bubble switch decides the bubbles: off takes every one of them away, the tapped
