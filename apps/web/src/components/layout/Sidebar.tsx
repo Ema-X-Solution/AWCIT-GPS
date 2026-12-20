@@ -8,7 +8,7 @@ import { useMe } from '@/lib/use-me';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { Logo } from '../ui/Logo';
-import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
+import { ChevronIcon, FullscreenIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { tokenRole } from '@/lib/auth';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
 import { MobileNav } from './MobileNav';
@@ -88,6 +88,11 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
   // The phone's menu: one floating button, one drawer. The phone has no bottom bar.
   const [navOpen, setNavOpen] = useState(false);
   const fold = collapsed ? t.nav.expand : t.nav.collapse;
+  /** The reference keeps the screen's fullscreen switch beside the light/dark one, not on the map. */
+  const fullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen();
+  };
 
   return (
     <>
@@ -130,6 +135,10 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
             <div className="rail-foot-group flex flex-col items-center gap-1">
               <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
+              <button onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+                <FullscreenIcon className="size-[18px]" />
+              </button>
               <LanguageSwitcher variant="pill" compact />
               <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
                 className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
@@ -144,6 +153,10 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
                 <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
               </div>
               <ThemeToggle className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink" size="size-[18px]" />
+              <button onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+                <FullscreenIcon className="size-[18px]" />
+              </button>
               <LanguageSwitcher variant="pill" compact />
               <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
                 className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">

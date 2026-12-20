@@ -1,6 +1,6 @@
 'use client';
 import { useT } from '@/lib/i18n';
-import { BubbleIcon, CarIcon, ClusterIcon, FenceIcon, FitIcon, FullscreenIcon, MinusIcon, PoiIcon, PlusIcon, RoadIcon, RouteIcon, TrailIcon } from '../ui/icons';
+import { BubbleIcon, CarIcon, ClusterIcon, FenceIcon, FitIcon, MinusIcon, PoiIcon, PlusIcon, RoadIcon, RouteIcon, TrailIcon } from '../ui/icons';
 import { LayerToggle } from './LayerToggle';
 import type { MapLayer } from './layer-options';
 import type { MapTools } from './map-tools';
@@ -41,11 +41,6 @@ export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscr
 
   return (
     <div className="absolute end-3 top-1/2 z-[1000] flex -translate-y-1/2 flex-col gap-2" role="toolbar" aria-label={t.map.tools}>
-      <div className={`${GROUP} hidden md:block`}>
-        <button className={CELL} title={t.map.fullscreen} aria-label={t.map.fullscreen} onClick={onFullscreen}>
-          <FullscreenIcon className="size-4" />
-        </button>
-      </div>
       <div className={GROUP}>
         <LayerToggle rail layer={layer} onChange={onLayer} />
       </div>

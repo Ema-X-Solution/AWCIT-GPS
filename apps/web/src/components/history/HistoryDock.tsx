@@ -45,6 +45,9 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   // The reference's crosshair: moving over the plot reads the point under the mouse and drives the
   // readout with it, then the player's own reading takes the readout back when the mouse leaves.
   const [hover, setHover] = useState<number | null>(null);
+  // The pin takes the dock out of the panel's shadow and across the whole screen, as the reference's
+  // own pin does; unpinning puts it back beside the panel.
+  const [pinned, setPinned] = useState(false);
 
   const route = day.route;
   const hasAltitude = route.some((p) => typeof p.altitude === 'number');
@@ -112,7 +115,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const shownValue = values[shownIndex];
 
   return (
-    <section data-history-dock className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? 'h-[300px]' : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
+    <section data-history-dock data-history-dock-pinned={pinned ? '1' : undefined} className={`absolute bottom-3 start-3 end-3 z-[1000] flex ${openBody ? 'h-[300px]' : 'h-[46px]'} flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${pinned || panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
@@ -136,8 +139,9 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
 
         {/* The controls group: two 23x23 bordered squares 8px apart, then the two text buttons. */}
         <div className="flex w-[228px] flex-none items-center justify-end gap-2 pe-1" data-history-controls>
-          <button type="button" title={t.widgets.pin} aria-label={t.widgets.pin}
-            className="grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line text-muted">
+          <button type="button" onClick={() => setPinned((v) => !v)} aria-pressed={pinned}
+            data-history-pin title={pinned ? t.widgets.unpin : t.widgets.pin} aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
+            className={`grid size-[23px] flex-none place-items-center rounded-[8px] border border-field-line ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-muted'}`}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-3.5"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg>
           </button>
           <button type="button" onClick={() => setOpenBody((v) => !v)} aria-label={t.widgets.collapse} title={t.widgets.collapse}
