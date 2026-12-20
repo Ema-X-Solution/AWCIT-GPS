@@ -213,6 +213,7 @@ export const en: Strings = {
     },
     cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`),
     kinds: { start: 'Start of trip', driving: 'Driving', parking: 'Parking', end: 'End of trip' },
+    parkingStart: 'Parking started', parkingEnd: 'Parking ended',
     records: (n: number) => `${n} records`,
     distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
     second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,

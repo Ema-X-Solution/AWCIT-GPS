@@ -80,6 +80,12 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
             <div className="mt-2 w-[286px] rounded-[10px] bg-field px-3 pb-1 pt-3">
               <dl className="w-[262px] text-[12px]">
                 {[
+                  // The reference's stop card carries the two ends of the stop above the driver line, so a
+                  // parking record reads as a span with its own start and end without being opened.
+                  ...(s.kind === 'parking' ? [
+                    [t.history.parkingStart, `${date(s.startedAt)} ${clock(s.startedAt)}`],
+                    [t.history.parkingEnd, `${date(s.endedAt)} ${clock(s.endedAt)}`],
+                  ] : []),
                   [t.history.driver, '—'],
                   [t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`],
                   ...(expanded ? [
