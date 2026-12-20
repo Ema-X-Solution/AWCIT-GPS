@@ -14,6 +14,8 @@ interface Props {
   onSelect: (index: number) => void;
   /** The reading the dock's player is standing on, drawn as a moving dot on the route. */
   cursor: number;
+  /** The player is walking the day: the map follows the reading and zooms with it. */
+  playing: boolean;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -73,7 +75,7 @@ function bearing(from: L.Point, to: L.Point): number {
  * The rail on the map's end side is the reference's own set: full screen, route, arrows, stops, events,
  * then the two zoom steps. Each switch hides what it names and nothing else.
  */
-export default function HistoryMap({ day, selected, onSelect, cursor }: Props) {
+export default function HistoryMap({ day, selected, onSelect, cursor, playing }: Props) {
   const t = useT();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
@@ -87,6 +89,10 @@ export default function HistoryMap({ day, selected, onSelect, cursor }: Props) {
   const [showRoute, setShowRoute] = useState(true);
   const [showArrows, setShowArrows] = useState(true);
   const [showStops, setShowStops] = useState(true);
+  /** The reference's ruler: a switch, a clear, and a live distance between two points on the map. */
+  const [rulerOn, setRulerOn] = useState(false);
+  const [rulerMenu, setRulerMenu] = useState(false);
+  const ruler = useRef<{ start?: L.LatLng; line?: L.Polyline; tip?: L.Tooltip }>({});
 
   /** The arrows for the current view: one every ~110 screen px along the projected route. */
   const drawArrows = useCallback(() => {
@@ -204,11 +210,115 @@ export default function HistoryMap({ day, selected, onSelect, cursor }: Props) {
     }
   }, [cursor, day]);
 
+  /** Where the player is standing: the reading the centre button and the follow both aim at. */
+  const cursorPoint = useCallback((): { lat: number; lon: number } | undefined => {
+    if (!day || day.route.length === 0) return undefined;
+    return day.route[Math.min(cursor, day.route.length - 1)];
+  }, [day, cursor]);
+
+  // While the player walks the day the map follows it, the way the reference does: the day opens on
+  // the whole route, then the view rides the reading and settles at street zoom.
+  useEffect(() => {
+    const m = map.current;
+    const p = cursorPoint();
+    if (!m || !playing || !p) return;
+    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 15), { animate: false });
+  }, [playing, cursorPoint]);
+
+  /** The reference's centre button: bring the map back to where the player is standing. */
+  const centre = useCallback(() => {
+    const m = map.current;
+    const p = cursorPoint();
+    if (!m || !p) return;
+    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 15), { animate: true });
+  }, [cursorPoint]);
+
+  /** Clear the ruler: the line, its label and the point it started from. */
+  const clearRuler = useCallback(() => {
+    const r = ruler.current;
+    r.line?.remove();
+    r.tip?.remove();
+    ruler.current = {};
+  }, []);
+
+  // The ruler in action: a click starts the measurement, moving the pointer draws the line and the
+  // distance beside it, and a second click fixes it. The label reads like the reference's: ٢.١٩ كيلومتر.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !rulerOn) return;
+    const label = (meters: number) => `${(meters / 1000).toFixed(2)} ${t.history.kmUnit}`;
+    const onMove = (e: L.LeafletMouseEvent) => {
+      const start = ruler.current.start;
+      if (!start) return;
+      const line: [number, number][] = [[start.lat, start.lng], [e.latlng.lat, e.latlng.lng]];
+      if (!ruler.current.line) {
+        ruler.current.line = L.polyline(line, { color: '#FF0000', weight: 2, dashArray: '5 4', interactive: false }).addTo(m);
+      } else {
+        ruler.current.line.setLatLngs(line);
+      }
+      const mid = L.latLng((start.lat + e.latlng.lat) / 2, (start.lng + e.latlng.lng) / 2);
+      if (!ruler.current.tip) {
+        ruler.current.tip = L.tooltip({ permanent: true, direction: 'center', className: 'history-ruler-tip' })
+          .setLatLng(mid).setContent(label(start.distanceTo(e.latlng))).addTo(m);
+      } else {
+        ruler.current.tip.setLatLng(mid).setContent(label(start.distanceTo(e.latlng)));
+      }
+    };
+    const onClick = (e: L.LeafletMouseEvent) => {
+      if (!ruler.current.start) {
+        ruler.current.start = e.latlng;
+        return;
+      }
+      // The second click fixes the measurement; the next one starts a new one.
+      ruler.current.start = undefined;
+    };
+    m.on('mousemove', onMove);
+    m.on('click', onClick);
+    const box = m.getContainer();
+    box.style.cursor = 'crosshair';
+    return () => {
+      m.off('mousemove', onMove);
+      m.off('click', onClick);
+      box.style.cursor = '';
+    };
+  }, [rulerOn, t]);
+
   const hasDay = Boolean(day && day.route.length > 0);
 
   return (
     <div className="relative h-full w-full">
       <div ref={el} className="h-full w-full" data-history-map />
+
+      {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
+      <div className="absolute end-[60px] top-3 z-[1001] hidden gap-2 md:flex" data-history-tools>
+        <div className="relative">
+          <RailButton label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
+            <RulerIcon />
+          </RailButton>
+          {rulerMenu && (
+            <div className="absolute end-[44px] top-0 w-[300px] rounded-xl bg-shell p-3 shadow-[0_6px_24px_rgba(10,21,48,.22)] ring-1 ring-field-line" data-history-ruler-menu>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-sm font-medium text-ink">{t.history.map.ruler}</span>
+                <button type="button" onClick={() => setRulerMenu(false)} aria-label={t.common.close}
+                  className="grid size-6 place-items-center rounded-md text-ink-dim hover:text-ink">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-4"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+              <div className="flex overflow-hidden rounded-lg ring-1 ring-field-line">
+                <button type="button" onClick={() => setRulerOn(true)}
+                  className={`flex-1 py-2 text-sm ${rulerOn ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'}`}>{t.history.map.rulerOn}</button>
+                <button type="button" onClick={() => { setRulerOn(false); clearRuler(); }}
+                  className={`flex-1 py-2 text-sm ${!rulerOn ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'}`}>{t.history.map.rulerOff}</button>
+              </div>
+              <button type="button" onClick={clearRuler}
+                className="mt-2 w-full rounded-lg py-2 text-sm text-ink ring-1 ring-field-line hover:bg-shell-2">{t.history.map.rulerClear}</button>
+            </div>
+          )}
+        </div>
+        <RailButton label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
+          <TargetIcon />
+        </RailButton>
+      </div>
 
       {/* The reference's own rail: 36x36 squares, 8px apart, the active one in the brand's cyan. */}
       <div className="absolute end-3 top-3 z-[1000] hidden flex-col gap-2 md:flex" data-history-rail>
@@ -275,6 +385,12 @@ const PlusIcon = () => (
 );
 const MinusIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={S}><path d="M5 12h14" /></svg>
+);
+const RulerIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={S}><path d="M3 15.5L15.5 3l5.5 5.5L8.5 21z" /><path d="M7 12l2 2M10 9l2 2M13 6l2 2" /></svg>
+);
+const TargetIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={S}><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
 );
 
 /**

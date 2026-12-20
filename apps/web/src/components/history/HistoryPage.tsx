@@ -42,6 +42,8 @@ export function HistoryPage() {
   const [panelMax, setPanelMax] = useState<number | null>(null);
   // Whether the panel is folded to its 35px square: the dock takes the whole width when it is.
   const [collapsed, setCollapsed] = useState(false);
+  /** The player is walking the day: the map follows it, as the reference does. */
+  const [playing, setPlaying] = useState(false);
   const request = useRef(0);
 
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
@@ -97,7 +99,7 @@ export function HistoryPage() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} />
+      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}
@@ -122,7 +124,7 @@ export function HistoryPage() {
         onCollapsed={setCollapsed}
       />
       {data && data.segments.length > 0 && (
-        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={collapsed} onClear={() => { setData(null); setSelected(null); }} />
+        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} panelCollapsed={collapsed} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} />
       )}
     </div>
   );

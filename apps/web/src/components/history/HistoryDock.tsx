@@ -17,6 +17,8 @@ interface Props {
   onCursor: (index: number) => void;
   /** The panel is folded to its square: the dock takes the width the panel was holding. */
   panelCollapsed: boolean;
+  /** Reports whether the player is walking the day, so the map can follow it. */
+  onPlaying?: (playing: boolean) => void;
   onClear: () => void;
 }
 
@@ -28,7 +30,7 @@ interface Props {
  * record, which is why its clock jumps unevenly; a reading is the unit our data actually has, so the
  * clock moves as evenly as the device reported and the map marker never skips a stretch.
  */
-export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onClear }: Props) {
+export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, onClear }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('speed');
   const [table, setTable] = useState(false);
@@ -55,6 +57,9 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onClear }: 
   }, [playing, speed, cursor, route.length, onCursor]);
 
   useEffect(() => { if (cursor >= route.length - 1) setPlaying(false); }, [cursor, route.length]);
+
+  // The map follows the player while it walks the day, the way the reference does.
+  useEffect(() => { onPlaying?.(playing); }, [playing, onPlaying]);
 
   const values = useMemo(
     () => route.map((p) => (tab === 'altitude' ? p.altitude : p.speedKmh)),

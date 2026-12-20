@@ -194,7 +194,7 @@ export const ar = {
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
   },
   history: {
-    map: { route: 'المسار', arrows: 'الأسهم', stops: 'المواقف', events: 'التنبيهات', expand: 'ملء الشاشة', noEvents: 'مفيش تنبيهات على المسار ده' },
+    map: { ruler: 'المسطرة', rulerOn: 'على', rulerOff: 'عن', rulerClear: 'تنظيف', centre: 'تمركز على العربية', route: 'المسار', arrows: 'الأسهم', stops: 'المواقف', events: 'التنبيهات', expand: 'ملء الشاشة', noEvents: 'مفيش تنبيهات على المسار ده' },
     title: 'السجل', device: 'جهاز', devicePlaceholder: 'يختار جهاز...', date: 'تاريخ',
     presets: {
       today: 'اليوم', yesterday: 'أمس', twoDays: 'قبل 2 أيام', threeDays: 'قبل 3 أيام',
