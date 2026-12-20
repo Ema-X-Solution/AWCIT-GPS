@@ -191,7 +191,7 @@ export const hi: Strings = {
   },
   history: {
     map: { ruler: 'मापनी', rulerOn: 'चालू', rulerOff: 'बंद', rulerClear: 'साफ़ करें', centre: 'वाहन पर केंद्रित करें', route: 'मार्ग', arrows: 'तीर', stops: 'ठहराव', events: 'इवेंट', expand: 'पूरी स्क्रीन', noEvents: 'इस मार्ग पर कोई इवेंट नहीं' },
-    title: 'इतिहास', device: 'डिवाइस', devicePlaceholder: 'डिवाइस चुनें...', date: 'तारीख',
+    title: 'इतिहास', device: 'डिवाइस', devicePlaceholder: 'डिवाइस चुनें...', searchDevice: 'नाम से डिवाइस खोजें', noDeviceMatch: 'कोई डिवाइस नहीं मिला', date: 'तारीख',
     presets: {
       today: 'आज', yesterday: 'कल', twoDays: '2 दिन पहले', threeDays: '3 दिन पहले',
       thisWeek: 'इस हफ़्ते', lastWeek: 'पिछले हफ़्ते', thisMonth: 'इस महीने', lastMonth: 'पिछले महीने',

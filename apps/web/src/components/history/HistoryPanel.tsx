@@ -62,6 +62,22 @@ export function HistoryPanel(props: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const rangeBtn = useRef<HTMLButtonElement>(null);
+  /** The device picker: a list you can search, because an account can hold many vehicles. */
+  const [deviceOpen, setDeviceOpen] = useState(false);
+  const [deviceQuery, setDeviceQuery] = useState('');
+  const deviceBox = useRef<HTMLDivElement>(null);
+  const deviceSearch = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!deviceOpen) return;
+    const away = (e: MouseEvent) => { if (deviceBox.current && !deviceBox.current.contains(e.target as Node)) setDeviceOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [deviceOpen]);
+
+  useEffect(() => {
+    if (deviceOpen) deviceSearch.current?.focus();
+  }, [deviceOpen]);
 
   // A click anywhere outside the date popover puts it away, the way the list's own menus behave.
   // The datepicker is a portal outside this panel now: it closes itself on an outside click.
@@ -98,6 +114,10 @@ export function HistoryPanel(props: Props) {
     );
   }
 
+  const current = props.vehicles.find((v) => v.id === props.vehicleId);
+  const needle = deviceQuery.trim().toLowerCase();
+  const filtered = needle ? props.vehicles.filter((v) => v.name.toLowerCase().includes(needle)) : props.vehicles;
+
   return (
     <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
       className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_15px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.12),0_2px_9px_rgba(0,0,0,.15)] ring-1 ring-field-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
@@ -117,11 +137,38 @@ export function HistoryPanel(props: Props) {
         <div data-history-form className="flex shrink-0 flex-col gap-2 px-3 pb-2 pt-2 [&>*]:shrink-0">
         {/* The device */}
         <label className="text-[12px] font-medium text-ink" htmlFor="history-device">{t.history.device}</label>
-        <select id="history-device" value={props.vehicleId} onChange={(e) => props.onVehicle(e.target.value)}
-          style={{ height: 32 }} className={`rounded-[10px] border bg-shell px-2 text-[12px] text-ink outline-none ${props.noDevice ? 'border-red-500' : 'border-field-line'}`}>
-          <option value="">{t.history.devicePlaceholder}</option>
-          {props.vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
+        <div ref={deviceBox} className="relative">
+          <button id="history-device" type="button" data-history-device aria-expanded={deviceOpen}
+            onClick={() => { setDeviceOpen((o) => !o); setDeviceQuery(''); }}
+            style={{ height: 32 }}
+            className={`flex w-full items-center justify-between rounded-[10px] border bg-shell px-2 text-[12px] outline-none ${props.noDevice ? 'border-red-500' : 'border-field-line'}`}>
+            <span className={`truncate ${current ? 'text-ink' : 'text-ink-dim'}`}>{current ? current.name : t.history.devicePlaceholder}</span>
+            <ChevronIcon className="size-3 rotate-90 text-ink-dim" />
+          </button>
+          {deviceOpen && (
+            <div data-history-device-menu className="absolute inset-x-0 top-[36px] z-[1200] rounded-[10px] border border-field-line bg-shell p-1 shadow-[0_15px_35px_rgba(60,66,87,.2)]">
+              <div className="flex items-center gap-1 rounded-[8px] border border-field-line px-2">
+                <SearchIcon className="size-3.5 flex-none text-ink-dim" />
+                <input ref={deviceSearch} value={deviceQuery} onChange={(e) => setDeviceQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setDeviceOpen(false);
+                    if (e.key === 'Enter') { const first = filtered[0]; if (first) { props.onVehicle(first.id); setDeviceOpen(false); setDeviceQuery(''); } }
+                  }}
+                  placeholder={t.history.searchDevice} data-history-device-search
+                  className="h-[28px] w-full bg-transparent text-[12px] text-ink outline-none" />
+              </div>
+              <ul className="mt-1 max-h-[200px] overflow-y-auto">
+                {filtered.map((v) => (
+                  <li key={v.id}>
+                    <button type="button" onClick={() => { props.onVehicle(v.id); setDeviceOpen(false); setDeviceQuery(''); }}
+                      className={`w-full truncate rounded-[8px] px-2 py-1.5 text-start text-[12px] ${v.id === props.vehicleId ? 'bg-brand-soft text-brand-ink' : 'text-ink hover:bg-shell-2'}`}>{v.name}</button>
+                  </li>
+                ))}
+                {filtered.length === 0 && <li className="px-2 py-1.5 text-[12px] text-ink-dim">{t.history.noDeviceMatch}</li>}
+              </ul>
+            </div>
+          )}
+        </div>
         {props.noDevice && <p data-history-no-device className="text-[12px] text-red-500">{t.history.noDevice}</p>}
 
         {/* The range: a field that opens the presets and the two times */}

@@ -126,8 +126,12 @@ export function HistoryPage() {
         collapsed={panelCollapsed}
         onCollapsed={setPanelCollapsed}
       />
-      {!stripAway && data && data.segments.length > 0 && (
-        <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} onAway={() => setStripAway(true)} panelCollapsed={panelCollapsed} />
+      {/* The strip is put away by hiding it, not by unmounting it: the player's clock lives inside the
+          dock, so destroying the dock stopped the playback. */}
+      {data && data.segments.length > 0 && (
+        <div className={stripAway ? 'hidden' : undefined} data-history-dock-host>
+          <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} onAway={() => setStripAway(true)} panelCollapsed={panelCollapsed} />
+        </div>
       )}
       {/* The strip is put away: one button in the bottom-left corner, clear of the map's compass and its
           credit line, brings it back. Its glyph is the strip itself, not the screen's clock. */}
