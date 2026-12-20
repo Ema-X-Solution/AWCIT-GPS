@@ -165,7 +165,8 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   const soon = t.nav.soon;
 
   return (
-    <div className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
+    <div data-vehicle-card={vehicle.id} data-vehicle-strip
+      className={`absolute bottom-3 z-[1001] flex ${pinned || !panelOpen ? 'start-3 end-3' : 'start-3 end-3 md:start-[22rem]'}`}>
       {/* One surface: the columns and the rail share it, hairlines only. */}
       <div className="flex h-[200px] w-full min-w-0 overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
         <div className="flex min-w-0 flex-1 max-md:snap-x max-md:snap-mandatory max-md:overflow-x-auto max-md:overflow-y-hidden">

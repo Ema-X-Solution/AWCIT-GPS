@@ -1,6 +1,6 @@
 'use client';
 import { useT } from '@/lib/i18n';
-import { CarIcon, ClusterIcon, FenceIcon, FitIcon, FullscreenIcon, ListIcon, MinusIcon, PoiIcon, PlusIcon, RoadIcon, RouteIcon, TrailIcon } from '../ui/icons';
+import { BubbleIcon, CarIcon, ClusterIcon, FenceIcon, FitIcon, FullscreenIcon, MinusIcon, PoiIcon, PlusIcon, RoadIcon, RouteIcon, TrailIcon } from '../ui/icons';
 import { LayerToggle } from './LayerToggle';
 import type { MapLayer } from './layer-options';
 import type { MapTools } from './map-tools';
@@ -58,7 +58,13 @@ export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscr
         {toggle('geofences', t.map.geofences, FenceIcon)}
         {toggle('routes', t.map.routes, RouteIcon)}
         {toggle('poi', t.map.poi, PoiIcon)}
-        {toggle('names', t.map.names, ListIcon)}
+        {/* The bubble switch, in the platform's own dress: its 36px cell, filled with the brand
+            colour and a white glyph when it is on, plain with a hover when it is off. */}
+        <button type="button" title={t.map.names} aria-label={t.map.names} aria-pressed={tools.names}
+          onClick={() => onToggle('names')}
+          className={`grid size-9 place-items-center border-b border-row-divider transition ${tools.names ? 'bg-[#0AA5CA] text-white' : 'text-ink hover:bg-shell-2'}`}>
+          <BubbleIcon className="size-[14px]" />
+        </button>
         {toggle('trail', t.map.trail, TrailIcon)}
         {toggle('traffic', t.map.traffic, RoadIcon)}
       </div>

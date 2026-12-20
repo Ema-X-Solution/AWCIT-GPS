@@ -3,7 +3,8 @@ import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { TrackPoint } from '@/lib/types';
 import { LayerToggle } from '../map/LayerToggle';
-import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from '../map/layers';
+import { MapAttribution } from '../map/MapAttribution';
 import { vehicleIcon } from '../map/vehicle-icon';
 
 interface Props { points: TrackPoint[]; index: number }
@@ -19,7 +20,14 @@ export default function TripMap({ points, index }: Props) {
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: false, maxZoom: 22 });
+    map.current = L.map(el.current, { zoomControl: false, maxZoom: 22, attributionControl: false });
+    // The credit lives in our own button. A tile or vector layer still registers Leaflet's control on
+    // the map after the map is built, and left alone it paints an empty dark rectangle behind the
+    // layer switch. It is swept off here and again on every layer add.
+    const dropCredit = () => map.current!.getContainer().querySelectorAll('.leaflet-control-attribution').forEach((n) => n.remove());
+    dropCredit();
+    map.current!.on('layeradd', dropCredit);
+
     map.current.fitBounds(SAUDI_BOUNDS);
     L.control.zoom({ position: 'bottomleft' }).addTo(map.current);
     return () => { map.current?.remove(); map.current = undefined; };
@@ -58,6 +66,7 @@ export default function TripMap({ points, index }: Props) {
       <div className="absolute end-3 top-3 z-[1000]">
         <LayerToggle layer={base} onChange={setBase} />
       </div>
+      <MapAttribution html={MAP_LAYERS[base].attribution} placement="auto" />
     </div>
   );
 }

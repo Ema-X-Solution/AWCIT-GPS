@@ -43,7 +43,9 @@ export function MapAttribution({ html, placement }: { html: string; placement: A
   const pop = placement === 'bottom-end' ? 'end-0 bottom-full mb-2' : 'end-11 top-full mt-2';
 
   return (
-    <div ref={box} className={`absolute z-[1000] ${spot}`}>
+    // Above the panels: on the landmarks and geofences screens the list panel is open by default and
+    // owns the top of a phone, so the button and its popover have to sit over it to stay reachable.
+    <div ref={box} className={`absolute z-[1200] ${spot}`}>
       <button type="button" aria-label={t.map.attribution} title={t.map.attribution} aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="grid size-6 place-items-center rounded-full bg-[rgba(6,13,31,0.78)] text-silver ring-1 ring-white/25 transition hover:bg-[rgba(6,13,31,0.94)] md:size-10 md:rounded-xl md:bg-shell md:text-ink md:shadow-xl md:ring-line md:hover:bg-shell-2">
