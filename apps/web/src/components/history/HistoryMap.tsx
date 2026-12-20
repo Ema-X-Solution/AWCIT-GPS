@@ -459,9 +459,15 @@ function popupHtml(s: HistorySegment, t: ReturnType<typeof useT>): string {
   const d = t.history.cardDuration;
   const moving = d(Math.floor(s.movingSec / 3600), Math.floor((s.movingSec % 3600) / 60), s.movingSec % 60);
   const stopped = d(Math.floor(s.stoppedSec / 3600), Math.floor((s.stoppedSec % 3600) / 60), s.stoppedSec % 60);
+  // One line, never two: the date once, then the two clock times to the minute. A record that spans
+  // midnight keeps both dates, because dropping one there would be wrong rather than short.
+  const sameDay = date(s.startedAt) === date(s.endedAt);
+  const hhmm = (ms: number) => clock(ms).slice(0, 5);
   const when = s.startedAt === s.endedAt
-    ? `${clock(s.startedAt)} ${date(s.startedAt)}`
-    : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`;
+    ? `${date(s.startedAt)} ${hhmm(s.startedAt)}`
+    : sameDay
+      ? `${date(s.startedAt)} ${hhmm(s.startedAt)} – ${hhmm(s.endedAt)}`
+      : `${date(s.startedAt)} ${hhmm(s.startedAt)} – ${date(s.endedAt)} ${hhmm(s.endedAt)}`;
   // The card wears the vehicle popup's own classes, so the two popups are one style by construction:
   // the same 12px rows in two columns, the same 44px head, the same body rule and the same frame.
   // Only the content differs - a record's rows here, a vehicle's there.

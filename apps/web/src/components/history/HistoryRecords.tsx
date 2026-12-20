@@ -92,7 +92,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
 
   return (
     <div data-history-records
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto ps-3 pe-2 pb-3 pt-2">
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden ps-3 pe-2 pb-3 pt-2">
       {segments.map((s) => {
         const look = LOOK[s.kind];
         const accent = ACCENT[s.kind];
@@ -125,7 +125,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
 
         return (
           <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
-            className={`relative flex w-[304px] shrink-0 cursor-pointer flex-col gap-2 rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-field' : ''}`}>
+            className={`relative flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-field' : ''}`}>
             {/* The header: the reference's 22px row of a 22px circle and a 12/500 title, 8px apart. */}
             <div className="flex h-[22px] items-center gap-2">
               <span className="grid size-[22px] flex-none place-items-center rounded-full text-[12px] font-medium text-white" style={{ background: look.bg }}>{look.glyph}</span>
