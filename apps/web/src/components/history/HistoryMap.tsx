@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
-import type { HistoryDay, HistorySegment } from '@/lib/history';
+import type { HistoryDay, HistoryPoint, HistorySegment } from '@/lib/history';
 import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS } from '../map/layers';
 import { MapAttribution } from '../map/MapAttribution';
 
@@ -63,6 +63,26 @@ function bearing(from: L.Point, to: L.Point): number {
   return (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
 }
 
+/** The direction the vehicle was heading, from the reading before it to the reading itself. */
+function headingBetween(from: HistoryPoint, to: HistoryPoint): number {
+  const rad = Math.PI / 180;
+  const dx = (to.lon - from.lon) * Math.cos(((from.lat + to.lat) / 2) * rad);
+  const dy = to.lat - from.lat;
+  return (Math.atan2(dx, dy) * 180) / Math.PI;
+}
+
+/**
+ * The vehicle while the player walks the day: the reference's own arrow, a pointed marker turned the
+ * way it was driving, blue while it moves and red while it stands still. The reference turns its
+ * glyph by the same bearing and paints it the same two colours, so the two screens read alike.
+ */
+const vehicleIcon = (deg: number, moving: boolean) => L.divIcon({
+  className: '',
+  html: `<svg width="26" height="26" viewBox="0 0 24 24" style="display:block;transform:rotate(${deg.toFixed(1)}deg);filter:drop-shadow(0 1px 3px rgba(10,21,48,.55))"><path d="M12 1.4 20.9 21.3 12 16.6 3.1 21.3Z" fill="${moving ? '#0AA5CA' : '#FF0000'}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+  iconSize: [26, 26],
+  iconAnchor: [13, 13],
+});
+
 /**
  * The day on the map: the route, the direction it was driven, and a numbered pin per station.
  *
@@ -82,7 +102,9 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
   const drawn = useRef<L.FeatureGroup | undefined>(undefined);
   const arrows = useRef<L.LayerGroup | undefined>(undefined);
   const pins = useRef(new Map<number, L.Marker>());
-  const cursorDot = useRef<L.CircleMarker | undefined>(undefined);
+  const cursorDot = useRef<L.Marker | undefined>(undefined);
+  /** The way the vehicle was last seen heading, kept so a standing reading does not spin the arrow. */
+  const heading = useRef(0);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
 
@@ -197,16 +219,21 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
     pins.current.get(s.index)?.openPopup();
   }, [selected, day]);
 
-  // The player's dot: one reading at a time, on the same route the chart walks.
+  // The vehicle the player stands on: one reading at a time, drawn as an arrow turned the way it drove.
   useEffect(() => {
     const m = map.current;
-    if (!m) return;
-    const p = day?.route[Math.min(cursor, (day?.route.length ?? 1) - 1)];
-    if (!p) { cursorDot.current?.remove(); cursorDot.current = undefined; return; }
+    const route = day?.route;
+    if (!m || !route || route.length === 0) { cursorDot.current?.remove(); cursorDot.current = undefined; return; }
+    const i = Math.max(0, Math.min(cursor, route.length - 1));
+    const p = route[i];
+    const from = route[Math.max(0, i - 1)];
+    const to = route[Math.min(route.length - 1, Math.max(1, i))];
+    if (from && to && (from.lat !== to.lat || from.lon !== to.lon)) heading.current = headingBetween(from, to);
+    const icon = vehicleIcon(heading.current, p.speedKmh > 0.5);
     if (!cursorDot.current) {
-      cursorDot.current = L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#0AA5CA', fillOpacity: 1 }).addTo(m);
+      cursorDot.current = L.marker([p.lat, p.lon], { icon, zIndexOffset: 1000, interactive: false, keyboard: false }).addTo(m);
     } else {
-      cursorDot.current.setLatLng([p.lat, p.lon]);
+      cursorDot.current.setLatLng([p.lat, p.lon]).setIcon(icon);
     }
   }, [cursor, day]);
 
@@ -216,21 +243,41 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
     return day.route[Math.min(cursor, day.route.length - 1)];
   }, [day, cursor]);
 
-  // While the player walks the day the map follows it, the way the reference does: the day opens on
-  // the whole route, then the view rides the reading and settles at street zoom.
+  /** The reading the follow loop aims at, kept out of the loop's own dependencies. */
+  const standing = useRef<{ lat: number; lon: number } | undefined>(undefined);
+  standing.current = cursorPoint();
+
+  // While the player walks the day the map rides the vehicle: the arrow stays in frame and the map
+  // creeps under it. The day opens on the whole route; the first press of play brings the view to
+  // street level on the reading it stands on, then every frame closes a share of the gap, so the
+  // vehicle never jumps to an edge and the map never snaps.
   useEffect(() => {
     const m = map.current;
-    const p = cursorPoint();
-    if (!m || !playing || !p) return;
-    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 15), { animate: false });
-  }, [playing, cursorPoint]);
+    if (!m || !playing) return;
+    const start = standing.current;
+    if (start) m.setView([start.lat, start.lon], Math.max(m.getZoom(), 16), { animate: false });
+    let frame = 0;
+    const step = () => {
+      const p = standing.current;
+      if (p) {
+        const here = m.getCenter();
+        const target = L.latLng(p.lat, p.lon);
+        if (m.distance(here, target) > 0.4) {
+          m.panTo(L.latLng(here.lat + (target.lat - here.lat) * 0.3, here.lng + (target.lng - here.lng) * 0.3), { animate: false });
+        }
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
 
   /** The reference's centre button: bring the map back to where the player is standing. */
   const centre = useCallback(() => {
     const m = map.current;
     const p = cursorPoint();
     if (!m || !p) return;
-    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 15), { animate: true });
+    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 16), { animate: true });
   }, [cursorPoint]);
 
   /** Clear the ruler: the line, its label and the point it started from. */
