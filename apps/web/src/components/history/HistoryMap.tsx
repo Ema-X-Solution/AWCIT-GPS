@@ -22,20 +22,30 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
 
-/** The station pin: the reference's own 32x32 disc, #1cb4d9, with the station number in white 12px. */
+/**
+ * The reference's own teardrop pin: a 32x32 balloon whose point sits on the place, a white mark inside.
+ * The stations carry their number in it; the trip's first point carries a white square instead, in the
+ * same shape in green, which is how the two ends are told apart on the reference's map.
+ */
+const teardrop = (fill: string, inner: string) => `<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;filter:drop-shadow(0 2px 4px rgba(10,21,48,.35))">
+  <path d="M16 31C16 31 3.5 19.4 3.5 12.5A12.5 12.5 0 0 1 28.5 12.5C28.5 19.4 16 31 16 31Z" fill="${fill}" stroke="#fff" stroke-width="1.5"/>
+  ${inner}
+</svg>`;
+
+/** The station pin: the reference's teardrop, #1cb4d9, with the station number in white. */
 const pinIcon = (n: number) => L.divIcon({
   className: '',
-  html: `<div style="display:grid;place-items:center;width:32px;height:32px;border-radius:9999px;background:#1cb4d9;color:#fff;font:500 12px/1 system-ui;box-shadow:0 2px 6px rgba(10,21,48,.35)">${n}</div>`,
+  html: teardrop('#1cb4d9', `<text x="16" y="17.5" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="system-ui" font-size="13" font-weight="500">${n}</text>`),
   iconSize: [32, 32],
-  iconAnchor: [16, 16],
+  iconAnchor: [16, 31],
 });
 
-/** The trip's first point: the reference's own green disc, with no number on it. */
+/** The trip's first point: the reference's green teardrop with a white square where the number goes. */
 const startIcon = () => L.divIcon({
   className: '',
-  html: `<div style="display:grid;place-items:center;width:24px;height:24px;border-radius:9999px;background:#00AD5C;border:3px solid #fff;box-shadow:0 2px 6px rgba(10,21,48,.35)"></div>`,
-  iconSize: [24, 24],
-  iconAnchor: [12, 12],
+  html: teardrop('#00AD5C', `<rect x="11" y="7.5" width="10" height="10" rx="1" fill="#fff"/>`),
+  iconSize: [32, 32],
+  iconAnchor: [16, 31],
 });
 
 /**
