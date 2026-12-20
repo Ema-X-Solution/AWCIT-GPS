@@ -63,7 +63,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
               </div>
 
               <div className="h-[18px] text-[12px] leading-[18px] text-ink" dir="ltr">
-                <span style={{ unicodeBidi: 'isolate' }}>{`${date(s.startedAt)} ${clock(s.startedAt)}`}</span>
+                <span style={{ unicodeBidi: 'isolate' }}>{`${clock(s.startedAt)} ${date(s.startedAt)}`}</span>
               </div>
 
               {/* The address line: the reference shows the reverse-geocoded address with an eye that opens
@@ -83,8 +83,8 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
                   // The reference's stop card carries the two ends of the stop above the driver line, so a
                   // parking record reads as a span with its own start and end without being opened.
                   ...(s.kind === 'parking' ? [
-                    [t.history.parkingStart, `${date(s.startedAt)} ${clock(s.startedAt)}`],
-                    [t.history.parkingEnd, `${date(s.endedAt)} ${clock(s.endedAt)}`],
+                    [t.history.parkingStart, `${clock(s.startedAt)} ${date(s.startedAt)}`],
+                    [t.history.parkingEnd, `${clock(s.endedAt)} ${date(s.endedAt)}`],
                   ] : []),
                   [t.history.driver, '—'],
                   [t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`],
