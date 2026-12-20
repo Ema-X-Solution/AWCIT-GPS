@@ -118,7 +118,7 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
 
             {/* The timeline runs the card's whole height at its start edge, as the reference draws it: a
                 dot, a hairline, the station number, a hairline and a dot. The start carries no number. */}
-            <div className="pointer-events-none absolute inset-y-2 start-2 flex w-3 flex-col items-center pt-1">
+            <div className="pointer-events-none absolute inset-y-2 end-2 flex w-3 flex-col items-center pt-1">
               <span className="size-[7px] rounded-full bg-[#0AA5CA]" />
               <span className="w-px flex-1 bg-[#0AA5CA]" />
               {s.kind === 'start' ? <span className="h-4" /> : (
