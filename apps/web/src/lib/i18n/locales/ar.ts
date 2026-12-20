@@ -214,7 +214,7 @@ export const ar = {
       engine: 'عمل المحرك', zoomIn: 'تكبير', zoomOut: 'تصغير',
       time: 'وقت', lat: 'خط العرض', lon: 'خط الطول', valid: 'إحداثيات صالحة', yes: 'نعم', no: 'لا', noData: 'لا توجد بيانات لهذا التبويب',
     },
-    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}ساعه ${m}دقيقة ${s}ثانيه` : `${m}دقيقة ${s}ثانيه`),
+    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h} ساعه ${m} دقيقه ${s} ثانيه` : `${m} دقيقه ${s} ثانيه`),
     kinds: { start: 'بداية الرحلة', driving: 'يقود', parking: 'موقف السيارات', end: 'نهاية الرحلة' },
     parkingStart: 'بدء وقوف السيارات', parkingEnd: 'نهاية موقف السيارات',
     driveStart: 'بدء القيادة', driveEnd: 'نهاية القيادة', speed: 'السرعة',

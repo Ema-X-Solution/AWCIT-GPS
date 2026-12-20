@@ -104,9 +104,17 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
 
         const metaRows: { label: string; value: string; ltr?: boolean }[] = [{ label: t.history.driver, value: '—' }, metric];
         if (expanded) {
-          metaRows.push({ label: t.history.moving, value: duration(s.movingSec, t) });
-          metaRows.push({ label: t.history.stopped, value: duration(s.stoppedSec, t) });
-          metaRows.push({ label: t.history.distance, value: `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}` });
+          // The reference's own four rows, in its order and its wording: a trip's moving time, its
+          // stopped time, its top speed and its engine hours. A span carries its own length instead.
+          if (s.kind === 'start' || s.kind === 'end') {
+            metaRows.push({ label: t.history.moving, value: duration(s.movingSec, t) });
+            metaRows.push({ label: t.history.stopped, value: duration(s.stoppedSec, t) });
+            metaRows.push({ label: t.history.maxSpeed, value: `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}` });
+          } else {
+            metaRows.push({ label: t.trips.duration, value: duration(Math.max(0, Math.round((s.endedAt - s.startedAt) / 1000)), t) });
+          }
+          // Engine hours are the device's own counter. Our units do not send it yet, so the row is a
+          // dash and never a zero, exactly as the driver row is.
           metaRows.push({ label: t.widgets.engineHours, value: '—' });
         }
 
