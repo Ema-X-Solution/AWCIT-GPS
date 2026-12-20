@@ -347,13 +347,13 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       <div ref={el} className="h-full w-full" data-history-map />
 
       {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
-      <div className="absolute start-[60px] top-3 z-[1001] hidden gap-2 md:flex" data-history-tools>
+      <div className="absolute end-[60px] top-3 z-[1001] hidden gap-2 md:flex" data-history-tools>
         <div className="relative">
           <RailButton label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
             <RulerIcon />
           </RailButton>
           {rulerMenu && (
-            <div className="absolute start-[44px] top-0 w-[300px] rounded-xl bg-shell p-3 shadow-[0_6px_24px_rgba(10,21,48,.22)] ring-1 ring-field-line" data-history-ruler-menu>
+            <div className="absolute end-[44px] top-0 w-[300px] rounded-xl bg-shell p-3 shadow-[0_6px_24px_rgba(10,21,48,.22)] ring-1 ring-field-line" data-history-ruler-menu>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-ink">{t.history.map.ruler}</span>
                 <button type="button" onClick={() => setRulerMenu(false)} aria-label={t.common.close}
@@ -378,7 +378,7 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       </div>
 
       {/* The reference's own rail: 36x36 squares, 8px apart, the active one in the brand's cyan. */}
-      <div className="absolute start-3 top-3 z-[1000] hidden flex-col gap-2 md:flex" data-history-rail>
+      <div className="absolute end-3 top-3 z-[1000] hidden flex-col gap-2 md:flex" data-history-rail>
         <RailButton label={t.history.map.expand} active={false}
           onClick={() => { const box = el.current?.parentElement; if (!box) return; if (document.fullscreenElement) void document.exitFullscreen(); else void box.requestFullscreen?.(); }}>
           <ExpandIcon />

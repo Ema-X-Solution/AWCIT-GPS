@@ -92,7 +92,7 @@ export function HistoryPanel(props: Props) {
     return (
       <button type="button" onClick={() => props.onCollapsed(false)} title={t.history.open} aria-label={t.history.open}
         data-history-panel-collapsed
-        className="absolute end-3 top-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line">
+        className="absolute start-3 top-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line">
         <ClockIcon className="size-5" />
       </button>
     );
@@ -100,7 +100,7 @@ export function HistoryPanel(props: Props) {
 
   return (
     <aside data-history-panel="" style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
-      className="absolute end-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_15px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.12),0_2px_9px_rgba(0,0,0,.15)] ring-1 ring-field-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
+      className="absolute start-3 top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_15px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.12),0_2px_9px_rgba(0,0,0,.15)] ring-1 ring-field-line max-md:inset-x-0 max-md:top-0 max-md:w-auto max-md:rounded-b-2xl">
       <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-field-line px-3">
         <button type="button" onClick={() => props.onCollapsed(true)} title={t.history.collapse} aria-label={t.history.collapse}
           className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
