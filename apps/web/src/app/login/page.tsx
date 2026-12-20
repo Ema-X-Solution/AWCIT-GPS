@@ -51,13 +51,13 @@ export default function LoginPage() {
 
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-ink">{t.login.password}</span>
-            <span className="relative block">
-              <input className={`${field} pe-12`} type={reveal ? 'text' : 'password'} dir="ltr" autoComplete="current-password" required
+            <span className="relative block rtl:[&>input]:pr-12 ltr:[&>input]:pl-12">
+              <input className={`${field}`} type={reveal ? 'text' : 'password'} dir="ltr" autoComplete="current-password" required
                 value={password} onChange={(e) => setPassword(e.target.value)} />
               <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}
                 aria-label={reveal ? t.login.hidePassword : t.login.showPassword}
                 title={reveal ? t.login.hidePassword : t.login.showPassword}
-                className="absolute end-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                className="absolute start-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                 {reveal ? <EyeOffIcon className="size-5" /> : <EyeIcon className="size-5" />}
               </button>
             </span>
