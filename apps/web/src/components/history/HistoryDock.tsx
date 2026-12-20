@@ -91,7 +91,7 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
   const point = route[Math.min(cursor, route.length - 1)];
 
   return (
-    <section data-history-dock className={`absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:end-3 ${panelCollapsed ? 'md:start-3' : 'md:start-[354px]'}`}>
+    <section data-history-dock className={`absolute bottom-3 start-3 end-3 z-[1000] flex h-[300px] flex-col overflow-hidden rounded-2xl bg-shell shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)] ring-1 ring-field-line md:start-3 ${panelCollapsed ? 'md:end-3' : 'md:end-[354px]'}`}>
       {/* The bar, to the reference's own numbers: a white 46px row with no border and no gap, five tabs
           that carry a 5px bar across their full width at the row's bottom edge when active, and a 228px
           controls group. Our dock is 641 wide, so the five share it rather than holding 120 each; every
@@ -195,6 +195,11 @@ export function HistoryDock({ day, cursor, onCursor, panelCollapsed, onPlaying, 
               ))}
               <path d={chart.d} fill="#C3C8D2" stroke="#9AA3B2" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               <line x1={chart.x(cursor)} y1={0} x2={chart.x(cursor)} y2={chart.H} stroke="#6B7485" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+              {/* The reading the player stands on, marked on the line: the reference's own dot rides the
+                  chart as the day plays, so the current speed is read off the curve and not only in text. */}
+              {typeof values[cursor] === 'number' && (
+                <circle data-history-chart-dot cx={chart.x(cursor)} cy={chart.y(values[cursor])} r={4.5} fill="#0AA5CA" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              )}
             </svg>
           </div>
 
