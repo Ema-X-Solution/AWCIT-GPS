@@ -72,6 +72,11 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
   const [open, setOpen] = useState<number[]>([]);
   // The start and the end cards carry the whole route's length, as the reference does, not their own 0.
   const routeM = segments.reduce((sum, seg) => sum + seg.distanceM, 0);
+  // The start and the end cards carry the whole day, as the reference does: its length, the time it
+  // moved, the time it stood still and its top speed, summed over every stretch of the day.
+  const dayMoving = segments.reduce((sum, seg) => sum + seg.movingSec, 0);
+  const dayStopped = segments.reduce((sum, seg) => sum + seg.stoppedSec, 0);
+  const dayTop = segments.reduce((top, seg) => Math.max(top, seg.maxSpeedKmh), 0);
   // The reference numbers its stations per kind: stop 1, drive 1, stop 2, drive 2.
   const ordinals = new Map<number, number>();
   let stopNo = 0;
@@ -107,9 +112,9 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
           // The reference's own four rows, in its order and its wording: a trip's moving time, its
           // stopped time, its top speed and its engine hours. A span carries its own length instead.
           if (s.kind === 'start' || s.kind === 'end') {
-            metaRows.push({ label: t.history.moving, value: duration(s.movingSec, t) });
-            metaRows.push({ label: t.history.stopped, value: duration(s.stoppedSec, t) });
-            metaRows.push({ label: t.history.maxSpeed, value: `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}` });
+            metaRows.push({ label: t.history.moving, value: duration(dayMoving, t) });
+            metaRows.push({ label: t.history.stopped, value: duration(dayStopped, t) });
+            metaRows.push({ label: t.history.maxSpeed, value: `${Math.round(dayTop)} ${t.history.kphUnit}` });
           } else {
             metaRows.push({ label: t.trips.duration, value: duration(Math.max(0, Math.round((s.endedAt - s.startedAt) / 1000)), t) });
           }
