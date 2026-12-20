@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n';
 import type { PresetKey } from '@/lib/history';
@@ -39,22 +39,24 @@ interface Props {
 export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose }: Props) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const [day, setDay] = useState<Date>(from);
   const [month, setMonth] = useState<Date>(new Date(from.getFullYear(), from.getMonth(), 1));
   const [fromTime, setFromTime] = useState(timeText(from));
   const [toTime, setToTime] = useState(timeText(to));
 
-  // Under the field, or above it when there is no room below.
+  // Under the field, or above it when there is no room below. On a phone the dialog is as wide as the
+  // screen allows, so the same 678px card would hang off the edge and clip the first field.
   useLayoutEffect(() => {
     const r = anchor?.getBoundingClientRect();
     if (!r) return;
-    const width = 678;
-    const height = 479;
+    const width = Math.min(678, window.innerWidth - 16);
+    const height = Math.min(479, window.innerHeight - 16);
     const below = r.bottom + 8;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, r.top - height - 8) : below;
-    const left = Math.min(Math.max(8, r.left - 12), window.innerWidth - width - 8);
-    setPos({ top, left });
+    const wanted = below + height > window.innerHeight - 8 ? Math.max(8, r.top - height - 8) : below;
+    const top = Math.min(wanted, Math.max(8, window.innerHeight - height - 8));
+    const left = Math.max(8, Math.min(r.left - 12, window.innerWidth - width - 8));
+    setPos({ top, left, width });
   }, [anchor]);
 
   useEffect(() => {
@@ -72,7 +74,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   }, [anchor, onClose]);
 
   const months = [month, new Date(month.getFullYear(), month.getMonth() + 1, 1)];
-  // The reference's own weekday row prints "ال" in every cell; matching it is cheaper than explaining it.
+  // The reference prints "ال" in every cell of its own weekday row; copying it is the point.
   const weekdays = Array.from({ length: 7 }, () => 'ال');
 
   const commit = () => {
@@ -85,28 +87,32 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
     onClose();
   };
 
-  const grid = (m: Date) => {
+  const grid = (m: Date, side: 'prev' | 'next') => {
     const first = new Date(m.getFullYear(), m.getMonth(), 1);
     const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     const lead = first.getDay();
     const cells: (Date | null)[] = Array.from({ length: lead }, () => null);
     for (let d = 1; d <= days; d++) cells.push(new Date(m.getFullYear(), m.getMonth(), d));
     return (
-      <div className="w-[254px]">
-        <div className="mb-1 flex items-center justify-between text-[13px] font-medium text-ink">
-          <button type="button" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() - 1, 1))} className="grid size-6 place-items-center text-ink-dim"><ChevronIcon className="size-3.5 rotate-90" /></button>
-          <span>{new Intl.DateTimeFormat('ar', { month: 'long', year: 'numeric' }).format(m)}</span>
-          <button type="button" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() + 1, 1))} className="grid size-6 place-items-center text-ink-dim"><ChevronIcon className="size-3.5 -rotate-90" /></button>
+      <div className="w-full rounded-[12px] border border-field-line bg-white p-1">
+        <div className="mb-1 flex h-[35px] items-center justify-between px-1 text-[16px] font-medium text-ink">
+          {side === 'next'
+            ? <button type="button" aria-label="next month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() + 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px]" /></button>
+            : <span className="size-6" />}
+          <span>{new Intl.DateTimeFormat(t.dateLocale, { month: 'long', year: 'numeric' }).format(m)}</span>
+          {side === 'prev'
+            ? <button type="button" aria-label="previous month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() - 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px] rotate-180" /></button>
+            : <span className="size-6" />}
         </div>
-        <div className="grid grid-cols-7 gap-y-1 text-center text-[11px] text-ink-dim">
+        <div className="grid grid-cols-7 text-center text-[12px] leading-[26px] text-[#6b7485]">
           {weekdays.map((w, i) => <span key={i}>{w}</span>)}
         </div>
-        <div className="grid grid-cols-7 gap-y-0.5 text-center text-[12px]">
+        <div className="grid grid-cols-7 text-center text-[13px] text-[#4c4e61]">
           {cells.map((c, i) => c === null
             ? <span key={i} />
             : (
               <button key={i} type="button" onClick={() => setDay(c)}
-                className={`mx-auto grid size-7 place-items-center rounded-full ${sameDay(c, day) ? 'bg-[#0AA5CA] text-white' : 'text-ink hover:bg-shell-2'}`}>
+                className={`mx-auto grid size-8 place-items-center rounded-full ${sameDay(c, day) ? 'bg-[#0AA5CA] text-white' : 'text-ink hover:bg-shell-2'}`}>
                 {c.getDate()}
               </button>
             ))}
@@ -118,54 +124,64 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div ref={box} data-history-datepicker style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: 678 }}
-      className="z-[1400] rounded-[12px] bg-shell p-3 shadow-2xl ring-1 ring-line">
-      {/* The header cluster sits at the dialog's own start, 18px off that edge, as the reference has it:
-          the calendar glyph, the title, then the close. */}
-      <div className="mb-2 flex items-center gap-2 pe-1.5">
-        <CalendarIcon className="size-5 text-[#0AA5CA]" />
+    <div ref={box} data-history-datepicker style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width ?? 678 }}
+      className="z-[1400] max-h-[calc(100dvh-16px)] overflow-y-auto rounded-[10px] bg-white shadow-2xl">
+      {/* The reference's header: the calendar glyph and the title packed at the start edge, the close beside them. */}
+      <div className="flex h-14 items-center gap-2 px-4">
+        <CalendarIcon className="size-[18px] text-[#0AA5CA]" />
         <span className="text-[14px] font-medium text-ink">{t.history.apply}</span>
-        <button type="button" onClick={onClose} aria-label={t.history.cancel} className="ms-1 grid size-6 place-items-center text-ink-dim">×</button>
+        <button type="button" onClick={onClose} aria-label={t.history.cancel}
+          className="ms-auto grid size-[23px] place-items-center rounded-[8px] border border-field-line text-[16px] leading-none text-ink-dim">×</button>
       </div>
 
-      <div className="flex items-start gap-3" dir="ltr">
-        {/* The eight templates: one column on the left edge, 33 high on a 37px pitch. */}
-        <div className="flex w-[180px] flex-none flex-col items-end border-e border-field-line pe-3">
+      <div className="flex items-stretch" dir="ltr">
+        {/* The templates: a grey column on the left edge, 33 high on a 37px pitch. */}
+        <div className="flex w-[170px] flex-none flex-col items-end gap-1 bg-[#f3f5f7] p-5 max-md:hidden">
           {PRESETS.map((p) => (
             <button key={p} type="button" onClick={() => onPreset(p)}
-              className="mb-1 h-[33px] w-[130px] rounded-lg px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
+              className="h-[33px] w-[130px] rounded-[10px] px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
           ))}
         </div>
-        {/* The current month takes the right grid and the next month sits to its left, as the reference
-            orders them. The strip is LTR, so the pair is drawn next-month first. */}
-        <div className="flex flex-1 items-start justify-between gap-2">{[...months].reverse().map((m, i) => <div key={i}>{grid(m)}</div>)}</div>
-      </div>
 
-      <div className="mt-3 flex items-end border-t border-field-line pt-3">
-        <div className="flex items-end gap-2" dir="ltr">
-          <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.to}
-            <span className="flex items-center gap-1">
-              <input type="text" inputMode="numeric" data-history-time="to" value={toTime} onChange={(e) => setToTime(e.target.value)}
-                className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
-              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-field text-[13px] text-ink">{dateText(day)}</span>
-            </span>
-          </label>
-          <span aria-hidden className="mb-4 block h-px w-[9px] bg-line" />
-          <label className="flex flex-col items-start gap-1 text-[12px] text-ink-dim">{t.history.from}
-            <span className="flex items-center gap-1">
-              <input type="text" inputMode="numeric" data-history-time="from" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
-                className="h-[32px] w-[88px] rounded-[8px] border border-field-line bg-shell px-2 text-[12px] text-ink" />
-              <span dir="ltr" className="grid h-[32px] w-[92px] place-items-center rounded-[8px] bg-field text-[13px] text-ink">{dateText(day)}</span>
-            </span>
-          </label>
+        <div className="flex-1 px-4 py-3">
+          {/* The current month takes the right card, the next one the left card. */}
+          <div className="flex items-start gap-2 max-md:w-full max-md:flex-col max-md:items-stretch max-md:gap-2">
+            <div className="w-full max-md:order-2 md:w-0 md:flex-1">{grid(months[1], 'next')}</div>
+            <div className="w-full max-md:order-1 md:w-0 md:flex-1">{grid(months[0], 'prev')}</div>
+          </div>
+
+          {/* من and إلى sit under the two months, each with its own time and date. */}
+          <div className="mt-2 flex items-start gap-6 max-md:w-full max-md:flex-col-reverse max-md:items-stretch max-md:gap-2" dir="ltr">
+            <label className="flex min-w-0 flex-1 flex-col items-end gap-1 py-2 text-[12px] text-ink-dim">{t.history.to}
+              <span className="flex w-full items-center justify-between gap-1.5">
+                <span className="flex h-[34px] w-[88px] flex-none items-center rounded-[10px] border border-field-line bg-white">
+                  <input type="text" inputMode="numeric" data-history-time="to" value={toTime} onChange={(e) => setToTime(e.target.value)}
+                    className="h-[32px] w-full bg-transparent px-3 text-[12px] text-ink" />
+                </span>
+                <span aria-hidden className="block h-px w-[8px] flex-none bg-line" />
+                <span dir="ltr" className="grid h-[32px] w-[112px] flex-none place-items-center rounded-[10px] border border-field-line bg-[#f3f5f7] text-[13px] text-ink">{dateText(day)}</span>
+              </span>
+            </label>
+            <label className="flex min-w-0 flex-1 flex-col items-end gap-1 py-2 text-[12px] text-ink-dim">{t.history.from}
+              <span className="flex w-full items-center justify-between gap-1.5">
+                <span className="flex h-[34px] w-[88px] flex-none items-center rounded-[10px] border border-field-line bg-white">
+                  <input type="text" inputMode="numeric" data-history-time="from" value={fromTime} onChange={(e) => setFromTime(e.target.value)}
+                    className="h-[32px] w-full bg-transparent px-3 text-[12px] text-ink" />
+                </span>
+                <span aria-hidden className="block h-px w-[8px] flex-none bg-line" />
+                <span dir="ltr" className="grid h-[32px] w-[112px] flex-none place-items-center rounded-[10px] border border-field-line bg-[#f3f5f7] text-[13px] text-ink">{dateText(day)}</span>
+              </span>
+            </label>
+          </div>
         </div>
       </div>
 
-      {/* The two buttons own the dialog's bottom corners: إلغاء alone at the end corner, حدد التاريخ
-          at the start corner. */}
-      <div className="mt-3 flex items-center justify-between">
-        <button type="button" onClick={onClose} className="h-[34px] rounded-lg px-4 text-[12px] text-ink-dim ring-1 ring-line">{t.history.cancel}</button>
-        <button type="button" onClick={commit} data-history-apply className="h-[34px] rounded-lg bg-[#0AA5CA] px-4 text-[12px] font-medium text-white">{t.history.apply}</button>
+      {/* The footer band spans the dialog: the confirm button at the start corner, إلغاء at the end. */}
+      <div className="flex items-center justify-between border-t border-field-line px-4 py-4">
+        <button type="button" onClick={commit} data-history-apply
+          className="h-[34px] rounded-[8px] bg-[#0AA5CA] px-[18px] text-[14px] text-white">{t.history.apply}</button>
+        <button type="button" onClick={onClose}
+          className="h-[34px] rounded-[8px] border border-[#0AA5CA] bg-white px-[18px] text-[14px] text-[#0AA5CA]">{t.history.cancel}</button>
       </div>
     </div>,
     document.body,
