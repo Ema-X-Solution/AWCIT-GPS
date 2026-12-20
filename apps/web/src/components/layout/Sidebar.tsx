@@ -91,7 +91,7 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
 
   return (
     <>
-      <aside style={{ width: 'var(--rail)' }}
+      <aside data-app-nav style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
         {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
         <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
