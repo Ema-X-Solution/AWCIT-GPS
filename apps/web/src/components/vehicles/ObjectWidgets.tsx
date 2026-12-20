@@ -5,7 +5,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
-import { CameraIcon, CarIcon, ChevronIcon, EyeIcon, GaugeIcon, PinIcon, WrenchIcon } from '../ui/icons';
+import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null }
@@ -43,10 +43,13 @@ function useDayStats(vehicleId: string): DayStats | null {
 }
 
 /** One label/value row inside a column. Values wrap instead of being cut off. */
-function Line({ label, value, action }: { label: string; value: React.ReactNode; action?: React.ReactNode }) {
+function Line({ label, value, icon, action }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0">
-      <span className="shrink-0 pt-px text-ink-dim">{label}</span>
+      <span className="flex min-w-0 items-center gap-1.5 pt-px text-ink-dim">
+        {icon ? <span className="shrink-0 text-ink-dim/80">{icon}</span> : null}
+        <span className="shrink-0">{label}</span>
+      </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
         <span className="break-words text-end font-semibold text-ink">{value}</span>
         {action}
@@ -88,7 +91,7 @@ function Column({ icon, title, collapsed, onToggle, children, width, actions }: 
           <ChevronIcon className="size-3.5 -rotate-90" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-0.5">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden px-2.5 py-0.5">{children}</div>
     </section>
   );
 }
@@ -219,29 +222,32 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
               </button>
             </>
           }>
-          <Line label={t.widgets.state} value={t.status[vehicle.status]} />
-          <Line label={t.vehicle.address} value={vehicle.address ?? dash}
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
+          <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
               <button type="button" onClick={onLocate} title={t.widgets.showOnMap} aria-label={t.widgets.showOnMap}
                 className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-brand">
                 <EyeIcon className="size-3.5" />
               </button>
             } />
-          <Line label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
-          <Line label={t.widgets.stopDuration} value={stopText} />
-          <Line label={t.widgets.driver} value={dash} />
+          <Line icon={<ClockIcon className="size-3.5" />} label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
+          <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
+          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
         </Column>
 
         <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} collapsed={isFolded('sensors')} onToggle={fold('sensors')} width="md:basis-[395px] md:grow md:shrink">
-          <Line label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
-          <Line label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
-          <Line label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
-          <Line label={t.widgets.engineHours} value={dash} />
-          <Line label={t.widgets.weight} value={dash} />
-          <Line label={t.widgets.odometer} value={odometerText} />
-          <Line label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
-          <Line label={t.vehicle.battery} value={batteryText} />
-          <Line label={t.vehicle.power} value={powerText} />
+          {/* Two columns of icon-led rows, as the reference lays this card out. */}
+          <div className="grid grid-cols-2 content-start gap-x-4">
+            <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
+            <Line icon={<LayersIcon className="size-3.5" />} label={t.widgets.weight} value={dash} />
+            <Line icon={<RouteIcon className="size-3.5" />} label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
+            <Line icon={<DeviceIcon className="size-3.5" />} label={t.vehicle.battery} value={batteryText} />
+            <Line icon={<WrenchIcon className="size-3.5" />} label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
+            <Line icon={<RoadIcon className="size-3.5" />} label={t.widgets.odometer} value={odometerText} />
+            <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.engineHours} value={dash} />
+            <Line icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
+            <Line icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
+          </div>
         </Column>
 
         <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} collapsed={isFolded('maintenance')} onToggle={fold('maintenance')} width="md:basis-[280px] md:grow md:shrink">
