@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { timeAgo } from '@/lib/format';
+import { formatTableTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import type { Vehicle, VehicleStatus } from '@/lib/types';
 import { STATUS_COLOR } from '@/components/ui/StatusBadge';
@@ -56,7 +56,7 @@ export function VehicleRow({ vehicle: v, selected, onSelect, menu }: Props) {
 
         <div className="min-w-0 flex-1">
           <div className="truncate text-[12px] text-row-ink" title={v.name}>{v.name}</div>
-          <div className="truncate text-[10px] text-row-sub">{timeAgo(v.lastPositionAt, t)}</div>
+          <div className="truncate text-[10px] text-row-sub"><span dir="ltr">{v.lastPositionAt ? formatTableTime(v.lastPositionAt) : t.common.never}</span></div>
         </div>
 
         {/* The span is keyed on the pop count, so a change remounts it and the animation plays; a
