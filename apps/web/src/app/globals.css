@@ -165,8 +165,35 @@ body { background: var(--color-shell-2); color: var(--color-ink); }
 }
 .speed-pop { animation: vehicle-speed-pop 0.75s cubic-bezier(0.215, 0.61, 0.355, 1) 0s 1 normal both; will-change: transform; }
 
-/* Vehicle name chips: the platform keeps the name and speed on every single marker, at any zoom. */
-.vehicle-label { display: block; }
+/* Vehicle name chips: the name and speed in a pill above the arrow, to the platform's numbers.
+   It follows the theme, and it never takes the pointer, so a tap still lands on the marker. */
+.vehicle-label {
+  position: absolute; bottom: 37.5px; left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; height: 28px; padding: 4px 8px; border-radius: 10px; white-space: nowrap;
+  font-size: 0.75rem; line-height: 18px; letter-spacing: 0.4px; font-weight: 600;
+  font-family: 'Helvetica Neue', Arial, Helvetica, sans-serif;
+  background: #fff; color: #30313d; border: 1px solid #dde3e8;
+  box-shadow: rgba(0, 0, 0, 0.1) -1px 1px 4px 0px;
+  pointer-events: none;
+}
+/* The caret is the platform's own: a 20px by 10px downward triangle whose top edge overlaps the
+   pill's bottom border by a pixel, its tip 6px above the top of the arrow. */
+.vehicle-label::after {
+  content: ''; display: inline-block; position: absolute;
+  left: calc(50% - 0.625rem); bottom: -0.5625rem;
+  width: 0; height: 0;
+  border-width: 0.625rem 0.625rem 0; border-style: solid solid none;
+  border-left-color: transparent; border-right-color: transparent;
+  border-top-color: #fff; border-bottom: 0;
+}
+html[data-theme='dark'] .vehicle-label {
+  background: #0f1727; color: #e8eef8; border-color: #26334b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+html[data-theme='dark'] .vehicle-label::after { border-top-color: #0f1727; }
+.vehicle-label i { font-style: normal; }
+/* The one marker carrying a bubble sits over the rest, so the pill is never cut by a neighbour. */
+.vehicle-marker.has-bubble { z-index: 10000 !important; }
 .vehicle-marker .leaflet-interactive, .vehicle-marker svg { pointer-events: none; }
 
 /* Chinese and Hindi need glyphs Cairo does not have; Cairo stays as the fallback for Latin and digits. */
@@ -196,3 +223,81 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
 .cluster-list__meta { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: #6B7280; font-size: 11px; }
 .cluster-list__speed { font-variant-numeric: tabular-nums; }
 .cluster-list__key { color: #0AA5CA; font-size: 8px; }
+
+/*
+ * The vehicle popup: the platform's floating card over the arrow. It is a Leaflet popup, so it lives
+ * in the map pane - it rides with a drag, keeps its tip on the marker, and closes on a click on the
+ * map. The numbers are the platform's own: a 320 card in a 322 wrapper, a 44 head, 24 rows with the
+ * label and the value meeting 16px either side of the centre line, and a 17px tip showing 9px below.
+ */
+/* The card is a fixed element on the body, above the floating panels: the map pane it used to live
+   in paints under them, so a Leaflet popup was always covered by the vehicles list. */
+.vehicle-popup-overlay { position: fixed; z-index: 2000; width: 322px; pointer-events: auto; }
+.vehicle-popup-card {
+  padding: 1px; border-radius: 12px; background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.08) 0 5px 15px, rgba(60, 66, 87, 0.16) 0 15px 35px, rgba(0, 0, 0, 0.25) 0 2px 9px;
+}
+/* The tip: 17px across at the card's edge, showing the 9px the card leaves above the marker. */
+.vehicle-popup-tip {
+  position: absolute; left: calc(50% + var(--tip-offset, 0px)); bottom: -9px; transform: translateX(-50%);
+  width: 0; height: 0; border-style: solid; border-width: 9px 8.5px 0;
+  border-color: #fff transparent transparent;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
+}
+.map-popup {
+  background: #fff; border-radius: 12px; padding: 0 0 16px; color: #4c4e61;
+  /* The platform's Latin face, and our own Arabic face behind it: Arial carries no Arabic glyphs, so
+     the words fall through to Cairo, which is what the rest of the screen is set in. */
+  font-family: 'Helvetica Neue', Arial, Helvetica, var(--font-sans), sans-serif;
+}
+.map-popup__head { display: flex; align-items: center; height: 44px; gap: 8px; padding-inline: 8px 12px; }
+.map-popup__close {
+  width: 23px; height: 23px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 1px solid #dde3e8; border-radius: 8px; background: #fff; color: #4c4e61; cursor: pointer;
+}
+.map-popup__close:hover { background: #f3f5f7; }
+.map-popup__tabs { display: flex; flex: none; width: 160px; direction: ltr; justify-content: center; }
+.map-popup__tab {
+  position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: none; color: #aab3c0; cursor: pointer;
+}
+.map-popup__tab.is-active { color: #0aa5ca; }
+.map-popup__tab.is-active::after { content: ''; position: absolute; inset-inline: 4px; bottom: 0; height: 2px; background: #0aa5ca; }
+.map-popup__menu {
+  width: 15px; height: 11px; background:
+    linear-gradient(#0aa5ca 0 2px, transparent 2px 4.5px, #0aa5ca 4.5px 6.5px, transparent 6.5px 9px, #0aa5ca 9px 11px);
+}
+.map-popup__dots {
+  width: 3px; height: 3px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor;
+}
+.map-popup__name {
+  flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 600; line-height: 20.8px; color: #30313d;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start;
+}
+.map-popup__locate {
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; background: none; color: #0aa5ca; cursor: pointer;
+}
+.map-popup__body { border-top: 1px solid #dde3e8; padding: 12px 0 0; }
+/* The label sits just inside the card's right edge and the value just inside its left, with the
+   16px either side of the centre line as the real gap between them. */
+.map-popup__rows { padding: 0 8px; }
+/* Two equal columns meet at the centre: the label starts 16px right of it, the value ends 16px left. */
+.map-popup__row { display: grid; grid-template-columns: 1fr 1fr; min-height: 24px; line-height: 24px; font-size: 12px; }
+.map-popup__row dt { font-weight: 600; text-align: start; padding-inline-end: 16px; }
+.map-popup__row dd { margin: 0; font-weight: 400; text-align: start; padding-inline-start: 16px; }
+.map-popup__row--address { line-height: 19px; min-height: 24px; }
+.map-popup .map-popup__address { color: #4c4e61; text-decoration: none; }
+.map-popup__address:hover { text-decoration: underline; }
+.map-popup__eye {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-start: 4px;
+  padding: 0; vertical-align: middle; border: 1px solid #dde3e8; border-radius: 4px;
+  background: #fff; color: #4c4e61; cursor: pointer;
+}
+.map-popup__eye:hover { background: #f3f5f7; }
+.map-popup__more {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 32px;
+  padding: 0; border: 0; background: none; color: #aab3c0; cursor: pointer;
+}
+.map-popup__more:hover { color: #4c4e61; }

@@ -27,6 +27,8 @@ export interface Vehicle {
   power?: PowerState;
   /** Satellites of the newest stored position; null when the protocol never reported a count. */
   satellites?: number | null;
+  /** Metres above sea level on that same position; null when the protocol never reported one. */
+  altitude?: number | null;
   /** When the vehicle last came to a standstill, from its own stored positions (carries across days). */
   stoppedSince?: string | null;
   /** The io values the card's sensor rows read (io_16, io_199, io_21, io_67, io_113, io_239). */

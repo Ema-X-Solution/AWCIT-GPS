@@ -91,7 +91,17 @@ export const en: Strings = {
     pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
     duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
   },
-   navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
+   /* The vehicle popup's own words; the Arabic file is the reference, and COUNT and weight stay Latin
+     there, so they stay as the platform writes them here too. */
+  popup: {
+    address: 'Address', time: 'Time', stop: 'Stopped for', engine: 'Engine state', engineHours: 'Engine hours',
+    weight: 'weight', satellites: 'Satellites', count: 'COUNT', location: 'Location', altitude: 'Altitude',
+    course: 'Course', driver: 'Driver', model: 'Model', plate: 'Plate', protocol: 'Protocol',
+    running: 'Running', stopped: 'Stopped', close: 'Close', details: 'Details',
+    expand: 'Show more', collapse: 'Show less', showOnMap: 'Show on map', countUnit: 'km', metre: 'm',
+    duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
+  },
+  navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: {
     addNew: 'Add new', title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
   groups: {
@@ -179,6 +189,35 @@ export const en: Strings = {
     historicalFixOnly: 'There is a valid fix in the history, but replay wrote it - the device itself has not reported',
     unprovenFixOnly: 'There is a valid fix in the history from before we recorded where a position came from, so it is not known whether a live connection delivered it - the device itself has not reported',
     notYet: 'Not yet', done: 'Done', back: 'Back', cancel: 'Cancel', next: 'Next', required: 'Choose a model first',
+  },
+  history: {
+    map: { ruler: 'Ruler', rulerOn: 'On', rulerOff: 'Off', rulerClear: 'Clear', centre: 'Centre on the vehicle', route: 'Route', arrows: 'Arrows', stops: 'Stops', events: 'Events', expand: 'Full screen', noEvents: 'No events on this route' },
+    title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', date: 'Date',
+    presets: {
+      today: 'Today', yesterday: 'Yesterday', twoDays: '2 days ago', threeDays: '3 days ago',
+      thisWeek: 'This week', lastWeek: 'Last week', thisMonth: 'This month', lastMonth: 'Last month',
+    },
+    advanced: 'Advanced', stop: 'Stop', showInvalid: 'Show invalid coordinates',
+    export: 'Export', show: 'Show history', from: 'From', to: 'To', cancel: 'Cancel', apply: 'Set the date',
+    clear: 'Clear', collapse: 'Collapse the panel', open: 'Open the panel',
+    noDevice: 'Choose a device to show its history.',
+    backwards: 'The start is after the end. Fix the date or the time before showing the history.',
+    empty: 'No data found.', loading: 'Loading...',
+    dock: {
+      ofTotal: (n: number) => `of ${n}`,
+      altitude: 'Altitude', data: 'Data log', chart: 'Chart', page: 'Go to page', rows: 'Rows per page',
+      delete: 'Delete', deleteTitle: 'Clear the view', deleteBody: 'This clears the records from the screen only. Nothing stored is deleted, and Show history brings them back.',
+      deleteOk: 'Clear the view', deleteCancel: 'Cancel',
+      engine: 'Engine work', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
+      time: 'Time', lat: 'Latitude', lon: 'Longitude', valid: 'Valid fix', yes: 'Yes', no: 'No', noData: 'No data for this tab',
+    },
+    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`),
+    kinds: { start: 'Start of trip', driving: 'Driving', parking: 'Parking', end: 'End of trip' },
+    records: (n: number) => `${n} records`,
+    distance: 'Distance', maxSpeed: 'Top speed', moving: 'Moving time', stopped: 'Stopped time',
+    second: (n: number) => `${n}s`, minute: (n: number) => `${n} min`, hour: (n: number) => `${n} h`,
+    driver: 'Driver', kmUnit: 'km', kphUnit: 'kph', expand: 'Show details',
+    notYet: 'Choose a device and set the date, then press Show history.',
   },
   trips: {
     title: 'Trips', vehicle: 'Vehicle', date: 'Date', empty: 'No trips on this day', distance: 'Distance', maxSpeed: 'Max speed',

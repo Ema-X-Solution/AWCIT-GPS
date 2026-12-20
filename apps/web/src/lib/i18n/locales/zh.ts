@@ -91,7 +91,16 @@ export const zh: Strings = {
     pin: '将卡片栏固定为整页宽度', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
     duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
   },
-   navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
+   /* The vehicle popup's own words. */
+  popup: {
+    address: '地址', time: '时间', stop: '停止时长', engine: '发动机状态', engineHours: '发动机小时',
+    weight: '载重', satellites: '卫星', count: 'COUNT', location: '位置', altitude: '海拔',
+    course: '航向', driver: '驾驶员', model: '型号', plate: '车牌', protocol: '协议',
+    running: '运行', stopped: '停止', close: '关闭', details: '详情',
+    expand: '显示更多', collapse: '收起', showOnMap: '在地图上显示', countUnit: 'km', metre: '米',
+    duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
+  },
+  navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: {
     addNew: '新增', title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
   groups: {
@@ -179,6 +188,35 @@ export const zh: Strings = {
     historicalFixOnly: '历史中有有效定位，但来自回放 - 设备本身尚未上报',
     unprovenFixOnly: '历史中有有效定位，但它早于我们记录位置来源的时间，无法确认是否来自实时连接 - 设备本身尚未上报',
     notYet: '尚未', done: '完成', back: '返回', cancel: '取消', next: '下一步', required: '请先选择型号',
+  },
+  history: {
+    map: { ruler: '标尺', rulerOn: '开', rulerOff: '关', rulerClear: '清除', centre: '居中到车辆', route: '路线', arrows: '箭头', stops: '停靠点', events: '事件', expand: '全屏', noEvents: '此路线没有事件' },
+    title: '历史', device: '设备', devicePlaceholder: '选择设备...', date: '日期',
+    presets: {
+      today: '今天', yesterday: '昨天', twoDays: '两天前', threeDays: '三天前',
+      thisWeek: '本周', lastWeek: '上周', thisMonth: '本月', lastMonth: '上月',
+    },
+    advanced: '高级', stop: '停留', showInvalid: '显示无效坐标',
+    export: '导出', show: '显示历史', from: '从', to: '到', cancel: '取消', apply: '设定日期',
+    clear: '清除', collapse: '折叠面板', open: '打开面板',
+    noDevice: '请选择设备以查看其历史。',
+    backwards: '开始时间晚于结束时间。请先修正日期或时间。',
+    empty: '未找到任何数据。', loading: '正在加载...',
+    dock: {
+      ofTotal: (n: number) => `共 ${n}`,
+      altitude: '海拔', data: '数据记录', chart: '图表', page: '转到页面', rows: '每页行数',
+      delete: '删除', deleteTitle: '清空视图', deleteBody: '只从屏幕清空记录。不会删除任何已存储的数据，点击“显示历史”即可恢复。',
+      deleteOk: '清空视图', deleteCancel: '取消',
+      engine: '发动机工作', zoomIn: '放大', zoomOut: '缩小',
+      time: '时间', lat: '纬度', lon: '经度', valid: '定位有效', yes: '是', no: '否', noData: '此标签页没有数据',
+    },
+    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}小时${m}分${s}秒` : `${m}分${s}秒`),
+    kinds: { start: '行程开始', driving: '行驶', parking: '停车', end: '行程结束' },
+    records: (n: number) => `${n} 条记录`,
+    distance: '距离', maxSpeed: '最高速度', moving: '行驶时长', stopped: '停留时长',
+    second: (n: number) => `${n} 秒`, minute: (n: number) => `${n} 分`, hour: (n: number) => `${n} 小时`,
+    driver: '驾驶员', kmUnit: '公里', kphUnit: 'kph', expand: '显示详情',
+    notYet: '选择设备和日期，然后点击“显示历史”。',
   },
   trips: {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',

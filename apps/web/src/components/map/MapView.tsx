@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import type { TrailPoint } from '@/lib/use-trail';
 import { vehicleIcon } from './vehicle-icon';
+import { loadDevice, loadFacts, vehiclePopupHtml, type VehicleFacts } from './vehicle-popup';
 import { useT } from '@/lib/i18n';
 import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } from './layers';
 import { MapAttribution, type AttributionPlacement } from './MapAttribution';
@@ -38,9 +39,15 @@ const NO_TRAIL: TrailPoint[] = [];
 const DEFAULT_TRAIL_COLOR = '#33cc33';
 
 interface Props {
-  vehicles: Vehicle[]; selectedId: string | null; onSelect: (id: string) => void;
+  vehicles: Vehicle[]; selectedId: string | null;
+  /** The vehicle whose name bubble is up: a real tap on that marker's arrow, nothing else. */
+  bubbleId?: string | null;
+  /** `from` names the control that asked, so the caller decides what may raise the bubble. */
+  onSelect: (id: string, from?: 'marker' | 'cluster') => void;
   /** A double-click on a marker opens that vehicle's device window. */
   onOpen?: (id: string) => void;
+  /** A tap on the map itself, away from any marker: the tapped bubble is put away. */
+  onMapClick?: () => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** The trail tab's colour for the selected vehicle. */
   trailColor?: string;
@@ -55,15 +62,19 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
+export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
   const fitted = useRef(false);
   const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
+  /** The same markers with no clustering: what the cluster switch shows when it is off. */
+  const plain = useRef<L.LayerGroup | undefined>(undefined);
   const fenceLayer = useRef<L.LayerGroup | undefined>(undefined);
   const trailLine = useRef<L.Polyline | undefined>(undefined);
+  /** What the trail polyline is currently showing, so new readings are appended rather than redrawn. */
+  const trailDrawn = useRef<[number, number][]>([]);
   /** The vehicles as they are right now, for the cluster list that opens on hover. */
   const vehiclesRef = useRef<Vehicle[]>(vehicles);
   vehiclesRef.current = vehicles;
@@ -72,28 +83,54 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
   /** Whether the names switch is on; the zoom level alone used to decide it. */
   const namesOn = useRef(true);
   const applyLabels = useRef<() => void>(() => {});
+  /** The vehicle popup: one fixed card on the body, moved to whichever arrow was clicked. */
+  const overlay = useRef<HTMLDivElement | undefined>(undefined);
+  const popupId = useRef<string | null>(null);
+  const popupExpanded = useRef(false);
+  const popupExtra = useRef<{ device: import('@/lib/types').Device | null; facts: VehicleFacts | null }>({ device: null, facts: null });
+  const popupHtml = useRef('');
+  const vehiclesById = useRef(new Map<string, Vehicle>());
+  const drawPopup = useRef<() => void>(() => {});
+  const wirePopup = useRef<() => void>(() => {});
+  const placePopup = useRef<(pan: boolean) => void>(() => {});
+  const closePopup = useRef<() => void>(() => {});
+  const openPopup = useRef<(id: string) => void>(() => {});
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
   /** Fits the map to the vehicles, but only once the container has a real size. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
-  const unit = useT().vehicle.kmh;
+  const t = useT();
+  const unit = t.vehicle.kmh;
   useEffect(() => {
     if (!el.current || map.current) return;
     // Leaflet's own strip is off: the same credit, with its links, sits in the corner button below.
     map.current = L.map(el.current, { maxZoom: 22, zoomControl: false, attributionControl: false });
+    // The vehicle popup is a card the operator asked for, so it sits above the floating panels - the
+    // list at 1000, the locate button at 1100, the bottom strip at 1001 - and still under the page's
+    // context menus at 3000. Its own pane carries that height; the panels themselves are untouched.
+    map.current.createPane('vehiclePopup');
+    const popupPane = map.current.getPane('vehiclePopup');
+    if (popupPane) popupPane.style.zIndex = '2000';
     map.current.fitBounds(SAUDI_BOUNDS);
     cluster.current = new MarkerClusterGroup({
       maxClusterRadius: 55, showCoverageOnHover: false, spiderfyOnMaxZoom: false, zoomToBoundsOnClick: true, iconCreateFunction: clusterIcon,
     });
     // The package ships its own Leaflet typings, so bridge them to ours.
     map.current.addLayer(cluster.current as unknown as L.Layer);
+    // The unclustered home for the same marker objects, so the switch moves them instead of redrawing them.
+    plain.current = L.layerGroup().addTo(map.current);
     // Name chips only for the selected vehicle, or when zoomed in far enough not to overlap.
     const m = map.current;
     const toggleLabels = () => m.getContainer().classList.toggle('show-vehicle-labels', namesOn.current || m.getZoom() >= LABEL_ZOOM);
     m.on('zoomend', toggleLabels);
+    // A tap on bare map puts the tapped bubble away; a marker's own click does not bubble here.
+    m.on('click', () => { closePopup.current(); onMapClickRef.current?.(); });
+    m.on('move zoom viewreset resize', () => placePopup.current(false));
     applyLabels.current = toggleLabels;
     toggleLabels();
     onReady?.(m);
@@ -136,8 +173,146 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       if (!fitted.current) fitted.current = fitToMarkers.current();
     });
     observer.observe(el.current);
-    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; };
+    return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; plain.current = undefined; };
   }, []);
+
+  // The card an arrow opens. It is deliberately NOT a Leaflet popup: a popup lives inside the map
+  // pane, and the map pane paints under this app's floating panels, so the card was covered by the
+  // vehicles list - its own pane at 2000 was trapped inside the map's stacking context. It is a
+  // fixed element on the body instead, exactly the way this map already draws its cluster list, so
+  // it wins against the list and the bottom strip, and it is re-placed on every map move.
+  useEffect(() => {
+    const host = document.createElement('div');
+    host.className = 'vehicle-popup-overlay';
+    host.hidden = true;
+    host.innerHTML = '<div class="vehicle-popup-card"><div class="vehicle-popup-body"></div></div><span class="vehicle-popup-tip"></span>';
+    document.body.appendChild(host);
+    overlay.current = host;
+    return () => { host.remove(); overlay.current = undefined; };
+  }, []);
+
+  // The card's own controls: the X, the two tabs, the strip at the bottom, and the two locate buttons.
+  wirePopup.current = () => {
+    const el = overlay.current;
+    if (!el || el.dataset.wired === '1') return;
+    el.dataset.wired = '1';
+    el.addEventListener('click', (event) => {
+      // A click inside the card is the card's own business: it must never reach the map, or the
+      // map's own close-on-click would shut the card the moment one of its buttons was used.
+      event.stopPropagation();
+      const target = event.target as HTMLElement;
+      if (target.closest('[data-popup-close]')) { closePopup.current(); return; }
+      if (target.closest('[data-popup-more]') || target.closest('[data-popup-tab="more"]')) {
+        popupExpanded.current = !popupExpanded.current;
+        drawPopup.current();
+        return;
+      }
+      if (target.closest('[data-popup-tab="main"]')) { popupExpanded.current = false; drawPopup.current(); return; }
+      if (target.closest('[data-popup-locate]')) {
+        const id = popupId.current;
+        const v = id ? vehiclesById.current.get(id) : undefined;
+        if (v && v.lat !== null && v.lon !== null) map.current?.panTo([v.lat, v.lon]);
+      }
+    });
+  };
+
+  vehiclesById.current = new Map(vehicles.map((v) => [v.id, v]));
+
+  // Where the card sits: its tip 13.5px above the marker's own anchor, centred on it, in viewport
+  // coordinates taken from the map container's own rect. Re-run on every move, zoom and resize.
+  placePopup.current = (pan: boolean) => {
+    const m = map.current;
+    const host = overlay.current;
+    const id = popupId.current;
+    if (!m || !host || !id || host.hidden) return;
+    const v = vehiclesById.current.get(id);
+    if (!v || v.lat === null || v.lon === null) return;
+    const box = m.getContainer().getBoundingClientRect();
+    const width = host.offsetWidth || 322;
+    const height = host.offsetHeight || 300;
+    const at = () => {
+      const point = m.latLngToContainerPoint([v.lat as number, v.lon as number]);
+      return { x: box.left + point.x, y: box.top + point.y };
+    };
+    let anchor = at();
+    let top = anchor.y - 13.5 - height;
+    let left = anchor.x - width / 2;
+    // Opened near an edge: slide the ground once so the whole card is in view, the way the platform's
+    // own popup does, and never again for a redraw or for a vehicle that moves.
+    if (pan) {
+      const dx = left < 8 ? left - 8 : left + width > window.innerWidth - 8 ? left + width - (window.innerWidth - 8) : 0;
+      const below = top + height - (window.innerHeight - 8);
+      const dy = top < 5 ? top - 5 : below > 0 ? -below : 0;
+      if (dx || dy) {
+        m.panBy([Math.ceil(dx), Math.ceil(dy)], { animate: false });
+        anchor = at();
+        top = anchor.y - 13.5 - height;
+        left = anchor.x - width / 2;
+      }
+    }
+    // A last clamp: the card never leaves the window, even when the ground could not move enough.
+    const clamped = Math.min(Math.max(left, 8), Math.max(8, window.innerWidth - width - 8));
+    host.style.left = `${Math.round(clamped)}px`;
+    host.style.top = `${Math.round(Math.min(Math.max(top, 5), Math.max(5, window.innerHeight - height - 8)))}px`;
+    host.style.setProperty('--tip-offset', `${Math.round(anchor.x - clamped - width / 2)}px`);
+  };
+
+  closePopup.current = () => {
+    if (overlay.current) overlay.current.hidden = true;
+    popupId.current = null;
+    popupHtml.current = '';
+  };
+
+  // Redraw only when the card's own text changed, so a live clock does not fight the layout.
+  drawPopup.current = () => {
+    const host = overlay.current;
+    const id = popupId.current;
+    if (!host || !id) return;
+    const v = vehiclesById.current.get(id);
+    if (!v) return;
+    const html = vehiclePopupHtml(v, t.popup, {
+      device: popupExtra.current.device, facts: popupExtra.current.facts,
+      now: Date.now(), expanded: popupExpanded.current,
+    });
+    if (html !== popupHtml.current) {
+      popupHtml.current = html;
+      const body = host.querySelector('.vehicle-popup-body');
+      if (body) body.innerHTML = html;
+    }
+    placePopup.current(false);
+  };
+
+  openPopup.current = (id: string) => {
+    const m = map.current;
+    const host = overlay.current;
+    if (!m || !host) return;
+    const v = vehiclesById.current.get(id);
+    if (!v || v.lat === null || v.lon === null) return;
+    // A second click on the same arrow keeps the card where it is; another arrow moves it there.
+    const reopening = popupId.current !== id || host.hidden;
+    popupId.current = id;
+    if (reopening) {
+      popupExpanded.current = false;
+      popupExtra.current = { device: null, facts: null };
+      popupHtml.current = '';
+      void loadFacts(id).then((facts) => { if (popupId.current === id) { popupExtra.current.facts = facts; drawPopup.current(); } });
+      void loadDevice(id).then((device) => { if (popupId.current === id) { popupExtra.current.device = device; drawPopup.current(); } });
+    }
+    host.hidden = false;
+    drawPopup.current();
+    placePopup.current(reopening);
+    wirePopup.current();
+  };
+
+  // The stop duration ticks in front of the operator, so the card is redrawn once a second while it
+  // is open. A redraw whose text did not change does nothing.
+  useEffect(() => {
+    const timer = setInterval(() => { if (popupId.current) drawPopup.current(); }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // A language change rewrites the card's labels.
+  useEffect(() => { drawPopup.current(); }, [t]);
 
   useEffect(() => {
     const m = map.current;
@@ -169,17 +344,49 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     if (!m) return;
     if (!trailLine.current) trailLine.current = L.polyline([], { color: trailColor, weight: 4, opacity: 0.85, interactive: false }).addTo(m);
     trailLine.current.setStyle({ color: trailColor });
-    trailLine.current.setLatLngs(tools.trail ? trail : []);
+    const pts = (tools.trail ? trail : []).map((p) => [p[0], p[1]] as [number, number]);
+    // The trail is laid down a segment at a time, the way the reference does it: the new stretch is
+    // appended frame by frame instead of the whole tail appearing at once, so the line runs out
+    // ahead of the vehicle and the arrow follows it.
+    const drawn = trailDrawn.current;
+    const tail = drawn[drawn.length - 1];
+    const at = tail ? pts.findIndex((p) => p[0] === tail[0] && p[1] === tail[1]) : -1;
+    if (!tail || at < 0) {
+      trailDrawn.current = pts;
+      trailLine.current.setLatLngs(pts);
+      return;
+    }
+    const fresh = pts.slice(at + 1);
+    if (fresh.length === 0) {
+      trailDrawn.current = pts;
+      trailLine.current.setLatLngs(pts);
+      return;
+    }
+    let i = 0;
+    let frame = 0;
+    const step = () => {
+      if (i >= fresh.length) return;
+      drawn.push(fresh[i]);
+      i += 1;
+      trailLine.current?.setLatLngs(drawn);
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [trail, trailColor, tools.trail]);
 
-  // The vehicles themselves: the cluster group goes on and off the map with the switch.
+  // The vehicles themselves: both marker groups go on and off the map with the switch, and whichever
+  // one is not in use is empty, so it draws nothing.
   useEffect(() => {
     const m = map.current;
-    const group = cluster.current as unknown as L.Layer | undefined;
-    if (!m || !group) return;
-    if (tools.objects) { if (!m.hasLayer(group)) m.addLayer(group); }
-    else if (m.hasLayer(group)) m.removeLayer(group);
-  }, [tools.objects]);
+    const groups = [cluster.current as unknown as L.Layer | undefined, plain.current];
+    if (!m) return;
+    for (const group of groups) {
+      if (!group) continue;
+      if (tools.objects) { if (!m.hasLayer(group)) m.addLayer(group); }
+      else if (m.hasLayer(group)) m.removeLayer(group);
+    }
+  }, [tools.objects, tools.cluster]);
 
   useMapOverlays(map, extra, tools, poi, routes);
 
@@ -202,24 +409,41 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
     for (const v of vehicles) {
       if (v.lat === null || v.lon === null) continue;
       live.add(v.id);
-      // The bubble belongs to the arrow he opened, not to the map: nothing shows it until that vehicle
-      // is selected, and the names switch still decides whether the selected one carries it.
-      const labelled = v.id === selectedId && tools.names;
-      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, labelled ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined);
+      // With the names switch on, every vehicle carries its bubble with no interaction at all.
+      // With it off, only the arrow he tapped carries one - and that tap is the only thing that
+      // raises a bubble then. The tapped marker alone is raised over its neighbours.
+      // With clustering off there is no bubble to read a name from, so every vehicle carries its
+      // own chip - the reference's own behaviour when its cluster control is off.
+      const showLabel = tools.names || v.id === bubbleId || !tools.cluster;
+      const icon = vehicleIcon(v.status, v.heading ?? 0, v.id === selectedId, showLabel ? { name: v.name, speedKmh: v.speedKmh, unit: unit } : undefined, v.id === bubbleId);
       const existing = markers.current.get(v.id);
-      if (existing) { existing.setLatLng([v.lat, v.lon]); existing.setIcon(icon); cluster.current?.refreshClusters(existing); }
-      else markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
-        .on('click', () => onSelectRef.current(v.id))
-        .on('dblclick', () => onOpenRef.current?.(v.id)));
-      if (!existing) cluster.current?.addLayer(markers.current.get(v.id)!);
+      if (existing) {
+        existing.setLatLng([v.lat, v.lon]);
+        existing.setIcon(icon);
+        // A flip of the cluster switch moves the same marker object, so nothing is redrawn and the
+        // zoom never changes.
+        const inCluster = cluster.current?.hasLayer(existing) ?? false;
+        if (tools.cluster && !inCluster) { plain.current?.removeLayer(existing); cluster.current?.addLayer(existing); }
+        else if (!tools.cluster && inCluster) { cluster.current?.removeLayer(existing); plain.current?.addLayer(existing); }
+        if (tools.cluster) cluster.current?.refreshClusters(existing);
+      } else {
+        markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
+          // Both halves of the tap: the platform selects the vehicle from the arrow and opens its card.
+          .on('click', () => { onSelectRef.current(v.id, 'marker'); openPopup.current(v.id); })
+          .on('dblclick', () => onOpenRef.current?.(v.id)));
+        const marker = markers.current.get(v.id)!;
+        (tools.cluster ? cluster.current : plain.current)?.addLayer(marker);
+      }
     }
-    for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); markers.current.delete(id); }
+    for (const [id, marker] of markers.current) if (!live.has(id)) { cluster.current?.removeLayer(marker); plain.current?.removeLayer(marker); markers.current.delete(id); }
+    if (popupId.current && !live.has(popupId.current)) closePopup.current();
+    if (popupId.current) drawPopup.current();
 
     if (!fitted.current && live.size > 0) {
       // The panel and rail take part of the map, and the container may still be settling on first paint.
       requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
     }
-  }, [vehicles, selectedId, unit, tools.names]);
+  }, [vehicles, selectedId, bubbleId, unit, tools.names, tools.cluster]);
 
   /**
    * Hovering a cluster lists the vehicles inside it, the way the platform Amr compares us with does:
@@ -279,7 +503,7 @@ export default function MapView({ vehicles, selectedId, onSelect, onOpen, layer 
       card.querySelectorAll<HTMLElement>('[data-vehicle-id]').forEach((row) => {
         row.addEventListener('click', () => {
           const id = row.dataset.vehicleId;
-          if (id) onSelectRef.current(id);
+          if (id) onSelectRef.current(id, 'cluster');
           remove();
         });
       });

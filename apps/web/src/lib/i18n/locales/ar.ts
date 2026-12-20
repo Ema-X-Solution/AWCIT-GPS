@@ -95,7 +95,17 @@ export const ar = {
     pin: 'تثبيت الشريط بعرض الصفحة', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
     duration: (h: number, m: number, s: number) => `${h} س ${m} د ${s} ث`,
   },
-   navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
+   /* The vehicle popup's own words. The platform's Arabic is kept exactly as it reads there, including
+     the two Latin rows it leaves in Latin (weight, COUNT). */
+  popup: {
+    address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك',
+    weight: 'weight', satellites: 'الاقمار', count: 'COUNT', location: 'الموقع', altitude: 'الارتفاع',
+    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول',
+    running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق', details: 'التفاصيل',
+    expand: 'عرض المزيد', collapse: 'عرض أقل', showOnMap: 'إظهار على الخريطة', countUnit: 'km', metre: 'م',
+    duration: (h: number, m: number, s: number) => `${h}ساعه ${m}دقيقة ${s}ثانيه`,
+  },
+  navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: {
     addNew: 'اضف جديد', title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
   groups: {
@@ -182,6 +192,35 @@ export const ar = {
     historicalFixOnly: 'فيه إحداثيات صالحة في التاريخ لكنها جاية من Replay — الجهاز نفسه لسه ما بلّغش',
     unprovenFixOnly: 'فيه إحداثيات صالحة في التاريخ من قبل ما نسجّل مصدر الموقع، فمش معروف إن كانت من اتصال حي ولا استرجاع، والجهاز نفسه لسه ما بلّغش',
     notYet: 'لم يصل بعد', done: 'تم', back: 'رجوع', cancel: 'إلغاء', next: 'التالي', required: 'اختر موديلًا أولًا',
+  },
+  history: {
+    map: { ruler: 'المسطرة', rulerOn: 'على', rulerOff: 'عن', rulerClear: 'تنظيف', centre: 'تمركز على العربية', route: 'المسار', arrows: 'الأسهم', stops: 'المواقف', events: 'التنبيهات', expand: 'ملء الشاشة', noEvents: 'مفيش تنبيهات على المسار ده' },
+    title: 'السجل', device: 'جهاز', devicePlaceholder: 'يختار جهاز...', date: 'تاريخ',
+    presets: {
+      today: 'اليوم', yesterday: 'أمس', twoDays: 'قبل 2 أيام', threeDays: 'قبل 3 أيام',
+      thisWeek: 'هذا الاسبوع', lastWeek: 'الأسبوع الماضي', thisMonth: 'هذا الشهر', lastMonth: 'الشهر الماضي',
+    },
+    advanced: 'المتقدمة', stop: 'توقف', showInvalid: 'إظهار الأحداث غير الصالحة',
+    export: 'تصدير', show: 'عرض السجل', from: 'من', to: 'إلى', cancel: 'الغاء', apply: 'حدد التاريخ',
+    clear: 'مسح', collapse: 'طيّ البانل', open: 'فتح البانل',
+    noDevice: 'اختار جهاز لعرض سجله.',
+    backwards: 'وقت البداية بعد وقت النهاية. صحّح التاريخ أو الوقت قبل عرض السجل.',
+    empty: 'لم يتم العثور على أي بيانات.', loading: 'جارٍ التحميل...',
+    dock: {
+      ofTotal: (n: number) => `ل ${n}`,
+      altitude: 'الارتفاع', data: 'سجل البيانات', chart: 'رسم بياني', page: 'انتقل إلى الصفحة', rows: 'صفوف للصفحة',
+      delete: 'حذف', deleteTitle: 'مسح العرض', deleteBody: 'هيمسح السجلات من الشاشة بس. مفيش أي حاجة متخزنة هتتمسح، و«عرض السجل» بيرجّعها.',
+      deleteOk: 'امسح العرض', deleteCancel: 'إلغاء',
+      engine: 'عمل المحرك', zoomIn: 'تكبير', zoomOut: 'تصغير',
+      time: 'وقت', lat: 'خط العرض', lon: 'خط الطول', valid: 'إحداثيات صالحة', yes: 'نعم', no: 'لا', noData: 'لا توجد بيانات لهذا التبويب',
+    },
+    cardDuration: (h: number, m: number, s: number) => (h > 0 ? `${h}ساعه ${m}دقيقة ${s}ثانيه` : `${m}دقيقة ${s}ثانيه`),
+    kinds: { start: 'بداية الرحلة', driving: 'يقود', parking: 'موقف السيارات', end: 'نهاية الرحلة' },
+    records: (n: number) => `${n} سجل`,
+    distance: 'طول الطريق', maxSpeed: 'اقصى سرعة', moving: 'مدة التحرك', stopped: 'مدة التوقف',
+    second: (n: number) => `${n} ثانيه`, minute: (n: number) => `${n} دقيقة`, hour: (n: number) => `${n} ساعه`,
+    driver: 'سائق', kmUnit: 'كيلومتر', kphUnit: 'kph', expand: 'إظهار التفاصيل',
+    notYet: 'اختار جهاز وحدد التاريخ، ثم اضغط عرض السجل.',
   },
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
