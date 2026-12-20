@@ -344,7 +344,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     if (!m) return;
     if (!trailLine.current) trailLine.current = L.polyline([], { color: trailColor, weight: 4, opacity: 0.85, interactive: false }).addTo(m);
     trailLine.current.setStyle({ color: trailColor });
-    const pts = (tools.trail ? trail : []).map((p) => [p.lat, p.lon] as [number, number]);
+    const pts = (tools.trail ? trail : []).map((p) => [p[0], p[1]] as [number, number]);
     // The trail is laid down a segment at a time, the way the reference does it: the new stretch is
     // appended frame by frame instead of the whole tail appearing at once, so the line runs out
     // ahead of the vehicle and the arrow follows it.
