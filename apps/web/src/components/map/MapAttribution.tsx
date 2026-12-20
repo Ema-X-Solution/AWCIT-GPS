@@ -18,6 +18,14 @@ export type AttributionPlacement = 'auto' | 'bottom-end' | 'top-end';
  * itself is small. The popover keeps the dark navy surface the strip used, in both themes, because it
  * has to read over bright sand and over night imagery alike.
  */
+/**
+ * Whether the credit button is drawn at all.
+ *
+ * Switched off on the operator's word: the small "i" that opens the credit popover is hidden on every
+ * map. The component and its popover stay in place, so putting it back is this one line.
+ */
+export const SHOW_MAP_INFO = false;
+
 export function MapAttribution({ html, placement }: { html: string; placement: AttributionPlacement }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -32,6 +40,9 @@ export function MapAttribution({ html, placement }: { html: string; placement: A
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
+
+  // Hidden for now: the switch is read here, after every hook has run, so the component stays legal.
+  if (!SHOW_MAP_INFO) return null;
 
   const credits = `<a href="https://leafletjs.com/" target="_blank" rel="noreferrer">Leaflet</a> | ${html}`;
   // One corner stays free in every state: on a phone the tool rail owns the middle of the end edge,

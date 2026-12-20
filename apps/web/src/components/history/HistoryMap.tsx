@@ -347,12 +347,17 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       <div ref={el} className="h-full w-full" data-history-map />
 
       {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
-      <div className="absolute end-[60px] top-3 z-[1001] hidden gap-2 md:flex" data-history-tools>
-        <div className="relative">
-          <RailButton label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
+      <div className="absolute end-[60px] top-3 z-[1001] hidden md:block" data-history-tools>
+        <div className="flex flex-col overflow-hidden rounded-[10px] bg-shell shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line">
+          <RailButton flat label={t.history.map.ruler} active={rulerOn} onClick={() => setRulerMenu((v) => !v)}>
             <RulerIcon />
           </RailButton>
-          {rulerMenu && (
+          <span className="mx-[6px] h-px flex-none bg-field-line" />
+          <RailButton flat label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
+            <TargetIcon />
+          </RailButton>
+        </div>
+        {rulerMenu && (
             <div className="absolute end-[44px] top-0 w-[300px] rounded-xl bg-shell p-3 shadow-[0_6px_24px_rgba(10,21,48,.22)] ring-1 ring-field-line" data-history-ruler-menu>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-medium text-ink">{t.history.map.ruler}</span>
@@ -370,11 +375,7 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
               <button type="button" onClick={clearRuler}
                 className="mt-2 w-full rounded-lg py-2 text-sm text-ink ring-1 ring-field-line hover:bg-shell-2">{t.history.map.rulerClear}</button>
             </div>
-          )}
-        </div>
-        <RailButton label={t.history.map.centre} active={false} disabled={!hasDay} onClick={centre}>
-          <TargetIcon />
-        </RailButton>
+        )}
       </div>
 
       {/* The reference's own rail: 36x36 squares, 8px apart, the active one in the brand's cyan. */}
@@ -408,13 +409,14 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
   );
 }
 
-function RailButton({ label, active, disabled, onClick, children }: {
-  label: string; active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode;
+function RailButton({ label, active, disabled, onClick, children, flat }: {
+  label: string; active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; flat?: boolean;
 }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} title={label} aria-label={label} aria-pressed={active}
-      className={`grid size-9 place-items-center rounded-[10px] shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line transition ${
-        active ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'
+      className={`grid size-9 place-items-center transition ${
+        flat ? '' : 'rounded-[10px] shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line'
+      } ${active ? 'bg-[#0AA5CA] text-white' : 'bg-shell text-ink-dim'
       } ${disabled ? 'cursor-not-allowed opacity-40' : 'hover:text-ink'}`}>
       {children}
     </button>
@@ -459,22 +461,33 @@ function popupHtml(s: HistorySegment, t: ReturnType<typeof useT>): string {
   const d = t.history.cardDuration;
   const moving = d(Math.floor(s.movingSec / 3600), Math.floor((s.movingSec % 3600) / 60), s.movingSec % 60);
   const stopped = d(Math.floor(s.stoppedSec / 3600), Math.floor((s.stoppedSec % 3600) / 60), s.stoppedSec % 60);
+  // One line, never two: the date once, then the two clock times to the minute. A record that spans
+  // midnight keeps both dates, because dropping one there would be wrong rather than short.
+  const sameDay = date(s.startedAt) === date(s.endedAt);
+  const hhmm = (ms: number) => clock(ms).slice(0, 5);
   const when = s.startedAt === s.endedAt
-    ? `${clock(s.startedAt)} ${date(s.startedAt)}`
-    : `${clock(s.startedAt)} – ${clock(s.endedAt)} ${date(s.startedAt)}`;
+    ? `${date(s.startedAt)} ${hhmm(s.startedAt)}`
+    : sameDay
+      ? `${date(s.startedAt)} ${hhmm(s.startedAt)} – ${hhmm(s.endedAt)}`
+      : `${date(s.startedAt)} ${hhmm(s.startedAt)} – ${date(s.endedAt)} ${hhmm(s.endedAt)}`;
+  // The card wears the vehicle popup's own classes, so the two popups are one style by construction:
+  // the same 12px rows in two columns, the same 44px head, the same body rule and the same frame.
+  // Only the content differs - a record's rows here, a vehicle's there.
   const row = (label: string, value: string, ltr = false) =>
-    `<div style="display:flex;justify-content:space-between;gap:12px;height:18px;line-height:18px"><span style="color:#6b7485">${label}</span><span${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${value}</span></div>`;
-  return `<div style="width:322px;font:12px/1.5 system-ui;direction:${document.documentElement.dir};color:#30313d">
-    <div style="font-weight:500;margin-bottom:4px">${s.index} · ${t.history.kinds[s.kind]}</div>
-    ${row(t.popup.address, '—')}
-    ${row(t.history.dock.lat, s.start.lat.toFixed(6), true)}
-    ${row(t.history.dock.lon, s.start.lon.toFixed(6), true)}
-    ${row(t.popup.time, when, true)}
-    ${row(t.popup.driver, '—')}
-    ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`)}
-    ${row(t.history.moving, moving)}
-    ${row(t.history.stopped, stopped)}
-    ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`)}
-    ${row(t.widgets.engineHours, '—')}
+    `<div class="map-popup__row"><dt>${label}</dt><dd${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${value}</dd></div>`;
+  return `<div class="map-popup map-popup--record" data-history-segment="${s.index}">
+    <div class="map-popup__head"><div class="map-popup__name">${s.index} · ${t.history.kinds[s.kind]}</div></div>
+    <div class="map-popup__body"><div class="map-popup__rows">
+      ${row(t.popup.address, '—')}
+      ${row(t.history.dock.lat, s.start.lat.toFixed(6), true)}
+      ${row(t.history.dock.lon, s.start.lon.toFixed(6), true)}
+      ${row(t.popup.time, when, true)}
+      ${row(t.popup.driver, '—')}
+      ${row(t.history.distance, `${(s.distanceM / 1000).toFixed(2)} ${t.history.kmUnit}`)}
+      ${row(t.history.moving, moving)}
+      ${row(t.history.stopped, stopped)}
+      ${row(t.history.maxSpeed, `${Math.round(s.maxSpeedKmh)} ${t.history.kphUnit}`)}
+      ${row(t.widgets.engineHours, '—')}
+    </div></div>
   </div>`;
 }
