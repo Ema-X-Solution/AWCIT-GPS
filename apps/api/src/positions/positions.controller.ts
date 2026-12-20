@@ -26,7 +26,14 @@ type Authed = { user: Actor };
 export class PositionsController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** History for a time range, valid GPS points only, oldest first. Capped to keep responses small. */
+  /**
+   * History for a time range, valid GPS points only, oldest first. Capped to keep responses small.
+   *
+   * The cap cuts the OLDEST rows, not the newest: a day that holds more than the cap still has to
+   * reach the present, or the map draws its tail up to a point half an hour old and then jumps to the
+   * live marker, which reads as a line that folds back on itself. The rows are read newest first and
+   * reversed, so the answer is still oldest first for every caller that walks it.
+   */
   @Get('positions')
   async positions(
     @Req() req: Authed,
@@ -41,11 +48,11 @@ export class PositionsController {
     if (!f || !t) throw new BadRequestException('from and to must be ISO dates');
     const rows = await this.prisma.position.findMany({
       where: { vehicleId: id, ts: { gte: f, lte: t }, gpsValid: true },
-      orderBy: { ts: 'asc' },
+      orderBy: { ts: 'desc' },
       take: positiveInt(limit, 5000, 20000),
       select: { ts: true, lat: true, lon: true, speedKmh: true, heading: true },
     });
-    return rows;
+    return rows.reverse();
   }
 
   /**
