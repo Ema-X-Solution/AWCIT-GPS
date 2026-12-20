@@ -3,16 +3,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { dayRange } from './trip-format';
 import { TrackPoint, Vehicle } from './types';
-import { tailByDistance } from './trail';
+import { TimedPoint, tailByDistance, tailBySeconds } from './trail';
 
 export type TrailPoint = [number, number];
 
 /**
- * The tail drawn behind one vehicle: today's route, cut to the length the vehicle's trail tab asks
- * for (0-10 points, the last ones), then extended as live updates arrive.
+ * The tail drawn behind one vehicle: today's route cut to the last minute of movement (see
+ * tailBySeconds), then to the length the vehicle's trail tab asks for, extended as live updates
+ * arrive.
  */
 export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
-  const [trail, setTrail] = useState<TrailPoint[]>([]);
+  const [trail, setTrail] = useState<TimedPoint[]>([]);
   const id = vehicle?.id ?? null;
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
     let cancelled = false;
     const { from } = dayRange(new Date().toLocaleDateString('sv-SE'));
     api<TrackPoint[]>(`/vehicles/${id}/positions?from=${from}&to=${new Date().toISOString()}`)
-      .then((pts) => { if (!cancelled) setTrail((prev) => [...pts.map((p): TrailPoint => [p.lat, p.lon]), ...prev]); })
+      .then((pts) => { if (!cancelled) setTrail((prev) => [...pts.map((p): TimedPoint => ({ lat: p.lat, lon: p.lon, t: Date.parse(p.ts) })), ...prev]); })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, [id]);
@@ -32,11 +33,12 @@ export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
     if (lat === null || lon === null) return;
     setTrail((prev) => {
       const last = prev[prev.length - 1];
-      return last && last[0] === lat && last[1] === lon ? prev : [...prev, [lat, lon]];
+      return last && last.lat === lat && last.lon === lon ? prev : [...prev, { lat, lon, t: Date.now() }];
     });
   }, [lat, lon]);
 
   const km = vehicle?.trailDistanceKm;
-  // The dialog's number is kilometres now, so a shorter tail is a slice of the day, not a shorter load.
-  return useMemo(() => tailByDistance(trail, km), [trail, km]);
+  // The window decides what the tail is; the dialog's number only caps how far back it may reach, so
+  // a vehicle set to 0 still draws nothing.
+  return useMemo(() => tailByDistance(tailBySeconds(trail), km), [trail, km]);
 }

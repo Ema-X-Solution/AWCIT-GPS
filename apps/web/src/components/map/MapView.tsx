@@ -362,13 +362,18 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       trailLine.current.setLatLngs(pts);
       return;
     }
+    // The tail is a sliding window, so everything drawn before the last point that is still on the
+    // new trail is erased first; the new stretch is then laid down on what is left.
+    const live = pts.slice(0, at + 1);
+    trailDrawn.current = live;
+    trailLine.current.setLatLngs(live);
     let i = 0;
     let frame = 0;
     const step = () => {
       if (i >= fresh.length) return;
-      drawn.push(fresh[i]);
+      live.push(fresh[i]);
       i += 1;
-      trailLine.current?.setLatLngs(drawn);
+      trailLine.current?.setLatLngs(live);
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
