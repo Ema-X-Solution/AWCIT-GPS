@@ -110,7 +110,9 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
               <span className={label}>{t.drivers.currentDevice}</span>
               {/* Drawn and disabled, as the platform draws it: its own control never enables either. */}
               <div aria-disabled className="flex h-[30px] w-full items-center gap-2 rounded-[10px] border border-line bg-shell-2 px-3 text-[12px] text-ink-dim">
-                <input type="checkbox" disabled aria-label={t.drivers.currentDevice} className="size-[14px] rounded" />
+                {/* The platform's own square: a white box with the line colour round it, at the field's start. */}
+                <input type="checkbox" disabled aria-label={t.drivers.currentDevice} data-testid="driver-current-device"
+                  className="size-[14px] shrink-0 appearance-none rounded-[4px] border border-line bg-shell" />
                 <span className="min-w-0 flex-1 truncate">{t.drivers.currentDevicePlaceholder}</span>
                 <svg viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0"><path d="M2 4.5 6 8.5l4-4" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
               </div>
