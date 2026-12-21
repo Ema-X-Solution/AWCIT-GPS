@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatTableTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Vehicle } from '@/lib/types';
-import { StatusDot } from '@/components/ui/StatusBadge';
+import type { Vehicle, VehicleStatus } from '@/lib/types';
+import { STATUS_COLOR, StatusDot } from '@/components/ui/StatusBadge';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { RowMenu } from '@/components/ui/RowMenu';
 
@@ -15,6 +15,18 @@ interface Props {
   visible: boolean;
   onToggleVisible: () => void;
   menu: MenuAction[];
+}
+
+/**
+ * The list's colour and label for one vehicle: the status colour, and the word the row's chip shows.
+ *
+ * Kept as the list's own mapping so the row, its chip and the tests read the state through one
+ * function. The paint itself goes through StatusDot, which reads the same STATUS_COLOR table, so the
+ * list and the table's connection column cannot drift apart again.
+ */
+export function link(status: VehicleStatus, online: boolean, speedKmh: number | null): { color: string; key: 'online' | 'ack' | 'offline' } {
+  const key = !online ? 'offline' : (speedKmh ?? 0) > 0 ? 'online' : 'ack';
+  return { color: STATUS_COLOR[status], key };
 }
 
 /**
