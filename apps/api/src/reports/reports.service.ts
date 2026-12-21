@@ -34,6 +34,11 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface GeofenceRow {
+  id: string; name: string; shape: string;
+  centerLat: number | null; centerLon: number | null; radiusM: number | null;
+  polygon: unknown;
+}
 interface SpeedRow { vehicleId: string; avgSpeed: number; maxSpeed: number; readings: number }
 interface SpeedBandRow { bucket: number; readings: number }
 interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean }
@@ -63,6 +68,45 @@ function dayFilter(column: Prisma.Sql, tz: string, days?: number[]): Prisma.Sql 
 /** The calendar day an instant falls on in a zone, as `YYYY-MM-DD`, for grouping by day. */
 function localDay(date: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/** A zone's polygon points, in the shape the geofence editor stores them. */
+function zonePoints(polygon: unknown): Array<{ lat: number; lon: number }> {
+  if (!Array.isArray(polygon)) return [];
+  return polygon
+    .map((p) => (p && typeof p === 'object' ? { lat: Number((p as { lat: unknown }).lat), lon: Number((p as { lon: unknown }).lon) } : null))
+    .filter((p): p is { lat: number; lon: number } => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+}
+
+/** Ray casting: a point is inside when a line east of it crosses the polygon an odd number of times. */
+function insidePolygon(lat: number, lon: number, points: Array<{ lat: number; lon: number }>): boolean {
+  if (points.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    const straddles = a.lat > lat !== b.lat > lat;
+    if (straddles && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) inside = !inside;
+  }
+  return inside;
+}
+
+/** Metres between two points, for the circle-shaped zones. */
+function metresBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** Whether a point sits inside a zone, whichever shape the zone is. */
+function insideZone(zone: GeofenceRow, lat: number, lon: number): boolean {
+  if (zone.shape === 'circle' && zone.centerLat !== null && zone.centerLon !== null && zone.radiusM) {
+    return metresBetween(zone.centerLat, zone.centerLon, lat, lon) <= zone.radiusM;
+  }
+  return insidePolygon(lat, lon, zonePoints(zone.polygon));
 }
 
 /**
@@ -125,6 +169,8 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'devices_in_geofence':
+        return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
       case 'speed_report':
         return { ...base, ...(await this.speedReport(base, vehicleIds, from, to, input)) };
       case 'overspeed_summary':
@@ -354,6 +400,50 @@ export class ReportsService {
     });
     const total = rows.reduce((acc, r) => acc + Number(r[3] ?? 0), 0);
     return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(2)} km` }] };
+  }
+
+  /**
+   * الأجهزة في السياج الجغرافي: which devices are inside a zone right now, one line per device and
+   * zone. A zone is a polygon or a circle, and the test is done on the last position each device sent
+   * rather than on the zone's own last known state, so the answer is where the device is now.
+   */
+  private async devicesInGeofence(base: DocBase, vehicleIds: string[]): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const [zones, seen] = await Promise.all([
+      this.prisma.geofence.findMany({
+        where: { visible: true },
+        select: { id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
+      }),
+      this.lastSeen(vehicleIds),
+    ]);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'zone', ar: 'السياج الجغرافي', en: 'Geofence' },
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    const rows: Cell[][] = [];
+    for (const zone of zones as GeofenceRow[]) {
+      for (const device of seen) {
+        if (device.lat === null || device.lon === null) continue;
+        if (!insideZone(zone, device.lat, device.lon)) continue;
+        rows.push([
+          zone.name,
+          name.get(device.vehicleId) ?? '',
+          stamp(device.seenAt, base.tz),
+          mapCell(device.lat, device.lon),
+        ]);
+      }
+    }
+    rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const inside = new Set(rows.map((r) => String(r[1]))).size;
+    return {
+      columns, rows,
+      summary: [
+        { ar: 'عدد الأجهزة داخل سياج', en: 'Devices inside', value: String(inside) },
+        { ar: 'عدد السياجات', en: 'Geofences', value: String(zones.length) },
+      ],
+    };
   }
 
   /**
