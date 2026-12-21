@@ -116,7 +116,7 @@ export const hi: Strings = {
     duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
   },
    /* The vehicle popup's own words. */
-  popup: {
+  popup: { options: 'वाहन विकल्प' }
     address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
     weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
     course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',

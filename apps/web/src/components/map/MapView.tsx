@@ -48,6 +48,8 @@ interface Props {
   onOpen?: (id: string) => void;
   /** A tap on the map itself, away from any marker: the tapped bubble is put away. */
   onMapClick?: () => void;
+  /** The bubble's own three-dot menu: the caller draws the vehicle menu under that button. */
+  onMenu?: (id: string, rect: { top: number; right: number; bottom: number; left: number }) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** The trail tab's colour for the selected vehicle. */
   trailColor?: string;
@@ -62,7 +64,7 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
+export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto', onMenu }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
@@ -200,6 +202,13 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       event.stopPropagation();
       const target = event.target as HTMLElement;
       if (target.closest('[data-popup-close]')) { closePopup.current(); return; }
+      if (target.closest('[data-popup-menu]')) {
+        const id = popupId.current;
+        const btn = target.closest('[data-popup-menu]') as HTMLElement | null;
+        const r = btn?.getBoundingClientRect();
+        if (id && r) onMenu?.(id, { top: r.top, right: r.right, bottom: r.bottom, left: r.left });
+        return;
+      }
       if (target.closest('[data-popup-more]') || target.closest('[data-popup-tab="more"]')) {
         popupExpanded.current = !popupExpanded.current;
         drawPopup.current();

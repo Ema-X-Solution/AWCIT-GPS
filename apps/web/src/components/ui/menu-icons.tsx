@@ -50,15 +50,16 @@ const Commands = ({ className }: P) => (
 
 const Edit = ({ className }: P) => (
   <svg {...line} className={className}>
-    <path d="M4 20h4.2L20 8.2a2.1 2.1 0 0 0 0-3l-1.2-1.2a2.1 2.1 0 0 0-3 0L4 15.8z" />
-    <path d="m14.6 5.6 3.8 3.8" />
+    <rect x="3.4" y="3.4" width="17.2" height="17.2" rx="2.6" />
+    <path d="M8.4 15.6l.9-3.4 6.4-6.4 2.4 2.4-6.4 6.4-3.3 1Z" />
   </svg>
 );
 
 /** Follow: the solid arrow that moves the map onto the vehicle. */
 const Follow = ({ className }: P) => (
   <svg {...solid} className={className}>
-    <path d="M13.6 4.4 21.2 12l-7.6 7.6v-4.8c-3.3 0-5.9 1.4-7.8 4.1.2-6.6 3.4-11 7.8-11.9z" />
+    <path d="M3.6 12h13.6" />
+    <path d="M12.6 6.4 18.8 12l-6.2 5.6" />
   </svg>
 );
 
@@ -77,17 +78,18 @@ const Share = ({ className }: P) => (
 /** Sharings: two people, one behind the other. */
 const Sharings = ({ className }: P) => (
   <svg {...line} className={className}>
-    <circle cx="9" cy="8" r="3.2" />
-    <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
-    <path d="M16 5.6a3 3 0 0 1 0 5.6M17.6 19a5.2 5.2 0 0 0-2-4" />
+    <circle cx="6" cy="12" r="2.4" />
+    <circle cx="18" cy="6.2" r="2.4" />
+    <circle cx="18" cy="17.8" r="2.4" />
+    <path d="M8.2 10.9 15.8 7.3" />
+    <path d="M8.2 13.1 15.8 16.7" />
   </svg>
 );
 
 /** Activating a device: a signal going out. */
 const Activate = ({ className }: P) => (
   <svg {...line} className={className}>
-    <circle cx="12" cy="11" r="2" />
-    <path d="M12 13v7M8.5 7.5a5 5 0 0 1 7 0M5.5 4.5a9 9 0 0 1 13 0" />
+    <path d="M21 3 3.4 10.2l7 3.1 3.1 7L21 3Z" />
   </svg>
 );
 

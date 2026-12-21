@@ -18,6 +18,8 @@ import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { WidgetsDialog, WIDGETS_INITIAL, WidgetsState } from '../vehicles/WidgetsDialog';
 import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
+import { vehicleMenuItems } from '../vehicles/menu/vehicleMenuItems';
+import { MENU_ICONS } from '../ui/menu-icons';
 import { GroupDialog } from '../vehicles/groups/GroupDialog';
 import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
@@ -101,6 +103,8 @@ export function LiveMap() {
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The vehicle whose device window is open, from a marker double-click. */
   const [windowId, setWindowId] = useState<string | null>(null);
+  /** The map bubble's three-dot menu: which vehicle, and where its button sits. */
+  const [bubbleMenu, setBubbleMenu] = useState<{ id: string; top: number; right: number; bottom: number; left: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
@@ -188,6 +192,7 @@ export function LiveMap() {
   return (
     <div className="relative h-full overflow-hidden">
       <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId}
+        onMenu={(id, rect) => setBubbleMenu({ id, ...rect })}
         onMapClick={() => { setBubbleId(null); setSelectedId(null); }} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
 
@@ -290,6 +295,43 @@ export function LiveMap() {
         groups={groups} onClose={() => setGroupDialog(false)} onSaved={() => { setGroupDialog(false); reload(); }} />
       <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
         onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
+
+      {bubbleMenu && (() => {
+        const menuVehicle = vehicles.find((v) => v.id === bubbleMenu.id);
+        if (!menuVehicle) return null;
+        const width = 196;
+        const left = Math.max(8, Math.min(bubbleMenu.right - width, window.innerWidth - width - 8));
+        const items = vehicleMenuItems(menuVehicle, t, {
+          onDetails: (id) => { setBubbleMenu(null); setWindowId(id); },
+          onEdit: (id) => { setBubbleMenu(null); setEditingId(id); },
+          onFollow: (id) => { setBubbleMenu(null); setSelectedId(id); setFollowId(id); },
+        });
+        return (
+          <>
+            <div className="fixed inset-0 z-[2400]" onMouseDown={() => setBubbleMenu(null)} />
+            <div className="fixed z-[2500] flex w-[196px] flex-col rounded-[10px] bg-shell p-1 shadow-[rgba(60,66,87,0.2)_0_15px_35px,rgba(0,0,0,0.08)_0_5px_15px] ring-1 ring-line"
+              style={{ top: bubbleMenu.bottom + 4, left }}>
+              {items.map((it) => {
+                const Glyph = it.icon ? MENU_ICONS[it.icon] : null;
+                const body = (
+                  <>
+                    <span className="grid size-4 shrink-0 place-items-center text-ink-dim">{Glyph ? <Glyph className="size-4" /> : null}</span>
+                    <span className="min-w-0 flex-1 truncate text-start">{it.label}</span>
+                    {it.soon && <span className="shrink-0 rounded bg-shell-2 px-1 text-[10px] text-ink-dim">{t.nav.soon}</span>}
+                  </>
+                );
+                return it.href ? (
+                  <Link key={it.key} href={it.href} onClick={() => setBubbleMenu(null)}
+                    className="flex h-[34px] items-center gap-2 rounded-lg px-2 text-[12px] text-ink hover:bg-shell-2">{body}</Link>
+                ) : (
+                  <button key={it.key} type="button" disabled={it.soon} onClick={() => { if (!it.soon) it.onSelect?.(); }}
+                    className={`flex h-[34px] items-center gap-2 rounded-lg px-2 text-[12px] text-ink ${it.soon ? 'cursor-not-allowed opacity-60' : 'hover:bg-shell-2'}`}>{body}</button>
+                );
+              })}
+            </div>
+          </>
+        );
+      })()}
 
       {windowVehicle && (
         <VehicleWindow vehicle={windowVehicle} onClose={() => setWindowId(null)}

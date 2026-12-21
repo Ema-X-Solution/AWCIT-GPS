@@ -52,7 +52,8 @@ export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHa
     { key: 'share', label: t.menu.share, icon: 'share', soon: true },
     { key: 'sharings', label: t.menu.sharings, icon: 'sharings', soon: true },
     { key: 'activate', label: t.menu.activateGps, icon: 'activate', soon: true },
-    ...(handlers.onAlerts ? [{ key: 'alerts', label: t.menu.alerts, icon: 'alerts' as const, onSelect: () => handlers.onAlerts?.(v.id) }] : []),
+    // The alerts screen exists, so the entry opens it instead of waiting for one.
+    { key: 'alerts', label: t.menu.alerts, href: '/alerts', icon: 'alerts' },
   ];
   return items;
 }
