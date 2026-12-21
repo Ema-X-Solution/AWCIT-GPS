@@ -1,11 +1,6 @@
-export * from './position';
-export * from './attributes';
-export * from './fix';
-export * from './position-identity';
-export * from './power';
-export * from './device-adapter';
-export * from './geo';
+// The whole of core, for the api and the ingest. The browser-facing subset is `./browser`, which is
+// what the web app imports: this file re-exports `password` and `position-identity`, and both of
+// them import `node:crypto`, so a page that follows this barrel cannot be bundled.
+export * from './browser';
 export * from './password';
-export * from './identifier';
-export * from './rtl-text';
-export * from './report-types';
+export * from './position-identity';

@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { ReportFormat } from '@awcit/core';
+import type { ReportFormat } from '@awcit/core/browser';
 
 /** A row of the reports table, as the api stores it. */
 export interface SavedReport {

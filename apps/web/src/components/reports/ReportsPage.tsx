@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { REPORT_TYPES, reportFormat, reportTypeName, reportTypeById } from '@awcit/core';
+import { REPORT_TYPES, reportFormat, reportTypeName, reportTypeById } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { Vehicle } from '@/lib/types';

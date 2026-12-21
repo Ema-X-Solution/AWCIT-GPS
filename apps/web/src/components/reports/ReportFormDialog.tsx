@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core';
+import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
 import { CloseIcon } from '@/components/ui/icons';
