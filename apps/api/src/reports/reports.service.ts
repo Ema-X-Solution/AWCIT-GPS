@@ -12,6 +12,7 @@ import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDa
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
 import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
+import { engineHoursDailyTable } from './report-hours';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceMergedInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -40,6 +41,9 @@ interface OverspeedRow {
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
 interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean; speedKmh: number }
+interface DailyHoursRow {
+  vehicleId: string; day: string; points: number; firstHours: number | null; lastHours: number | null;
+}
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
 }
@@ -159,6 +163,8 @@ export class ReportsService {
         return { ...base, ...(await this.drivingTimeReport(base, vehicleIds, from, to, input)) };
       case 'odometer_daily':
         return { ...base, ...(await this.odometerDailyReport(base, vehicleIds, from, to, input)) };
+      case 'engine_hours_daily':
+        return { ...base, ...(await this.engineHoursDailyReport(base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
         return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
       case 'general_info':
@@ -1074,6 +1080,37 @@ export class ReportsService {
              count(*)::int AS "points",
              (array_agg(odo ORDER BY ts) FILTER (WHERE odo IS NOT NULL))[1] AS "firstOdo",
              (array_agg(odo ORDER BY ts DESC) FILTER (WHERE odo IS NOT NULL))[1] AS "lastOdo"
+      FROM readings
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    `);
+  }
+
+  /**
+   * ساعات المحرك يوميا: the device's own hour meter at the start and the end of each day, and how far
+   * it moved. A device that never reports the counter prints a dash in all three, which is not the
+   * same statement as an engine that did not run.
+   */
+  private async engineHoursDailyReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'totals' | 'summary'>> {
+    const days = await this.dailyHours(vehicleIds, from, to, input);
+    const table = engineHoursDailyTable(days, base.devices, { lang: input.lang });
+    return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+  }
+
+  /** First and last hour-meter reading of each device's day, cut in the report's own timezone. */
+  private async dailyHours(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<DailyHoursRow[]> {
+    return this.prisma.$queryRaw<DailyHoursRow[]>(Prisma.sql`
+      WITH readings AS (
+        SELECT p.vehicle_id, p.ts, NULLIF(p.attributes->>'hours', '')::float8 AS hours
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      )
+      SELECT vehicle_id AS "vehicleId",
+             (ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS "day",
+             count(*)::int AS "points",
+             (array_agg(hours ORDER BY ts) FILTER (WHERE hours IS NOT NULL))[1] AS "firstHours",
+             (array_agg(hours ORDER BY ts DESC) FILTER (WHERE hours IS NOT NULL))[1] AS "lastHours"
       FROM readings
       GROUP BY 1, 2
       ORDER BY 1, 2
