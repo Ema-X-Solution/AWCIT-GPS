@@ -168,6 +168,16 @@ export function stampTimeFirst(date: Date, tz: string): string {
   return `${full.slice(11)} ${full.slice(0, 10)}`;
 }
 
+/** `21-12-2026`: the day on its own, for the sheets that give the date and the clock a column each. */
+export function dayCell(date: Date, tz: string): string {
+  return stamp(date, tz).slice(0, 10);
+}
+
+/** `00:04:51`: the clock on its own, beside its own day column. */
+export function clockCell(date: Date, tz: string): string {
+  return stamp(date, tz).slice(11);
+}
+
 /**
  * `26.843872 49.89689`: latitude first, one space between, no comma. The reference prints this pair in
  * its zone reports and the other way round in its movement reports; each report follows its own file.

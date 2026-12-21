@@ -8,7 +8,7 @@
  * code's own numbers instead of numbers typed beside it.
  */
 
-import { Cell, ReportColumn, distanceCell, duration, mapCell, mapCellLatSpace, speed, stampTimeFirst } from './report-doc';
+import { Cell, ReportColumn, clockCell, dayCell, distanceCell, duration, mapCell, mapCellLatSpace, speed, stampTimeFirst } from './report-doc';
 
 export interface ZoneShape {
   name: string;
@@ -172,6 +172,51 @@ export function geofenceInOutTable(
     rows,
     totals: ['المجموع', '', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang), '', ''],
   };
+}
+
+/**
+ * دمج السياج الجغرافي في / خارج: the same stays as the inside-and-outside table, with the day and the
+ * clock in their own columns instead of one stamp, and the device named on every line.
+ *
+ * A stay still open when the readings end has no exit, so both exit columns print a dash; its
+ * duration is the time between its first and last reading inside the zone, which is all we know.
+ * The reference prints no totals row under this sheet, so neither does this.
+ */
+export function geofenceMergedInOutTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  devices: Array<{ id: string; name: string }>,
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const columns: ReportColumn[] = [
+    { key: 'device', ar: 'جهاز', en: 'Device' },
+    { key: 'inDate', ar: 'تاريخ (داخل المنطقة)', en: 'Date (inside the zone)' },
+    { key: 'inTime', ar: 'وقت (داخل المنطقة)', en: 'Time (inside the zone)' },
+    { key: 'outDate', ar: 'تاريخ (خارج المنطقة)', en: 'Date (outside the zone)' },
+    { key: 'outTime', ar: 'وقت (خارج المنطقة)', en: 'Time (outside the zone)' },
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'stop', ar: 'مدة التوقف', en: 'Stop duration', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    { key: 'location', ar: 'الموقع', en: 'Location' },
+  ];
+  const name = new Map(devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = [];
+  for (const zone of zones) {
+    for (const stay of staysInside(zone, readings)) {
+      rows.push([
+        name.get(stay.vehicleId) ?? '',
+        dayCell(stay.start, opts.tz),
+        clockCell(stay.start, opts.tz),
+        stay.end ? dayCell(stay.end, opts.tz) : '—',
+        stay.end ? clockCell(stay.end, opts.tz) : '—',
+        stay.zone,
+        duration(stay.seconds, opts.lang),
+        distanceCell(stay.metres, opts.lang),
+        mapCellLatSpace(stay.lat, stay.lon),
+      ]);
+    }
+  }
+  return { columns, rows };
 }
 
 /**

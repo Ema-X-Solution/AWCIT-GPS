@@ -12,7 +12,7 @@ import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDa
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
 import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
-import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
+import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceMergedInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -145,6 +145,7 @@ export class ReportsService {
       case 'geofence_shift':
       case 'geofence_touch_all':
       case 'geofence_touch_all_2':
+      case 'geofence_in_out_merged':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
@@ -566,6 +567,11 @@ export class ReportsService {
       // The account carries no shift window yet, so the deviations stay dashed and the report says so.
       const table = geofenceShiftTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts, null);
       return { columns: table.columns, rows: table.rows, summary: table.summary };
+    }
+    if (slug === 'geofence_in_out_merged') {
+      // The same stays as 7, with the day and the clock in their own columns.
+      const table = geofenceMergedInOutTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts);
+      return { columns: table.columns, rows: table.rows, summary: [] };
     }
     if (slug === 'geofence_touch_all') {
       const table = geofenceTouchAllTable(shapes, readings, opts);

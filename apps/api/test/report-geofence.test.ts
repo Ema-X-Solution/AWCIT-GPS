@@ -1,4 +1,4 @@
-import { geofenceShiftTable, geofenceTouchAllTable, ZoneReading, ZoneShape } from '../src/reports/report-geofence';
+import { geofenceMergedInOutTable, geofenceShiftTable, geofenceTouchAllTable, ZoneReading, ZoneShape } from '../src/reports/report-geofence';
 
 /**
  * The two geofence tables that read a sequence rather than a single zone.
@@ -73,5 +73,36 @@ describe('geofence shift without a window', () => {
   it('says once that no shift is set', () => {
     expect(table.summary).toHaveLength(1);
     expect(table.summary[0].value).toContain('لا يوجد تناوب');
+  });
+});
+
+describe('geofence merged in and out', () => {
+  const table = geofenceMergedInOutTable([depot], readings, [{ id: 'v1', name: 'ALBASET 1027' }], { lang: 'ar', tz: 'Asia/Riyadh' });
+
+  it('gives one row per stay, with the device on every line', () => {
+    expect(table.rows).toHaveLength(2);
+    expect(table.rows.map((r) => r[0])).toEqual(['ALBASET 1027', 'ALBASET 1027']);
+  });
+
+  it('puts the day and the clock in their own columns', () => {
+    // The first stay is read inside at 05:00 and read outside at 05:30, so it entered at 05:00 and
+    // left at 05:30, and its 20 minutes are the readings between those two.
+    expect(table.rows[0][1]).toBe('21-12-2026');
+    expect(table.rows[0][2]).toBe('05:00:00');
+    expect(table.rows[0][3]).toBe('21-12-2026');
+    expect(table.rows[0][4]).toBe('05:30:00');
+    expect(table.rows[0][6]).toBe('20دقيقة 0ثانية');
+  });
+
+  it('dashes both exit columns for a stay the readings never close', () => {
+    const open = table.rows[table.rows.length - 1];
+    expect(open.slice(3, 5)).toEqual(['—', '—']);
+  });
+
+  it('names the columns the reference names', () => {
+    expect(table.columns.map((c) => c.ar)).toEqual([
+      'جهاز', 'تاريخ (داخل المنطقة)', 'وقت (داخل المنطقة)',
+      'تاريخ (خارج المنطقة)', 'وقت (خارج المنطقة)', 'اسم المناطق الجغرافية', 'مدة التوقف', 'مسافة', 'الموقع',
+    ]);
   });
 });
