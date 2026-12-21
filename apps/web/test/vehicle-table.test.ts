@@ -33,7 +33,7 @@ describe('the table query', () => {
 
 describe('the column catalogue', () => {
   test('opens on the platform five columns', () => {
-    expect(DEFAULT_COLUMN_KEYS).toEqual(['name', 'imei', 'online', 'expiresAt', 'lastSeen']);
+    expect(DEFAULT_COLUMN_KEYS).toEqual(['name', 'imei', 'online', 'lastSeen', 'expiresAt']);
     expect(visibleColumns([]).map((c) => c.key)).toEqual(DEFAULT_COLUMN_KEYS);
   });
 
