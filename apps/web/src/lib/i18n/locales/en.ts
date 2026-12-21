@@ -37,7 +37,7 @@ export const en: Strings = {
   nav: {
     vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', commands: 'Send Commands',
     camera: 'Camera & Media', sharing: 'Sharing', activation: 'GPS Device Activation', maintenance: 'Maintenance',
-    tasks: 'Tasks', drivers: 'Drivers', geofences: 'Geofences', landmarks: 'Important landmarks', roads: 'Roads', cases: 'Important Cases',
+    tasks: 'Tasks', drivers: 'Drivers', geofences: 'Geofences', landmarks: 'Important landmarks', roads: 'Roads',
     summary: 'Summary', logout: 'Log out', collapse: 'Collapse menu', expand: 'Expand menu',
     soon: 'Soon', soonHint: 'This screen is not available in this version yet',
  },

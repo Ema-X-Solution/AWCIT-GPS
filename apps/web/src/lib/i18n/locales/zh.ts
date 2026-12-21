@@ -37,7 +37,7 @@ export const zh: Strings = {
   nav: {
     vehicles: '车辆', alerts: '提醒', history: '历史', reports: '报表', commands: '发送指令',
     camera: '摄像头与媒体', sharing: '共享', activation: 'GPS 设备激活', maintenance: '维护',
-    tasks: '任务', drivers: '司机', geofences: '地理围栏', landmarks: '重要地标', roads: '道路', cases: '重要事件',
+    tasks: '任务', drivers: '司机', geofences: '地理围栏', landmarks: '重要地标', roads: '道路',
     summary: '汇总', logout: '退出', collapse: '收起菜单', expand: '展开菜单',
     soon: '即将推出', soonHint: '此界面在当前版本中尚不可用',
  },

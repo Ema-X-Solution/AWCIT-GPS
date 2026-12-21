@@ -89,7 +89,7 @@ export function DriverSettingsDialog({ open, prefs, onClose, onSave }: Props) {
             <span className="text-[12px] font-medium text-ink">{t.drivers.rowsPerPage}</span>
             <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label={t.drivers.rowsPerPage}
               className="h-[30px] w-full rounded-[10px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
-              {[20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+              {[20, 100, 200].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
 

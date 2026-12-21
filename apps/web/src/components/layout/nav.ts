@@ -1,5 +1,5 @@
 import {
-  BellIcon, CasesIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
+  BellIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
   PoiIcon, ReportIcon, RoadIcon, SendIcon, ShareIcon, SummaryIcon, TasksIcon, WrenchIcon,
 } from '../ui/icons';
 import type { Strings } from '@/lib/i18n';
@@ -35,7 +35,6 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
   { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
   { key: 'roads', Icon: RoadIcon, href: '/roads', adminOnly: true },
-  { key: 'cases', Icon: CasesIcon },
 ];
 
 /** Pinned to the bottom of the list, after a divider. */
