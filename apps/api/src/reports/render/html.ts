@@ -84,6 +84,7 @@ export function renderReportHtml(doc: ReportDoc): string {
   tbody tr:nth-child(even) { background: #fafbfd; }
   td a { color: #1a73e8; text-decoration: none; }
   td.empty { text-align: center; color: #6b7485; padding: 18px 10px; }
+  .notice { margin-top: 16px; border: 1px dashed #dde3e8; border-radius: 10px; padding: 16px; text-align: center; color: #6b7485; font-size: 12px; }
   .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden;
              display: grid; grid-template-columns: 1fr 1fr; }
   .pair { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; }
@@ -102,10 +103,12 @@ export function renderReportHtml(doc: ReportDoc): string {
   <div class="row"><span class="name">${period}</span><span>${ar ? 'نوع التقرير' : 'Report type'}: <strong>${esc(ar ? doc.typeAr : doc.typeEn)}</strong></span></div>
   <div class="row"><span>${ar ? 'جهاز' : 'Device'}: ${esc(devices)}</span></div>
 </div>
-<table>
+${doc.notice
+  ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
+  : `<table>
   <thead><tr>${head}</tr></thead>
   <tbody>${body}</tbody>
-</table>
+</table>`}
 ${summary}
 <footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
 </body>

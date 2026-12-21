@@ -187,9 +187,19 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         return top + headerHeight;
       };
 
-      y = drawHeader(y);
+      if (doc.notice) {
+        const text = ar ? doc.notice.ar : doc.notice.en;
+        const boxHeight = 34;
+        pdf.roundedRect(left, y, width, boxHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+        drawLine(pdf, text, { x: left, y: y + 11, width }, { size: 9, color: DIM, align: 'start' });
+        y += boxHeight + 8;
+      }
 
-      if (doc.rows.length === 0) {
+      y = doc.notice ? y : drawHeader(y);
+
+      if (doc.notice) {
+        // Nothing to tabulate: the card and the line above are the whole report.
+      } else if (doc.rows.length === 0) {
         drawLine(pdf, ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.',
           { x: left, y: y + 10, width }, { size: 9, color: DIM, align: 'start' });
         y += 30;
@@ -211,7 +221,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       }
 
       // ---- the summary block: two pairs to a row, the reference's own shape
-      if (doc.rows.length > 0 && doc.summary.length > 0) {
+      if (!doc.notice && doc.rows.length > 0 && doc.summary.length > 0) {
         y += 12;
         const pairs = doc.summary;
         const blockHeight = Math.ceil(pairs.length / 2) * 17 + 8;

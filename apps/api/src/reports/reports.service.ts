@@ -70,7 +70,6 @@ export class ReportsService {
   async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
     const type = reportTypeById(input.typeId);
     if (!type) throw new BadRequestException('unknown report type');
-    if (!type.implemented) throw new BadRequestException('this report type is not generated yet');
     const devices = await this.resolveVehicles(actor, input.vehicleIds);
     if (devices.length === 0) throw new BadRequestException('no vehicles');
 
@@ -107,7 +106,18 @@ export class ReportsService {
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
       default:
-        throw new BadRequestException('this report type is not generated yet');
+        // Registered, pickable, and honest: the structure is here, the source data is not stored
+        // yet, so the file says so instead of printing an empty table that looks like a fault.
+        return {
+          ...base,
+          columns: [],
+          rows: [],
+          summary: [],
+          notice: {
+            ar: 'لا توجد بيانات لهذا النوع بعد. النوع مسجّل وجاهز، وسيبدأ في إظهار الأرقام بمجرد أن نخزّن مصدرها.',
+            en: 'There is no data for this report type yet. The type is registered and ready, and it will show figures as soon as we store their source.',
+          },
+        };
     }
   }
 
@@ -522,7 +532,6 @@ export class ReportsService {
     if (!dto.name?.trim()) throw new BadRequestException('name');
     const type = reportTypeById(dto.typeId);
     if (!type) throw new BadRequestException('unknown report type');
-    if (!type.implemented) throw new BadRequestException('this report type is not generated yet');
     if (!dto.format) throw new BadRequestException('format');
     if (!dto.vehicleIds?.length) throw new BadRequestException('devices');
   }

@@ -177,7 +177,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
             <label className={label}>{r.type}
               <select value={typeId} onChange={(e) => setTypeId(Number(e.target.value))} className={`${field} mt-1`}>
                 {REPORT_TYPES.map((item) => (
-                  <option key={item.id} value={item.id}>{reportTypeName(item, lang)}{item.implemented ? '' : ' —'}</option>
+                  <option key={item.id} value={item.id}>{reportTypeName(item, lang)}</option>
                 ))}
               </select>
             </label>

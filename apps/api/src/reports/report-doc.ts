@@ -44,6 +44,11 @@ export interface ReportDoc {
   columns: ReportColumn[];
   rows: Cell[][];
   summary: SummaryItem[];
+  /**
+   * Set when the report cannot show figures yet because we do not store their source. The renderers
+   * print the card and this line instead of an empty table, so a type is never quietly blank.
+   */
+  notice?: { ar: string; en: string };
   generatedAt: Date;
 }
 
