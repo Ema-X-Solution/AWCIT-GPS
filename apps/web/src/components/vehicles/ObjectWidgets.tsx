@@ -4,12 +4,12 @@ import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
-import { Trip, Vehicle } from '@/lib/types';
+import { Alert, Trip, Vehicle } from '@/lib/types';
 import { DEFAULT_WIDGETS } from './WidgetsDialog';
 import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, GearIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
-interface DayStats { distanceM: number; stoppedSince: string | null }
+interface DayStats { distanceM: number; stoppedSince: string | null; movingMs: number; maxSpeedKmh: number; trips: number }
 
 /**
  * One in-flight/answered request per vehicle, kept for the page's lifetime: React's dev double-mount
@@ -35,12 +35,35 @@ function useDayStats(vehicleId: string): DayStats | null {
     api<Trip[]>(`/vehicles/${vehicleId}/trips?from=${from}&to=${to}`)
       .then((trips) => {
         if (!alive) return;
-        setStats({ distanceM: trips.reduce((sum, t) => sum + t.distanceM, 0), stoppedSince: null });
+        const movingMs = trips.reduce((sum, t) => {
+          const end = t.lastMovingAt ?? t.endedAt ?? t.startedAt;
+          return sum + Math.max(0, new Date(end).getTime() - new Date(t.startedAt).getTime());
+        }, 0);
+        setStats({
+          distanceM: trips.reduce((sum, t) => sum + t.distanceM, 0),
+          stoppedSince: null,
+          movingMs,
+          maxSpeedKmh: trips.reduce((m, t) => Math.max(m, t.maxSpeedKmh ?? 0), 0),
+          trips: trips.length,
+        });
       })
       .catch(() => { if (alive) setStats(null); });
     return () => { alive = false; };
   }, [vehicleId]);
   return stats;
+}
+
+/** The vehicle's own alerts, newest first, for the recent-events card. */
+function useVehicleAlerts(vehicleId: string): Alert[] | null {
+  const [alerts, setAlerts] = useState<Alert[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<Alert[]>(`/alerts?vehicleId=${vehicleId}`)
+      .then((a) => { if (alive) setAlerts(a); })
+      .catch(() => { if (alive) setAlerts([]); });
+    return () => { alive = false; };
+  }, [vehicleId]);
+  return alerts;
 }
 
 /**
@@ -118,6 +141,17 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   const [startInset, setStartInset] = useState<number | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const stats = useDayStats(vehicle.id);
+  const alerts = useVehicleAlerts(vehicle.id);
+  /** A duration in the platform's own words: hours, minutes, seconds. */
+  const durationParts = (ms: number): [number, number, number] => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    return [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
+  };
+  /** Average speed over the day's moving time, from the same figures the card shows. */
+  const avgSpeedText = (() => {
+    if (!stats || stats.movingMs <= 0) return '—';
+    return `${Math.round((stats.distanceM / 1000) / (stats.movingMs / 3_600_000))} ${t.vehicle.kmh}`;
+  })();
 
   // Stopped since the vehicle's own last movement, from the api: not from today's trips, so a car
   // stopped before midnight keeps counting after it.
@@ -196,6 +230,8 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   /** Past four cards the strip scrolls instead of squeezing them, as the reference does. */
   const many = (isDefault ? DEFAULT_WIDGETS : picked).length > 4;
   const width = (basis: string) => (many ? `${basis} md:shrink-0` : `${basis} md:grow md:shrink`);
+  /** افتراضي draws the reference's four and ignores the ticks; off, the ticks decide. */
+  const show = (key: string) => (isDefault ? DEFAULT_WIDGETS.includes(key as never) : picked.includes(key));
   const orderOf = (key: string) => {
     const list: string[] = isDefault ? DEFAULT_WIDGETS : picked;
     const i = list.indexOf(key);
@@ -245,7 +281,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
         </Column>
 
-        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width={width("md:basis-[395px]")} order={orderOf('sensors')}>
+        {show('sensors') && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width={width("md:basis-[395px]")} order={orderOf('sensors')}>
           {/* Two columns of icon-led rows, as the reference lays this card out. */}
           <div className="grid grid-cols-2 content-start gap-x-4">
             <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
@@ -260,7 +296,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </Column>}
 
-        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width={width("md:basis-[280px]")} order={orderOf('maintenance')}>
+        {show('maintenance') && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width={width("md:basis-[280px]")} order={orderOf('maintenance')}>
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
             <button type="button" disabled
@@ -272,9 +308,91 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>}
 
         {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
-        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width={width("md:basis-[280px]")} order={orderOf('cameras')}>
+        {show('cameras') && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width={width("md:basis-[280px]")} order={orderOf('cameras')}>
           <div className="flex h-full items-center justify-center">
-            <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.noData}</p>
+          </div>
+        </Column>}
+
+        {/* The rest of the reference's cards. Each one is drawn whether or not we hold its data: the
+            rows read a dash, or the reference's own empty line, never a guess. */}
+        {show('streetview') && <Column icon={<LayersIcon className="size-4" />} title={t.widgets.streetview} width={width("md:basis-[280px]")} order={orderOf('streetview')}>
+          <div className="flex h-full items-center justify-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.noData}</p>
+          </div>
+        </Column>}
+
+        {show('location') && <Column icon={<PinIcon className="size-4" />} title={t.widgets.location} width={width("md:basis-[518px]")} order={orderOf('location')}>
+          <div className="grid grid-cols-2 content-start gap-x-4">
+            <Line icon={<PinIcon className="size-3.5" />} label={t.widgets.city} value={dash} />
+            <Line icon={<RouteIcon className="size-3.5" />} label={t.widgets.road} value={dash} />
+            <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.house} value={dash} />
+            <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.postcode} value={dash} />
+            <Line icon={<LayersIcon className="size-3.5" />} label={t.widgets.country} value={dash} />
+            <Line icon={<LayersIcon className="size-3.5" />} label={t.widgets.governorate} value={dash} />
+          </div>
+          <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash} />
+        </Column>}
+
+        {show('image') && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.image} width={width("md:basis-[280px]")} order={orderOf('image')}>
+          <div className="flex h-full items-center justify-center">
+            <button type="button" disabled
+              className="flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-dim">
+              <span className="text-sm leading-none">+</span>{t.widgets.upload}
+            </button>
+          </div>
+        </Column>}
+
+        {show('fuel') && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.fuel} width={width("md:basis-[280px]")} order={orderOf('fuel')}>
+          <div className="flex h-full items-center justify-center text-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.noFuelSensors}</p>
+          </div>
+        </Column>}
+
+        {show('gprs') && <Column icon={<RefreshIcon className="size-4" />} title={t.widgets.gprs} width={width("md:basis-[280px]")} order={orderOf('gprs')}>
+          <div className="flex h-full items-center justify-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.noData}</p>
+          </div>
+        </Column>}
+
+        {show('recentEvents') && <Column icon={<BellIcon className="size-4" />} title={t.widgets.recentEvents} width={width("md:basis-[280px]")} order={orderOf('recentEvents')}>
+          {alerts && alerts.length > 0 ? (
+            <ul className="flex flex-col">
+              {alerts.slice(0, 6).map((a) => (
+                <li key={a.id} className="flex items-center gap-2 border-b border-[#DDE3E8] py-1 text-[11.5px] last:border-b-0">
+                  <BellIcon className="size-3.5 shrink-0 text-brand" />
+                  <span className="min-w-0 flex-1 truncate text-[color:var(--strip-ink)]">{t.alerts.type[a.type]}</span>
+                  <span className="shrink-0 text-[10px] text-ink-dim">{timeAgo(a.occurredAt, t)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex h-full items-center justify-center">
+              <p className="text-[11.5px] text-ink-dim">{t.widgets.noData}</p>
+            </div>
+          )}
+        </Column>}
+
+        {show('driver') && <Column icon={<DriversIcon className="size-4" />} title={t.widgets.driver} width={width("md:basis-[280px]")} order={orderOf('driver')}>
+          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driverName} value={dash} />
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.rfid} value={dash} />
+          <Line icon={<DeviceIcon className="size-3.5" />} label={t.widgets.phone} value={vehicle.phone ?? dash} />
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.email} value={dash} />
+        </Column>}
+
+        {show('dailyStats') && <Column icon={<ClockIcon className="size-4" />} title={t.widgets.dailyStats} width={width("md:basis-[280px]")} order={orderOf('dailyStats')}>
+          <Line icon={<RouteIcon className="size-3.5" />} label={t.widgets.tripLength} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
+          <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.movingTime} value={stats ? t.widgets.duration(...durationParts(stats.movingMs)) : dash} />
+          <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
+          <Line icon={<GaugeIcon className="size-3.5" />} label={t.widgets.maxSpeed} value={stats && stats.maxSpeedKmh ? `${Math.round(stats.maxSpeedKmh)} ${t.vehicle.kmh}` : dash} />
+          <Line icon={<GaugeIcon className="size-3.5" />} label={t.widgets.avgSpeed} value={avgSpeedText} />
+          <Line icon={<RefreshIcon className="size-3.5" />} label={t.widgets.engineOn} value={dash} />
+          <Line icon={<RefreshIcon className="size-3.5" />} label={t.widgets.engineIdle} value={dash} />
+        </Column>}
+
+        {show('dashCam') && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.dashCam} width={width("md:basis-[316px]")} order={orderOf('dashCam')}>
+          <div className="flex h-full items-center justify-center text-center">
+            <p className="text-[11.5px] text-ink-dim">{t.widgets.noDashCamModel}</p>
           </div>
         </Column>}
         </div>
