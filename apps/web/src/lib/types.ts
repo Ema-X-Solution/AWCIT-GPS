@@ -70,6 +70,19 @@ export interface Device {
   futureRejectedAt?: string | null;
 }
 
+/** A driver on the drivers screen, with the cars it is assigned to. */
+export interface Driver {
+  id: string; name: string; rfid: string | null; phone: string | null; email: string | null;
+  description: string | null;
+  /** «هوية شخصية»: the platform's column with no form field; null until an import fills it. */
+  nationalId: string | null;
+  /** «الجهاز الحالي»: always null today, because the platform's control for it is disabled. */
+  currentVehicleId: string | null; currentVehicleName: string | null;
+  /** «الاجهزة»: the cars the driver is assigned to. */
+  vehicles: { id: string; name: string }[];
+  createdAt: string; updatedAt: string;
+}
+
 /** One entry of the server's protocol registry, as the activation screen needs it. */
 export interface ProtocolOption {
   id: string; name: string; manufacturer: string; identifierType: string; defaultRoute: 'direct' | 'gateway';
