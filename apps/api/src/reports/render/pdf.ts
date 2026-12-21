@@ -288,6 +288,24 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         });
       }
 
+      // ---- the totals row: the table's own last line, in the same cells as the columns
+      if (!doc.notice && doc.totals && doc.totals.length && doc.rows.length > 0) {
+        if (y + rowHeight > bottom) {
+          document.addPage();
+          y = document.page.margins.top;
+          y = drawHeader(y);
+        }
+        document.moveTo(left, y).lineTo(right, y).lineWidth(0.6).strokeColor(LINE).stroke();
+        doc.totals.forEach((cell, i) => {
+          const span = i === doc.totals!.length - 1 ? columns.length - i : 1;
+          const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
+          const cellX = ar ? columnX[i + span - 1] : columnX[i];
+          drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: 7.5, color: INK, bold: true, align: edge });
+        });
+        document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
+        y += rowHeight;
+      }
+
       // ---- the summary block: two pairs to a row, the reference's own shape
       if (!doc.notice && doc.rows.length > 0 && doc.summary.length > 0) {
         y += 12;

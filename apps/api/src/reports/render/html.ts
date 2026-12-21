@@ -72,6 +72,13 @@ export function renderReportHtml(doc: ReportDoc): string {
     : `<tr>${groupedHead(doc, groupAt, ar)}</tr><tr>${doc.columns
         .map((c, i) => (groupAt.has(i) ? `<th class="sub">${esc(ar ? c.ar : c.en)}</th>` : '<th></th>'))
         .join('')}</tr>`;
+  const totalsRow = doc.totals && doc.totals.length
+    ? `<tr class="totals">${doc.totals.map((cell, i) => {
+        const span = i === doc.totals!.length - 1 ? doc.columns.length - i : 1;
+        return `<td${span > 1 ? ` colspan="${span}"` : ''}>${cellHtml(cell)}</td>`;
+      }).join('')}</tr>`
+    : '';
+
   const body = doc.rows.length
     ? doc.rows.map((row) => `<tr>${row.map((cell, i) => {
         // A row that ends early lets its last cell cover the columns it has nothing to say about,
@@ -143,6 +150,7 @@ export function renderReportHtml(doc: ReportDoc): string {
              padding: 8px 10px; text-align: ${ar ? 'right' : 'left'}; border-bottom: 1px solid #dde3e8; white-space: nowrap; }
   tbody td { padding: 7px 10px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; text-align: ${ar ? 'right' : 'left'}; }
   tbody tr:nth-child(even) { background: #fafbfd; }
+  tbody tr.totals td { font-weight: 700; background: #f4f7fb; border-top: 1px solid #dde3e8; }
   td a { color: #1a73e8; text-decoration: none; }
   td.empty { color: #6b7485; }
   thead th.group { text-align: center; }
@@ -179,7 +187,7 @@ ${doc.notice
   ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
   : `<table>
   <thead><tr>${head}</tr></thead>
-  <tbody>${body}</tbody>
+  <tbody>${body}${totalsRow}</tbody>
 </table>`}
 ${summary}
 ${chart}

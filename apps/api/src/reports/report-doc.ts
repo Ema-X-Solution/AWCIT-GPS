@@ -75,6 +75,11 @@ export interface ReportDoc {
   headerGroups?: ReportHeaderGroup[];
   /** A row may be shorter than the columns: its last cell then covers the columns left over. */
   rows: Cell[][];
+  /**
+   * A totals row printed as the table's last row, in the same cells as the columns. The reference
+   * puts its totals inside the table (المجموع) rather than in a block underneath.
+   */
+  totals?: Cell[];
   summary: SummaryItem[];
   /** A chart drawn under the table and the summary, when the type has one to show. */
   chart?: ReportChart;
