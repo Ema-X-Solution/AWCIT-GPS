@@ -13,6 +13,7 @@ import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
 import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
 import { engineHoursDailyTable } from './report-hours';
+import { SensorReading, fuelEventTable, fuelEvents, sensorSeries, sensorSummary } from './report-sensors';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceListingTable, geofenceMergedInOutTable, geofenceOutsideTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -167,6 +168,13 @@ export class ReportsService {
         return { ...base, ...(await this.odometerDailyReport(base, vehicleIds, from, to, input)) };
       case 'engine_hours_daily':
         return { ...base, ...(await this.engineHoursDailyReport(base, vehicleIds, from, to, input)) };
+      case 'fuel_level':
+      case 'temperature':
+      case 'temperature_summary':
+        return { ...base, ...(await this.sensorReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'fuel_refill':
+      case 'fuel_theft':
+        return { ...base, ...(await this.fuelEventReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
         return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
       case 'general_info':
@@ -1107,6 +1115,59 @@ export class ReportsService {
     const days = await this.dailyHours(vehicleIds, from, to, input);
     const table = engineHoursDailyTable(days, base.devices, { lang: input.lang });
     return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+  }
+
+  /**
+   * مستوى الوقود and درجة الحرارة: the device's own trace over the period, drawn as a line, with the
+   * figures the period says about it under it for the types that ask for them.
+   *
+   * Their own pages carry the chart and nothing else, so the summary is ours: 13 prints the line
+   * alone, 77 the line and the block, which is what their names say about each other.
+   */
+  private async sensorReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'series' | 'summary'>> {
+    const fuel = slug === 'fuel_level';
+    const readings = await this.sensorReadings(vehicleIds, from, to, fuel ? 'fuel' : 'temperature', input);
+    const device = base.devices[0];
+    const series = device
+      ? sensorSeries(readings, {
+          vehicleId: device.id,
+          title: fuel ? { ar: 'مستوى الوقود', en: 'Fuel level' } : { ar: 'درجة الحرارة', en: 'Temperature' },
+          unit: fuel ? 'L' : '°C',
+        })
+      : null;
+    const wanted = slug === 'temperature_summary' || slug === 'fuel_level';
+    const mine = readings.filter((r) => !device || r.vehicleId === device.id);
+    const seconds = mine.length > 1 ? (mine[mine.length - 1].ts.getTime() - mine[0].ts.getTime()) / 1000 : undefined;
+    return {
+      columns: [], rows: [],
+      ...(series && series.points.length ? { series } : {}),
+      summary: wanted ? sensorSummary(mine, { lang: input.lang, unit: fuel ? 'L' : '°C', seconds }) : [],
+    };
+  }
+
+  /** اعادة تعبئة الوقود and سرقات الوقود: the rises and the falls in the same trace. */
+  private async fuelEventReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const readings = await this.sensorReadings(vehicleIds, from, to, 'fuel', input);
+    const events = fuelEvents(readings, slug === 'fuel_refill' ? 'up' : 'down');
+    const table = fuelEventTable(events, base.devices, { lang: input.lang, tz: base.tz, unit: 'L' });
+    return { columns: table.columns, rows: table.rows, summary: table.summary };
+  }
+
+  /** One sensor's readings over the period, oldest first, from the attributes the device sends. */
+  private async sensorReadings(vehicleIds: string[], from: Date, to: Date, key: 'fuel' | 'temperature', input?: GenerateInput): Promise<SensorReading[]> {
+    const rows = await this.prisma.$queryRaw<Array<{ vehicleId: string; ts: Date; value: number }>>(Prisma.sql`
+      SELECT p.vehicle_id AS "vehicleId", p.ts,
+             NULLIF(p.attributes->>${key}, '')::float8 AS "value"
+      FROM positions p
+      WHERE p.ts >= ${from} AND p.ts <= ${to}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)})
+        AND p.attributes ? ${key}
+        AND NULLIF(p.attributes->>${key}, '') IS NOT NULL
+        ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      ORDER BY p.ts
+      LIMIT ${MAX_EVENT_ROWS}
+    `);
+    return rows;
   }
 
   /** First and last hour-meter reading of each device's day, cut in the report's own timezone. */

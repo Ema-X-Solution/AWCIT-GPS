@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasArabic } from '@awcit/core';
 import { Cell, ReportDoc, ReportHeaderGroup, offsetLabel, stamp } from '../report-doc';
+import { chartGeometry } from '../report-chart';
 
 /**
  * The report as a standalone page, the way the reference ships one: a document of its own, right to
@@ -127,6 +128,36 @@ export function renderReportHtml(doc: ReportDoc): string {
       })()
     : '';
 
+  // A line over the period: the sensor types. The box is fixed and the labels sit inside it, so the
+  // geometry the PDF draws is the geometry this draws, only scaled by the viewBox.
+  const line = doc.series && doc.series.points.length
+    ? (() => {
+        const c = doc.series!;
+        const PAD_L = 52, PAD_B = 22, PAD_T = 8, PAD_R = 26;
+        const box = { width: 660 - PAD_L - PAD_R, height: 230 - PAD_B - PAD_T };
+        const geometry = chartGeometry(c, box, { tz: doc.tz, lang: doc.lang });
+        if (!geometry) return '';
+        const x = (v: number) => (v + PAD_L).toFixed(1);
+        const y = (v: number) => (v + PAD_T).toFixed(1);
+        const grid = geometry.yTicks
+          .map((t) => `<line x1="${PAD_L}" y1="${y(t.y)}" x2="${660 - PAD_R}" y2="${y(t.y)}" stroke="#eef1f5"/>` +
+            `<text x="${PAD_L - 6}" y="${y(t.y)}" text-anchor="end" dominant-baseline="middle" direction="ltr">${esc(t.label)}</text>`)
+          .join('');
+        const ticks = geometry.xTicks
+          .map((t) => `<text x="${x(t.x)}" y="${230 - PAD_B + 14}" text-anchor="middle" direction="ltr">${esc(t.label)}</text>`)
+          .join('');
+        const path = geometry.line.map((p) => `${x(p.x)},${y(p.y)}`).join(' ');
+        return `<section class="chart"><h3>${esc(ar ? c.title.ar : c.title.en)}</h3>` +
+          `<svg class="line" viewBox="0 0 660 230" width="100%" height="230" dir="ltr" role="img">` +
+          `<g font-size="9" fill="#6b7485">${grid}</g>` +
+          `<line x1="${PAD_L}" y1="${PAD_T}" x2="${PAD_L}" y2="${230 - PAD_B}" stroke="#dde3e8"/>` +
+          `<line x1="${PAD_L}" y1="${230 - PAD_B}" x2="${660 - PAD_R}" y2="${230 - PAD_B}" stroke="#dde3e8"/>` +
+          `<polyline fill="none" stroke="#0aa2e0" stroke-width="1.6" points="${path}"/>` +
+          `<g font-size="9" fill="#6b7485">${ticks}</g>` +
+          `</svg></section>`;
+      })()
+    : '';
+
   return `<!doctype html>
 <html lang="${doc.lang}" dir="${dir}">
 <head>
@@ -161,6 +192,7 @@ export function renderReportHtml(doc: ReportDoc): string {
   thead th.sub { font-weight: 600; }
   .chart { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; padding: 12px 14px; }
   .chart h3 { margin: 0 0 10px; font-size: 12px; color: #30313d; text-align: ${ar ? 'right' : 'left'}; }
+  .chart svg.line { display: block; width: 100%; height: auto; }
   .chart .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
   .chart .bar .lab { width: 30%; font-size: 11px; color: #6b7485; text-align: ${ar ? 'right' : 'left'}; }
   .chart .bar .track { flex: 1; background: #f0f3f8; border-radius: 4px; height: 12px; overflow: hidden; display: flex; justify-content: flex-start; }
@@ -190,7 +222,9 @@ export function renderReportHtml(doc: ReportDoc): string {
 ${doc.summaryFirst ? summary : ''}
 ${doc.notice
   ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
-  : doc.columns.length === 0
+  : doc.columns.length === 0 && (doc.summary.length > 0 || !!doc.chart?.bars.length || !!doc.series?.points.length)
+    // A report that is the panel alone, or the line alone: there is no table, and nothing to say about
+    // its absence because the figures are the report.
     ? ''
     : doc.rows.length === 0
       // Nothing to head: the reference prints the message in a bordered box and no table at all.
@@ -201,6 +235,7 @@ ${doc.notice
 </table>`}
 ${doc.summaryFirst ? '' : summary}
 ${chart}
+${line}
 <footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
 </body>
 </html>`;

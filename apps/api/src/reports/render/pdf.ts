@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import { pdfPlacement, shapeArabic } from '@awcit/core';
 import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
+import { chartGeometry } from '../report-chart';
 
 /**
  * The report as a PDF, built here rather than by a browser.
@@ -330,10 +331,11 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       // Nothing to head when the report is empty: the message in its box is the whole table.
       y = doc.notice || doc.columns.length === 0 || doc.rows.length === 0 ? y : drawHeader(y);
 
+      const figuresOnly = doc.summary.length > 0 || !!doc.chart?.bars.length || !!doc.series?.points.length;
       if (doc.notice) {
         // Nothing to tabulate: the card and the line above are the whole report.
-      } else if (doc.columns.length === 0) {
-        // A report that is the panel alone: no table to draw, so no empty line either.
+      } else if (doc.columns.length === 0 && figuresOnly) {
+        // A report that is the panel alone, or the line alone: no table to draw, so no box either.
       } else if (doc.rows.length === 0) {
         // An empty report is the message in a bordered box, with no header above it, the way the
         // reference prints one. The box is the width of the table it stands in for.
@@ -456,6 +458,46 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           drawLine(document, `${bar.value} ${c.unit}`, { x: valueX, y: rowY + 2, width: valueWidth }, { size: 7.5, color: INK, align: ar ? 'start' : 'end' });
         });
         y += blockHeight;
+      }
+
+      // ---- the line over the period: the sensor types. Same geometry the HTML draws, in the page's
+      // own width, with the labels inside the frame so nothing hangs off the edge.
+      if (doc.series && doc.series.points.length) {
+        const c = doc.series;
+        y += 12;
+        const PAD_L = 40, PAD_R = 8, PAD_T = 22, PAD_B = 20;
+        const inner = { width: width - PAD_L - PAD_R, height: 150 - PAD_T - PAD_B };
+        const geometry = chartGeometry(c, inner, { tz: doc.tz, lang: doc.lang });
+        if (geometry) {
+          const blockHeight = 150 + 16;
+          if (y + blockHeight > bottom) {
+            document.addPage();
+            y = document.page.margins.top;
+          }
+          document.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+          drawLine(document, ar ? c.title.ar : c.title.en, { x: left + 10, y: y + 6, width: width - 20 },
+            { size: 8, color: INK, bold: true, align: edge });
+          const originX = left + PAD_L;
+          const originY = y + 16 + PAD_T;
+          const plotW = inner.width;
+          const plotH = inner.height;
+          // The value axis runs up the left of the box in both directions: their chart is a time
+          // series drawn left to right whatever the page direction is.
+          document.moveTo(originX, originY).lineTo(originX, originY + plotH).lineWidth(0.5).strokeColor(LINE).stroke();
+          document.moveTo(originX, originY + plotH).lineTo(originX + plotW, originY + plotH).lineWidth(0.5).strokeColor(LINE).stroke();
+          for (const t of geometry.yTicks) {
+            const ty = originY + t.y;
+            document.moveTo(originX, ty).lineTo(originX + plotW, ty).lineWidth(0.3).strokeColor('#eef1f5').stroke();
+            drawLine(document, t.label, { x: originX - PAD_L, y: ty - 3.5, width: PAD_L - 4 }, { size: 6, color: DIM, align: 'end' });
+          }
+          for (const t of geometry.xTicks) {
+            drawLine(document, t.label, { x: originX + t.x - 30, y: originY + plotH + 4, width: 60 }, { size: 6, color: DIM, align: 'center' });
+          }
+          document.moveTo(originX + geometry.line[0].x, originY + geometry.line[0].y);
+          for (const p of geometry.line.slice(1)) document.lineTo(originX + p.x, originY + p.y);
+          document.lineWidth(1.2).strokeColor(BRAND).stroke();
+          y += blockHeight;
+        }
       }
 
       // ---- the footer: the brand on one side, the generation stamp on the other

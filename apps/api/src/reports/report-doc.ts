@@ -46,6 +46,24 @@ export interface ReportChart {
   bars: ChartBar[];
 }
 
+/** One reading of a line chart: when the device sent it, and what it read. */
+export interface ChartPoint {
+  at: Date;
+  value: number;
+}
+
+/**
+ * A line chart over the period, for the types that are a sensor's own trace rather than a table: the
+ * fuel level, the temperature. The document carries the readings and the unit; the geometry is
+ * computed once in report-chart.ts so the HTML and the PDF draw the same line.
+ */
+export interface ChartSeries {
+  title: { ar: string; en: string };
+  /** What the value axis measures, printed after the number ("L", "°C"). */
+  unit: string;
+  points: ChartPoint[];
+}
+
 /**
  * A second header row: the columns a moving row fills and a stopped row does not are gathered under
  * one label above them, the way the reference draws the movement report. The group's own label sits
@@ -97,6 +115,8 @@ export interface ReportDoc {
   summaryFirst?: boolean;
   /** A chart drawn under the table and the summary, when the type has one to show. */
   chart?: ReportChart;
+  /** A line over the period, drawn in the same place: the sensor types carry this instead of bars. */
+  series?: ChartSeries;
   /**
    * Set when the report cannot show figures yet because we do not store their source. The renderers
    * print the card and this line instead of an empty table, so a type is never quietly blank.
