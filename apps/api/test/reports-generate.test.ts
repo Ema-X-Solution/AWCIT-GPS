@@ -1,0 +1,101 @@
+import { Test } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { WsAdapter } from '@nestjs/platform-ws';
+import request from 'supertest';
+import { hashPassword } from '@awcit/core';
+import { createTestPrisma } from './support/test-database';
+
+process.env.JWT_SECRET = 'test-secret-test-secret';
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+/**
+ * The two list reports, generated through the api against a real database.
+ *
+ * The last location and the devices offline are built from one query over the newest position per
+ * device, and a query that has only ever been read is a query nobody has run. This exercises the
+ * whole path the screen uses: the endpoint, the generator, and the file that comes back.
+ */
+run('reports generate: the list types', () => {
+  const prisma = createTestPrisma();
+  let app: INestApplication;
+  let auth: { Authorization: string };
+  let deviceId = '';
+  let moving = '';
+  let silent = '';
+
+  const at = (iso: string) => new Date(iso);
+
+  /** One reading, as ingest would have stored it. */
+  const reading = (vehicleId: string, ts: string, speedKmh: number, lat: number, lon: number) =>
+    prisma.position.create({
+      data: {
+        deviceId, vehicleId, ts: at(ts), lat, lon, speedKmh, heading: 0, altitude: 600, gpsValid: true,
+        attributes: {}, fingerprint: `r-${vehicleId}-${ts}`,
+      },
+    });
+
+  const generate = (typeId: number, extra: Record<string, unknown> = {}) =>
+    request(app.getHttpServer())
+      .post('/reports/generate')
+      .set(auth)
+      .send({ typeId, format: 'html', lang: 'ar', tz: 'Africa/Cairo', vehicleIds: [moving, silent], ...extra })
+      .expect((res) => {
+        if (res.status !== 200 && res.status !== 201) throw new Error(`generate answered ${res.status}`);
+      });
+
+  beforeAll(async () => {
+    await prisma.user.deleteMany();
+    await prisma.vehicle.deleteMany();
+    await prisma.user.create({
+      data: { email: 'reports-generate@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' },
+    });
+
+    const { AppModule } = await import('../src/app.module');
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useWebSocketAdapter(new WsAdapter(app));
+    await app.init();
+
+    const token = (await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'reports-generate@awcit.test', password: 'pw-123456' })).body.token as string;
+    auth = { Authorization: `Bearer ${token}` };
+
+    moving = (await prisma.vehicle.create({ data: { name: 'reports-moving' } })).id;
+    silent = (await prisma.vehicle.create({ data: { name: 'reports-silent' } })).id;
+    deviceId = (await prisma.device.create({ data: { imei: 'REPORT-0001', route: 'direct', protocol: 'teltonika', vehicleId: moving } })).id;
+
+    // The moving device reported inside the period; the silent one last reported two days before it.
+    await reading(moving, '2026-12-01T06:00:00Z', 69, 26.36995, 50.23943);
+    await reading(silent, '2026-11-29T06:00:00Z', 0, 26.28472, 50.19068);
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany();
+    await prisma.vehicle.deleteMany();
+    await prisma.device.deleteMany();
+    await app?.close();
+    await prisma.$disconnect();
+  });
+
+  it('lists the position each device last reported, and no period it does not honour', async () => {
+    const body = (await generate(93)).text;
+    expect(body).toContain('reports-moving');
+    // The reading the moving device sent, as the report writes a time and a pair of coordinates.
+    expect(body).toContain('01-12-2026 08:00:00');
+    expect(body).toContain('50.23943 , 26.36995');
+    expect(body).toContain('69 kph');
+    // The type asks for no period, so the report must not print one it does not apply.
+    expect(body).not.toContain('الفترة');
+  });
+
+  it('names the device that went quiet and leaves out the one that reported', async () => {
+    const body = (await generate(38, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
+    expect(body).toContain('reports-silent');
+    expect(body).not.toContain('reports-moving');
+    // Quiet since 29 November, counted from the moment the report was made rather than from midnight.
+    expect(body).toMatch(/29-11-2026 08:00:00/);
+    expect(body).toMatch(/\d+ساعة/);
+  });
+});

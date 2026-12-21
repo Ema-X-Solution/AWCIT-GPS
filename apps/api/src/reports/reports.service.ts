@@ -349,6 +349,10 @@ export class ReportsService {
   /**
    * كائنات دون اتصال: the devices that did not report once inside the period. A device that never
    * reported at all is offline too, and says so with a dash rather than a made-up time.
+   *
+   * "منذ" is measured from the moment the report was made, not from the start of the period: the
+   * question it answers is how long the device has been quiet, and a period that began at midnight
+   * would understate that by however long the day has been running.
    */
   private async offlineReport(base: DocBase, vehicleIds: string[], from: Date): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const seen = await this.lastSeen(vehicleIds);
@@ -365,7 +369,7 @@ export class ReportsService {
     const rows: Cell[][] = silent.map((d) => {
       const row = byVehicle.get(d.id);
       if (!row) return [d.name, '—', '—'];
-      return [d.name, stamp(row.seenAt, base.tz), duration((from.getTime() - row.seenAt.getTime()) / 1000, base.lang)];
+      return [d.name, stamp(row.seenAt, base.tz), duration((base.generatedAt.getTime() - row.seenAt.getTime()) / 1000, base.lang)];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
   }
