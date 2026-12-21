@@ -14,7 +14,8 @@ import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selec
 import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
 import { engineHoursDailyTable } from './report-hours';
 import { SensorReading, fuelEventTable, fuelEvents, sensorSeries, sensorSummary } from './report-sensors';
-import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceListingTable, geofenceMergedInOutTable, geofenceOutsideTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
+import { RagReading, RagRow, harshCounts, ragLegend, ragTable } from './report-rag';
+import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceListingTable, geofenceMergedInOutTable, geofenceOutsideTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable, staysInside } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -175,6 +176,12 @@ export class ReportsService {
       case 'fuel_refill':
       case 'fuel_theft':
         return { ...base, ...(await this.fuelEventReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'rag':
+      case 'rag_2':
+      case 'rag_driver':
+      case 'rag_seatbelt':
+      case 'rag_geofence':
+        return { ...base, ...(await this.ragReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
         return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
       case 'general_info':
@@ -1115,6 +1122,91 @@ export class ReportsService {
     const days = await this.dailyHours(vehicleIds, from, to, input);
     const table = engineHoursDailyTable(days, base.devices, { lang: input.lang });
     return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+  }
+
+  /**
+   * The RAG family: the driving score, its four rates, and the counts behind them.
+   *
+   * One shape for all five, because their sheet is one shape: the device, the zone where the sheet is
+   * per zone, the score, and the four counts with their rates. What separates the five is the column
+   * that names who was driving or which fence the line belongs to, and for حزام المقعد a column we
+   * have nothing to put in, which prints a dash and says why.
+   */
+  private async ragReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds)) ?? 120;
+    const [trips, runs, log] = await Promise.all([
+      this.trips(vehicleIds, from, to, input),
+      this.overspeedRuns(vehicleIds, from, to, limit, input),
+      this.positionLog(vehicleIds, from, to, input),
+    ]);
+    const readings: RagReading[] = log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, speedKmh: r.speedKmh, heading: r.heading, lat: r.lat, lon: r.lon }));
+    const distanceOf = (id: string) => trips.filter((t) => t.vehicleId === id).reduce((a, t) => a + t.distanceM, 0);
+
+    let rows: RagRow[] = [];
+    if (slug === 'rag_geofence') {
+      const zones = await this.prisma.geofence.findMany({
+        where: { visible: true },
+        select: { id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true, vehicles: { select: { vehicleId: true } } },
+      });
+      const shapes: ZoneShape[] = zones.map((z) => ({
+        name: z.name, shape: z.shape, centerLat: z.centerLat, centerLon: z.centerLon, radiusM: z.radiusM,
+        polygon: z.polygon, vehicleIds: z.vehicles.map((v) => v.vehicleId),
+      }));
+      const zoneReadings = readings.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, speedKmh: r.speedKmh }));
+      for (const zone of shapes) {
+        const metres = staysInside(zone, zoneReadings).reduce((a, st) => a + st.metres, 0);
+        const inside = readings.filter((r) => (zone.vehicleIds.length === 0 || zone.vehicleIds.includes(r.vehicleId)) && insideZone(zone, r.lat, r.lon));
+        for (const device of base.devices) {
+          const mine = inside.filter((r) => r.vehicleId === device.id);
+          rows.push({
+            device: device.name, zone: zone.name, distanceM: metres,
+            overspeed: runs.filter((r) => r.vehicleId === device.id && insideZone(zone, r.lat ?? 0, r.lon ?? 0)).length,
+            harsh: harshCounts(mine),
+          });
+        }
+      }
+    } else if (slug === 'rag_2') {
+      // The second sheet reads the same counts a day at a time rather than once for the period.
+      const days = new Map<string, RagReading[]>();
+      for (const r of readings) {
+        const key = `${r.vehicleId}|${localDay(r.ts, base.tz)}`;
+        days.set(key, [...(days.get(key) ?? []), r]);
+      }
+      for (const device of base.devices) {
+        for (const [key, list] of [...days.entries()].sort()) {
+          if (!key.startsWith(`${device.id}|`)) continue;
+          rows.push({
+            device: `${device.name} · ${key.split('|')[1]}`,
+            distanceM: distanceOf(device.id),
+            overspeed: runs.filter((r) => r.vehicleId === device.id).length,
+            harsh: harshCounts(list),
+          });
+        }
+      }
+    } else {
+      rows = base.devices.map((device) => ({
+        device: device.name,
+        distanceM: distanceOf(device.id),
+        overspeed: runs.filter((r) => r.vehicleId === device.id).length,
+        harsh: harshCounts(readings, device.id),
+      }));
+    }
+
+    const table = ragTable(rows, {
+      lang: input.lang,
+      withZone: slug === 'rag_geofence',
+      withDriver: slug === 'rag_driver',
+      withSeatbelt: slug === 'rag_seatbelt',
+    });
+    const summary = ragLegend({ lang: input.lang });
+    if (slug === 'rag_seatbelt') {
+      summary.unshift({
+        ar: 'ملاحظة',
+        en: 'Note',
+        value: input.lang === 'ar' ? 'حزام المقعد غير مخزّن بعد' : 'seat belt is not stored yet',
+      });
+    }
+    return { columns: table.columns, rows: table.rows, summary };
   }
 
   /**
