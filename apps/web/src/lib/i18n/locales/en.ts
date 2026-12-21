@@ -117,7 +117,8 @@ export const en: Strings = {
   },
    /* The vehicle popup's own words; the Arabic file is the reference, and COUNT and weight stay Latin
      there, so they stay as the platform writes them here too. */
-  popup: { options: 'Vehicle options' }
+  popup: {
+    options: 'Vehicle options',
     address: 'Address', time: 'Time', stop: 'Stopped for', engine: 'Engine state', engineHours: 'Engine hours',
     weight: 'weight', satellites: 'Satellites', count: 'COUNT', location: 'Location', altitude: 'Altitude',
     course: 'Course', driver: 'Driver', model: 'Model', plate: 'Plate', protocol: 'Protocol',
