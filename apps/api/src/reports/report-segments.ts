@@ -51,6 +51,16 @@ export function segmentsFor(trips: TripRow[], from: Date, to: Date): Segment[] {
   const out: Segment[] = [];
   for (const [vehicleId, list] of byVehicle) {
     const sorted = [...list].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+    // The vehicle stood still from the start of the period until its first trip. The reference prints
+    // that stop at the head of its merged sheet, so it is a segment like any other: it is measured
+    // from the period's own start, and it belongs to the vehicle that later moved.
+    const firstStart = clip(sorted[0].startedAt, from, to);
+    if (sorted.length && firstStart.getTime() - from.getTime() >= MIN_STOP_SECONDS * 1000) {
+      out.push({
+        vehicleId, kind: 'stopped', start: from, end: firstStart,
+        distanceM: 0, maxSpeedKmh: 0, lat: sorted[0].startLat, lon: sorted[0].startLon, open: false,
+      });
+    }
     sorted.forEach((trip, i) => {
       const movingEnd = clip(trip.endedAt ?? trip.nextStart ?? to, from, to);
       const movingStart = clip(trip.startedAt, from, to);
@@ -184,5 +194,63 @@ export function movementMergedTable(
       avg !== null ? speed(avg) : '—',
     ];
   });
+  return { columns, rows };
+}
+
+/**
+ * The movement and stop table, in the two shapes their sheets use: the full list with a status column,
+ * and the stops alone without one.
+ *
+ * The vehicle's name heads nothing in the reference's columns, but a report over more than one vehicle
+ * would be unreadable without it, so it becomes the first column when more than one is asked for.
+ */
+export function movementTable(
+  shown: Segment[],
+  idle: IdleInterval[],
+  opts: { devices: Array<{ id: string; name: string }>; tz: string; lang: 'ar' | 'en'; stopsOnly: boolean; withDevice: boolean },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const columns: ReportColumn[] = opts.stopsOnly
+    ? [
+        { key: 'start', ar: 'بداية', en: 'Start' },
+        { key: 'end', ar: 'النهاية', en: 'End' },
+        { key: 'duration', ar: 'مدة', en: 'Duration' },
+        { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+        { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+      ]
+    : [
+        { key: 'status', ar: 'الحالة', en: 'Status' },
+        { key: 'start', ar: 'بداية', en: 'Start' },
+        { key: 'end', ar: 'النهاية', en: 'End' },
+        { key: 'duration', ar: 'مدة', en: 'Duration' },
+        { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+        { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+        { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+        { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+      ];
+  const name = new Map(opts.devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = shown.map((seg) => {
+    const seconds = (seg.end.getTime() - seg.start.getTime()) / 1000;
+    const idleSeconds = idleSecondsIn(seg, idle);
+    const speedKmh = seg.kind === 'moving' && seconds > 0 ? (seg.distanceM / 1000) / (seconds / 3600) : 0;
+    const common: Cell[] = [
+      stamp(seg.start, opts.tz),
+      stamp(seg.end, opts.tz),
+      duration(seconds, opts.lang),
+      idleSeconds >= IDLE_SHOWN_SECONDS ? duration(idleSeconds, opts.lang) : duration(0, opts.lang),
+      mapCell(seg.lat, seg.lon),
+    ];
+    // A stopped row ends at the location: the speed columns belong to a movement, so the row is short
+    // and its last cell covers them. That is the reference's own shape, without its ragged edges:
+    // every row here is as long as it has something to say.
+    const row: Cell[] = opts.stopsOnly
+      ? common
+      : [
+          seg.kind === 'moving' ? (opts.lang === 'ar' ? 'تحرك' : 'Moving') : (opts.lang === 'ar' ? 'توقف' : 'Stopped'),
+          ...common,
+          ...(seg.kind === 'moving' ? [speed(seg.maxSpeedKmh), speed(speedKmh)] : []),
+        ];
+    return opts.withDevice ? [name.get(seg.vehicleId) ?? '', ...row] : row;
+  });
+  if (opts.withDevice) columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
   return { columns, rows };
 }

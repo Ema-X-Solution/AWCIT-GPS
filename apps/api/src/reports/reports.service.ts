@@ -7,7 +7,7 @@ import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst, stampTimeFirst,
 } from './report-doc';
-import { IdleInterval, TripRow, idleSecondsIn, movementMergedTable, segmentsFor, totals } from './report-segments';
+import { IdleInterval, TripRow, idleSecondsIn, movementMergedTable, movementTable, segmentsFor, totals } from './report-segments';
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
@@ -283,7 +283,6 @@ export class ReportsService {
     const shown = type.slug === 'stops_filtered'
       ? segments.filter((s) => s.kind === 'stopped' && (s.end.getTime() - s.start.getTime()) / 1000 >= FILTERED_STOP_SECONDS)
       : stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
-    const name = new Map(base.devices.map((d) => [d.id, d.name]));
 
     // 87 تم الدمج and 41 المبسط are the same segments with their own column sets; the tables live in
     // report-segments.ts so a render draws the same rows a request serves.
@@ -295,46 +294,10 @@ export class ReportsService {
       return { columns: table.columns, rows: table.rows, summary: [] };
     }
 
-    const columns: ReportColumn[] = stopsOnly
-      ? [
-          { key: 'start', ar: 'بداية', en: 'Start' },
-          { key: 'end', ar: 'النهاية', en: 'End' },
-          { key: 'duration', ar: 'مدة', en: 'Duration' },
-          { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
-          { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
-        ]
-      : [
-          { key: 'status', ar: 'الحالة', en: 'Status' },
-          { key: 'start', ar: 'بداية', en: 'Start' },
-          { key: 'end', ar: 'النهاية', en: 'End' },
-          { key: 'duration', ar: 'مدة', en: 'Duration' },
-          { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
-          { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
-          { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
-          { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
-        ];
-
-    const rows: Cell[][] = shown.map((s) => {
-      const seconds = (s.end.getTime() - s.start.getTime()) / 1000;
-      const idleSeconds = idleSecondsIn(s, idle);
-      const speedKmh = s.kind === 'moving' && seconds > 0 ? (s.distanceM / 1000) / (seconds / 3600) : 0;
-      const common = [
-        stamp(s.start, input.tz),
-        stamp(s.end, input.tz),
-        duration(seconds, input.lang),
-        idleSeconds >= MIN_IDLE_SECONDS ? duration(idleSeconds, input.lang) : duration(0, input.lang),
-        mapCell(s.lat, s.lon),
-      ];
-      if (stopsOnly) return common;
-      // A stopped row ends at the location: the speed columns belong to a movement, so the row is
-      // short and its last cell covers them. That is the reference's own shape, without its ragged
-      // edges: every row here is as long as it has something to say.
-      return [
-        s.kind === 'moving' ? (input.lang === 'ar' ? 'تحرك' : 'Moving') : (input.lang === 'ar' ? 'توقف' : 'Stopped'),
-        ...common,
-        ...(s.kind === 'moving' ? [speed(s.maxSpeedKmh), speed(speedKmh)] : []),
-      ];
-    });
+    const withDevice = base.devices.length > 1;
+    const table = movementTable(shown, idle, { devices: base.devices, tz: input.tz, lang: input.lang, stopsOnly, withDevice });
+    const columns = table.columns;
+    const rows = table.rows;
 
     const sum = totals(segments);
     const stopCount = type.slug === 'stops_filtered'
@@ -347,12 +310,6 @@ export class ReportsService {
       summary.unshift({ ar: 'الحد الأدنى للتوقف', en: 'Minimum stop', value: duration(FILTERED_STOP_SECONDS, input.lang) });
     }
 
-    // The vehicle's name heads nothing in the reference's own columns, but a multi-vehicle report
-    // would be unreadable without it, so it becomes the first column only when more than one is asked.
-    if (base.devices.length > 1) {
-      columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
-      rows.forEach((row, i) => row.unshift(name.get(shown[i].vehicleId) ?? ''));
-    }
     // 61 بيان الحركة للرحلة sets headerGroups: one عداد المسافات label over its two odometer
     // columns, with A and B named again below it, which is the two-row header the reference draws.
     return { columns, rows, summary };
