@@ -38,6 +38,8 @@ interface GeofenceRow {
   id: string; name: string; shape: string;
   centerLat: number | null; centerLon: number | null; radiusM: number | null;
   polygon: unknown;
+  /** The vehicles the zone was put on. Empty means the zone applies to every vehicle. */
+  vehicles: Array<{ vehicleId: string }>;
 }
 interface SpeedRow { vehicleId: string; avgSpeed: number; maxSpeed: number; readings: number }
 interface SpeedBandRow { bucket: number; readings: number }
@@ -411,7 +413,10 @@ export class ReportsService {
     const [zones, seen] = await Promise.all([
       this.prisma.geofence.findMany({
         where: { visible: true },
-        select: { id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
+        select: {
+          id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
+          vehicles: { select: { vehicleId: true } },
+        },
       }),
       this.lastSeen(vehicleIds),
     ]);
@@ -426,6 +431,10 @@ export class ReportsService {
     for (const zone of zones as GeofenceRow[]) {
       for (const device of seen) {
         if (device.lat === null || device.lon === null) continue;
+        // A zone that lists vehicles applies to those vehicles; a zone that lists none applies to
+        // all of them. Without this, a device would show up inside a fence it was never put in.
+        const listed = zone.vehicles.length === 0 || zone.vehicles.some((v) => v.vehicleId === device.vehicleId);
+        if (!listed) continue;
         if (!insideZone(zone, device.lat, device.lon)) continue;
         rows.push([
           zone.name,
