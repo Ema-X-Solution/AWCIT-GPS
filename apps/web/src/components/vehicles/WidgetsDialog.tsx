@@ -154,13 +154,13 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
         </div>
 
         <footer className="flex h-[70px] shrink-0 items-center gap-2 border-t border-[#DDE3E8] px-5">
-          <button type="button" onClick={onClose}
-            className="h-[34px] rounded-[8px] border border-[#0AA5CA] px-4 text-[14px] font-medium text-[#0AA5CA] transition hover:bg-brand-soft">
-            {t.common.cancel}
-          </button>
           <button type="button" onClick={save}
             className="h-[34px] rounded-[8px] bg-[#0AA5CA] px-4 text-[14px] font-medium text-white transition hover:brightness-95">
             {t.common.save}
+          </button>
+          <button type="button" onClick={onClose}
+            className="h-[34px] rounded-[8px] border border-[#0AA5CA] px-4 text-[14px] font-medium text-[#0AA5CA] transition hover:bg-brand-soft">
+            {t.common.cancel}
           </button>
         </footer>
       </div>

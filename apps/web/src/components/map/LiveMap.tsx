@@ -78,10 +78,24 @@ export function LiveMap() {
   const [stripOpen, setStripOpen] = useState(true);
   // The operator's widget apps: the master switch hides the strip and its gear, and the default set
   // keeps the four the reference opens with. Kept across reloads, as the reference keeps them.
-  const [widgets, setWidgets] = useState<WidgetsState>(() => {
-    try { const raw = window.localStorage.getItem(WIDGETS_KEY); if (raw) return { ...WIDGETS_INITIAL, ...JSON.parse(raw) }; } catch { /* first run */ }
-    return WIDGETS_INITIAL;
-  });
+  const [widgets, setWidgets] = useState<WidgetsState>(WIDGETS_INITIAL);
+  // The widget choices live on the user's profile, like the table's own settings; localStorage is the
+  // fallback for a profile call that fails, so the map still opens the way he left it.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const saved = await api<WidgetsState>('/preferences/widgets');
+        if (alive) setWidgets({ ...WIDGETS_INITIAL, ...saved });
+      } catch {
+        try {
+          const raw = window.localStorage.getItem(WIDGETS_KEY);
+          if (raw && alive) setWidgets({ ...WIDGETS_INITIAL, ...(JSON.parse(raw) as Partial<WidgetsState>) });
+        } catch { /* first run */ }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
   const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -289,6 +303,7 @@ export function LiveMap() {
         onSave={(next) => {
           setWidgets(next);
           try { window.localStorage.setItem(WIDGETS_KEY, JSON.stringify(next)); } catch { /* nothing to do */ }
+          api('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) }).catch(() => {});
           setWidgetsOpen(false);
         }}
         onClose={() => setWidgetsOpen(false)} />
