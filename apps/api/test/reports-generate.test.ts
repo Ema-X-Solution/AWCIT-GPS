@@ -151,7 +151,7 @@ run('reports generate: the list types', () => {
     // The engine-on line at 08:00 Cairo carries the hour it ran, and the stop column is a dash.
     expect(table).toContain('تشغيل');
     expect(table).toContain('ايقاف');
-    expect(table).toContain('1ساعة0دقيقة0ثانية');
+    expect(table).toContain('1ساعة 0دقيقة 0ثانية');
     // Three changes, and the first of them has nothing before it to measure.
     expect(table.match(/—/g)?.length ?? 0).toBeGreaterThan(0);
   });
@@ -163,7 +163,7 @@ run('reports generate: the list types', () => {
     // Its last position, in the reference's ten columns, with the pair longitude first.
     expect(body).toContain('29-11-2026 08:00:00');
     expect(body).toContain('50.19068 , 26.28472');
-    expect(body).toContain('0 kph');
+    expect(body).toContain('kph 0');
     // Nothing offline would print the empty line instead; here one device is.
     expect(rowsOf(body)).not.toContain('لم يتم العثور');
   });

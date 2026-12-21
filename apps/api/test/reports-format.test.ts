@@ -6,8 +6,8 @@ import { distanceCell, duration, mapCell, speed } from '../src/reports/report-do
  */
 describe('report formats', () => {
   it('writes a duration with the number against its unit, and always shows the seconds', () => {
-    expect(duration(5 * 3600 + 45 * 60 + 30, 'ar')).toBe('5ساعة45دقيقة30ثانية');
-    expect(duration(43 * 60 + 54, 'ar')).toBe('43دقيقة54ثانية');
+    expect(duration(5 * 3600 + 45 * 60 + 30, 'ar')).toBe('5ساعة 45دقيقة 30ثانية');
+    expect(duration(43 * 60 + 54, 'ar')).toBe('43دقيقة 54ثانية');
     expect(duration(24, 'ar')).toBe('24ثانية');
     expect(duration(0, 'ar')).toBe('0ثانية');
   });
