@@ -79,16 +79,12 @@ export function renderReportHtml(doc: ReportDoc): string {
       }).join('')}</tr>`
     : '';
 
-  const body = doc.rows.length
-    ? doc.rows.map((row) => `<tr>${row.map((cell, i) => {
-        // A row that ends early lets its last cell cover the columns it has nothing to say about,
-        // which is how a stopped row keeps its place beside a moving one.
-        const span = i === row.length - 1 ? doc.columns.length - i : 1;
-        return `<td${span > 1 ? ` colspan="${span}"` : ''}>${cellHtml(cell)}</td>`;
-      }).join('')}</tr>`).join('')
-    // One behaviour for every type: the header stays, and the message sits in the row where the data
-    // would have been, in the first cell, which is where the reference puts it.
-    : `<tr>${doc.columns.map((_, i) => (i === 0 ? `<td class="empty">${emptyLine(doc.lang)}</td>` : '<td></td>')).join('')}</tr>`;
+  const body = doc.rows.map((row) => `<tr>${row.map((cell, i) => {
+    // A row that ends early lets its last cell cover the columns it has nothing to say about,
+    // which is how a stopped row keeps its place beside a moving one.
+    const span = i === row.length - 1 ? doc.columns.length - i : 1;
+    return `<td${span > 1 ? ` colspan="${span}"` : ''}>${cellHtml(cell)}</td>`;
+  }).join('')}</tr>`).join('');
 
   // Two pairs to a row, the label against the reading edge and the value beside it: the shape the
   // reference prints. An odd last pair leaves its second half empty rather than stretching.
@@ -101,7 +97,9 @@ export function renderReportHtml(doc: ReportDoc): string {
   const pairValue = (i: number) => cellHtml(doc.summary[i].value);
   const rows: string[] = [];
   // A panel with a split reads down its leading column first; without one it fills two to a row.
-  const split = doc.summaryColumns ?? Math.ceil(doc.summary.length / 2);
+  // A split wider than the block itself would ask for pairs that are not there; it is clamped so a
+  // type with a fixed panel width still renders when a document carries fewer pairs than usual.
+  const split = Math.min(doc.summary.length, doc.summaryColumns ?? Math.ceil(doc.summary.length / 2));
   const lineCount = Math.max(split, doc.summary.length - split);
   for (let i = 0; i < lineCount; i++) {
     const first = i < split ? i : -1;
@@ -157,7 +155,8 @@ export function renderReportHtml(doc: ReportDoc): string {
   tbody tr:nth-child(even) { background: #fafbfd; }
   tbody tr.totals td { font-weight: 700; background: #f4f7fb; border-top: 1px solid #dde3e8; }
   td a { color: #1a73e8; text-decoration: none; }
-  td.empty { color: #6b7485; }
+  .empty { margin-top: 14px; border: 1px solid #dde3e8; border-radius: 10px; padding: 18px 16px;
+           color: #6b7485; text-align: center; }
   thead th.group { text-align: center; }
   thead th.sub { font-weight: 600; }
   .chart { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; padding: 12px 14px; }
@@ -193,7 +192,10 @@ ${doc.notice
   ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
   : doc.columns.length === 0
     ? ''
-    : `<table>
+    : doc.rows.length === 0
+      // Nothing to head: the reference prints the message in a bordered box and no table at all.
+      ? `<div class="empty">${emptyLine(doc.lang)}</div>`
+      : `<table>
   <thead><tr>${head}</tr></thead>
   <tbody>${body}${totalsRow}</tbody>
 </table>`}

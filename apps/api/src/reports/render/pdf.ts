@@ -124,11 +124,12 @@ function drawLine(
   pdf: PDFKit.PDFDocument,
   text: string,
   box: { x: number; y: number; width: number },
-  options: { size: number; color: string; bold?: boolean; align: 'start' | 'end' },
+  options: { size: number; color: string; bold?: boolean; align: 'start' | 'end' | 'center' },
 ): void {
   if (!text) return;
   const inner = box.width - PAD * 2;
   const fromRight = options.align === 'end';
+  const centered = options.align === 'center';
   const { runs, size } = fitRuns(pdf, text, inner, options.size, !!options.bold, fromRight);
   pdf.font(options.bold ? 'bold' : 'body').fontSize(size).fillColor(options.color);
   const right = box.x + box.width - PAD;
@@ -141,7 +142,11 @@ function drawLine(
       pdf.text(run.text, cursor, box.y, { lineBreak: false });
     }
   } else {
-    let cursor = left;
+    // A centred line is the empty report's message: the box is the table's width, so the message sits
+    // in the middle of it rather than against either edge.
+    let cursor = centered
+      ? box.x + (box.width - runs.reduce((a, run) => a + run.width, 0)) / 2
+      : left;
     for (const run of runs) {
       pdf.text(run.text, cursor, box.y, { lineBreak: false });
       cursor += run.width;
@@ -322,19 +327,21 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
 
       // The reference's overspeed sheet puts its block above the rows; every other type below them.
       if (doc.summaryFirst) y = drawSummary(y);
-      y = doc.notice || doc.columns.length === 0 ? y : drawHeader(y);
+      // Nothing to head when the report is empty: the message in its box is the whole table.
+      y = doc.notice || doc.columns.length === 0 || doc.rows.length === 0 ? y : drawHeader(y);
 
       if (doc.notice) {
         // Nothing to tabulate: the card and the line above are the whole report.
       } else if (doc.columns.length === 0) {
         // A report that is the panel alone: no table to draw, so no empty line either.
       } else if (doc.rows.length === 0) {
-        // The message sits in the row where the data would have been, in the first cell, the way the
-        // reference prints an empty report; the rest of the row stays empty rather than blank paper.
-        document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
+        // An empty report is the message in a bordered box, with no header above it, the way the
+        // reference prints one. The box is the width of the table it stands in for.
+        const boxHeight = 34;
+        document.roundedRect(left, y, width, boxHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
         drawLine(document, ar ? 'لم يتم العثور على أي شيء في طلبك' : 'Nothing was found for your request.',
-          { x: columnX[0], y: y + 5, width: widths[0] }, { size: cellSize, color: DIM, align: edge });
-        y += rowHeight;
+          { x: left, y: y + 12, width }, { size: cellSize, color: DIM, align: 'center' });
+        y += boxHeight;
       } else {
         doc.rows.forEach((row, index) => {
           // Each cell wraps before it is drawn, and the row is as tall as its tallest cell, so a date
@@ -389,7 +396,8 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         if (doc.notice || doc.summary.length === 0) return top;
         y = top + 12;
         const pairs = doc.summary;
-        const split = doc.summaryColumns ?? Math.ceil(pairs.length / 2);
+        // Clamped to what is there: a panel width wider than the pairs would read past the block.
+        const split = Math.min(pairs.length, doc.summaryColumns ?? Math.ceil(pairs.length / 2));
         const lineCount = Math.max(split, pairs.length - split);
         const blockHeight = lineCount * 17 + 8;
         if (y + blockHeight > bottom) {
