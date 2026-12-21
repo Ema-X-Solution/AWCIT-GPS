@@ -1,0 +1,152 @@
+/**
+ * The geofence reports' arithmetic, with no server in it.
+ *
+ * A zone is a polygon or a circle, and a stay inside one is read from the readings the device sent:
+ * where a reading is inside, the time to the next reading is time spent inside, and the distance
+ * between two inside readings is distance covered inside. Keeping this here rather than in the
+ * service is what lets the same function draw a fixture and serve a request, so a render shows the
+ * code's own numbers instead of numbers typed beside it.
+ */
+
+import { Cell, ReportColumn, distanceCell, duration, mapCell, stamp } from './report-doc';
+
+export interface ZoneShape {
+  name: string;
+  shape: string;
+  centerLat: number | null;
+  centerLon: number | null;
+  radiusM: number | null;
+  polygon: unknown;
+  /** The vehicles the zone was put on. Empty means the zone applies to every vehicle. */
+  vehicleIds: string[];
+}
+
+export interface ZoneReading {
+  vehicleId: string;
+  ts: Date;
+  lat: number;
+  lon: number;
+}
+
+export interface Stay {
+  vehicleId: string;
+  zone: string;
+  start: Date;
+  /** Null while the vehicle was still inside at the end of the period. */
+  end: Date | null;
+  seconds: number;
+  metres: number;
+  lat: number;
+  lon: number;
+}
+
+/** A zone's polygon points, in the shape the geofence editor stores them. */
+export function zonePoints(polygon: unknown): Array<{ lat: number; lon: number }> {
+  if (!Array.isArray(polygon)) return [];
+  return polygon
+    .map((p) => (p && typeof p === 'object' ? { lat: Number((p as { lat: unknown }).lat), lon: Number((p as { lon: unknown }).lon) } : null))
+    .filter((p): p is { lat: number; lon: number } => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+}
+
+/** Ray casting: a point is inside when a line east of it crosses the polygon an odd number of times. */
+export function insidePolygon(lat: number, lon: number, points: Array<{ lat: number; lon: number }>): boolean {
+  if (points.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    const straddles = a.lat > lat !== b.lat > lat;
+    if (straddles && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) inside = !inside;
+  }
+  return inside;
+}
+
+/** Metres between two points, for the circle-shaped zones and for distance inside a zone. */
+export function metresBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** Whether a point sits inside a zone, whichever shape the zone is. */
+export function insideZone(zone: ZoneShape, lat: number, lon: number): boolean {
+  if (zone.shape === 'circle' && zone.centerLat !== null && zone.centerLon !== null && zone.radiusM) {
+    return metresBetween(zone.centerLat, zone.centerLon, lat, lon) <= zone.radiusM;
+  }
+  return insidePolygon(lat, lon, zonePoints(zone.polygon));
+}
+
+/** Every stay inside the zone, in order, for the readings of the vehicles the zone applies to. */
+export function staysInside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
+  const byVehicle = new Map<string, ZoneReading[]>();
+  for (const r of readings) {
+    if (zone.vehicleIds.length && !zone.vehicleIds.includes(r.vehicleId)) continue;
+    byVehicle.set(r.vehicleId, [...(byVehicle.get(r.vehicleId) ?? []), r]);
+  }
+  const stays: Stay[] = [];
+  for (const [vehicleId, list] of byVehicle) {
+    const sorted = [...list].sort((a, b) => a.ts.getTime() - b.ts.getTime());
+    let open: Stay | null = null;
+    let previous: ZoneReading | null = null;
+    for (const r of sorted) {
+      const inside = insideZone(zone, r.lat, r.lon);
+      if (inside && !open) {
+        open = { vehicleId, zone: zone.name, start: r.ts, end: null, seconds: 0, metres: 0, lat: r.lat, lon: r.lon };
+      }
+      if (inside && open && previous && insideZone(zone, previous.lat, previous.lon)) {
+        open.seconds += (r.ts.getTime() - previous.ts.getTime()) / 1000;
+        open.metres += metresBetween(previous.lat, previous.lon, r.lat, r.lon);
+      }
+      if (!inside && open) {
+        open.end = r.ts;
+        stays.push(open);
+        open = null;
+      }
+      previous = r;
+    }
+    // Still inside at the end of the period: the stay has no exit time.
+    if (open) stays.push(open);
+  }
+  return stays.sort((a, b) => a.zone.localeCompare(b.zone) || a.start.getTime() - b.start.getTime());
+}
+
+/** The inside-and-outside table: one line per stay, with the totals row the reference prints. */
+export function geofenceInOutTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const columns: ReportColumn[] = [
+    { key: 'inside', ar: 'داخل المنطقة', en: 'Entered' },
+    { key: 'outside', ar: 'خارج المنطقة', en: 'Left' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'location', ar: 'الموقع', en: 'Location' },
+  ];
+  const rows: Cell[][] = [];
+  let totalSeconds = 0;
+  let totalMetres = 0;
+  for (const zone of zones) {
+    for (const stay of staysInside(zone, readings)) {
+      rows.push([
+        stamp(stay.start, opts.tz),
+        stay.end ? stamp(stay.end, opts.tz) : '—',
+        duration(stay.seconds, opts.lang),
+        distanceCell(stay.metres, opts.lang),
+        stay.zone,
+        mapCell(stay.lat, stay.lon),
+      ]);
+      totalSeconds += stay.seconds;
+      totalMetres += stay.metres;
+    }
+  }
+  return {
+    columns,
+    rows,
+    totals: ['المجموع', '', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang), '', ''],
+  };
+}

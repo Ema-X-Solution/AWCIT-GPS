@@ -8,6 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
+import { ZoneShape, geofenceInOutTable, insideZone } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -34,13 +35,6 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
-interface GeofenceRow {
-  id: string; name: string; shape: string;
-  centerLat: number | null; centerLon: number | null; radiusM: number | null;
-  polygon: unknown;
-  /** The vehicles the zone was put on. Empty means the zone applies to every vehicle. */
-  vehicles: Array<{ vehicleId: string }>;
-}
 interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean; speedKmh: number }
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
@@ -70,45 +64,6 @@ function dayFilter(column: Prisma.Sql, tz: string, days?: number[]): Prisma.Sql 
 /** The calendar day an instant falls on in a zone, as `YYYY-MM-DD`, for grouping by day. */
 function localDay(date: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-}
-
-/** A zone's polygon points, in the shape the geofence editor stores them. */
-function zonePoints(polygon: unknown): Array<{ lat: number; lon: number }> {
-  if (!Array.isArray(polygon)) return [];
-  return polygon
-    .map((p) => (p && typeof p === 'object' ? { lat: Number((p as { lat: unknown }).lat), lon: Number((p as { lon: unknown }).lon) } : null))
-    .filter((p): p is { lat: number; lon: number } => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon));
-}
-
-/** Ray casting: a point is inside when a line east of it crosses the polygon an odd number of times. */
-function insidePolygon(lat: number, lon: number, points: Array<{ lat: number; lon: number }>): boolean {
-  if (points.length < 3) return false;
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i];
-    const b = points[j];
-    const straddles = a.lat > lat !== b.lat > lat;
-    if (straddles && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) inside = !inside;
-  }
-  return inside;
-}
-
-/** Metres between two points, for the circle-shaped zones. */
-function metresBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const dLat = rad(lat2 - lat1);
-  const dLon = rad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
-/** Whether a point sits inside a zone, whichever shape the zone is. */
-function insideZone(zone: GeofenceRow, lat: number, lon: number): boolean {
-  if (zone.shape === 'circle' && zone.centerLat !== null && zone.centerLon !== null && zone.radiusM) {
-    return metresBetween(zone.centerLat, zone.centerLon, lat, lon) <= zone.radiusM;
-  }
-  return insidePolygon(lat, lon, zonePoints(zone.polygon));
 }
 
 /**
@@ -435,79 +390,12 @@ export class ReportsService {
       }),
       this.positionLog(vehicleIds, from, to, input),
     ]);
-    const columns: ReportColumn[] = [
-      { key: 'inside', ar: 'داخل المنطقة', en: 'Entered' },
-      { key: 'outside', ar: 'خارج المنطقة', en: 'Left' },
-      { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
-      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
-      { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
-      { key: 'location', ar: 'الموقع', en: 'Location' },
-    ];
-    const rows: Cell[][] = [];
-    let totalSeconds = 0;
-    let totalMetres = 0;
-    for (const zone of zones as GeofenceRow[]) {
-      const byVehicle = new Map<string, LogRow[]>();
-      for (const r of log) {
-        const listed = zone.vehicles.length === 0 || zone.vehicles.some((v) => v.vehicleId === r.vehicleId);
-        if (!listed) continue;
-        byVehicle.set(r.vehicleId, [...(byVehicle.get(r.vehicleId) ?? []), r]);
-      }
-      for (const readings of byVehicle.values()) {
-        let started: Date | null = null;
-        let startLat: number | null = null;
-        let startLon: number | null = null;
-        let seconds = 0;
-        let metres = 0;
-        let previous: LogRow | null = null;
-        for (const r of readings) {
-          const inside = insideZone(zone, r.lat, r.lon);
-          if (inside && started === null) {
-            started = r.ts;
-            startLat = r.lat;
-            startLon = r.lon;
-            seconds = 0;
-            metres = 0;
-          }
-          if (inside && previous && insideZone(zone, previous.lat, previous.lon)) {
-            seconds += (r.ts.getTime() - previous.ts.getTime()) / 1000;
-            metres += metresBetween(previous.lat, previous.lon, r.lat, r.lon);
-          }
-          if (!inside && started !== null) {
-            rows.push([
-              stamp(started, base.tz),
-              stamp(r.ts, base.tz),
-              duration(seconds, input.lang),
-              distanceCell(metres, input.lang),
-              zone.name,
-              mapCell(startLat, startLon),
-            ]);
-            totalSeconds += seconds;
-            totalMetres += metres;
-            started = null;
-            startLat = null;
-            startLon = null;
-          }
-          previous = r;
-        }
-        // Still inside when the period ends: the stay is counted up to the end and has no exit time.
-        if (started !== null) {
-          rows.push([
-            stamp(started, base.tz),
-            '—',
-            duration(seconds, input.lang),
-            distanceCell(metres, input.lang),
-            zone.name,
-            mapCell(startLat, startLon),
-          ]);
-          totalSeconds += seconds;
-          totalMetres += metres;
-        }
-      }
-    }
-    rows.sort((a, b) => String(a[4]).localeCompare(String(b[4])));
-    const totals: Cell[] = ['المجموع', '', duration(totalSeconds, input.lang), distanceCell(totalMetres, input.lang), '', ''];
-    return { columns, rows, totals, summary: [] };
+    const shapes: ZoneShape[] = zones.map((z) => ({
+      name: z.name, shape: z.shape, centerLat: z.centerLat, centerLon: z.centerLon, radiusM: z.radiusM,
+      polygon: z.polygon, vehicleIds: z.vehicles.map((v) => v.vehicleId),
+    }));
+    const table = geofenceInOutTable(shapes, log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon })), { lang: input.lang, tz: base.tz });
+    return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
   }
 
   /**
@@ -534,12 +422,12 @@ export class ReportsService {
       { key: 'location', ar: 'الموقع', en: 'Location' },
     ];
     const rows: Cell[][] = [];
-    for (const zone of zones as GeofenceRow[]) {
+    for (const zone of zones.map((z) => ({ ...z, vehicleIds: z.vehicles.map((v) => v.vehicleId) })) as ZoneShape[]) {
       for (const device of seen) {
         if (device.lat === null || device.lon === null) continue;
         // A zone that lists vehicles applies to those vehicles; a zone that lists none applies to
         // all of them. Without this, a device would show up inside a fence it was never put in.
-        const listed = zone.vehicles.length === 0 || zone.vehicles.some((v) => v.vehicleId === device.vehicleId);
+        const listed = zone.vehicleIds.length === 0 || zone.vehicleIds.includes(device.vehicleId);
         if (!listed) continue;
         if (!insideZone(zone, device.lat, device.lon)) continue;
         rows.push([
