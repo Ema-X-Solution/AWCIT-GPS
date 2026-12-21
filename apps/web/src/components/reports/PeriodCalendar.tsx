@@ -4,7 +4,7 @@
  * content under a 56px header and over a 67px footer, a 170px preset column on the physical left,
  * two 234x231 month boxes holding 32px cells, and the from/to row with its two time fields.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { T } from './injaz-ui';
 import { useLang, useT } from '@/lib/i18n';
@@ -52,13 +52,9 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [picked, setPicked] = useState(0);
+  const [timeList, setTimeList] = useState<null | 'from' | 'to'>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [onClose]);
 
   const today = useMemo(() => atMidnight(new Date()), []);
   const presets = useMemo(() => {
@@ -81,6 +77,7 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
   const monthName = (d: Date) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long' }).format(d);
 
   const pick = (day: Date) => {
+    setTimeList(null);
     if (!start || (start && end)) { setStart(day); setEnd(null); setPicked(1); return; }
     if (day < start) { setStart(day); setEnd(null); setPicked(1); return; }
     setEnd(day); setPicked(2);
@@ -141,16 +138,38 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
     </div>
   );
 
-  const timeField = (label: string, day: Date | null, value: string, setValue: (v: string) => void) => (
+  const TIMES = useMemo(() => {
+    const out: string[] = [];
+    for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m += 5) out.push(`${pad(h)}:${pad(m)}`);
+    return out;
+  }, []);
+
+  const timeField = (which: 'from' | 'to', label: string, day: Date | null, value: string, setValue: (v: string) => void) => (
     <div style={{ flex: 1, minWidth: 0, paddingBlock: 8 }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, height: 18 }}>{label}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34 }}>
         <div style={{ width: 120, height: 32, display: 'grid', placeItems: 'center', borderRadius: 10, border: `1px solid ${T.line}`, background: T.field, fontSize: 13, fontWeight: 500, color: T.ink }}>
-          {day ? shown(day) : '—'}
+          {day ? shown(day) : '\u2014'}
         </div>
-        <input value={value} onChange={(e) => setValue(e.target.value)} onBlur={(e) => { const v = e.target.value.trim(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) setValue('00:00'); }}
-          placeholder="00:00" dir="ltr"
-          style={{ width: 88, height: 32, borderRadius: 10, border: `1px solid ${T.line}`, background: T.white, fontFamily: T.font, fontSize: 12, fontWeight: 500, color: T.ink, textAlign: 'center', outline: 'none', padding: '0 12px 3px' }} />
+        <div style={{ position: 'relative' }}>
+          <input value={value} dir="ltr"
+            onChange={(e) => setValue(e.target.value)}
+            onFocus={() => setTimeList(which)}
+            onClick={() => setTimeList(which)}
+            onBlur={(e) => { const v = e.target.value.trim(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) setValue('00:00'); }}
+            placeholder="00:00"
+            style={{ width: 88, height: 32, borderRadius: 10, border: `1px solid ${timeList === which ? T.accent : T.line}`, background: T.white, fontFamily: T.font, fontSize: 12, fontWeight: 500, color: T.ink, textAlign: 'left', outline: 'none', padding: '0 12px 3px' }} />
+          {timeList === which && (
+            <div style={{ position: 'absolute', bottom: 36, left: 0, width: 75, maxHeight: 300, overflowY: 'auto', background: T.white, borderRadius: 10, boxShadow: '0 2px 9px rgba(0,0,0,0.25), 0 15px 35px rgba(60,66,87,0.16), 0 5px 15px rgba(0,0,0,0.08)', zIndex: 75 }}>
+              {TIMES.map((time) => (
+                <div key={time} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setValue(time); setTimeList(null); }}
+                  style={{ height: 28, display: 'flex', alignItems: 'center', padding: '4px 20px 4px 12px', fontSize: 13, fontWeight: 400, color: T.ink, cursor: 'pointer', fontFamily: T.font }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = T.field; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>{time}</div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -159,6 +178,8 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
   const top = anchor.top;
 
   return (
+    <>
+    <div onMouseDown={onClose} style={{ position: 'fixed', inset: 0, zIndex: 69 }} />
     <div ref={ref} role="dialog" aria-label={r.selectDate}
       style={{ position: 'fixed', left, top, width: 678, background: T.white, borderRadius: 10, boxShadow: '0 2px 9px rgba(0,0,0,0.25), 0 15px 35px rgba(60,66,87,0.16), 0 5px 15px rgba(0,0,0,0.08)', zIndex: 70, fontFamily: T.font }}>
       <div style={{ height: 56, display: 'flex', alignItems: 'center', gap: 8, paddingInline: 16, borderBottom: `1px solid ${T.line}`, fontSize: 14, fontWeight: 500, color: T.ink }}>
@@ -191,9 +212,9 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
             {month(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1), true, false)}
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-start', height: 70 }}>
-            {timeField(r.fromLabel, start, fromTime, setFromTime)}
+            {timeField('from', r.fromLabel, start, fromTime, setFromTime)}
             <span style={{ width: 9, height: 1, background: '#AAB3C0', marginTop: 19, flexShrink: 0 }} />
-            {timeField(r.toLabel, end, toTime, setToTime)}
+            {timeField('to', r.toLabel, end, toTime, setToTime)}
           </div>
         </div>
       </div>
@@ -208,5 +229,6 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
       {/* `picked` only drives the button's label in the reference; kept so the state matches theirs. */}
       <span hidden>{picked}</span>
     </div>
+    </>
   );
 }
