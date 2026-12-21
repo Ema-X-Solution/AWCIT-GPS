@@ -8,7 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone } from './report-geofence';
+import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -132,6 +132,8 @@ export class ReportsService {
       case 'geofence_24h':
       case 'geofence_ignition':
       case 'geofence_grouped':
+      case 'overspeed_geofence':
+        return { ...base, ...(await this.overspeedInZones(base, vehicleIds, from, to, input)) };
       case 'geofence_stops':
       case 'geofence_stops_transitions':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
@@ -566,6 +568,32 @@ export class ReportsService {
         { ar: 'ملاحظة', en: 'Note', value: input.lang === 'ar' ? 'علامات العبث وحزام المقعد غير مخزّنة بعد' : 'tampering and seat belt are not stored yet' },
       ],
     };
+  }
+
+  /**
+   * السرعة الزائدة / حدود جغرافية: the runs above the limit that happened inside a zone. Their file
+   * puts the zone first and the run beside it, with the driver column empty, which is the gap we have
+   * everywhere drivers are asked for.
+   */
+  private async overspeedInZones(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
+    if (!limit || limit <= 0) throw new BadRequestException('speed limit');
+    const [runs, zones] = await Promise.all([
+      this.overspeedRuns(vehicleIds, from, to, limit, input),
+      this.prisma.geofence.findMany({
+        where: { visible: true },
+        select: {
+          id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
+          vehicles: { select: { vehicleId: true } },
+        },
+      }),
+    ]);
+    const shapes: ZoneShape[] = zones.map((z) => ({
+      name: z.name, shape: z.shape, centerLat: z.centerLat, centerLon: z.centerLon, radiusM: z.radiusM,
+      polygon: z.polygon, vehicleIds: z.vehicles.map((v) => v.vehicleId),
+    }));
+    const table = overspeedInZonesTable(shapes, runs, base.devices.map((d) => ({ id: d.id, name: d.name })), { lang: input.lang, tz: base.tz });
+    return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
   }
 
   /**

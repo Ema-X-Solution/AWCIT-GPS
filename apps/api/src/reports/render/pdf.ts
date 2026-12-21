@@ -199,6 +199,8 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         if (c.key === 'location' || c.key === 'from' || c.key === 'to') return 1.45;
         if (c.key === 'idle') return 1.25;
         if (c.key === 'device') return 1.15;
+        // A zone's name is a long identifier, not a word: it needs the room to print without being cut.
+        if (c.key === 'zone') return 1.7;
         if (c.key === 'status') return 0.9;
         return 1;
       });

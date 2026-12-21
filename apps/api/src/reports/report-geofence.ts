@@ -279,3 +279,66 @@ export function geofenceStopPivot(
   ];
   return { columns, rows, totals };
 }
+
+export interface SpeedRun {
+  vehicleId: string;
+  start: Date;
+  end: Date;
+  maxSpeed: number;
+  avgSpeed: number;
+  lat: number | null;
+  lon: number | null;
+}
+
+/**
+ * السرعة الزائدة / حدود جغرافية: the runs above the limit that happened inside a zone, one line each,
+ * with the zone first. A run is placed by the reading it began on, which is the point the platform
+ * raised it from.
+ */
+export function overspeedInZonesTable(
+  zones: ZoneShape[],
+  runs: SpeedRun[],
+  devices: Array<{ id: string; name: string }>,
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const columns: ReportColumn[] = [
+    { key: 'zone', ar: 'حدود جغرافية', en: 'Geofence' },
+    { key: 'start', ar: 'بداية', en: 'Start' },
+    { key: 'end', ar: 'النهاية', en: 'End' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'maxSpeed', ar: 'اقصى سرعة', en: 'Peak speed', align: 'end' },
+    { key: 'avgSpeed', ar: 'متوسط سرعة', en: 'Average speed', align: 'end' },
+    { key: 'location', ar: 'الموقع', en: 'Location' },
+    { key: 'driver', ar: 'سائق', en: 'Driver' },
+    { key: 'device', ar: 'جهاز', en: 'Device' },
+  ];
+  const name = new Map(devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = [];
+  for (const zone of zones) {
+    for (const r of runs) {
+      if (r.lat === null || r.lon === null) continue;
+      if (zone.vehicleIds.length && !zone.vehicleIds.includes(r.vehicleId)) continue;
+      if (!insideZone(zone, r.lat, r.lon)) continue;
+      rows.push([
+        zone.name,
+        stamp(r.start, opts.tz),
+        stamp(r.end, opts.tz),
+        duration((r.end.getTime() - r.start.getTime()) / 1000, opts.lang),
+        `${Math.round(r.maxSpeed)} kph`,
+        `${Math.round(r.avgSpeed)} kph`,
+        mapCell(r.lat, r.lon),
+        // No drivers are stored yet, so the column is here and empty rather than filled with a guess.
+        '—',
+        name.get(r.vehicleId) ?? '',
+      ]);
+    }
+  }
+  // Their file closes the list with a totals row: the worst peak, the average of the runs, the time.
+  const totalSeconds = runs.reduce((a, r) => a + (r.end.getTime() - r.start.getTime()) / 1000, 0);
+  const peak = rows.length ? Math.max(...runs.map((r) => r.maxSpeed)) : 0;
+  const avg = rows.length ? runs.reduce((a, r) => a + r.avgSpeed, 0) / runs.length : 0;
+  const totals: Cell[] = [
+    'المجموع', '', '', duration(totalSeconds, opts.lang), `${Math.round(peak)} kph`, `${Math.round(avg)} kph`, '', '', '',
+  ];
+  return { columns, rows, totals };
+}
