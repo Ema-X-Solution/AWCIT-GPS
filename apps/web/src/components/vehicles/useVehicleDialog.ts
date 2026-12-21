@@ -87,7 +87,9 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
   useEffect(() => {
     if (!open) return;
     setTab('main'); setError(''); setBusy(false);
-    setForm(vehicle ? fromVehicle(vehicle) : { ...EMPTY, activate: !editing });
+    // The form opens with activation off: a vehicle saved without a tracker is the common case, and
+    // nothing registers a device unless the operator asks for it.
+    setForm(vehicle ? fromVehicle(vehicle) : { ...EMPTY, activate: false });
   }, [open, vehicle]);
 
   // Manufacturers are the catalog's own facets, so the list is the platform's list, not a copy.

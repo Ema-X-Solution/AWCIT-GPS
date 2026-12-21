@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/format';
 import { Vehicle } from '@/lib/types';
-import { historyRanges, tripsHref } from '../menu/vehicleMenuItems';
+import { tripsHref } from '../menu/vehicleMenuItems';
 import { SensorsTab } from './SensorsTab';
 import { MaintenanceTab } from './MaintenanceTab';
 import { CamerasTab } from './CamerasTab';
@@ -45,7 +45,6 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
   const t = useT();
   const [tab, setTab] = useState<TabKey>(initialTab);
   const dash = '—';
-  const ranges = historyRanges();
   const yesNo = (v: boolean | null | undefined) => (v === null || v === undefined ? dash : v ? t.window.yes : t.window.no);
 
   return (
@@ -151,9 +150,9 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
               </Panel>
               <Panel title={t.window.history}>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <Link href={tripsHref(vehicle.id, ranges.today)} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.today}</Link>
-                  <Link href={tripsHref(vehicle.id, ranges.yesterday)} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.yesterday}</Link>
-                  <Link href={tripsHref(vehicle.id, ranges.lastHour)} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.lastHour}</Link>
+                  <Link href={tripsHref(vehicle.id, 'today')} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.today}</Link>
+                  <Link href={tripsHref(vehicle.id, 'yesterday')} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.yesterday}</Link>
+                  <Link href={tripsHref(vehicle.id, 'hour')} className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">{t.menu.lastHour}</Link>
                 </div>
               </Panel>
             </div>

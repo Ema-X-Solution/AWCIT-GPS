@@ -83,12 +83,12 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
       <form onSubmit={submit} className="flex flex-col">
-        {/* Seven equal tabs that wrap onto a second line when they run out of room, as the platform's do. */}
-        <div className="flex flex-wrap border-b border-line bg-shell-2" role="tablist">
+        {/* Seven equal tabs: a single row on a wide screen, a packed grid of four per row on a phone. */}
+        <div className="grid grid-cols-4 border-b border-line bg-shell-2 sm:flex sm:flex-nowrap" role="tablist">
           {tabs.map((x) => (
             <button key={x.key} type="button" role="tab" disabled={x.disabled}
               aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
-              className={`relative h-12 w-[115px] shrink-0 px-4 pb-0.5 text-[14px] transition ${
+              className={`relative h-12 px-2 pb-0.5 text-[13px] transition sm:w-[115px] sm:shrink-0 sm:px-4 sm:text-[14px] ${
                 tab === x.key
                   ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
                   : x.disabled
@@ -99,7 +99,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           ))}
         </div>
 
-        <div className="max-h-[calc(100dvh-15rem)] min-h-[19rem] space-y-3 overflow-y-auto px-5 py-4">
+        <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
           {tab === 'main' && (
             <>
               <label className="block space-y-1">

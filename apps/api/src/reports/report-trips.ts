@@ -9,7 +9,6 @@
 
 import { Cell, ReportColumn, distanceCell, duration, mapCellLatFirst, speed, stamp } from './report-doc';
 import { TripRow } from './report-segments';
-import { odometerMetres } from './report-distance';
 
 /** One trip, with what the period knows about the time spent at the far end. */
 export interface TripVisit {
@@ -53,26 +52,21 @@ export function tripVisits(
     .map((t) => {
       const endedAt = t.endedAt as Date;
       const seconds = (endedAt.getTime() - t.startedAt.getTime()) / 1000;
-      const odoStart = opts.odoAt(t.vehicleId, t.startedAt);
-      const odoEnd = opts.odoAt(t.vehicleId, endedAt);
-      // What the vehicle counted itself wins over the trip's own sum, which was built from readings
-      // that may include a device's 0,0 points. A trip with no odometer at both ends keeps the sum.
-      const distanceM = odometerMetres(odoStart, odoEnd) ?? t.distanceM;
       return {
         vehicleId: t.vehicleId,
         device: deviceName.get(t.vehicleId) ?? '',
         startedAt: t.startedAt,
         endedAt,
         leftAt: t.nextStart,
-        distanceM,
+        distanceM: t.distanceM,
         maxSpeedKmh: t.maxSpeedKmh,
-        avgSpeedKmh: seconds > 0 ? (distanceM / 1000) / (seconds / 3600) : 0,
+        avgSpeedKmh: seconds > 0 ? (t.distanceM / 1000) / (seconds / 3600) : 0,
         startLat: t.startLat,
         startLon: t.startLon,
         endLat: t.endLat,
         endLon: t.endLon,
-        odoStart,
-        odoEnd,
+        odoStart: opts.odoAt(t.vehicleId, t.startedAt),
+        odoEnd: opts.odoAt(t.vehicleId, endedAt),
       };
     })
     .sort((a, b) => a.device.localeCompare(b.device) || a.startedAt.getTime() - b.startedAt.getTime());
