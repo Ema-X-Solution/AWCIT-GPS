@@ -46,8 +46,9 @@ export function LiveMap() {
   const { vehicles, loading, reload } = useVehicles();
   const { filter, setFilter } = useVehicleFilter();
   const { groups } = useGroups(filter);
-  // The group switches: a group turned off keeps its vehicles off the map, nothing else changes.
-  const [offGroups, setOffGroups] = useState<string[]>([]);
+  // A group's switch writes the per-vehicle switches below, all of its rows at once; this list stays
+  // for the feed's own filter and is not written by the list any more.
+  const [offGroups] = useState<string[]>([]);
   // The per-vehicle switch: a vehicle unchecked in the list stays off the map. Everything starts
   // visible, the way the reference opens.
   const [hiddenVehicles, setHiddenVehicles] = useState<string[]>([]);
@@ -229,8 +230,9 @@ export function LiveMap() {
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
               onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
               onEdit={(id) => setEditingId(id)}
-              offGroups={offGroups}
-              onToggleGroupMap={(id) => setOffGroups((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]))}
+              onToggleGroupMap={(ids, visible) => setHiddenVehicles((h) => (visible
+                ? h.filter((x) => !ids.includes(x))
+                : [...new Set([...h, ...ids])]))}
               hiddenVehicles={hiddenVehicles}
               onToggleVehicle={(id) => setHiddenVehicles((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]))}
               onAddGroup={() => setGroupDialog(true)} />

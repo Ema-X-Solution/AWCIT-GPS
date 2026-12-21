@@ -21,6 +21,8 @@
   --color-shell-2: #f4f7fb;
   --color-shell-3: #eaf0f7;
   --color-line: #e4eaf2;
+  /* The strip's ink, matched to the reference's #30313d; dark keeps our own light ink. */
+  --strip-ink: #30313d;
   --color-ink: #15233b;
   --color-ink-dim: #6b7a90;
   --color-brand: #0aa2e0;
@@ -63,6 +65,7 @@ html[data-theme='dark'] {
   --color-shell-2: #131d30;
   --color-shell-3: #1b2740;
   --color-line: #26334b;
+  --strip-ink: #e8eef8;
   --color-ink: #e8eef8;
   --color-ink-dim: #94a3ba;
   --color-brand: #2fa8dd;

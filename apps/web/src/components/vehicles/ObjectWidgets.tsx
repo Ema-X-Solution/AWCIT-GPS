@@ -51,7 +51,7 @@ function Line({ label, value, icon, action }: { label: string; value: React.Reac
         <span className="shrink-0">{label}</span>
       </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-        <span className="break-words text-end font-semibold text-ink">{value}</span>
+        <span className="break-words text-end font-semibold text-[color:var(--strip-ink)]">{value}</span>
         {action}
       </span>
     </div>
@@ -71,10 +71,10 @@ function Column({ icon, title, children, width, actions }: {
   width?: string;
 }) {
   return (
-    <section className={`flex h-[184px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#DDE3E8] bg-shell max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
-      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#EEF1F4] px-2.5">
+    <section className={`flex h-[184px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#DDE3E8] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
-        <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-ink md:text-[13px]">{title}</h3>
+        <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>
         {actions}
       </header>
       <div className="min-h-0 flex-1 overflow-hidden px-2.5 py-0.5">{children}</div>
@@ -184,11 +184,11 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   return (
     <div ref={stripRef} data-vehicle-card={vehicle.id} data-vehicle-strip
       style={startInset === null ? undefined : { insetInlineStart: startInset }}
-      className="absolute bottom-3 end-3 start-3 z-[1001] flex">
-      {/* The reference's own strip: separate boxes, 184 tall, 8 apart, each with its own border,
-          starting at the vehicle panel's edge. They shrink together instead of running past the page,
-          so no box is ever cut and none is left as a thin empty column. One control folds the whole
-          strip, and it sits at the strip's far left as the reference has it. */}
+      className="absolute bottom-3 end-3 start-3 z-[1001] flex rounded-[16px] bg-shell p-2 shadow-[0_5px_15px_rgba(0,0,0,0.08),0_15px_35px_rgba(60,66,87,0.2)]">
+      {/* The reference's own strip: one white sheet with its shadow, and the boxes sitting on it 8
+          apart, each with its own border and nothing filled, so the gaps read white instead of the
+          map. They shrink together instead of running past the page, so no box is ever cut and none
+          is left as a thin empty column. One control folds the whole strip, at its far left. */}
       <div className="relative flex w-full min-w-0">
         {/* The strip's own column at its far left, as the reference lays it out: the fold arrow at
             the top, and at the bottom the pin and, under it, the gear that opens the widget apps. */}
@@ -209,7 +209,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             </button>
           </div>
         </div>
-        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-12 max-md:snap-x max-md:snap-mandatory">
+        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden ps-11 max-md:snap-x max-md:snap-mandatory">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width="md:basis-[280px] md:grow md:shrink"
 >
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />

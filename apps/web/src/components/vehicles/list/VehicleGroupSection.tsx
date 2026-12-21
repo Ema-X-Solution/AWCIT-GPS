@@ -14,9 +14,8 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   menuFor: (v: Vehicle) => MenuAction[];
-  /** The group's switch: on draws its vehicles on the map, off takes them off it. */
-  onMap: boolean;
-  onToggleMap: () => void;
+  /** The group's switch: on draws every one of its vehicles, off takes them all off the map. */
+  onToggleMap: (visible: boolean) => void;
   /** The one item on the group's kebab: start a new group. */
   onAddGroup?: () => void;
   /** Vehicles switched off one by one; a group that is off shows all of its rows unchecked. */
@@ -29,8 +28,11 @@ interface Props {
  * and a quiet count, then the kebab at the far end. The kebab carries a single item, «اضف جديد»,
  * which opens the create-group dialog.
  */
-export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor, onMap, onToggleMap, onAddGroup, hiddenVehicles, onToggleVehicle }: Props) {
+export function VehicleGroupSection({ section, open, onToggle, selectedId, onSelect, menuFor, onToggleMap, onAddGroup, hiddenVehicles, onToggleVehicle }: Props) {
   const t = useT();
+  // The group box mirrors its rows, as the platform's does: ticked only while every row is on, and a
+  // single row switched off leaves it empty. It is a master switch, not a third state of its own.
+  const allOn = section.rows.length > 0 && section.rows.every((v) => !hiddenVehicles.includes(v.id));
   const items: MenuAction[] = onAddGroup
     ? [{ key: 'add-group', label: t.list.addNew, onSelect: onAddGroup }]
     : [];
@@ -45,7 +47,7 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
           className="grid size-4 shrink-0 place-items-center">
           <ChevronIcon className={`size-[10px] text-muted transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
         </button>
-        <input type="checkbox" checked={onMap} onChange={onToggleMap}
+        <input type="checkbox" checked={allOn} onChange={() => onToggleMap(!allOn)}
           aria-label={`${t.filter.onMap} ${section.name ?? t.filter.noGroup}`}
           className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
         <button type="button" onClick={onToggle} aria-expanded={open}
@@ -59,7 +61,7 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
         <ul className="group-items py-1">
           {section.rows.map((v) => (
             <VehicleRow key={v.id} vehicle={v} selected={selectedId === v.id} onSelect={() => onSelect(v.id)}
-              visible={onMap && !hiddenVehicles.includes(v.id)} onToggleVisible={() => onToggleVehicle(v.id)} menu={menuFor(v)} />
+              visible={!hiddenVehicles.includes(v.id)} onToggleVisible={() => onToggleVehicle(v.id)} menu={menuFor(v)} />
           ))}
         </ul>
       )}
