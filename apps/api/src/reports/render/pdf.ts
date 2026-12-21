@@ -90,6 +90,36 @@ function fitRuns(pdf: PDFKit.PDFDocument, text: string, width: number, size: num
  * left report, the left edge for an English one. Runs are placed one at a time so their order is
  * ours, not the engine's.
  */
+/** Whether a value fits a cell's inner width at a size, measured run by run the way it is drawn. */
+function fitsWidth(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold: boolean, fromRight: boolean): boolean {
+  if (!text) return true;
+  return totalWidth(runsOf(pdf, text, size, bold, fromRight)) <= width - PAD * 2;
+}
+
+/**
+ * A value split into at most two lines that each fit, so a cell wraps instead of losing digits.
+ *
+ * The reference wraps the same way: a coordinate pair stacks latitude over longitude, and a stamp
+ * stacks its date over its time. Anything else splits at its first or last space, which for an
+ * Arabic duration keeps its hours and minutes on one line.
+ */
+function wrapForWidth(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold: boolean, fromRight: boolean): string[] {
+  if (fitsWidth(pdf, text, width, size, bold, fromRight)) return [text];
+  const candidates: string[][] = [];
+  const comma = text.indexOf(',');
+  if (comma > 0) candidates.push([text.slice(0, comma + 1).trim(), text.slice(comma + 1).trim()]);
+  const space = text.indexOf(' ');
+  if (space > 0) candidates.push([text.slice(0, space).trim(), text.slice(space + 1).trim()]);
+  const lastSpace = text.lastIndexOf(' ');
+  if (lastSpace > 0 && lastSpace !== space) candidates.push([text.slice(0, lastSpace).trim(), text.slice(lastSpace + 1).trim()]);
+  for (const parts of candidates) {
+    if (!parts[1]) continue;
+    if (parts.every((part) => fitsWidth(pdf, part, width, size, bold, fromRight))) return parts;
+  }
+  // Nothing splits cleanly: fall back to the first split and let each line fit itself.
+  return candidates.length ? candidates[0] : [text];
+}
+
 function drawLine(
   pdf: PDFKit.PDFDocument,
   text: string,
@@ -199,7 +229,8 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         if (['tripStart', 'tripEnd', 'movingStart', 'movingEnd', 'startDate', 'endDate'].includes(c.key)) return 1.75;
         if (['moving', 'stopped', 'idle', 'engineOn', 'engineHours', 'tripTime', 'tripLength', 'distance'].includes(c.key)) return 1.5;
         if (['tripStartPlace', 'startPlace', 'endPlace'].includes(c.key)) return 1.6;
-        if (['odometer', 'geofenceExits'].includes(c.key)) return 1.5;
+        if (c.key === 'geofenceExits') return 1.9;
+        if (c.key === 'odometer') return 1.5;
         if (['maxSpeed', 'avgSpeed', 'overspeed', 'overspeedRun'].includes(c.key)) return 1.35;
         if (['stops'].includes(c.key)) return 1.15;
         if (c.key === 'date' || c.key === 'start' || c.key === 'end' || c.key === 'time' || c.key === 'duration') return 1.5;
@@ -227,10 +258,26 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       const headerHeight = groups.length === 0 ? 20 : 32;
 
       const drawHeader = (top: number) => {
-        document.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
+        // A long column name wraps to a second line and the band grows with it, on both the plain
+        // band and the two-row grouped one, so no name is cut the way "عداد المسافات" was.
+        const plainLines = columns.map((column, i) => wrapForWidth(document, ar ? column.ar : column.en, widths[i], cellSize, true, ar));
+        const plainLinesMax = Math.max(1, ...plainLines.map((l) => l.length));
+        const groupLabelLines = groups.map((g) => {
+          const xs = g.columns.map((c) => columnX[c]);
+          const groupX = Math.min(...xs);
+          const groupWidth = g.columns.reduce((acc, c) => acc + widths[c], 0);
+          return wrapForWidth(document, ar ? g.ar : g.en, groupWidth, 7.5, true, ar);
+        });
+        const groupLinesMax = groups.length ? Math.max(1, ...groupLabelLines.map((l) => l.length)) : 1;
+        const band = groups.length === 0
+          ? headerHeight + (plainLinesMax - 1) * 9
+          : headerHeight + (groupLinesMax - 1) * 9 + (plainLinesMax - 1) * 8;
+        document.rect(left, top, width, band).fillColor(HEAD).fill();
         if (groups.length === 0) {
-          columns.forEach((column, i) => {
-            drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
+          plainLines.forEach((lines, i) => {
+            lines.forEach((line, n) => {
+              drawLine(document, line, { x: columnX[i], y: top + 6 + n * 9, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
+            });
           });
         } else {
           // The group's label once, over the union of its columns, and each of its columns named
@@ -239,7 +286,9 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           columns.forEach((column, i) => {
             const group = groupAt.get(i);
             if (!group) {
-              drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 11, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
+              plainLines[i].forEach((line, n) => {
+                drawLine(document, line, { x: columnX[i], y: top + 11 + n * 8, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
+              });
               return;
             }
             if (drawn.has(i)) return;
@@ -247,14 +296,20 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
             const xs = group.columns.map((c) => columnX[c]);
             const groupX = Math.min(...xs);
             const groupWidth = group.columns.reduce((acc, c) => acc + widths[c], 0);
-            drawLine(document, ar ? group.ar : group.en, { x: groupX, y: top + 3, width: groupWidth }, { size: 7.5, color: INK, bold: true, align: ar ? 'end' : 'start' });
+            const labelLines = groupLabelLines[groups.indexOf(group)] ?? [ar ? group.ar : group.en];
+            labelLines.forEach((line, n) => {
+              drawLine(document, line, { x: groupX, y: top + 3 + n * 8, width: groupWidth }, { size: 7.5, color: INK, bold: true, align: ar ? 'end' : 'start' });
+            });
             group.columns.forEach((c) => {
-              drawLine(document, ar ? columns[c].ar : columns[c].en, { x: columnX[c], y: top + 17, width: widths[c] }, { size: 7, color: INK, bold: true, align: edge });
+              const lines = wrapForWidth(document, ar ? columns[c].ar : columns[c].en, widths[c], 7, true, ar);
+              lines.forEach((line, n) => {
+                drawLine(document, line, { x: columnX[c], y: top + 17 + (groupLinesMax - 1) * 8 + n * 8, width: widths[c] }, { size: 7, color: INK, bold: true, align: edge });
+              });
             });
           });
         }
-        document.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
-        return top + headerHeight;
+        document.moveTo(left, top + band).lineTo(right, top + band).lineWidth(0.6).strokeColor(LINE).stroke();
+        return top + band;
       };
 
       if (doc.notice) {
@@ -280,25 +335,30 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         y += rowHeight;
       } else {
         doc.rows.forEach((row, index) => {
-          if (y + rowHeight > bottom) {
+          // Each cell wraps before it is drawn, and the row is as tall as its tallest cell, so a date
+          // loses nothing and a coordinate pair stacks its latitude over its longitude.
+          const prepared = row.map((cell, i) => {
+            const span = i === row.length - 1 ? columns.length - i : 1;
+            const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
+            const cellX = ar ? columnX[i + span - 1] : columnX[i];
+            return { cell, cellX, cellWidth, lines: wrapForWidth(document, cellText(cell), cellWidth, cellSize, false, ar) };
+          });
+          const tallest = Math.max(1, ...prepared.map((p) => p.lines.length));
+          const height = rowHeight + (tallest - 1) * 9;
+          if (y + height > bottom) {
             document.addPage();
             y = document.page.margins.top;
             y = drawHeader(y);
           }
-          if (index % 2 === 1) document.rect(left, y, width, rowHeight).fillColor(ZEBRA).fill();
-          row.forEach((cell, i) => {
+          if (index % 2 === 1) document.rect(left, y, width, height).fillColor(ZEBRA).fill();
+          prepared.forEach(({ cell, cellX, cellWidth, lines }) => {
             const isLink = typeof cell === 'object' && !!cell.href;
-            // A short row's last cell covers the columns it has nothing to say about. The box starts
-            // at the far column of the span, which in Arabic is the leftmost one, and runs back to
-            // the reading edge; starting it at the cell's own column would push it over its
-            // neighbours.
-            const span = i === row.length - 1 ? columns.length - i : 1;
-            const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
-            const cellX = ar ? columnX[i + span - 1] : columnX[i];
-            drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: cellSize, color: isLink ? LINK : INK, align: edge });
+            lines.forEach((line, n) => {
+              drawLine(document, line, { x: cellX, y: y + 5 + n * 9, width: cellWidth }, { size: cellSize, color: isLink ? LINK : INK, align: edge });
+            });
           });
-          document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
-          y += rowHeight;
+          document.moveTo(left, y + height).lineTo(right, y + height).lineWidth(0.4).strokeColor(LINE).stroke();
+          y += height;
         });
       }
 
