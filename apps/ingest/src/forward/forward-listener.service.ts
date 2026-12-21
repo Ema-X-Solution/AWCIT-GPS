@@ -56,7 +56,13 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
     this.log.log(`Traccar forward listening on HTTP ${this.config.host}:${this.config.port}`);
   }
 
+  /**
+   * Stops accepting and ends the connections already open. `close()` alone waits for them, and the
+   * forwarder keeps its connection alive between posts, so the socket would outlive the shutdown by
+   * up to the keep-alive timeout and keep the process alive with it.
+   */
   onApplicationShutdown(): void {
+    this.server?.closeAllConnections();
     this.server?.close();
   }
 

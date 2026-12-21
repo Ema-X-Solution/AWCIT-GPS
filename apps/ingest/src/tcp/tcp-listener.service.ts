@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { Server, createServer } from 'node:net';
+import { Server, Socket, createServer } from 'node:net';
 import { DeviceAdapter } from '@awcit/core';
 import { buildAdapterPorts } from '../adapters/adapter-registry';
 import { forwardConfig } from '../forward/forward.config';
@@ -38,6 +38,8 @@ export function listenOnce(server: Server, port: number, host: string): Promise<
 export class TcpListener implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger(TcpListener.name);
   private readonly servers: Server[] = [];
+  /** The connections currently open, so a shutdown can end them rather than wait for the devices. */
+  private readonly sockets = new Set<Socket>();
   private readonly limiter = new IpLimiter(ingestConfig.maxConnectionsPerIp, ingestConfig.maxConnections);
 
   constructor(private readonly handler: FrameHandler) {}
@@ -84,12 +86,26 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
         socket.destroy();
         return;
       }
-      socket.on('close', () => this.limiter.release(ip));
+      // Every accepted socket is held until it closes, so a shutdown can end the connections a
+      // device left open instead of waiting for the device to hang up.
+      this.sockets.add(socket);
+      socket.on('close', () => {
+        this.sockets.delete(socket);
+        this.limiter.release(ip);
+      });
       new Connection(socket, adapter, this.handler, ingestConfig.idleTimeoutMs);
     });
   }
 
+  /**
+   * Ends every listener and every connection on it. A server's own `close()` only stops accepting:
+   * it waits for the sockets already open, and a device that logged in and stayed quiet keeps its
+   * socket until the idle timeout. Destroying them first is what makes the close finish, at shutdown
+   * and in a test process that has to exit.
+   */
   private closeAll(): void {
+    for (const socket of this.sockets) socket.destroy();
+    this.sockets.clear();
     for (const server of this.servers.splice(0)) server.close();
   }
 
