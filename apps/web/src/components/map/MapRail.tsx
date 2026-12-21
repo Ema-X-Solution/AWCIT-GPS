@@ -54,11 +54,13 @@ export function MapRail({ tools, onToggle, onFit, onZoomIn, onZoomOut, onFullscr
         {toggle('geofences', t.map.geofences, FenceIcon)}
         {toggle('routes', t.map.routes, RouteIcon)}
         {toggle('poi', t.map.poi, PoiIcon)}
-        {/* The bubble switch, in the platform's own dress: its 36px cell, filled with the brand
-            colour and a white glyph when it is on, plain with a hover when it is off. */}
+        {/* The bubble switch, in the platform's own dress: its 36px cell, filled with the same
+            brand colour as every other switched-on cell and a white glyph, plain with a hover when
+            it is off. It used to carry a second, darker teal of its own, which read as a mistake
+            beside its neighbours. */}
         <button type="button" title={t.map.names} aria-label={t.map.names} aria-pressed={tools.names}
           onClick={() => onToggle('names')}
-          className={`grid size-9 place-items-center border-b border-row-divider transition ${tools.names ? 'bg-[#0AA5CA] text-white' : 'text-ink hover:bg-shell-2'}`}>
+          className={`${CELL} ${tools.names ? ON : ''}`}>
           <BubbleIcon className="size-[14px]" />
         </button>
         {toggle('trail', t.map.trail, TrailIcon)}
