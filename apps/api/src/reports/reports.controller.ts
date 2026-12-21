@@ -193,7 +193,10 @@ export class ReportsController {
     }
 
     await this.service.logGeneration(
-      { name, typeId: doc.typeId, format: format.key, sizeBytes: body.length, savedReportId: dto.savedReportId ?? null },
+      {
+        name, typeId: doc.typeId, format: format.key, sizeBytes: body.length,
+        contentType: format.mime, bytes: body, savedReportId: dto.savedReportId ?? null,
+      },
       req.user,
     );
 
@@ -202,6 +205,15 @@ export class ReportsController {
     res.setHeader('Content-Length', String(body.length));
     res.setHeader('Cache-Control', 'no-store');
     res.end(body);
+  }
+
+  /**
+   * The stored name is one the generator built, so it is already plain ASCII; this is the header's
+   * own rule rather than a guess about the name, and it keeps a quote out of the Content-Disposition
+   * value if the name ever stops being ours.
+   */
+  private static downloadName(name: string): string {
+    return name.replace(/[^\w.\-]/g, '_') || 'report';
   }
 
   @Get('saved')
@@ -234,7 +246,24 @@ export class ReportsController {
   }
 
   @Get('logs')
-  logs() {
-    return this.service.listLogs();
+  logs(@Req() req: Authed) {
+    return this.service.listLogs(req.user);
+  }
+
+  /** The file this log line is about, exactly as it was generated: never a second render. */
+  @Get('logs/:id/file')
+  async logFile(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string, @Res() res: FileResponse): Promise<void> {
+    const file = await this.service.logFile(id, req.user);
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${ReportsController.downloadName(file.name)}"`);
+    res.setHeader('Content-Length', String(file.bytes.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(file.bytes);
+  }
+
+  /** One line of the log, and the file it holds. */
+  @Delete('logs/:id') @HttpCode(204)
+  deleteLog(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.deleteLog(id, req.user);
   }
 }
