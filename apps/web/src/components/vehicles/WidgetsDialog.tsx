@@ -39,6 +39,23 @@ interface Props {
   onClose: () => void;
 }
 
+/** The reference's own tick: a 16px square that keeps its colour in both themes, with a white check. */
+function Tick({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <span className="relative grid size-4 shrink-0 place-items-center">
+      <input type="checkbox" checked={checked} onChange={onChange}
+        className="size-4 cursor-pointer appearance-none rounded-[3.5px] border border-[#AAB3C0] bg-transparent checked:border-[#0AA5CA] checked:bg-[#0AA5CA]" />
+      {checked && (
+        <svg viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4"
+          strokeLinecap="round" strokeLinejoin="round"
+          className="pointer-events-none absolute size-3 text-white">
+          <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 /** The six-dot grip the reference puts at the outer edge of every box. */
 function GripIcon({ className }: { className?: string }) {
   return (
@@ -104,13 +121,11 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
         <div className="min-h-0 flex-1 px-5 pt-5">
           <div className="flex flex-col items-end gap-3">
             <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
-              <input type="checkbox" checked={draft.isDefault} onChange={(e) => setDraft({ ...draft, isDefault: e.target.checked })}
-                className="size-4 shrink-0 rounded-[3.5px] accent-[#0AA5CA]" />
+              <Tick checked={draft.isDefault} onChange={() => setDraft({ ...draft, isDefault: !draft.isDefault })} />
               {labels.defaultSet}
             </label>
             <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
-              <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-                className="size-4 shrink-0 rounded-[3.5px] accent-[#0AA5CA]" />
+              <Tick checked={draft.enabled} onChange={() => setDraft({ ...draft, enabled: !draft.enabled })} />
               {labels.enable}
             </label>
           </div>
@@ -128,9 +143,10 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
                     className="shrink-0 cursor-grab text-[#AAB3C0] active:cursor-grabbing">
                     <GripIcon className="size-3.5" />
                   </span>
-                  <input type="checkbox" checked={on} onChange={() => toggle(key)}
-                    className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
-                  <span className="min-w-0 flex-1 truncate text-start">{boxLabel(key)}</span>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                    <Tick checked={on} onChange={() => toggle(key)} />
+                    <span className="min-w-0 flex-1 truncate text-start">{boxLabel(key)}</span>
+                  </label>
                 </div>
               );
             })}
