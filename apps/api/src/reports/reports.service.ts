@@ -87,6 +87,31 @@ function withMetaColumns(doc: ReportDoc, keys: string[]): ReportDoc {
   return { ...doc, columns, rows, totals };
 }
 
+/**
+ * The types whose source we do not hold yet, each with the one line that says which source it is.
+ *
+ * A report that cannot be filled says so on its own page: the card, the period and the device, and a
+ * sentence naming what is missing. That is better than a table of dashes, which reads like a period
+ * with nothing in it rather than a report we cannot write.
+ */
+const NOT_YET: Record<string, { ar: string; en: string }> = {
+  commands_sent: { ar: 'سجل الأوامر المرسلة غير مخزّن بعد', en: 'the log of commands sent is not stored yet' },
+  device_install: { ar: 'تواريخ تركيب الأجهزة غير مخزّنة بعد', en: 'device installation dates are not stored yet' },
+  device_install_offline: { ar: 'تواريخ تركيب الأجهزة غير مخزّنة بعد', en: 'device installation dates are not stored yet' },
+  load_unload: { ar: 'التحميل والتفريغ يحتاج حساساً لا يرسله هذا الجهاز', en: 'load and unload needs a sensor this device does not send' },
+  roads: { ar: 'أسماء الطرق تحتاج مطابقة الخريطة، وهي غير مفعّلة بعد', en: 'road names need map matching, which is not enabled yet' },
+  roads_summary: { ar: 'أسماء الطرق تحتاج مطابقة الخريطة، وهي غير مفعّلة بعد', en: 'road names need map matching, which is not enabled yet' },
+  poi_stop_duration: { ar: 'قائمة نقاط الاهتمام غير مخزّنة بعد', en: 'the points of interest list is not stored yet' },
+  poi_idle_duration: { ar: 'قائمة نقاط الاهتمام غير مخزّنة بعد', en: 'the points of interest list is not stored yet' },
+  hotspots: { ar: 'النقاط الساخنة تحتاج تجميع التوقفات على الخريطة، وهو غير مبني بعد', en: 'hotspots need stops grouped on the map, which is not built yet' },
+  logical_sensors: { ar: 'الأجهزة المنطقية غير معرّفة على هذا الحساب', en: 'no logical sensors are defined on this account' },
+};
+
+const notYetReport = (slug: string): Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'notice'> => ({
+  columns: [], rows: [], summary: [],
+  notice: NOT_YET[slug] ?? { ar: 'هذا التقرير غير متاح بعد', en: 'this report is not available yet' },
+});
+
 const MAX_EVENT_ROWS = 5000;
 const MIN_IDLE_SECONDS = 60;
 /** The shortest stop the filtered list keeps: anything shorter is a light, not a stop. */
@@ -192,6 +217,7 @@ export class ReportsService {
       case 'geofence_touch_all_2':
       case 'geofence_in_out_merged':
       case 'geofence_out':
+      case 'geofence_in_out_drivers':
       case 'geofences':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
@@ -220,6 +246,17 @@ export class ReportsService {
       case 'engine_hours_chart':
       case 'object_log_simple':
         return { ...base, ...(await this.dailyReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'commands_sent':
+      case 'device_install':
+      case 'device_install_offline':
+      case 'load_unload':
+      case 'roads':
+      case 'roads_summary':
+      case 'poi_stop_duration':
+      case 'poi_idle_duration':
+      case 'hotspots':
+      case 'logical_sensors':
+        return { ...base, ...notYetReport(type.slug) };
       case 'rag':
       case 'rag_2':
       case 'rag_driver':
@@ -235,6 +272,7 @@ export class ReportsService {
       case 'general_info_custom_3':
       case 'general_info_custom_4':
       case 'general_info_custom_5':
+      case 'general_info_shift':
         return { ...base, ...(await this.generalInfoReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'overspeed_selected':
         return { ...base, ...(await this.overspeedSelectedReport(base, vehicleIds, from, to, input)) };
@@ -299,6 +337,7 @@ export class ReportsService {
       : slug === 'general_info_custom_2' ? 'custom_2'
       : slug === 'general_info_custom_3' ? 'custom_3'
       : slug === 'general_info_custom_4' ? 'custom_4'
+      : slug === 'general_info_shift' ? 'merged_custom'
       : 'custom_5';
     if (kind === 'summary') {
       // معلومات عامة is the panel alone: no table, so the document carries no columns at all. Its
@@ -306,7 +345,12 @@ export class ReportsService {
       return { columns: [], rows: [], summary: generalInfoSummary(days, opts), summaryColumns: 8 };
     }
     const table = generalInfoTable(days, kind, opts);
-    return { columns: table.columns, rows: table.rows, summary: [], totals: table.totals };
+    // معلومات عامة (وقت التناوب) asks for the shift beside the figures. The account carries no shift
+    // window yet, so the sheet says that in one line rather than printing a window nobody set.
+    const summary = slug === 'general_info_shift'
+      ? [{ ar: 'وقت التناوب', en: 'Shift window', value: base.lang === 'ar' ? 'لا يوجد تناوب مضبوط على الحساب' : 'no shift is set on the account' }]
+      : [];
+    return { columns: table.columns, rows: table.rows, summary, totals: table.totals };
   }
 
   /** حركة وتوقف and التوقفات: the same segments, one of them filtered to the stops. */
@@ -615,6 +659,25 @@ export class ReportsService {
       // The account carries no shift window yet, so the deviations stay dashed and the report says so.
       const table = geofenceShiftTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts, null);
       return { columns: table.columns, rows: table.rows, summary: table.summary };
+    }
+    if (slug === 'geofence_in_out_drivers') {
+      // The same stays as 7, with the device named on every line; their sheet prints no totals row.
+      const table = geofenceInOutTable(shapes, readings, opts);
+      const name = new Map(base.devices.map((d) => [d.id, d.name]));
+      const stays = shapes.flatMap((zone) => staysInside(zone, readings).map((stay) => ({ stay, device: name.get(stay.vehicleId) ?? '' })));
+      return {
+        columns: [{ key: 'device', ar: 'جهاز', en: 'Device' }, ...table.columns],
+        rows: stays.map(({ stay, device }) => [
+          device,
+          stampTimeFirst(stay.start, base.tz),
+          stay.end ? stampTimeFirst(stay.end, base.tz) : '—',
+          duration(stay.seconds, input.lang),
+          distanceCell(stay.metres, input.lang),
+          stay.zone,
+          mapCell(stay.lat, stay.lon),
+        ]),
+        summary: [],
+      };
     }
     if (slug === 'geofence_out') {
       // The mirror of the stays: what the vehicle did while it was outside each zone.
@@ -1147,6 +1210,68 @@ export class ReportsService {
     const days = await this.dailyHours(vehicleIds, from, to, input);
     const table = engineHoursDailyTable(days, base.devices, { lang: input.lang });
     return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+  }
+
+  /**
+   * ساعات العمل يوميا, المسافة اليومية للسائق, ساعات المحرك يوميا رسم بياني and سجل الكائنات / مبسط.
+   *
+   * The three daily ones read the same per-day figures: when the engine first and last ran, how long it
+   * ran for, and how far the vehicle went. The chart draws those hours as bars; the log prints the
+   * readings themselves, newest first.
+   */
+  private async dailyReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'chart'>> {
+    if (slug === 'object_log_simple') {
+      const log = await this.positionLog(vehicleIds, from, to, input);
+      const table = objectLogTable(log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, speedKmh: r.speedKmh })), base.devices, { lang: input.lang, tz: base.tz });
+      return { columns: table.columns, rows: table.rows, summary: [] };
+    }
+    const [work, trips] = await Promise.all([this.dailyEngine(vehicleIds, from, to, input), this.trips(vehicleIds, from, to, input)]);
+    const byKey = new Map<string, WorkDay>();
+    const day = (vehicleId: string, key: string): WorkDay => {
+      const existing = byKey.get(`${vehicleId}|${key}`);
+      if (existing) return existing;
+      const fresh: WorkDay = { vehicleId, day: key, firstOn: null, lastOn: null, engineSeconds: null, metres: 0 };
+      byKey.set(`${vehicleId}|${key}`, fresh);
+      return fresh;
+    };
+    for (const w of work) {
+      const d = day(w.vehicleId, w.day);
+      d.firstOn = w.firstOn;
+      d.lastOn = w.lastOn;
+      d.engineSeconds = w.engineSeconds;
+    }
+    for (const t of trips) day(t.vehicleId, localDay(t.startedAt, base.tz)).metres += t.distanceM;
+    const rows = [...byKey.values()].sort((a, b) => a.day.localeCompare(b.day) || a.vehicleId.localeCompare(b.vehicleId));
+    if (slug === 'driver_daily_distance') {
+      const table = dailyDistanceTable(rows, base.devices, { lang: input.lang });
+      return { columns: table.columns, rows: table.rows, summary: table.summary };
+    }
+    const table = workHoursTable(rows, base.devices, { lang: input.lang, tz: base.tz });
+    if (slug === 'engine_hours_chart') {
+      return { columns: table.columns, rows: table.rows, summary: [], chart: engineHoursBars(rows) };
+    }
+    return { columns: table.columns, rows: table.rows, summary: [] };
+  }
+
+  /** The working day per device: the first and last reading that carried the ignition bit, and its span. */
+  private async dailyEngine(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<Array<{ vehicleId: string; day: string; firstOn: Date | null; lastOn: Date | null; engineSeconds: number | null }>> {
+    return this.prisma.$queryRaw(Prisma.sql`
+      WITH on_readings AS (
+        SELECT p.vehicle_id, p.ts,
+               (p.ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS day
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)})
+          AND lower(p.attributes->>'ignition') IN ('true', '1', 'on')
+          ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      )
+      SELECT vehicle_id AS "vehicleId", day,
+             min(ts) AS "firstOn", max(ts) AS "lastOn",
+             EXTRACT(EPOCH FROM (max(ts) - min(ts)))::float8 AS "engineSeconds"
+      FROM on_readings
+      GROUP BY 1, 2
+      ORDER BY 2, 1
+    `);
   }
 
   /**
