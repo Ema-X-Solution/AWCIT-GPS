@@ -167,6 +167,9 @@ export class ReportsController {
       weekdays: dto.weekdays ?? [],
       tz: dto.tz && dto.tz.length <= 64 ? dto.tz : 'UTC',
       title: dto.title ?? null,
+      geofenceIds: dto.geofenceIds ?? [],
+      minStopMinutes: dto.minStopMinutes ?? null,
+      metaColumns: dto.metaColumns ?? [],
     }, req.user);
 
     const name = reportFileName(type, format, doc.from, doc.to, Date.now());

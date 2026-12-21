@@ -44,7 +44,7 @@ const MIN_STOP_SECONDS = 60;
 const clip = (d: Date, from: Date, to: Date): Date => (d < from ? from : d > to ? to : d);
 
 /** The movement and stop segments of a period, newest first, per vehicle. */
-export function segmentsFor(trips: TripRow[], from: Date, to: Date): Segment[] {
+export function segmentsFor(trips: TripRow[], from: Date, to: Date, minStopSeconds: number = MIN_STOP_SECONDS): Segment[] {
   const byVehicle = new Map<string, TripRow[]>();
   for (const t of trips) byVehicle.set(t.vehicleId, [...(byVehicle.get(t.vehicleId) ?? []), t]);
 
@@ -55,7 +55,7 @@ export function segmentsFor(trips: TripRow[], from: Date, to: Date): Segment[] {
     // that stop at the head of its merged sheet, so it is a segment like any other: it is measured
     // from the period's own start, and it belongs to the vehicle that later moved.
     const firstStart = clip(sorted[0].startedAt, from, to);
-    if (sorted.length && firstStart.getTime() - from.getTime() >= MIN_STOP_SECONDS * 1000) {
+    if (sorted.length && firstStart.getTime() - from.getTime() >= minStopSeconds * 1000) {
       out.push({
         vehicleId, kind: 'stopped', start: from, end: firstStart,
         distanceM: 0, maxSpeedKmh: 0, lat: sorted[0].startLat, lon: sorted[0].startLon, open: false,
@@ -76,7 +76,7 @@ export function segmentsFor(trips: TripRow[], from: Date, to: Date): Segment[] {
       if (trip.closedAt === null) return;
       const stopStart = clip(trip.endedAt ?? trip.startedAt, from, to);
       const stopEnd = clip(trip.nextStart ?? to, from, to);
-      if (stopEnd.getTime() - stopStart.getTime() < MIN_STOP_SECONDS * 1000) return;
+      if (stopEnd.getTime() - stopStart.getTime() < minStopSeconds * 1000) return;
       out.push({
         vehicleId, kind: 'stopped', start: stopStart, end: stopEnd,
         distanceM: 0, maxSpeedKmh: 0,

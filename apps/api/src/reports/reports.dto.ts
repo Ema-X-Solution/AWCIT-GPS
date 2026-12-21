@@ -35,6 +35,19 @@ export class GenerateReportDto {
   @IsOptional() @IsArray() @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
   weekdays?: number[];
 
+
+  /** The geofences the report is about. Empty means every visible one. */
+  @IsOptional() @IsArray() @IsUUID('4', { each: true })
+  geofenceIds?: string[];
+
+  /** The shortest stop that counts as a stop, in minutes. Absent keeps the report's own default. */
+  @IsOptional() @IsInt() @Min(1) @Max(1440)
+  minStopMinutes?: number;
+
+  /** The extra columns the output carries, by key: driver, plate, trailer. */
+  @IsOptional() @IsArray() @IsString({ each: true })
+  metaColumns?: string[];
+
   @IsOptional() @IsIn(['ar', 'en'])
   lang?: 'ar' | 'en';
 
@@ -82,6 +95,19 @@ export class SavedReportDto {
 
   @IsOptional() @IsBoolean()
   zonesInstead?: boolean;
+
+
+  /** The geofences the report is about. Empty means every visible one. */
+  @IsOptional() @IsArray() @IsUUID('4', { each: true })
+  geofenceIds?: string[];
+
+  /** The shortest stop that counts as a stop, in minutes. Absent keeps the report's own default. */
+  @IsOptional() @IsInt() @Min(1) @Max(1440)
+  minStopMinutes?: number;
+
+  /** The extra columns the output carries, by key: driver, plate, trailer. */
+  @IsOptional() @IsArray() @IsString({ each: true })
+  metaColumns?: string[];
 
   @IsOptional() @IsArray() @IsString({ each: true })
   emails?: string[];

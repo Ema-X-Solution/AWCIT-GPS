@@ -33,6 +33,12 @@ export interface GenerateInput {
   weekdays?: number[];
   /** The saved report's own name, when the generation came from a saved row. */
   title?: string | null;
+  /** The geofences the report is about; empty or absent means every visible one. */
+  geofenceIds?: string[];
+  /** The shortest stop that counts as a stop, in minutes; absent keeps the report's own default. */
+  minStopMinutes?: number | null;
+  /** Extra columns the output carries, by key: driver, plate, trailer. */
+  metaColumns?: string[];
 }
 
 interface OdometerRow { vehicleId: string; firstOdo: number | null; lastOdo: number | null }
@@ -57,6 +63,27 @@ interface LogRow {
 interface SeenRow {
   vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null;
   altitude: number | null; heading: number | null; odometer: number | null;
+}
+
+/** The extra columns a report can be asked to carry, by the key the form sends. */
+const META_COLUMNS: Record<string, { ar: string; en: string }> = {
+  driver: { ar: 'سائق', en: 'Driver' },
+  plate: { ar: 'لوحة', en: 'Plate' },
+  trailer: { ar: 'مقطورة', en: 'Trailer' },
+};
+
+/**
+ * Appends the columns the form asked for. Nothing in our storage carries a driver, a plate or a
+ * trailer, so each one prints a dash: the column is what was asked for, and a dash says we have no
+ * value for it rather than a blank that reads as an oversight.
+ */
+function withMetaColumns(doc: ReportDoc, keys: string[]): ReportDoc {
+  const wanted = keys.filter((k) => META_COLUMNS[k]);
+  if (!wanted.length || doc.columns.length === 0) return doc;
+  const columns = [...doc.columns, ...wanted.map((k) => ({ key: `meta_${k}`, ar: META_COLUMNS[k].ar, en: META_COLUMNS[k].en }))];
+  const rows = doc.rows.map((row) => [...row, ...wanted.map(() => '—' as Cell)]);
+  const totals = doc.totals ? [...doc.totals, ...wanted.map(() => '' as Cell)] : doc.totals;
+  return { ...doc, columns, rows, totals };
 }
 
 const MAX_EVENT_ROWS = 5000;
@@ -100,6 +127,11 @@ export class ReportsService {
   }
 
   async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
+    const doc = await this.buildBody(input, actor);
+    return withMetaColumns(doc, input.metaColumns ?? []);
+  }
+
+  private async buildBody(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
     const type = reportTypeById(input.typeId);
     if (!type) throw new BadRequestException('unknown report type');
     const devices = await this.resolveVehicles(actor, input.vehicleIds);
@@ -162,7 +194,7 @@ export class ReportsService {
       case 'geofences':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
-        return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
+        return { ...base, ...(await this.devicesInGeofence(base, vehicleIds, input)) };
       case 'speed_report':
         return { ...base, ...(await this.speedReport(base, vehicleIds, from, to, input)) };
       case 'overspeed_summary':
@@ -280,12 +312,13 @@ export class ReportsService {
       this.idleIntervals(vehicleIds, from, to),
       this.odometer(vehicleIds, from, to),
     ]);
-    const segments = segmentsFor(trips, from, to);
+    const segments = segmentsFor(trips, from, to, (input.minStopMinutes ?? 0) > 0 ? input.minStopMinutes! * 60 : undefined);
     const stopsOnly = type.slug === 'stops' || type.slug === 'stops_filtered';
     // The filtered list is the same list with the short stops left out: a stop that lasted a minute
     // is a traffic light, and a fleet manager reading stops wants the ones that cost him something.
+    const filteredSeconds = (input.minStopMinutes ?? 0) > 0 ? input.minStopMinutes! * 60 : FILTERED_STOP_SECONDS;
     const shown = type.slug === 'stops_filtered'
-      ? segments.filter((s) => s.kind === 'stopped' && (s.end.getTime() - s.start.getTime()) / 1000 >= FILTERED_STOP_SECONDS)
+      ? segments.filter((s) => s.kind === 'stopped' && (s.end.getTime() - s.start.getTime()) / 1000 >= filteredSeconds)
       : stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
 
     // 87 تم الدمج and 41 المبسط are the same segments with their own column sets; the tables live in
@@ -324,7 +357,7 @@ export class ReportsService {
     const summary = this.summaryFor(base, sum, stopCount, idleTotal, odo);
     if (type.slug === 'stops_filtered') {
       // The threshold the list was filtered by is part of the report, not a hidden setting.
-      summary.unshift({ ar: 'الحد الأدنى للتوقف', en: 'Minimum stop', value: duration(FILTERED_STOP_SECONDS, input.lang) });
+      summary.unshift({ ar: 'الحد الأدنى للتوقف', en: 'Minimum stop', value: duration(filteredSeconds, input.lang) });
     }
 
     // 61 بيان الحركة للرحلة sets headerGroups: one عداد المسافات label over its two odometer
@@ -550,7 +583,7 @@ export class ReportsService {
   private async geofenceInOutReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
     const [zones, log] = await Promise.all([
       this.prisma.geofence.findMany({
-        where: { visible: true },
+        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -614,10 +647,10 @@ export class ReportsService {
    * zone. A zone is a polygon or a circle, and the test is done on the last position each device sent
    * rather than on the zone's own last known state, so the answer is where the device is now.
    */
-  private async devicesInGeofence(base: DocBase, vehicleIds: string[]): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+  private async devicesInGeofence(base: DocBase, vehicleIds: string[], input?: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const [zones, seen] = await Promise.all([
       this.prisma.geofence.findMany({
-        where: { visible: true },
+        where: { visible: true, ...(input?.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -770,7 +803,7 @@ export class ReportsService {
     const [runs, zones] = await Promise.all([
       this.overspeedRuns(vehicleIds, from, to, limit, input),
       this.prisma.geofence.findMany({
-        where: { visible: true },
+        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -1131,7 +1164,7 @@ export class ReportsService {
     let rows: RagRow[] = [];
     if (slug === 'rag_geofence') {
       const zones = await this.prisma.geofence.findMany({
-        where: { visible: true },
+        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
         select: { id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true, vehicles: { select: { vehicleId: true } } },
       });
       const shapes: ZoneShape[] = zones.map((z) => ({
