@@ -102,6 +102,21 @@ export function renderReportHtml(doc: ReportDoc): string {
     ? `<div class="summary"><table class="pairs"><tbody>${rows.join('')}</tbody></table></div>`
     : '';
 
+  // A chart under the table and its summary. The bars keep their logical order, so the first one sits
+  // against the reading edge in both directions, and each bar grows from that edge towards the other.
+  const chart = doc.chart && doc.chart.bars.length
+    ? (() => {
+        const c = doc.chart!;
+        const max = Math.max(...c.bars.map((b) => b.value), 1);
+        const bars = c.bars
+          .map((b) => `<div class="bar"><span class="lab">${esc(b.label)}</span>` +
+            `<span class="track"><span class="fill" style="width:${Math.max(0, Math.round((b.value / max) * 100))}%"></span></span>` +
+            `<span class="val" dir="ltr">${esc(String(b.value))} ${esc(c.unit)}</span></div>`)
+          .join('');
+        return `<section class="chart"><h3>${esc(ar ? c.title.ar : c.title.en)}</h3>${bars}</section>`;
+      })()
+    : '';
+
   return `<!doctype html>
 <html lang="${doc.lang}" dir="${dir}">
 <head>
@@ -132,6 +147,13 @@ export function renderReportHtml(doc: ReportDoc): string {
   td.empty { color: #6b7485; }
   thead th.group { text-align: center; }
   thead th.sub { font-weight: 600; }
+  .chart { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; padding: 12px 14px; }
+  .chart h3 { margin: 0 0 10px; font-size: 12px; color: #30313d; text-align: ${ar ? 'right' : 'left'}; }
+  .chart .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .chart .bar .lab { width: 30%; font-size: 11px; color: #6b7485; text-align: ${ar ? 'right' : 'left'}; }
+  .chart .bar .track { flex: 1; background: #f0f3f8; border-radius: 4px; height: 12px; overflow: hidden; display: flex; justify-content: flex-start; }
+  .chart .bar .fill { height: 100%; background: #0aa2e0; border-radius: 4px; }
+  .chart .bar .val { width: 16%; font-size: 11px; font-weight: 600; color: #30313d; text-align: ${ar ? 'left' : 'right'}; }
   .notice { margin-top: 16px; border: 1px dashed #dde3e8; border-radius: 10px; padding: 16px; text-align: center; color: #6b7485; font-size: 12px; }
   .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden; }
   table.pairs { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
@@ -160,6 +182,7 @@ ${doc.notice
   <tbody>${body}</tbody>
 </table>`}
 ${summary}
+${chart}
 <footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
 </body>
 </html>`;

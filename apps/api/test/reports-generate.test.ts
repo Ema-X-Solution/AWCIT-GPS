@@ -121,6 +121,16 @@ run('reports generate: the list types', () => {
     expect(body).toContain('—');
   });
 
+  it('draws the speed report with a chart block, from the readings in the period', async () => {
+    const body = (await generate(45, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
+    // The chart is its own block under the summary, with one bar per band and the band's own label.
+    expect(body).toContain('class="chart"');
+    expect(body).toContain('توزيع القراءات على السرعات');
+    expect(body).toContain('0-20');
+    // The reading the fixture wrote is 69 kph, which belongs to the 60-80 band and to no other.
+    expect(body).toMatch(/60-80<\/span>[\s\S]{0,400}?width:100%/);
+  });
+
   it('names the device that went quiet and leaves out the one that reported', async () => {
     const body = (await generate(38, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
     expect(rowsOf(body)).toContain('reports-silent');

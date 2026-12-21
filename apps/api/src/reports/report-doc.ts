@@ -22,6 +22,23 @@ export interface SummaryItem {
   value: string;
 }
 
+/** One bar of a chart: what it measures, and the number it carries. */
+export interface ChartBar {
+  label: string;
+  value: number;
+}
+
+/**
+ * A chart block. The document carries the numbers and their labels; each renderer draws them in its
+ * own way, so a chart is an addition to this shape rather than a second pipeline.
+ */
+export interface ReportChart {
+  title: { ar: string; en: string };
+  /** What the bars count, printed beside each value ("مرة", "kph"). */
+  unit: string;
+  bars: ChartBar[];
+}
+
 /**
  * A second header row: the columns a moving row fills and a stopped row does not are gathered under
  * one label above them, the way the reference draws the movement report. The group's own label sits
@@ -59,6 +76,8 @@ export interface ReportDoc {
   /** A row may be shorter than the columns: its last cell then covers the columns left over. */
   rows: Cell[][];
   summary: SummaryItem[];
+  /** A chart drawn under the table and the summary, when the type has one to show. */
+  chart?: ReportChart;
   /**
    * Set when the report cannot show figures yet because we do not store their source. The renderers
    * print the card and this line instead of an empty table, so a type is never quietly blank.

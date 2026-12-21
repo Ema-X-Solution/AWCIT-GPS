@@ -313,6 +313,38 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         y += blockHeight;
       }
 
+      // ---- the chart: one bar per label, drawn from the reading edge towards the other
+      if (doc.chart && doc.chart.bars.length) {
+        const c = doc.chart;
+        y += 12;
+        const titleHeight = 16;
+        const blockHeight = titleHeight + c.bars.length * 16 + 10;
+        if (y + blockHeight > bottom) {
+          document.addPage();
+          y = document.page.margins.top;
+        }
+        document.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+        drawLine(document, ar ? c.title.ar : c.title.en, { x: left + 10, y: y + 6, width: width - 20 },
+          { size: 8, color: INK, bold: true, align: edge });
+        const labelWidth = width * 0.3;
+        const valueWidth = width * 0.16;
+        const trackWidth = width - labelWidth - valueWidth - 20;
+        const max = Math.max(...c.bars.map((b) => b.value), 1);
+        c.bars.forEach((bar, i) => {
+          const rowY = y + titleHeight + i * 16;
+          const labelX = ar ? right - 10 - labelWidth : left + 10;
+          const trackX = ar ? left + 10 + valueWidth : left + 10 + labelWidth;
+          const valueX = ar ? left + 10 : left + 10 + labelWidth + trackWidth;
+          drawLine(document, bar.label, { x: labelX, y: rowY + 2, width: labelWidth }, { size: 7.5, color: DIM, align: edge });
+          document.rect(trackX, rowY + 3, trackWidth, 9).fillColor('#f0f3f8').fill();
+          const filled = Math.max(0, Math.min(1, bar.value / max)) * trackWidth;
+          const fillX = ar ? trackX + trackWidth - filled : trackX;
+          if (filled > 0) document.rect(fillX, rowY + 3, filled, 9).fillColor(BRAND).fill();
+          drawLine(document, `${bar.value} ${c.unit}`, { x: valueX, y: rowY + 2, width: valueWidth }, { size: 7.5, color: INK, align: ar ? 'start' : 'end' });
+        });
+        y += blockHeight;
+      }
+
       // ---- the footer: the brand on one side, the generation stamp on the other
       const range = document.bufferedPageRange();
       for (let i = 0; i < range.count; i++) {

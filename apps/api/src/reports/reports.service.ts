@@ -34,6 +34,8 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface SpeedRow { vehicleId: string; avgSpeed: number; maxSpeed: number; readings: number }
+interface SpeedBandRow { bucket: number; readings: number }
 interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean }
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
@@ -123,6 +125,10 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'speed_report':
+        return { ...base, ...(await this.speedReport(base, vehicleIds, from, to, input)) };
+      case 'overspeed_summary':
+        return { ...base, ...(await this.overspeedSummary(base, vehicleIds, from, to, input)) };
       case 'ignition_on_off':
         return { ...base, ...(await this.ignitionReport(base, vehicleIds, from, to, input)) };
       case 'driving_time':
@@ -348,6 +354,92 @@ export class ReportsService {
     });
     const total = rows.reduce((acc, r) => acc + Number(r[3] ?? 0), 0);
     return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(2)} km` }] };
+  }
+
+  /**
+   * تقرير السرعة: how fast each device actually went, with the fleet's readings sorted into bands
+   * underneath. The bands count readings rather than time, because a reading is what the device sent
+   * and a duration between two readings is an assumption about what happened in between.
+   */
+  private async speedReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'chart'>> {
+    const [rows, bands] = await Promise.all([this.speedByVehicle(vehicleIds, from, to, input), this.speedBands(vehicleIds, from, to, input)]);
+    const byVehicle = new Map(rows.map((r) => [r.vehicleId, r]));
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'avg', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+      { key: 'max', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+      { key: 'readings', ar: 'عدد القراءات', en: 'Readings', align: 'end' },
+    ];
+    const table: Cell[][] = base.devices.map((d) => {
+      const r = byVehicle.get(d.id);
+      return r
+        ? [d.name, speed(r.avgSpeed), speed(r.maxSpeed), String(r.readings)]
+        : [d.name, '—', '—', '0'];
+    });
+    const edges = [0, 20, 40, 60, 80, 100, 120];
+    const counts = new Map(bands.map((b) => [b.bucket, b.readings]));
+    const bars = edges.map((edge, i) => ({
+      label: i === edges.length - 1 ? `${edge}+` : `${edge}-${edges[i + 1]}`,
+      value: counts.get(i) ?? 0,
+    }));
+    const totalReadings = bands.reduce((a, b) => a + b.readings, 0);
+    return {
+      columns, rows: table,
+      summary: [
+        { ar: 'عدد القراءات', en: 'Readings', value: String(totalReadings) },
+        { ar: 'أقصى سرعة', en: 'Max speed', value: speed(rows.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
+      ],
+      chart: {
+        title: { ar: 'توزيع القراءات على السرعات', en: 'Readings by speed' },
+        unit: input.lang === 'ar' ? 'قراءة' : 'readings',
+        bars,
+      },
+    };
+  }
+
+  /**
+   * أكثر من مسرعة - ملخص: the overspeed runs of each device counted into one line, which is what a
+   * fleet manager reads before opening the full report. A device that never went over the limit keeps
+   * its line with a zero, because "no runs" is a fact about that device and not a missing row.
+   */
+  private async overspeedSummary(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
+    if (!limit || limit <= 0) throw new BadRequestException('speed limit');
+    const runs = await this.overspeedRuns(vehicleIds, from, to, limit, input);
+    const byVehicle = new Map<string, { runs: number; seconds: number; max: number }>();
+    for (const r of runs) {
+      const acc = byVehicle.get(r.vehicleId) ?? { runs: 0, seconds: 0, max: 0 };
+      acc.runs += 1;
+      acc.seconds += (r.end.getTime() - r.start.getTime()) / 1000;
+      acc.max = Math.max(acc.max, r.maxSpeed);
+      byVehicle.set(r.vehicleId, acc);
+    }
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'count', ar: 'عدد مرات الزيادة', en: 'Overspeed count', align: 'end' },
+      { key: 'duration', ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', align: 'end' },
+      { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+    ];
+    const rows: Cell[][] = base.devices.map((d) => {
+      const acc = byVehicle.get(d.id);
+      return [
+        d.name,
+        String(acc?.runs ?? 0),
+        duration(acc?.seconds ?? 0, input.lang),
+        acc && acc.runs > 0 ? speed(acc.max) : '—',
+      ];
+    });
+    const totalRuns = runs.length;
+    const totalSeconds = runs.reduce((a, r) => a + (r.end.getTime() - r.start.getTime()) / 1000, 0);
+    return {
+      columns, rows,
+      summary: [
+        { ar: 'حد السرعة', en: 'Speed limit', value: speed(limit) },
+        { ar: 'عدد مرات الزيادة', en: 'Overspeed count', value: String(totalRuns) },
+        { ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', value: duration(totalSeconds, input.lang) },
+        { ar: 'أقصى سرعة', en: 'Max speed', value: speed(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
+      ],
+    };
   }
 
   /**
@@ -606,6 +698,32 @@ export class ReportsService {
       ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
+  }
+
+  /** Average and peak speed per device, over the readings the period holds. */
+  private async speedByVehicle(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<SpeedRow[]> {
+    return this.prisma.$queryRaw<SpeedRow[]>(Prisma.sql`
+      SELECT p.vehicle_id AS "vehicleId",
+             avg(p.speed_kmh)::float8 AS "avgSpeed",
+             max(p.speed_kmh)::float8 AS "maxSpeed",
+             count(*)::int AS "readings"
+      FROM positions p
+      WHERE p.ts >= ${from} AND p.ts <= ${to}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      GROUP BY 1
+    `);
+  }
+
+  /** The fleet's readings sorted into 20 kph bands, the last one open ended. */
+  private async speedBands(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<SpeedBandRow[]> {
+    return this.prisma.$queryRaw<SpeedBandRow[]>(Prisma.sql`
+      SELECT least(floor(p.speed_kmh / 20)::int, 6) AS "bucket", count(*)::int AS "readings"
+      FROM positions p
+      WHERE p.ts >= ${from} AND p.ts <= ${to}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      GROUP BY 1
+      ORDER BY 1
+    `);
   }
 
   /** Every reading that carried an ignition bit, oldest first, so the changes can be read off. */
