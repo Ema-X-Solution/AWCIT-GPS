@@ -34,6 +34,9 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface DailyOdoRow {
+  vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
+}
 interface LogRow {
   vehicleId: string; ts: Date; lat: number; lon: number; speedKmh: number;
   heading: number | null; altitude: number | null; satellites: number | null; odometer: number | null;
@@ -52,6 +55,11 @@ const ids = (list: string[]) => Prisma.sql`ARRAY[${Prisma.join(list.map((id) => 
 function dayFilter(column: Prisma.Sql, tz: string, days?: number[]): Prisma.Sql {
   if (!days || days.length === 0 || days.length === 7) return Prisma.empty;
   return Prisma.sql`AND EXTRACT(DOW FROM ${column} AT TIME ZONE ${tz})::int = ANY(ARRAY[${Prisma.join(days)}]::int[])`;
+}
+
+/** The calendar day an instant falls on in a zone, as `YYYY-MM-DD`, for grouping by day. */
+function localDay(date: Date, tz: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
 /**
@@ -114,6 +122,8 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'odometer_daily':
+        return { ...base, ...(await this.odometerDailyReport(base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
         return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
       case 'last_location':
@@ -336,6 +346,60 @@ export class ReportsService {
   }
 
   /**
+   * عداد المسافات يوميا: one line per device per day. The day is the report's own timezone, not UTC,
+   * so a reading at 00:30 in Cairo belongs to the Cairo day it happened in. A day the device reported
+   * but carried no odometer attribute keeps its line: the two ends are dashes and the distance is what
+   * the trips that day covered, rather than a number invented from an odometer we never received.
+   */
+  private async odometerDailyReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const [days, trips] = await Promise.all([this.dailyOdometer(vehicleIds, from, to, input), this.trips(vehicleIds, from, to, input)]);
+    const byKey = new Map(days.map((d) => [`${d.vehicleId}|${d.day}`, d]));
+    const tripKm = new Map<string, number>();
+    for (const t of trips) {
+      const key = `${t.vehicleId}|${localDay(t.startedAt, base.tz)}`;
+      tripKm.set(key, (tripKm.get(key) ?? 0) + t.distanceM);
+    }
+    const keys = new Set<string>([...byKey.keys(), ...tripKm.keys()]);
+
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'date', ar: 'تاريخ', en: 'Date' },
+      { key: 'start', ar: 'بداية', en: 'Start', align: 'end' },
+      { key: 'end', ar: 'النهاية', en: 'End', align: 'end' },
+      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    ];
+    const rows: Cell[][] = [];
+    let totalMetres = 0;
+    for (const d of base.devices) {
+      const itsDays = [...keys]
+        .filter((k) => k.startsWith(`${d.id}|`))
+        .map((k) => k.slice(d.id.length + 1))
+        .sort();
+      for (const day of itsDays) {
+        const row = byKey.get(`${d.id}|${day}`);
+        const metres = tripKm.get(`${d.id}|${day}`) ?? 0;
+        const fromOdo = row?.firstOdo != null && row.lastOdo != null ? (row.lastOdo - row.firstOdo) * 1000 : null;
+        const metresShown = fromOdo ?? metres;
+        totalMetres += metresShown;
+        rows.push([
+          d.name,
+          day.split('-').reverse().join('-'),
+          row?.firstOdo != null ? row.firstOdo.toFixed(2) : '—',
+          row?.lastOdo != null ? row.lastOdo.toFixed(2) : '—',
+          distanceCell(metresShown, base.lang),
+        ]);
+      }
+    }
+    return {
+      columns, rows,
+      summary: [
+        { ar: 'عدد الأيام', en: 'Days', value: String(rows.length) },
+        { ar: 'المسافة الإجمالية', en: 'Total distance', value: `${km(totalMetres)} km` },
+      ],
+    };
+  }
+
+  /**
    * سجل السيارة: every position the device recorded in the period, oldest first, in the same
    * vocabulary the offline list uses. It is a log, so it can be long: it stops at the same ceiling
    * the events report uses and says so, rather than printing a file that quietly ends early.
@@ -439,6 +503,26 @@ export class ReportsService {
       ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
+  }
+
+  /** First and last odometer of each device's day, cut in the report's own timezone. */
+  private async dailyOdometer(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<DailyOdoRow[]> {
+    return this.prisma.$queryRaw<DailyOdoRow[]>(Prisma.sql`
+      WITH readings AS (
+        SELECT p.vehicle_id, p.ts, NULLIF(p.attributes->>'odometer', '')::float8 AS odo
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      )
+      SELECT vehicle_id AS "vehicleId",
+             (ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS "day",
+             count(*)::int AS "points",
+             (array_agg(odo ORDER BY ts) FILTER (WHERE odo IS NOT NULL))[1] AS "firstOdo",
+             (array_agg(odo ORDER BY ts DESC) FILTER (WHERE odo IS NOT NULL))[1] AS "lastOdo"
+      FROM readings
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    `);
   }
 
   /** Every position in the period, oldest first, for the vehicle log. */
