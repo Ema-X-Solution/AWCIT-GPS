@@ -26,6 +26,8 @@ export interface ZoneReading {
   ts: Date;
   lat: number;
   lon: number;
+  /** The ignition bit when the device sent one: null when it never did. */
+  ignition?: boolean | null;
 }
 
 export interface Stay {
@@ -35,6 +37,10 @@ export interface Stay {
   /** Null while the vehicle was still inside at the end of the period. */
   end: Date | null;
   seconds: number;
+  /** How much of the stay the engine was running for, and how much it stood. Null when the device
+   *  never sent the bit, which is a different statement from a stop of zero. */
+  secondsOn: number | null;
+  secondsOff: number | null;
   metres: number;
   lat: number;
   lon: number;
@@ -91,24 +97,39 @@ export function staysInside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
     const sorted = [...list].sort((a, b) => a.ts.getTime() - b.ts.getTime());
     let open: Stay | null = null;
     let previous: ZoneReading | null = null;
+    // Whether any reading of the open stay carried the bit; a stay without one has no split to give.
+    let seenIgnition = false;
     for (const r of sorted) {
       const inside = insideZone(zone, r.lat, r.lon);
       if (inside && !open) {
-        open = { vehicleId, zone: zone.name, start: r.ts, end: null, seconds: 0, metres: 0, lat: r.lat, lon: r.lon };
+        open = { vehicleId, zone: zone.name, start: r.ts, end: null, seconds: 0, secondsOn: 0, secondsOff: 0, metres: 0, lat: r.lat, lon: r.lon };
+        seenIgnition = false;
       }
       if (inside && open && previous && insideZone(zone, previous.lat, previous.lon)) {
-        open.seconds += (r.ts.getTime() - previous.ts.getTime()) / 1000;
+        const gap = (r.ts.getTime() - previous.ts.getTime()) / 1000;
+        open.seconds += gap;
+        if (previous.ignition === true) {
+          seenIgnition = true;
+          open.secondsOn = (open.secondsOn ?? 0) + gap;
+        } else if (previous.ignition === false) {
+          seenIgnition = true;
+          open.secondsOff = (open.secondsOff ?? 0) + gap;
+        }
         open.metres += metresBetween(previous.lat, previous.lon, r.lat, r.lon);
       }
       if (!inside && open) {
         open.end = r.ts;
+        if (!seenIgnition) { open.secondsOn = null; open.secondsOff = null; }
         stays.push(open);
         open = null;
       }
       previous = r;
     }
     // Still inside at the end of the period: the stay has no exit time.
-    if (open) stays.push(open);
+    if (open) {
+      if (!seenIgnition) { open.secondsOn = null; open.secondsOff = null; }
+      stays.push(open);
+    }
   }
   return stays.sort((a, b) => a.zone.localeCompare(b.zone) || a.start.getTime() - b.start.getTime());
 }
@@ -148,5 +169,76 @@ export function geofenceInOutTable(
     columns,
     rows,
     totals: ['المجموع', '', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang), '', ''],
+  };
+}
+
+/**
+ * داخل و خارج المناطق الجغرافية (الاشتعال): the same stays, split by the ignition. Each stay gives
+ * two lines, one for the time the engine ran inside the zone and one for the time it stood there. A
+ * stay whose readings never carried the bit prints a dash in both, because an ignition we were never
+ * told about is not a stop of zero.
+ */
+export function geofenceIgnitionTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const columns: ReportColumn[] = [
+    { key: 'state', ar: 'الاشتعال داخل المحرك ايقاف / تشغيل', en: 'Ignition on/off' },
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'outside', ar: 'خارج المنطقة', en: 'Left' },
+    { key: 'inside', ar: 'داخل المنطقة', en: 'Entered' },
+    { key: 'location', ar: 'الموقع', en: 'Location' },
+  ];
+  const rows: Cell[][] = [];
+  for (const zone of zones) {
+    for (const stay of staysInside(zone, readings)) {
+      const inside = stamp(stay.start, opts.tz);
+      const outside = stay.end ? stamp(stay.end, opts.tz) : '—';
+      const place = mapCell(stay.lat, stay.lon);
+      rows.push([
+        opts.lang === 'ar' ? 'تشغيل' : 'On',
+        stay.zone,
+        stay.secondsOn === null ? '—' : duration(stay.secondsOn, opts.lang),
+        outside, inside, place,
+      ]);
+      rows.push([
+        opts.lang === 'ar' ? 'ايقاف' : 'Off',
+        stay.zone,
+        stay.secondsOff === null ? '—' : duration(stay.secondsOff, opts.lang),
+        outside, inside, place,
+      ]);
+    }
+  }
+  return { columns, rows };
+}
+
+/** Geofence في (مجمعة): the same stays summed per zone, with the totals row under them. */
+export function geofenceGroupedTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const columns: ReportColumn[] = [
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+  ];
+  const rows: Cell[][] = [];
+  let totalSeconds = 0;
+  let totalMetres = 0;
+  for (const zone of zones) {
+    const stays = staysInside(zone, readings);
+    if (!stays.length) continue;
+    const seconds = stays.reduce((a, s) => a + s.seconds, 0);
+    const metres = stays.reduce((a, s) => a + s.metres, 0);
+    rows.push([zone.name, duration(seconds, opts.lang), distanceCell(metres, opts.lang)]);
+    totalSeconds += seconds;
+    totalMetres += metres;
+  }
+  return {
+    columns, rows,
+    totals: ['المجموع', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang)],
   };
 }

@@ -8,7 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { ZoneShape, geofenceInOutTable, insideZone } from './report-geofence';
+import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, insideZone } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -42,6 +42,7 @@ interface DailyOdoRow {
 interface LogRow {
   vehicleId: string; ts: Date; lat: number; lon: number; speedKmh: number;
   heading: number | null; altitude: number | null; satellites: number | null; odometer: number | null;
+  ignition: boolean | null;
 }
 interface SeenRow {
   vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null;
@@ -129,7 +130,9 @@ export class ReportsService {
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
       case 'geofence_in_out':
       case 'geofence_24h':
-        return { ...base, ...(await this.geofenceInOutReport(base, vehicleIds, from, to, input)) };
+      case 'geofence_ignition':
+      case 'geofence_grouped':
+        return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
       case 'speed_report':
@@ -379,7 +382,7 @@ export class ReportsService {
    * from the readings themselves, so a stay that began before the period is counted from the start of
    * the period, and one still open at its end is counted up to the end and left without an exit time.
    */
-  private async geofenceInOutReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
+  private async geofenceInOutReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
     const [zones, log] = await Promise.all([
       this.prisma.geofence.findMany({
         where: { visible: true },
@@ -394,7 +397,17 @@ export class ReportsService {
       name: z.name, shape: z.shape, centerLat: z.centerLat, centerLon: z.centerLon, radiusM: z.radiusM,
       polygon: z.polygon, vehicleIds: z.vehicles.map((v) => v.vehicleId),
     }));
-    const table = geofenceInOutTable(shapes, log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon })), { lang: input.lang, tz: base.tz });
+    const readings = log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, ignition: r.ignition }));
+    const opts = { lang: input.lang, tz: base.tz };
+    if (slug === 'geofence_ignition') {
+      const table = geofenceIgnitionTable(shapes, readings, opts);
+      return { columns: table.columns, rows: table.rows, summary: [] };
+    }
+    if (slug === 'geofence_grouped') {
+      const table = geofenceGroupedTable(shapes, readings, opts);
+      return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+    }
+    const table = geofenceInOutTable(shapes, readings, opts);
     return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
   }
 
@@ -867,7 +880,10 @@ export class ReportsService {
     return this.prisma.$queryRaw<LogRow[]>(Prisma.sql`
       SELECT p.vehicle_id AS "vehicleId", p.ts, p.lat, p.lon, p.speed_kmh AS "speedKmh",
              p.heading, p.altitude, p.satellites,
-             NULLIF(p.attributes->>'odometer', '')::float8 AS "odometer"
+             NULLIF(p.attributes->>'odometer', '')::float8 AS "odometer",
+             CASE WHEN lower(p.attributes->>'ignition') IN ('true', '1', 'on') THEN true
+                  WHEN lower(p.attributes->>'ignition') IN ('false', '0', 'off') THEN false
+                  ELSE NULL END AS "ignition"
       FROM positions p
       WHERE p.ts >= ${from} AND p.ts <= ${to}
         AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
