@@ -1,4 +1,4 @@
-import { hasArabic, shapeArabic, visualOrder, pdfText } from '../src/rtl-text';
+import { hasArabic, layoutRuns, shapeArabic, visualOrder, pdfText } from '../src/rtl-text';
 
 /** The PDF draws left to right, so Arabic has to arrive joined and already in reading order. */
 describe('rtl text for the pdf', () => {
@@ -30,6 +30,30 @@ describe('rtl text for the pdf', () => {
   it('keeps a mark with its letter instead of breaking the join', () => {
     // بَ between two joining letters still takes the medial form.
     expect(shapeArabic('بَب')).toBe('\uFE92\u064E\uFE90');
+  });
+
+  it('keeps a date, a time and a coordinate pair in one left-to-right run', () => {
+    // Split into two runs, a renderer places the time before the date and the pair backwards.
+    expect(layoutRuns('21-12-2026 12:16:30')).toEqual([{ text: '21-12-2026 12:16:30', rtl: false }]);
+    expect(layoutRuns('50.27000 , 26.41000')).toEqual([{ text: '50.27000 , 26.41000', rtl: false }]);
+    expect(layoutRuns('(UTC +3)')).toEqual([{ text: '(UTC +3)', rtl: false }]);
+  });
+
+  it('alternates Arabic and numbers in a duration, and leaves a pure label whole', () => {
+    expect(layoutRuns('11 ساعة 30 دقيقة 43 ثانية')).toEqual([
+      { text: '11', rtl: false },
+      { text: ' ساعة ', rtl: true },
+      { text: '30', rtl: false },
+      { text: ' دقيقة ', rtl: true },
+      { text: '43', rtl: false },
+      { text: ' ثانية', rtl: true },
+    ]);
+    expect(layoutRuns('طول الطريق')).toEqual([{ text: 'طول الطريق', rtl: true }]);
+    expect(layoutRuns('مدة التحرك 1 ساعة')).toEqual([
+      { text: 'مدة التحرك ', rtl: true },
+      { text: '1', rtl: false },
+      { text: ' ساعة', rtl: true },
+    ]);
   });
 
   it('shapes for the pdf without reordering, because the engine reorders', () => {

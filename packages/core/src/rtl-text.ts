@@ -42,6 +42,54 @@ export function visualOrder(logical: string): string {
     .join('');
 }
 
+
+export interface TextRun {
+  text: string;
+  /** True for a run of Arabic, which has to be shaped and is read right to left. */
+  rtl: boolean;
+}
+
+/**
+ * Splits a cell into runs: Arabic, and everything that reads left to right (numbers, dates, times,
+ * coordinate pairs, Latin words).
+ *
+ * Adjacent left-to-right pieces separated by a single space stay together, so "21-12-2026 12:16:30"
+ * and "50.27000 , 26.41000" each arrive as one run instead of two that a renderer would then place
+ * in the wrong order.
+ */
+export function layoutRuns(text: string): TextRun[] {
+  const parts: TextRun[] = [];
+  let at = 0;
+  LTR_RUN.lastIndex = 0;
+  for (let m = LTR_RUN.exec(text); m; m = LTR_RUN.exec(text)) {
+    if (m.index > at) parts.push({ text: text.slice(at, m.index), rtl: true });
+    parts.push({ text: m[0], rtl: false });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), rtl: true });
+
+  // Join `26.41000 , 50.27000` and `21-12-2026 12:16:30`: a short neutral gap between two
+  // left-to-right pieces belongs to them, not to the Arabic around them.
+  const merged: TextRun[] = [];
+  for (const part of parts) {
+    const previous = merged[merged.length - 1];
+    const neutralGap = part.rtl && /^[\s.,:/·()+-]{1,3}$/.test(part.text);
+    if (neutralGap && previous && !previous.rtl) {
+      merged.pop();
+      merged.push({ text: previous.text + part.text, rtl: false });
+      continue;
+    }
+    const last = merged[merged.length - 1];
+    if (!part.rtl && last && !last.rtl) {
+      merged.pop();
+      merged.push({ text: last.text + part.text, rtl: false });
+      continue;
+    }
+    merged.push(part);
+  }
+  return merged;
+}
+
 /** Contextual forms, by Unicode's Arabic presentation forms table. */
 type Forms = [isolated: string, final: string, initial: string, medial: string];
 

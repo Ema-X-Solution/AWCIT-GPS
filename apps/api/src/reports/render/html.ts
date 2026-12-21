@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hasArabic } from '@awcit/core';
 import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
 
 /**
@@ -25,9 +26,12 @@ function logo(): string {
 
 function cellHtml(cell: Cell): string {
   if (typeof cell === 'object') {
-    return `<a href="${esc(cell.href ?? '#')}" target="_blank" rel="noreferrer">${esc(cell.text)}</a>`;
+    return `<a href="${esc(cell.href ?? '#')}" target="_blank" rel="noreferrer"><span dir="ltr">${esc(cell.text)}</span></a>`;
   }
-  return esc(String(cell));
+  const text = String(cell);
+  // A date, a time or a number is pinned left to right, so the RTL paragraph cannot print
+  // "12:16:30 21-12-2026" where the PDF prints "21-12-2026 12:16:30".
+  return hasArabic(text) ? esc(text) : `<span dir="ltr">${esc(text)}</span>`;
 }
 
 const emptyLine = (lang: 'ar' | 'en') => (lang === 'ar' ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.');

@@ -1,16 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
-import { pdfText } from '@awcit/core';
+import { layoutRuns, shapeArabic } from '@awcit/core';
 import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
 
 /**
  * The report as a PDF, built here rather than by a browser.
  *
- * A PDF has no bidi and no shaping, so every Arabic string arrives already joined and in reading
- * order (`pdfText`), and every column is placed by hand from the right edge. The result is the same
- * document as the HTML: the mark, the period card, the table with linked coordinates, and the
- * summary block under it. Landscape only turns the page.
+ * A PDF has no bidi and no shaping. The engine reorders an Arabic run on its own but not the runs
+ * around it, so a cell is laid out here: the text is split into Arabic runs and left-to-right runs
+ * (numbers, dates, times, coordinate pairs), each Arabic run is shaped, and the runs are placed one
+ * by one from the reading edge. Every cell is measured before it is drawn and shrunk or cut to the
+ * column it belongs to, so nothing runs over its neighbour and the table stays inside the margins.
  */
 
 const INK = '#30313D';
@@ -27,23 +28,76 @@ const FONTS = {
 };
 const LOGO = join(__dirname, '../../../assets/brand/awcit-icon-48.png');
 
-/**
- * Text cut to the width it is given. A PDF cell has no clipping of its own: without this, a long
- * date runs over its neighbour, which is exactly what the first draft printed.
- */
-function fit(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold = false): string {
+const PAD = 3;
+const MIN_SIZE = 6;
+
+interface Run { text: string; rtl: boolean; width: number }
+
+/** The runs of one string at one size, shaped and measured, in logical order. */
+function runsOf(pdf: PDFKit.PDFDocument, text: string, size: number, bold: boolean): Run[] {
   pdf.font(bold ? 'bold' : 'body').fontSize(size);
-  if (pdf.widthOfString(text) <= width) return text;
-  const chars = [...text];
-  while (chars.length > 1 && pdf.widthOfString(`${chars.join('')}…`) > width) chars.pop();
-  return `${chars.join('')}…`;
+  return layoutRuns(text).map((run) => {
+    const shaped = run.rtl ? shapeArabic(run.text) : run.text;
+    return { text: shaped, rtl: run.rtl, width: pdf.widthOfString(shaped) };
+  });
 }
 
-/** Every cell as one line, and the map link under it kept as text: a printed page has no pointer. */
-function cellText(cell: Cell): string {
-  if (typeof cell === 'object') return cell.text;
-  return String(cell);
+const totalWidth = (runs: Run[]) => runs.reduce((acc, r) => acc + r.width, 0);
+
+/** Shrink, then cut, until the runs fit the width they are given. */
+function fitRuns(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold: boolean): { runs: Run[]; size: number } {
+  let current = size;
+  let runs = runsOf(pdf, text, current, bold);
+  while (totalWidth(runs) > width && current > MIN_SIZE) {
+    current -= 0.5;
+    runs = runsOf(pdf, text, current, bold);
+  }
+  if (totalWidth(runs) <= width) return { runs, size: current };
+  // Still too wide at the smallest size: cut the last left-to-right run, which is where the tail of
+  // a date or a coordinate pair sits.
+  const cut = runs.map((r) => ({ ...r }));
+  const target = cut[cut.length - 1];
+  let chars = [...target.text];
+  pdf.font(bold ? 'bold' : 'body').fontSize(current);
+  while (chars.length > 1 && totalWidth(cut) - target.width + pdf.widthOfString(`${chars.join('')}…`) > width) chars.pop();
+  target.text = `${chars.join('')}…`;
+  target.width = pdf.widthOfString(target.text);
+  return { runs: cut, size: current };
 }
+
+/**
+ * Draws one line inside a box. `align` is the edge the text hugs: the reading edge for a right-to-
+ * left report, the left edge for an English one. Runs are placed one at a time so their order is
+ * ours, not the engine's.
+ */
+function drawLine(
+  pdf: PDFKit.PDFDocument,
+  text: string,
+  box: { x: number; y: number; width: number },
+  options: { size: number; color: string; bold?: boolean; align: 'start' | 'end' },
+): void {
+  if (!text) return;
+  const inner = box.width - PAD * 2;
+  const { runs, size } = fitRuns(pdf, text, inner, options.size, !!options.bold);
+  pdf.font(options.bold ? 'bold' : 'body').fontSize(size).fillColor(options.color);
+  const right = box.x + box.width - PAD;
+  const left = box.x + PAD;
+  if (options.align === 'end') {
+    let cursor = right;
+    for (const run of runs) {
+      cursor -= run.width;
+      pdf.text(run.text, cursor, box.y, { lineBreak: false });
+    }
+  } else {
+    let cursor = left;
+    for (const run of runs) {
+      pdf.text(run.text, cursor, box.y, { lineBreak: false });
+      cursor += run.width;
+    }
+  }
+}
+
+const cellText = (cell: Cell): string => (typeof cell === 'object' ? cell.text : String(cell));
 
 export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -52,6 +106,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         size: 'A4',
         layout: landscape ? 'landscape' : 'portrait',
         margin: 28,
+        bufferPages: true,
         info: { Title: doc.title, Author: 'AWCIT GPS', Subject: doc.lang === 'ar' ? doc.typeAr : doc.typeEn },
       });
       const chunks: Buffer[] = [];
@@ -66,64 +121,59 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       const left = pdf.page.margins.left;
       const right = pdf.page.width - pdf.page.margins.right;
       const width = right - left;
-      const bottom = pdf.page.height - pdf.page.margins.bottom - 16;
+      const bottom = pdf.page.height - pdf.page.margins.bottom - 18;
+      const edge: 'start' | 'end' = ar ? 'end' : 'start';
       let y = pdf.page.margins.top;
 
       // ---- header: the mark on the reading side, the title under it
       try {
         pdf.image(LOGO, ar ? right - 26 : left, y, { width: 26, height: 26 });
       } catch { /* a missing asset must not cost the whole report */ }
-      pdf.font('bold').fontSize(14).fillColor(INK)
-        .text(ar ? 'AWCIT GPS' : 'AWCIT GPS', ar ? right - 32 : left + 32, y + 3, { width: 200, align: ar ? 'right' : 'left', lineBreak: false });
-      pdf.font('body').fontSize(7.5).fillColor(DIM)
-        .text(ar ? 'تتبع المركبات' : 'VEHICLE TRACKING', ar ? right - 32 : left + 32, y + 19, { width: 200, align: ar ? 'right' : 'left', lineBreak: false });
-      y += 34;
-      pdf.font('bold').fontSize(12).fillColor(INK)
-        .text(pdfText(doc.title), left, y, { width, align: ar ? 'right' : 'left', lineBreak: false });
-      y += 20;
+      drawLine(pdf, 'AWCIT GPS', { x: left, y: y + 3, width: width - 36 }, { size: 14, color: INK, bold: true, align: edge });
+      drawLine(pdf, ar ? 'تتبع المركبات' : 'VEHICLE TRACKING', { x: left, y: y + 22, width: width - 36 }, { size: 7.5, color: DIM, align: edge });
+      y += 36;
+      drawLine(pdf, doc.title, { x: left, y, width }, { size: 12, color: INK, bold: true, align: edge });
+      y += 18;
       pdf.moveTo(left, y).lineTo(right, y).lineWidth(0.8).strokeColor(LINE).stroke();
       y += 8;
 
-      // ---- the period card: period and offset, report type, devices
+      // ---- the period card: the period with its offset, the report type, the devices
       const period = doc.from && doc.to
         ? `${ar ? 'الفترة' : 'Period'}: ${stamp(doc.from, doc.tz)} - ${stamp(doc.to, doc.tz)} (${offsetLabel(doc.offsetMinutes)})`
         : `${ar ? 'التاريخ' : 'Date'}: ${stamp(doc.generatedAt, doc.tz)} (${offsetLabel(doc.offsetMinutes)})`;
       const typeLine = `${ar ? 'نوع التقرير' : 'Report type'}: ${ar ? doc.typeAr : doc.typeEn}`;
       const deviceLine = `${ar ? 'جهاز' : 'Device'}: ${doc.devices.map((d) => d.name).join(' | ')}`;
-      const cardHeight = 34;
+      const cardHeight = 36;
       pdf.roundedRect(left, y, width, cardHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
-      pdf.font('bold').fontSize(8.5).fillColor(INK)
-        .text(pdfText(period), left + 8, y + 6, { width: width - 16, align: ar ? 'right' : 'left', lineBreak: false });
-      pdf.font('body').fontSize(8).fillColor(INK)
-        .text(pdfText(typeLine), left + 8, y + 19, { width: width - 16, align: ar ? 'right' : 'left', lineBreak: false });
+      drawLine(pdf, period, { x: left, y: y + 6, width }, { size: 8.5, color: INK, bold: true, align: edge });
+      drawLine(pdf, typeLine, { x: left, y: y + 20, width }, { size: 8, color: INK, align: edge });
       y += cardHeight + 6;
-      pdf.font('body').fontSize(8).fillColor(INK)
-        .text(pdfText(deviceLine), left, y, { width, align: ar ? 'right' : 'left', lineBreak: false });
+      drawLine(pdf, deviceLine, { x: left, y, width }, { size: 8, color: INK, align: edge });
       y += 16;
 
-      // ---- the table: columns laid out from the right edge
+      // ---- the table: columns sized to the page, drawn from the reading edge
       const columns = doc.columns;
       const weights = columns.map((c) => {
-        if (c.key === 'start' || c.key === 'end' || c.key === 'time') return 1.5;
-        if (c.key === 'duration') return 1.5;
-        if (c.key === 'idle') return 1.3;
-        if (c.key === 'status') return 0.85;
-        if (c.key === 'location' || c.key === 'from' || c.key === 'to') return 1.5;
-        return c.key === 'device' ? 1.2 : 1;
+        if (c.key === 'start' || c.key === 'end' || c.key === 'time' || c.key === 'duration') return 1.5;
+        if (c.key === 'location' || c.key === 'from' || c.key === 'to') return 1.45;
+        if (c.key === 'idle') return 1.25;
+        if (c.key === 'device') return 1.15;
+        if (c.key === 'status') return 0.9;
+        return 1;
       });
       const totalWeight = weights.reduce((a, b) => a + b, 0);
       const widths = weights.map((w) => (width * w) / totalWeight);
-      const rowHeight = 16;
+      // x of each column, from the reading edge: the first column is the rightmost in Arabic.
+      const columnX = widths.map((_, i) => (ar
+        ? right - widths.slice(0, i + 1).reduce((a, b) => a + b, 0)
+        : left + widths.slice(0, i).reduce((a, b) => a + b, 0)));
+      const rowHeight = 17;
       const headerHeight = 20;
 
       const drawHeader = (top: number) => {
         pdf.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
-        let x = right;
         columns.forEach((column, i) => {
-          x -= widths[i];
-          const head = fit(pdf, pdfText(ar ? column.ar : column.en), widths[i] - 6, 7.5, true);
-          pdf.font('bold').fontSize(7.5).fillColor(INK)
-            .text(head, x + 3, top + 6, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false });
+          drawLine(pdf, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
         });
         pdf.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
         return top + headerHeight;
@@ -132,9 +182,8 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       y = drawHeader(y);
 
       if (doc.rows.length === 0) {
-        pdf.font('body').fontSize(9).fillColor(DIM)
-          .text(pdfText(ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.'),
-            left, y + 10, { width, align: 'center', lineBreak: false });
+        drawLine(pdf, ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.',
+          { x: left, y: y + 10, width }, { size: 9, color: DIM, align: 'start' });
         y += 30;
       } else {
         doc.rows.forEach((row, index) => {
@@ -144,14 +193,9 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
             y = drawHeader(y);
           }
           if (index % 2 === 1) pdf.rect(left, y, width, rowHeight).fillColor(ZEBRA).fill();
-          let x = right;
           row.forEach((cell, i) => {
-            const text = cellText(cell);
             const isLink = typeof cell === 'object' && !!cell.href;
-            const shown = fit(pdf, pdfText(text), widths[i] - 6, 7.5);
-            pdf.font('body').fontSize(7.5).fillColor(isLink ? LINK : INK)
-              .text(shown, x + 3, y + 4.5, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false });
-            x -= widths[i];
+            drawLine(pdf, cellText(cell), { x: columnX[i], y: y + 5, width: widths[i] }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
           });
           pdf.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
           y += rowHeight;
@@ -162,47 +206,35 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       if (doc.rows.length > 0 && doc.summary.length > 0) {
         y += 12;
         const pairs = doc.summary;
-        const blockHeight = Math.ceil(pairs.length / 2) * 16 + 8;
+        const blockHeight = Math.ceil(pairs.length / 2) * 17 + 8;
         if (y + blockHeight > bottom) {
           pdf.addPage();
           y = pdf.page.margins.top;
         }
         pdf.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
-        const columnWidth = width / 2;
+        const pairWidth = width / 2;
         pairs.forEach((pair, i) => {
           const column = i % 2;
           const rowIndex = Math.floor(i / 2);
-          const cellX = ar ? right - column * columnWidth : left + column * columnWidth;
-          const cellY = y + 5 + rowIndex * 16;
-          if (i % 4 === 0 || i % 4 === 1) {
-            pdf.rect(ar ? cellX - columnWidth : cellX, cellY - 1, columnWidth, 16).fillColor(ZEBRA).fill();
-          }
-          const label = ar ? pair.ar : pair.en;
-          // The pair is two halves: the label against the reading edge, the value against the other,
-          // so a long value can never run over its own label.
-          const half = (columnWidth - 16) / 2;
-          const start = cellX - columnWidth + 8;
-          pdf.font('bold').fontSize(7.5).fillColor(INK)
-            .text(fit(pdf, pdfText(label), half, 7.5, true), ar ? start + half : start, cellY + 3, { width: half, align: ar ? 'right' : 'left', lineBreak: false });
-          pdf.font('body').fontSize(7.5).fillColor(DIM)
-            .text(fit(pdf, pdfText(pair.value), half, 7.5), ar ? start : start + half, cellY + 3, { width: half, align: ar ? 'left' : 'right', lineBreak: false });
+          const cellX = ar ? right - (column + 1) * pairWidth : left + column * pairWidth;
+          const cellY = y + 5 + rowIndex * 17;
+          if (rowIndex % 2 === 0) pdf.rect(cellX, cellY - 1, pairWidth, 17).fillColor(ZEBRA).fill();
+          const half = pairWidth / 2;
+          // The label against the reading edge, the value against the other, each in its own half.
+          drawLine(pdf, ar ? pair.ar : pair.en, { x: ar ? cellX + half : cellX, y: cellY + 4, width: half }, { size: 7.5, color: INK, bold: true, align: edge });
+          drawLine(pdf, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
         });
         y += blockHeight;
       }
 
       // ---- the footer: the brand on one side, the generation stamp on the other
-      const footer = (page: number) => {
-        const fy = pdf.page.height - pdf.page.margins.bottom + 2;
-        pdf.font('body').fontSize(7).fillColor(BRAND)
-          .text('AWCIT GPS', left, fy, { width: width / 2, align: 'left', lineBreak: false });
-        pdf.fillColor(DIM)
-          .text(`${doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC  ·  ${page}`,
-            left + width / 2, fy, { width: width / 2, align: 'right', lineBreak: false });
-      };
       const range = pdf.bufferedPageRange();
       for (let i = 0; i < range.count; i++) {
         pdf.switchToPage(range.start + i);
-        footer(i + 1);
+        const fy = pdf.page.height - pdf.page.margins.bottom + 2;
+        drawLine(pdf, 'AWCIT GPS', { x: left, y: fy, width: width / 2 }, { size: 7, color: BRAND, align: 'start' });
+        drawLine(pdf, `${doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC  ·  ${i + 1}`,
+          { x: left + width / 2, y: fy, width: width / 2 }, { size: 7, color: DIM, align: 'end' });
       }
 
       pdf.end();

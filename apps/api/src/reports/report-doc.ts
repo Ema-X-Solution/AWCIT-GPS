@@ -99,10 +99,14 @@ export function offsetLabel(minutes: number): string {
   return `UTC ${sign}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
 }
 
-/** A coordinate cell: the reference prints "lat , lon" and links it to a map. */
+/**
+ * A coordinate cell. The reference prints the pair longitude first ("50.19068 , 26.28472") and links
+ * it to a map; both renderers print the same order, and the HTML pins it left to right so an RTL
+ * paragraph cannot flip it.
+ */
 export function mapCell(lat: number | null, lon: number | null): Cell {
   if (lat === null || lon === null) return '—';
-  return { text: `${lat.toFixed(5)} , ${lon.toFixed(5)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
+  return { text: `${lon.toFixed(5)} , ${lat.toFixed(5)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
 }
 
 export const alertLabel = (type: string, lang: 'ar' | 'en'): string => {
