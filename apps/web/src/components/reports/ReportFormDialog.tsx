@@ -345,8 +345,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
                     const on = vehicleIds.includes(v.id);
                     return (
                       <label key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, borderRadius: 10, border: `1px solid ${T.line}`, paddingInline: 8, fontSize: 11, color: T.ink, cursor: 'pointer' }}>
-                        <input type="checkbox" checked={on} style={{ accentColor: T.accent, margin: 0 }}
-                          onChange={(e) => setVehicleIds((cur) => (e.target.checked ? [...cur, v.id] : cur.filter((x) => x !== v.id)))} />
+                        <Check checked={on} onChange={(next) => setVehicleIds((cur) => (next ? [...cur, v.id] : cur.filter((x) => x !== v.id)))} />
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span>
                       </label>
                     );
@@ -401,11 +400,14 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               {METAS.map((meta) => {
                 const on = metas.includes(meta);
+                const wired = Boolean(META_KEYS[meta]);
                 return (
-                  <label key={meta} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.ink }}>
-                    <input type="checkbox" checked={on} style={{ accentColor: T.accent }}
-                      onChange={(e) => setMetas((cur) => (e.target.checked ? [...cur, meta] : cur.filter((m) => m !== meta)))} />
-                    {meta}
+                  <label key={meta} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: wired ? T.ink : T.dim, opacity: wired ? 1 : 0.65 }}>
+                    <Check checked={on} disabled={!wired} onChange={(next) => setMetas((cur) => (next ? [...cur, meta] : cur.filter((m) => m !== meta)))} />
+                    <span>
+                      {meta}
+                      {!wired && <span style={{ display: 'block', fontSize: 10, color: T.dim }}>لا يوجد عمود لهذا الحقل بعد</span>}
+                    </span>
                   </label>
                 );
               })}

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { REPORT_TYPES, reportFormat, reportTypeName, reportTypeById, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
+import { useTheme } from '@/lib/theme';
 import { api } from '@/lib/api';
 import { Vehicle } from '@/lib/types';
 import { ChevronIcon, GearIcon, PlusIcon, RefreshIcon, SearchIcon, KebabIcon, ReportIcon } from '@/components/ui/icons';
@@ -9,7 +10,7 @@ import {
   SavedReport, deleteSavedReport, generateReport, reportLogs, savedReports, type ReportLog,
 } from '@/lib/report-api';
 import { ReportFormDialog } from './ReportFormDialog';
-import { Check, ModalShell, Select, T, labelStyle } from './injaz-ui';
+import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
 
 type Tab = 'saved' | 'logs';
 type SortKey = 'name' | 'type' | 'format' | 'devices' | 'created';
@@ -48,6 +49,7 @@ function SortMark() {
 export function ReportsPage() {
   const t = useT();
   const { lang } = useLang();
+  const { theme } = useTheme();
   const r = t.reports;
 
   const [tab, setTab] = useState<Tab>('saved');
@@ -172,11 +174,12 @@ export function ReportsPage() {
     [lang],
   );
 
-  const cell = { padding: '8px 4px', fontSize: 12, color: T.ink, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left' as const };
+  const cell = { padding: '8px 4px', fontSize: 12, color: T.ink, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'start' as const };
   const headCell = { padding: '8px 4px', fontSize: 12, fontWeight: 500, color: T.ink, textAlign: 'start' as const, background: T.white, borderBottom: `1px solid ${T.line}` };
 
   return (
-    <div style={{ display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', background: T.white, fontFamily: T.font }}>
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      style={{ ...paletteVars(theme), display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', background: T.white, fontFamily: T.font }}>
       {/* The page title, over its own hairline. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 49, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
         <span style={{ display: 'inline-flex', color: T.accent }}><ReportIcon className="size-4" /></span>

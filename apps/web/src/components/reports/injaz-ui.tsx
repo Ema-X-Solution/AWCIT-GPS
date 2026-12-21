@@ -9,19 +9,52 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckIcon, ChevronIcon, CloseIcon, SearchIcon } from '@/components/ui/icons';
 
-/** The reference's own palette, read from its computed styles. */
+/**
+ * The reference's own palette, read from its computed styles on 2026-12-21.
+ *
+ * The values live in CSS variables rather than in the constants, because light mode is theirs
+ * exactly and dark mode is ours: the shell's dark tokens take over under `data-theme="dark"`.
+ */
 export const T = {
-  accent: '#0AA5CA',
-  accentText: '#1CB4D9',
-  ink: '#30313D',
-  dim: '#6B7485',
-  placeholder: '#C5CAD3',
-  line: '#DDE3E8',
-  soft: '#EFF2F7',
-  field: '#F3F5F7',
-  white: '#FFFFFF',
+  accent: 'var(--rp-accent)',
+  accentText: 'var(--rp-accent-text)',
+  ink: 'var(--rp-ink)',
+  dim: 'var(--rp-dim)',
+  placeholder: 'var(--rp-placeholder)',
+  line: 'var(--rp-line)',
+  soft: 'var(--rp-soft)',
+  field: 'var(--rp-field)',
+  white: 'var(--rp-surface)',
   font: '"SF Pro Text", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
 } as const;
+
+/** Light is the reference's palette; dark is the shell's own tokens, same layout. */
+export function paletteVars(theme: 'light' | 'dark'): Record<string, string> {
+  if (theme === 'dark') {
+    return {
+      '--rp-accent': '#2fa8dd',
+      '--rp-accent-text': '#7fd3f5',
+      '--rp-ink': '#e8eef8',
+      '--rp-dim': '#94a3ba',
+      '--rp-placeholder': '#5f7189',
+      '--rp-line': '#26334b',
+      '--rp-soft': '#131d30',
+      '--rp-field': '#131d30',
+      '--rp-surface': '#0f1727',
+    };
+  }
+  return {
+    '--rp-accent': '#0AA5CA',
+    '--rp-accent-text': '#1CB4D9',
+    '--rp-ink': '#30313D',
+    '--rp-dim': '#6B7485',
+    '--rp-placeholder': '#C5CAD3',
+    '--rp-line': '#DDE3E8',
+    '--rp-soft': '#EFF2F7',
+    '--rp-field': '#F3F5F7',
+    '--rp-surface': '#FFFFFF',
+  };
+}
 
 export const labelStyle = { fontSize: 12, fontWeight: 500, color: T.ink, marginBottom: 2 } as const;
 
@@ -120,14 +153,19 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
   );
 }
 
-/** A check box as the reference draws it: 16px, 1px border, 3.5px radius. */
+/** A check box as the reference draws it: 16px, 1px border, 3.5px radius, drawn by hand. */
 export function Check({ checked, onChange, label, disabled }: {
   checked: boolean; onChange: (next: boolean) => void; label?: ReactNode; disabled?: boolean;
 }) {
   return (
-    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: disabled ? 'default' : 'pointer', fontSize: 12, color: T.ink }}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)}
-        style={{ width: 16, height: 16, borderRadius: 3.5, accentColor: T.accent, margin: 0 }} />
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: disabled ? 'default' : 'pointer', fontSize: 12, color: T.ink, opacity: disabled ? 0.55 : 1 }}>
+      <span style={{
+        display: 'grid', placeItems: 'center', width: 16, height: 16, borderRadius: 3.5,
+        border: `1px solid ${checked ? T.accent : T.line}`, background: checked ? T.accent : T.white,
+      }}>
+        {checked && <CheckIcon className="size-2.5" />}
+      </span>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="sr-only" />
       {label}
     </label>
   );
