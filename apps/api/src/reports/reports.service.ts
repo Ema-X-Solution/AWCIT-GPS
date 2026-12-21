@@ -34,6 +34,7 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean }
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
 }
@@ -122,6 +123,10 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'ignition_on_off':
+        return { ...base, ...(await this.ignitionReport(base, vehicleIds, from, to, input)) };
+      case 'driving_time':
+        return { ...base, ...(await this.drivingTimeReport(base, vehicleIds, from, to, input)) };
       case 'odometer_daily':
         return { ...base, ...(await this.odometerDailyReport(base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
@@ -346,6 +351,104 @@ export class ReportsService {
   }
 
   /**
+   * الاشتعال: every change of the ignition, from the bit the device sends. Only devices that report
+   * the bit take part; a protocol that never sends it has no line here, because an ignition we were
+   * never told about is not an ignition we can claim was off. The first reading of the period is a
+   * line too: it is the state the vehicle was found in.
+   */
+  private async ignitionReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const readings = await this.ignitionReadings(vehicleIds, from, to, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const changes: IgnitionRow[] = [];
+    const last = new Map<string, boolean>();
+    for (const r of readings) {
+      if (last.get(r.vehicleId) !== r.on) changes.push(r);
+      last.set(r.vehicleId, r.on);
+    }
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'state', ar: 'الحالة', en: 'State' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    const rows: Cell[][] = changes
+      .slice()
+      .sort((a, b) => b.ts.getTime() - a.ts.getTime())
+      .map((r) => [
+        name.get(r.vehicleId) ?? '',
+        stamp(r.ts, base.tz),
+        r.on ? (input.lang === 'ar' ? 'تشغيل' : 'On') : (input.lang === 'ar' ? 'إيقاف' : 'Off'),
+        mapCell(r.lat, r.lon),
+      ]);
+    const on = changes.filter((c) => c.on).length;
+    return {
+      columns, rows,
+      summary: [
+        { ar: 'مرات التشغيل', en: 'Times on', value: String(on) },
+        { ar: 'مرات الإيقاف', en: 'Times off', value: String(changes.length - on) },
+      ],
+    };
+  }
+
+  /**
+   * وقت القيادة: how long each device was actually moving on each day, beside how long it stood.
+   * The day is cut in the report's own timezone, and a segment that crosses midnight counts on the
+   * day it started, which is the same rule the movement report uses for its own segments.
+   */
+  private async drivingTimeReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const trips = await this.trips(vehicleIds, from, to, input);
+    const segments = segmentsFor(trips, from, to);
+    const byDay = new Map<string, { moving: number; stopped: number; metres: number }>();
+    for (const s of segments) {
+      const key = `${s.vehicleId}|${localDay(s.start, base.tz)}`;
+      const acc = byDay.get(key) ?? { moving: 0, stopped: 0, metres: 0 };
+      const seconds = (s.end.getTime() - s.start.getTime()) / 1000;
+      if (s.kind === 'moving') {
+        acc.moving += seconds;
+        acc.metres += s.distanceM;
+      } else {
+        acc.stopped += seconds;
+      }
+      byDay.set(key, acc);
+    }
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'date', ar: 'تاريخ', en: 'Date' },
+      { key: 'driving', ar: 'وقت القيادة', en: 'Driving time', align: 'end' },
+      { key: 'stopped', ar: 'وقت التوقف', en: 'Stopped time', align: 'end' },
+      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    ];
+    const rows: Cell[][] = [];
+    let drivingTotal = 0;
+    let metresTotal = 0;
+    for (const d of base.devices) {
+      const days = [...byDay.keys()]
+        .filter((k) => k.startsWith(`${d.id}|`))
+        .map((k) => k.slice(d.id.length + 1))
+        .sort();
+      for (const day of days) {
+        const acc = byDay.get(`${d.id}|${day}`)!;
+        drivingTotal += acc.moving;
+        metresTotal += acc.metres;
+        rows.push([
+          d.name,
+          day.split('-').reverse().join('-'),
+          duration(acc.moving, input.lang),
+          duration(acc.stopped, input.lang),
+          distanceCell(acc.metres, input.lang),
+        ]);
+      }
+    }
+    return {
+      columns, rows,
+      summary: [
+        { ar: 'مدة القيادة', en: 'Driving time', value: duration(drivingTotal, input.lang) },
+        { ar: 'طول الطريق', en: 'Route length', value: `${km(metresTotal)} km` },
+      ],
+    };
+  }
+
+  /**
    * عداد المسافات يوميا: one line per device per day. The day is the report's own timezone, not UTC,
    * so a reading at 00:30 in Cairo belongs to the Cairo day it happened in. A day the device reported
    * but carried no odometer attribute keeps its line: the two ends are dashes and the distance is what
@@ -503,6 +606,22 @@ export class ReportsService {
       ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
+  }
+
+  /** Every reading that carried an ignition bit, oldest first, so the changes can be read off. */
+  private async ignitionReadings(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<IgnitionRow[]> {
+    const rows = await this.prisma.$queryRaw<Array<{ vehicleId: string; ts: Date; lat: number; lon: number; ignition: string | null }>>(Prisma.sql`
+      SELECT p.vehicle_id AS "vehicleId", p.ts, p.lat, p.lon, lower(p.attributes->>'ignition') AS "ignition"
+      FROM positions p
+      WHERE p.ts >= ${from} AND p.ts <= ${to}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)})
+        AND p.attributes ? 'ignition' ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      ORDER BY p.vehicle_id, p.ts
+      LIMIT ${MAX_EVENT_ROWS}
+    `);
+    return rows
+      .filter((r) => r.ignition !== null)
+      .map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, on: ['true', '1', 'on'].includes(String(r.ignition)) }));
   }
 
   /** First and last odometer of each device's day, cut in the report's own timezone. */
