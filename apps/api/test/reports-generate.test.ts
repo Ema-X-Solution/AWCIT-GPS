@@ -34,6 +34,16 @@ run('reports generate: the list types', () => {
       },
     });
 
+  /**
+   * The table body alone. The header names the devices the report was asked for, so a device that has
+   * no row still appears in the document: an assertion about which rows exist has to read the rows.
+   */
+  const rowsOf = (html: string) => {
+    const start = html.indexOf('<tbody>');
+    const end = html.indexOf('</tbody>');
+    return start >= 0 && end > start ? html.slice(start, end) : '';
+  };
+
   const generate = (typeId: number, extra: Record<string, unknown> = {}) =>
     request(app.getHttpServer())
       .post('/reports/generate')
@@ -99,7 +109,7 @@ run('reports generate: the list types', () => {
     expect(body).toContain('01-12-2026 08:00:00');
     expect(body).toContain('69 kph');
     // A device that did not report inside the period has no line in a log of what was recorded.
-    expect(body).not.toContain('reports-silent');
+    expect(rowsOf(body)).not.toContain('reports-silent');
   });
 
   it('gives the odometer one line per device per day, with the day in the report\'s timezone', async () => {
@@ -113,13 +123,13 @@ run('reports generate: the list types', () => {
 
   it('names the device that went quiet and leaves out the one that reported', async () => {
     const body = (await generate(38, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
-    expect(body).toContain('reports-silent');
-    expect(body).not.toContain('reports-moving');
+    expect(rowsOf(body)).toContain('reports-silent');
+    expect(rowsOf(body)).not.toContain('reports-moving');
     // Its last position, in the reference's ten columns, with the pair longitude first.
     expect(body).toContain('29-11-2026 08:00:00');
     expect(body).toContain('50.19068 , 26.28472');
     expect(body).toContain('0 kph');
     // Nothing offline would print the empty line instead; here one device is.
-    expect(body).not.toContain('لم يتم العثور');
+    expect(rowsOf(body)).not.toContain('لم يتم العثور');
   });
 });
