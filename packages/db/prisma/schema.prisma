@@ -814,6 +814,8 @@ model SavedReport {
 }
 
 /// One line of the reports log: a file that was generated, when, by whom, and whether it went out.
+/// The file itself is kept beside the line, so the log's download hands back what was generated
+/// rather than rendering the report again: a re-render today is not the file that was sent then.
 model ReportLog {
   id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   savedReportId String?     @map("saved_report_id") @db.Uuid
@@ -821,6 +823,11 @@ model ReportLog {
   typeId        Int         @map("type_id")
   format        String
   sizeBytes     Int         @map("size_bytes")
+  /// The content type the file was sent with; null on a line written before the file was kept.
+  contentType   String?     @map("content_type")
+  /// The bytes that went to the socket. Cleared on a file older than the retention window, and
+  /// never written for a file over the size ceiling: the line stays, the download answers 410.
+  fileBytes     Bytes?      @map("file_bytes")
   sent          Boolean     @default(false)
   generatedBy   String?     @map("generated_by") @db.Uuid
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
