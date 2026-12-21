@@ -62,6 +62,8 @@ export interface Alert {
 
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
+  /** The catalog row this device is known to be; its manufacturer is the catalog's own. */
+  modelId?: string | null;
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
   /** The Traccar device id once the linker has one; null while the link is pending or failed. */
   traccarDeviceId?: number | null;

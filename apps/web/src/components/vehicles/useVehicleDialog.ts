@@ -43,6 +43,8 @@ function fromVehicle(v: Vehicle): Form {
   return {
     ...EMPTY,
     name: v.name, plate: v.plate ?? '', speedLimitKmh: String(v.speedLimitKmh ?? 100),
+    // The car's own tracker: the IMEI the list already carries, so the edit form opens on it.
+    imei: v.imei ?? '',
     iconType: v.iconType ?? 'arrow',
     iconColorMoving: v.iconColorMoving ?? EMPTY.iconColorMoving, iconColorStopped: v.iconColorStopped ?? EMPTY.iconColorStopped,
     iconColorOffline: v.iconColorOffline ?? EMPTY.iconColorOffline, iconColorEngine: v.iconColorEngine ?? EMPTY.iconColorEngine,
@@ -91,6 +93,34 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     // nothing registers a device unless the operator asks for it.
     setForm(vehicle ? fromVehicle(vehicle) : { ...EMPTY, activate: false });
   }, [open, vehicle]);
+
+  // The tracker behind the edited car: the form opens on the IMEI, the manufacturer and the model
+  // that are stored, not on an empty activation block. The vehicle row carries the IMEI; the
+  // manufacturer is the catalog row the bound device points at.
+  useEffect(() => {
+    if (!open || !vehicle) return;
+    let alive = true;
+    api<Device[]>(`/devices?vehicleId=${vehicle.id}`)
+      .then((r) => {
+        if (!alive) return;
+        const bound = device ?? r[0] ?? null;
+        const imei = bound?.imei ?? vehicle.imei ?? '';
+        const modelId = bound?.modelId ?? null;
+        if (imei || modelId) {
+          setForm((f) => ({ ...f, imei: f.imei || imei, ...(modelId && !f.modelId ? { modelId } : {}) }));
+        }
+        if (!modelId || !bound?.model) return;
+        return api<CatalogPage>(`/device-catalog?q=${encodeURIComponent(bound.model)}&limit=50`)
+          .then((page) => {
+            const row = page.items.find((i) => i.id === modelId) ?? page.items.find((i) => i.model === bound.model);
+            if (alive && row) {
+              setForm((f) => ({ ...f, manufacturer: f.manufacturer || row.manufacturer || '', modelId: f.modelId || row.id }));
+            }
+          });
+      })
+      .catch(() => { /* no tracker, or a viewer: the block stays as it opens */ });
+    return () => { alive = false; };
+  }, [open, vehicle, device]);
 
   // Manufacturers are the catalog's own facets, so the list is the platform's list, not a copy.
   useEffect(() => {
