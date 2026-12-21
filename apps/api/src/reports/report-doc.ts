@@ -62,23 +62,30 @@ export function stamp(date: Date, tz: string): string {
   return `${get('day')}-${get('month')}-${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
 }
 
-/** `5 ساعة 45 دقيقة`, or `5 h 45 m`; a duration of nothing is a dash, not "0 seconds". */
+/**
+ * `5ساعة45دقيقة30ثانية`, the reference's own shape: the number sits against its unit with no space,
+ * the leading parts are left out when they are zero, and the seconds are always shown. The words are
+ * spelled correctly here, which the reference's are not.
+ */
 export function duration(seconds: number, lang: 'ar' | 'en'): string {
   const total = Math.max(0, Math.round(seconds));
-  if (total === 0) return lang === 'ar' ? '٠' : '0';
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
+  if (lang === 'en') return `${h > 0 ? `${h}h` : ''}${h > 0 || m > 0 ? `${m}m` : ''}${s}s`;
   const parts: string[] = [];
-  const push = (n: number, arOne: string, arMany: string, enOne: string, enMany: string) => {
-    if (n === 0) return;
-    parts.push(lang === 'ar' ? `${n} ${n === 1 ? arOne : arMany}` : `${n} ${n === 1 ? enOne : enMany}`);
-  };
-  push(h, 'ساعة', 'ساعة', 'h', 'h');
-  push(m, 'دقيقة', 'دقيقة', 'm', 'm');
-  push(s, 'ثانية', 'ثانية', 's', 's');
-  return parts.join(' ');
+  if (h > 0) parts.push(`${h}ساعة`);
+  if (h > 0 || m > 0) parts.push(`${m}دقيقة`);
+  parts.push(`${s}ثانية`);
+  return parts.join('');
 }
+
+/** `116 kph`: the unit the reference prints beside every speed, in both languages. */
+export const speed = (kmh: number): string => `${Math.round(kmh)} kph`;
+
+/** `14.27 كيلومتر` in a table cell; the summary keeps the reference's `km 14.27`. */
+export const distanceCell = (metres: number, lang: 'ar' | 'en'): string =>
+  `${km(metres)} ${lang === 'ar' ? 'كيلومتر' : 'km'}`;
 
 /** Kilometres with two decimals, the way the reference prints them ("km 14.27"). */
 export function km(metres: number): string {
@@ -111,7 +118,11 @@ export function offsetLabel(minutes: number): string {
  */
 export function mapCell(lat: number | null, lon: number | null): Cell {
   if (lat === null || lon === null) return '—';
-  return { text: `${lon.toFixed(5)} , ${lat.toFixed(5)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
+  // Five or six decimals with the trailing zeros dropped, as the reference prints them. The pair is
+  // written longitude first and pinned left to right, which is the order the reference's own flipped
+  // paragraph ends up showing; writing it latitude first would print the opposite.
+  const fix = (n: number) => n.toFixed(6).replace(/\.?0+$/, '');
+  return { text: `${fix(lon)} , ${fix(lat)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
 }
 
 export const alertLabel = (type: string, lang: 'ar' | 'en'): string => {

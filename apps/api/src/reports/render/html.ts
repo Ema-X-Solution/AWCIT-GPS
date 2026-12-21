@@ -52,8 +52,20 @@ export function renderReportHtml(doc: ReportDoc): string {
     // rows would have been, so the reader can see what the report would have shown.
     : `<tr><td class="empty" colspan="${doc.columns.length}">${emptyLine(doc.lang)}</td></tr>`;
 
+  // Two pairs to a row, the label against the reading edge and the value beside it: the shape the
+  // reference prints. An odd last pair leaves its second half empty rather than stretching.
+  // Two pairs to a row, the label against the reading edge and the value beside it, which is the
+  // shape the reference prints. A table, not a grid: the columns stay put at every page width.
+  const pairLabel = (i: number) => `${esc(ar ? doc.summary[i].ar : doc.summary[i].en)}:`;
+  const pairValue = (i: number) => esc(doc.summary[i].value);
+  const rows: string[] = [];
+  for (let i = 0; i < doc.summary.length; i += 2) {
+    rows.push(`<tr><td class="label">${pairLabel(i)}</td><td class="value">${pairValue(i)}</td>` +
+      `<td class="label">${i + 1 < doc.summary.length ? pairLabel(i + 1) : ''}</td>` +
+      `<td class="value">${i + 1 < doc.summary.length ? pairValue(i + 1) : ''}</td></tr>`);
+  }
   const summary = doc.rows.length && doc.summary.length
-    ? `<div class="summary">${doc.summary.map((s) => `<div class="pair"><span class="label">${esc(ar ? s.ar : s.en)}:</span><span class="value">${esc(s.value)}</span></div>`).join('')}</div>`
+    ? `<div class="summary"><table class="pairs"><tbody>${rows.join('')}</tbody></table></div>`
     : '';
 
   return `<!doctype html>
@@ -85,12 +97,14 @@ export function renderReportHtml(doc: ReportDoc): string {
   td a { color: #1a73e8; text-decoration: none; }
   td.empty { text-align: center; color: #6b7485; padding: 18px 10px; }
   .notice { margin-top: 16px; border: 1px dashed #dde3e8; border-radius: 10px; padding: 16px; text-align: center; color: #6b7485; font-size: 12px; }
-  .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden;
-             display: grid; grid-template-columns: 1fr 1fr; }
-  .pair { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; }
-  .pair:nth-child(4n+1), .pair:nth-child(4n+2) { background: #fafbfd; }
-  .pair .label { font-weight: 600; }
-  .pair .value { color: #30313d; }
+  .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden; }
+  table.pairs { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
+  table.pairs td { padding: 7px 12px; font-size: 11.5px; border-bottom: 1px solid #eef1f5;
+                   vertical-align: baseline; }
+  table.pairs tr:nth-child(odd) { background: #fafbfd; }
+  table.pairs tr:last-child td { border-bottom: 0; }
+  table.pairs td.label { font-weight: 600; text-align: ${ar ? 'right' : 'left'}; width: 18%; }
+  table.pairs td.value { color: #30313d; text-align: ${ar ? 'right' : 'left'}; width: 32%; }
   footer { margin-top: 22px; font-size: 10px; color: #8b97ab; display: flex; justify-content: space-between; }
 </style>
 </head>

@@ -4,7 +4,8 @@ import { REPORT_TYPES, reportTypeById, type ReportType } from '@awcit/core';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import {
-  Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, duration, km, mapCell, offsetMinutes, stamp,
+  Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
+  offsetMinutes, speed, stamp,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
 
@@ -159,7 +160,7 @@ export class ReportsService {
     const rows: Cell[][] = shown.map((s) => {
       const seconds = (s.end.getTime() - s.start.getTime()) / 1000;
       const idleSeconds = idleSecondsIn(s, idle);
-      const speed = s.kind === 'moving' && seconds > 0 ? (s.distanceM / 1000) / (seconds / 3600) : 0;
+      const speedKmh = s.kind === 'moving' && seconds > 0 ? (s.distanceM / 1000) / (seconds / 3600) : 0;
       const common = [
         stamp(s.start, input.tz),
         stamp(s.end, input.tz),
@@ -171,8 +172,8 @@ export class ReportsService {
       return [
         s.kind === 'moving' ? (input.lang === 'ar' ? 'تحرك' : 'Moving') : (input.lang === 'ar' ? 'توقف' : 'Stopped'),
         ...common,
-        Math.round(s.maxSpeedKmh),
-        Math.round(speed),
+        s.kind === 'moving' ? speed(s.maxSpeedKmh) : '—',
+        s.kind === 'moving' ? speed(speedKmh) : '—',
       ];
     });
 
@@ -214,7 +215,7 @@ export class ReportsService {
           duration(seconds, input.lang),
           mapCell(t.startLat, t.startLon),
           mapCell(t.endLat, t.endLon),
-          km(t.distanceM),
+          distanceCell(t.distanceM, input.lang),
         ];
         if (base.devices.length > 1) row.unshift(name.get(t.vehicleId) ?? '');
         return row;
@@ -247,8 +248,8 @@ export class ReportsService {
         stamp(r.start, input.tz),
         stamp(r.end, input.tz),
         duration((r.end.getTime() - r.start.getTime()) / 1000, input.lang),
-        Math.round(r.maxSpeed),
-        Math.round(r.avgSpeed),
+        speed(r.maxSpeed),
+        speed(r.avgSpeed),
         mapCell(r.lat, r.lon),
       ];
       if (base.devices.length > 1) row.unshift(name.get(r.vehicleId) ?? '');
@@ -256,10 +257,10 @@ export class ReportsService {
     });
     const totalSeconds = runs.reduce((acc, r) => acc + (r.end.getTime() - r.start.getTime()) / 1000, 0);
     const summary: SummaryItem[] = [
-      { ar: 'حد السرعة', en: 'Speed limit', value: `${limit} km/h` },
+      { ar: 'حد السرعة', en: 'Speed limit', value: speed(limit) },
       { ar: 'عدد مرات الزيادة', en: 'Overspeed count', value: String(runs.length) },
       { ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', value: duration(totalSeconds, input.lang) },
-      { ar: 'أقصى سرعة', en: 'Max speed', value: `${Math.round(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0))} km/h` },
+      { ar: 'أقصى سرعة', en: 'Max speed', value: speed(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
     ];
     return { columns, rows, summary };
   }
@@ -306,13 +307,13 @@ export class ReportsService {
       const distance = o?.firstOdo != null && o.lastOdo != null ? o.lastOdo - o.firstOdo : (travelled.get(d.id) ?? 0) / 1000;
       return [
         d.name,
-        o?.firstOdo != null ? o.firstOdo.toFixed(1) : '—',
-        o?.lastOdo != null ? o.lastOdo.toFixed(1) : '—',
-        distance.toFixed(1),
+        o?.firstOdo != null ? o.firstOdo.toFixed(2) : '—',
+        o?.lastOdo != null ? o.lastOdo.toFixed(2) : '—',
+        distance.toFixed(2),
       ];
     });
     const total = rows.reduce((acc, r) => acc + Number(r[3] ?? 0), 0);
-    return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(1)} km` }] };
+    return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(2)} km` }] };
   }
 
   // ---- queries ----------------------------------------------------------------------------
@@ -441,8 +442,8 @@ export class ReportsService {
       { ar: 'طول الطريق', en: 'Route length', value: `${km(sum.distanceM)} km` },
       { ar: 'مدة التحرك', en: 'Moving time', value: duration(sum.movingSeconds, lang) },
       { ar: 'مدة التوقف', en: 'Stopped time', value: duration(sum.stoppedSeconds, lang) },
-      { ar: 'أقصى سرعة', en: 'Max speed', value: `${Math.round(sum.maxSpeedKmh)} km/h` },
-      { ar: 'متوسط السرعة', en: 'Average speed', value: `${Math.round(sum.avgSpeedKmh)} km/h` },
+      { ar: 'أقصى سرعة', en: 'Max speed', value: speed(sum.maxSpeedKmh) },
+      { ar: 'متوسط السرعة', en: 'Average speed', value: speed(sum.avgSpeedKmh) },
       { ar: 'المحرك خامل', en: 'Engine idle', value: idleSeconds > 0 ? duration(idleSeconds, lang) : '—' },
       { ar: 'COUNT', en: 'COUNT', value: String(stopCount) },
     ];
