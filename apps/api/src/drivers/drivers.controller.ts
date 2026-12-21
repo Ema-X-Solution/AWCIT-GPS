@@ -1,0 +1,41 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { AdminOnly } from '../auth/auth.guard';
+import { DriversQuery, SaveDriverDto } from './drivers.dto';
+import { DriversService } from './drivers.service';
+
+/**
+ * The drivers screen, admin-only like the devices screen: a viewer reads the fleet, not the people
+ * who drive it. The controller parses and delegates; the queries and the rules live in the service.
+ */
+@AdminOnly()
+@Controller('drivers')
+export class DriversController {
+  constructor(private readonly service: DriversService) {}
+
+  @Get()
+  list(@Query() query: DriversQuery) {
+    return this.service.list(query);
+  }
+
+  @Get(':id')
+  one(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.get(id);
+  }
+
+  @Post()
+  create(@Body() dto: SaveDriverDto) {
+    return this.service.create(dto);
+  }
+
+  @Patch(':id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SaveDriverDto) {
+    return this.service.update(id, dto);
+  }
+
+  /** 204: a delete has nothing to return. */
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.remove(id);
+  }
+}

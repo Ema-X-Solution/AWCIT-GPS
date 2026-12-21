@@ -342,5 +342,34 @@ export const ar = {
     tabs: { main: 'رئيسي', icons: 'الايقونات', advanced: 'متقدم', sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', accuracy: 'دقة', tail: 'ذيل', expenses: 'نفقات', cameras: 'كاميرات' },
   },
 
+  /**
+   * The drivers screen. The words are the platform's own, including its spelling of «الاجهزة» and its
+   * two validation messages, because the screen is meant to be indistinguishable from it.
+   */
+  drivers: {
+    title: 'السائقين', addTitle: 'سائق', editTitle: 'سائق',
+    search: 'بحث', withVehicles: 'مع الأجهزة',
+    empty: 'لم يتم العثور على أي بيانات.',
+    name: 'الاسم', namePlaceholder: 'إدراج الاسم...',
+    vehicles: 'الاجهزة', vehiclesPlaceholder: 'يختار الاجهزة...',
+    currentDevice: 'تعيين كا حالي', currentDevicePlaceholder: 'يختار تعيين كا حالي...', currentVehicleColumn: 'الجهاز الحالي',
+    rfid: 'بطاقة السائق RFID', rfidPlaceholder: 'إدراج بطاقة السائق RFID...',
+    email: 'البريد الإلكترونى', emailPlaceholder: 'إدراج البريد الإلكترونى...',
+    phone: 'هاتف', phonePlaceholder: 'إدراج هاتف...',
+    description: 'الوصف', descriptionPlaceholder: 'إدراج الوصف...',
+    nationalId: 'هوية شخصية',
+    save: 'حفظ', cancel: 'الغاء', close: 'إغلاق',
+    saved: 'حفظ بنجاح', deleted: 'تم الحذف',
+    menu: 'خيارات السائق', menuActivity: 'سجل النشاطات', menuEdit: 'تعديل', menuDelete: 'حذف',
+    confirmTitle: 'حذف', confirmBody: 'هل انت متاكد من عملية الحذف ؟', confirmYes: 'يتأكد',
+    nameRequired: 'حقل الاسم مطلوب',
+    emailInvalid: 'البريد الإلكترونى يجب أن يكون عنوان بريد إلكتروني صالحًا',
+    settingsTitle: 'الاعدادات', defaultFilterColumn: 'عمود الفلتر الافتراضي', choosePlaceholder: 'يختار...',
+    sort: 'ترتيب', asc: 'تصاعدي', desc: 'تنازلي', rowsPerPage: 'الصفوف لكل صفحة',
+    columns: 'الأعمدة', selectAll: 'اختر الكل', searchColumns: 'بحث', notInGroup: 'ليست في مجموعة',
+    noVehicles: 'لا توجد أجهزة', refresh: 'ينعش', soon: 'قريبًا', clearName: 'مسح الاسم',
+    rowsRange: (a: number, b: number, total: number) => `${a}–${b} من ${total}`,
+  },
+
 };
 export type Strings = typeof ar;

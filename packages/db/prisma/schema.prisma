@@ -96,6 +96,10 @@ model Vehicle {
   access    VehicleAccess[]
   shares    VehicleShareDevice[]
   overspeed OverspeedState?
+  /// The drivers assigned to this car, from the drivers screen. Migration 0048.
+  drivers          DriverVehicle[]
+  /// The drivers whose «الجهاز الحالي» names this car.
+  currentForDrivers Driver[]        @relation("DriverCurrentVehicle")
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -835,4 +839,53 @@ model ReportLog {
 
   @@index([createdAt(sort: Desc)])
   @@map("report_logs")
+}
+
+/// A driver, as the platform AWCIT compares with keeps them: a name, the device (the car it sits in)
+/// it is assigned to, an RFID card, a phone, an email and a note. A driver has no login of its own.
+///
+/// The assignment is many-to-many on purpose: the platform's form takes a list of devices, and its
+/// table draws that list in the «الاجهزة» column. In this product a car carries one tracker, and the
+/// car is what a person recognises, so the list holds vehicles. Migration 0048.
+model Driver {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Required, and the only required field: the platform refuses an empty one with «حقل الاسم مطلوب».
+  name        String
+  /// The card a driver taps on the device (بطاقة السائق RFID). Optional, and not unique in the
+  /// platform's own screen: nothing there refuses a second driver holding the same card.
+  rfid        String?
+  phone       String?
+  email       String?
+  description String?
+  /// The platform's column «هوية شخصية», which its own form never fills: kept so an import can, and
+  /// hidden in the table until someone turns it on.
+  nationalId  String?  @map("national_id")
+  /// «الجهاز الحالي»: the one vehicle of the list this driver is currently on. The platform's control
+  /// for it («تعيين كا حالي») is disabled, so nothing writes this yet and the column stays empty; the
+  /// field is here so the screen has the platform's shape and turning the control on needs no
+  /// migration.
+  currentVehicleId String? @map("current_vehicle_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  currentVehicle Vehicle?        @relation("DriverCurrentVehicle", fields: [currentVehicleId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  vehicles       DriverVehicle[]
+
+  @@index([name])
+  @@map("drivers")
+}
+
+/// One driver on one vehicle. The pair is the key, so a form that sends the same car twice still
+/// leaves one row, and deleting either side removes the link. Migration 0048.
+model DriverVehicle {
+  driverId  String   @map("driver_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([driverId, vehicleId])
+  @@index([vehicleId])
+  @@map("driver_vehicles")
 }
