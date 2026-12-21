@@ -58,6 +58,8 @@ interface SeenRow {
 
 const MAX_EVENT_ROWS = 5000;
 const MIN_IDLE_SECONDS = 60;
+/** The shortest stop the filtered list keeps: anything shorter is a light, not a stop. */
+const FILTERED_STOP_SECONDS = 300;
 
 const ids = (list: string[]) => Prisma.sql`ARRAY[${Prisma.join(list.map((id) => Prisma.sql`${id}::uuid`))}]`;
 
@@ -162,6 +164,7 @@ export class ReportsService {
     switch (type.slug) {
       case 'drives_stops':
       case 'stops':
+      case 'stops_filtered':
         return { ...base, ...(await this.movementReport(type, base, vehicleIds, from, to, input)) };
       case 'trip_statement':
         return { ...base, ...(await this.tripStatement(base, vehicleIds, from, to, input)) };
@@ -217,8 +220,12 @@ export class ReportsService {
       this.odometer(vehicleIds, from, to),
     ]);
     const segments = segmentsFor(trips, from, to);
-    const stopsOnly = type.slug === 'stops';
-    const shown = stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
+    const stopsOnly = type.slug === 'stops' || type.slug === 'stops_filtered';
+    // The filtered list is the same list with the short stops left out: a stop that lasted a minute
+    // is a traffic light, and a fleet manager reading stops wants the ones that cost him something.
+    const shown = type.slug === 'stops_filtered'
+      ? segments.filter((s) => s.kind === 'stopped' && (s.end.getTime() - s.start.getTime()) / 1000 >= FILTERED_STOP_SECONDS)
+      : stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
     const name = new Map(base.devices.map((d) => [d.id, d.name]));
 
     const columns: ReportColumn[] = stopsOnly
@@ -263,9 +270,15 @@ export class ReportsService {
     });
 
     const sum = totals(segments);
-    const stopCount = segments.filter((s) => s.kind === 'stopped').length;
+    const stopCount = type.slug === 'stops_filtered'
+      ? shown.length
+      : segments.filter((s) => s.kind === 'stopped').length;
     const idleTotal = idle.reduce((acc, i) => acc + (i.end.getTime() - i.start.getTime()) / 1000, 0);
     const summary = this.summaryFor(base, sum, stopCount, idleTotal, odo);
+    if (type.slug === 'stops_filtered') {
+      // The threshold the list was filtered by is part of the report, not a hidden setting.
+      summary.unshift({ ar: 'الحد الأدنى للتوقف', en: 'Minimum stop', value: duration(FILTERED_STOP_SECONDS, input.lang) });
+    }
 
     // The vehicle's name heads nothing in the reference's own columns, but a multi-vehicle report
     // would be unreadable without it, so it becomes the first column only when more than one is asked.
