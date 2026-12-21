@@ -82,10 +82,11 @@ run('reports generate: the list types', () => {
   it('lists the position each device last reported, and no period it does not honour', async () => {
     const body = (await generate(93)).text;
     expect(body).toContain('reports-moving');
-    // The reading the moving device sent, as the report writes a time and a pair of coordinates.
-    expect(body).toContain('01-12-2026 08:00:00');
-    expect(body).toContain('50.23943 , 26.36995');
-    expect(body).toContain('69 kph');
+    // Three columns, the date in the reference's order, the pair latitude first and joined.
+    expect(body).toContain('آخر اتصال');
+    expect(body).toContain('الإحداثيات');
+    expect(body).toContain('2026-12-01 08:00:00');
+    expect(body).toContain('26.36995,50.23943');
     // The type asks for no period, so the report must not print one it does not apply.
     expect(body).not.toContain('الفترة');
   });
@@ -94,8 +95,11 @@ run('reports generate: the list types', () => {
     const body = (await generate(38, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
     expect(body).toContain('reports-silent');
     expect(body).not.toContain('reports-moving');
-    // Quiet since 29 November, counted from the moment the report was made rather than from midnight.
-    expect(body).toMatch(/29-11-2026 08:00:00/);
-    expect(body).toMatch(/\d+ساعة/);
+    // Its last position, in the reference's ten columns, with the pair longitude first.
+    expect(body).toContain('29-11-2026 08:00:00');
+    expect(body).toContain('50.19068 , 26.28472');
+    expect(body).toContain('0 kph');
+    // Nothing offline would print the empty line instead; here one device is.
+    expect(body).not.toContain('لم يتم العثور');
   });
 });

@@ -5,7 +5,7 @@ import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
-  offsetMinutes, speed, stamp,
+  mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
 
@@ -34,7 +34,10 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
-interface SeenRow { vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null }
+interface SeenRow {
+  vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null;
+  altitude: number | null; heading: number | null; odometer: number | null;
+}
 
 const MAX_EVENT_ROWS = 5000;
 const MIN_IDLE_SECONDS = 60;
@@ -327,32 +330,30 @@ export class ReportsService {
   }
 
   /**
-   * الموقع الأخير: where each device was the last time it reported. No period is asked for, because
-   * the answer is the same whatever the period says, so the report ignores it and the columns say so.
+   * الموقع الأخير: where each device was the last time it reported. Three columns, the way the
+   * reference draws it: the device, when it was last heard from, and the pair it sent. The type asks
+   * for no period, and the report prints none rather than a range it does not honour.
    */
   private async lastLocationReport(base: DocBase, vehicleIds: string[]): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const seen = await this.lastSeen(vehicleIds);
     const name = new Map(base.devices.map((d) => [d.id, d.name]));
     const columns: ReportColumn[] = [
       { key: 'device', ar: 'جهاز', en: 'Device' },
-      { key: 'time', ar: 'وقت', en: 'Time' },
-      { key: 'speed', ar: 'السرعة', en: 'Speed', align: 'end' },
-      { key: 'location', ar: 'الموقع', en: 'Location' },
+      { key: 'last', ar: 'آخر اتصال', en: 'Last seen' },
+      { key: 'coordinates', ar: 'الإحداثيات', en: 'Coordinates' },
     ];
     const rows: Cell[][] = seen
       .slice()
       .sort((a, b) => b.seenAt.getTime() - a.seenAt.getTime())
-      .map((r) => [name.get(r.vehicleId) ?? '', stamp(r.seenAt, base.tz), speed(r.speedKmh ?? 0), mapCell(r.lat, r.lon)]);
+      .map((r) => [name.get(r.vehicleId) ?? '', stampDateFirst(r.seenAt, base.tz), mapCellLatFirst(r.lat, r.lon)]);
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة', en: 'Devices', value: String(rows.length) }] };
   }
 
   /**
-   * كائنات دون اتصال: the devices that did not report once inside the period. A device that never
-   * reported at all is offline too, and says so with a dash rather than a made-up time.
-   *
-   * "منذ" is measured from the moment the report was made, not from the start of the period: the
-   * question it answers is how long the device has been quiet, and a period that began at midnight
-   * would understate that by however long the day has been running.
+   * كائنات دون اتصال: one row per device that did not report once inside the period, carrying the
+   * last position it did send and what that position said, in the reference's ten columns. A device
+   * that never reported at all is offline too, and every cell it has nothing for is a dash rather
+   * than a number invented for it.
    */
   private async offlineReport(base: DocBase, vehicleIds: string[], from: Date): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const seen = await this.lastSeen(vehicleIds);
@@ -363,13 +364,34 @@ export class ReportsService {
     });
     const columns: ReportColumn[] = [
       { key: 'device', ar: 'جهاز', en: 'Device' },
-      { key: 'last', ar: 'آخر اتصال', en: 'Last seen' },
-      { key: 'since', ar: 'منذ', en: 'For', align: 'end' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+      { key: 'speed', ar: 'السرعة', en: 'Speed', align: 'end' },
+      { key: 'altitude', ar: 'الارتفاع', en: 'Altitude', align: 'end' },
+      { key: 'heading', ar: 'زاوية', en: 'Heading', align: 'end' },
+      { key: 'for', ar: 'مدة', en: 'Duration', align: 'end' },
+      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+      { key: 'odometer', ar: 'عداد المسافات', en: 'Odometer', align: 'end' },
+      { key: 'engineHours', ar: 'ساعات المحرك', en: 'Engine hours', align: 'end' },
     ];
     const rows: Cell[][] = silent.map((d) => {
       const row = byVehicle.get(d.id);
-      if (!row) return [d.name, '—', '—'];
-      return [d.name, stamp(row.seenAt, base.tz), duration((base.generatedAt.getTime() - row.seenAt.getTime()) / 1000, base.lang)];
+      if (!row) return [d.name, '—', '—', '—', '—', '—', '—', '—', '—', '—'];
+      return [
+        d.name,
+        stamp(row.seenAt, base.tz),
+        mapCell(row.lat, row.lon),
+        speed(row.speedKmh ?? 0),
+        row.altitude == null ? '—' : `${Math.round(row.altitude)} m`,
+        row.heading == null ? '—' : `${Math.round(row.heading)}°`,
+        // How long the device has been quiet, counted from the moment the report was made.
+        duration((base.generatedAt.getTime() - row.seenAt.getTime()) / 1000, base.lang),
+        // Nothing reported inside the period, so the distance it covered there is not a zero we know.
+        '—',
+        row.odometer == null ? '—' : row.odometer.toFixed(2),
+        // The device's engine hours are not stored yet, so the column says so rather than guess.
+        '—',
+      ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
   }
@@ -379,7 +401,8 @@ export class ReportsService {
     return this.prisma.$queryRaw<SeenRow[]>(Prisma.sql`
       SELECT DISTINCT ON (p.vehicle_id)
              p.vehicle_id AS "vehicleId", p.ts AS "seenAt", p.speed_kmh AS "speedKmh",
-             p.lat, p.lon
+             p.lat, p.lon, p.altitude, p.heading,
+             NULLIF(p.attributes->>'odometer', '')::float8 AS "odometer"
       FROM positions p
       WHERE p.vehicle_id = ANY(${ids(vehicleIds)})
       ORDER BY p.vehicle_id, p.ts DESC

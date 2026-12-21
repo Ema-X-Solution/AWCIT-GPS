@@ -95,6 +95,27 @@ export function duration(seconds: number, lang: 'ar' | 'en'): string {
   return parts.join('');
 }
 
+/** `2026-12-21 07:07:24`, the order the last-location report prints its time in. */
+export function stampDateFirst(date: Date, tz: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`;
+}
+
+/**
+ * A coordinate pair written the way the last-location report prints it: latitude first, no space
+ * after the comma, and up to seven decimals with the trailing zeros dropped. The other reports print
+ * the pair the other way round and with a space; both are the reference's own, in different files.
+ */
+export function mapCellLatFirst(lat: number | null, lon: number | null): Cell {
+  if (lat === null || lon === null) return '—';
+  const fix = (n: number) => n.toFixed(7).replace(/\.?0+$/, '');
+  return { text: `${fix(lat)},${fix(lon)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
+}
+
 /** `116 kph`: the unit the reference prints beside every speed, in both languages. */
 export const speed = (kmh: number): string => `${Math.round(kmh)} kph`;
 
