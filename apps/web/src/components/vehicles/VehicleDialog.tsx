@@ -108,7 +108,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               </label>
               <label className="block space-y-1">
                 <span className="text-[12px] font-medium text-ink">{t.dialog.imei}{required}</span>
-                <input className={field} dir="ltr" value={form.imei} onChange={onText('imei')}
+                <input className={field} value={form.imei} onChange={onText('imei')}
                   disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
               </label>
 

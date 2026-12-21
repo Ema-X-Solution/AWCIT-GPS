@@ -75,10 +75,10 @@ export function DriversPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
-        <div className="flex h-[34px] w-[250px] shrink-0 items-center gap-3 max-sm:order-first max-sm:w-full">
-          <SearchIcon className="size-3 shrink-0 text-muted" />
+        <div className="relative h-[34px] w-[250px] shrink-0 max-sm:order-first max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.drivers.search} aria-label={t.drivers.search}
-            className="h-[30px] w-[212px] flex-1 rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+            className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
         </div>
         <div className="h-[34px] w-[170px] shrink-0">
           <VehiclePicker vehicles={vehicles} selected={filterVehicleIds} onChange={(ids) => { setFilterVehicleIds(ids); setPage(1); }}
