@@ -41,7 +41,7 @@ interface GeofenceRow {
   /** The vehicles the zone was put on. Empty means the zone applies to every vehicle. */
   vehicles: Array<{ vehicleId: string }>;
 }
-interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean }
+interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean; speedKmh: number }
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
 }
@@ -566,43 +566,65 @@ export class ReportsService {
   }
 
   /**
-   * الاشتعال: every change of the ignition, from the bit the device sends. Only devices that report
-   * the bit take part; a protocol that never sends it has no line here, because an ignition we were
-   * never told about is not an ignition we can claim was off. The first reading of the period is a
-   * line too: it is the state the vehicle was found in.
+   * الاشتعال: the reference's eight columns, one line per change of the ignition bit. Beside the
+   * state and the place it carries how fast the vehicle was going, how far the trip it was in ran,
+   * how long the engine then stayed in that state, and how long it had been stopped before the
+   * change. The first reading of the period is a line too: it is the state the vehicle was found in,
+   * and the durations it carries are the ones we can actually measure.
    */
   private async ignitionReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
-    const readings = await this.ignitionReadings(vehicleIds, from, to, input);
-    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const [readings, trips] = await Promise.all([
+      this.ignitionReadings(vehicleIds, from, to, input),
+      this.trips(vehicleIds, from, to, input),
+    ]);
     const changes: IgnitionRow[] = [];
     const last = new Map<string, boolean>();
     for (const r of readings) {
       if (last.get(r.vehicleId) !== r.on) changes.push(r);
       last.set(r.vehicleId, r.on);
     }
+    // The next change of the same vehicle, so each line can say how long its state lasted.
+    const nextAt = new Map<string, Date>();
+    const byVehicle = new Map<string, IgnitionRow[]>();
+    for (const c of changes) byVehicle.set(c.vehicleId, [...(byVehicle.get(c.vehicleId) ?? []), c]);
+    for (const list of byVehicle.values()) {
+      list.forEach((c, i) => { if (i + 1 < list.length) nextAt.set(`${c.vehicleId}|${c.ts.toISOString()}`, list[i + 1].ts); });
+    }
+
     const columns: ReportColumn[] = [
-      { key: 'device', ar: 'جهاز', en: 'Device' },
-      { key: 'time', ar: 'وقت', en: 'Time' },
-      { key: 'state', ar: 'الحالة', en: 'State' },
-      { key: 'location', ar: 'الموقع', en: 'Location' },
+      { key: 'state', ar: 'الاشتعال داخل المحرك ايقاف / تشغيل', en: 'Ignition on/off' },
+      { key: 'time', ar: 'وقت الحدث', en: 'Event time' },
+      { key: 'speed', ar: 'السرعة', en: 'Speed', align: 'end' },
+      { key: 'tripDistance', ar: 'مسافة الرحلة', en: 'Trip distance', align: 'end' },
+      { key: 'engineOn', ar: 'المحرك يعمل', en: 'Engine on', align: 'end' },
+      { key: 'stoppedFor', ar: 'توقفت عن', en: 'Stopped for', align: 'end' },
+      { key: 'driver', ar: 'سائق', en: 'Driver' },
+      { key: 'location', ar: 'موقعك', en: 'Location' },
     ];
     const rows: Cell[][] = changes
       .slice()
       .sort((a, b) => b.ts.getTime() - a.ts.getTime())
-      .map((r) => [
-        name.get(r.vehicleId) ?? '',
-        stamp(r.ts, base.tz),
-        r.on ? (input.lang === 'ar' ? 'تشغيل' : 'On') : (input.lang === 'ar' ? 'إيقاف' : 'Off'),
-        mapCell(r.lat, r.lon),
-      ]);
-    const on = changes.filter((c) => c.on).length;
-    return {
-      columns, rows,
-      summary: [
-        { ar: 'مرات التشغيل', en: 'Times on', value: String(on) },
-        { ar: 'مرات الإيقاف', en: 'Times off', value: String(changes.length - on) },
-      ],
-    };
+      .map((c) => {
+        const trip = trips.find((t) => t.vehicleId === c.vehicleId && t.startedAt <= c.ts && (t.endedAt ?? to) >= c.ts);
+        const next = nextAt.get(`${c.vehicleId}|${c.ts.toISOString()}`);
+        // How long this state lasted, up to the next change or the end of the period.
+        const lasted = next ? (next.getTime() - c.ts.getTime()) / 1000 : (to.getTime() - c.ts.getTime()) / 1000;
+        // For a line where the engine came on, the row above it is the stop that ended.
+        const previous = byVehicle.get(c.vehicleId)!.filter((x) => x.ts < c.ts).pop();
+        const stoppedFor = c.on && previous ? (c.ts.getTime() - previous.ts.getTime()) / 1000 : null;
+        return [
+          c.on ? (input.lang === 'ar' ? 'تشغيل' : 'On') : (input.lang === 'ar' ? 'ايقاف' : 'Off'),
+          stamp(c.ts, base.tz),
+          speed(c.speedKmh),
+          trip ? distanceCell(trip.distanceM, input.lang) : '—',
+          c.on ? duration(lasted, input.lang) : '—',
+          stoppedFor === null ? '—' : duration(stoppedFor, input.lang),
+          // No drivers are stored yet.
+          '—',
+          mapCell(c.lat, c.lon),
+        ];
+      });
+    return { columns, rows, summary: [] };
   }
 
   /**
@@ -825,8 +847,9 @@ export class ReportsService {
 
   /** Every reading that carried an ignition bit, oldest first, so the changes can be read off. */
   private async ignitionReadings(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<IgnitionRow[]> {
-    const rows = await this.prisma.$queryRaw<Array<{ vehicleId: string; ts: Date; lat: number; lon: number; ignition: string | null }>>(Prisma.sql`
-      SELECT p.vehicle_id AS "vehicleId", p.ts, p.lat, p.lon, lower(p.attributes->>'ignition') AS "ignition"
+    const rows = await this.prisma.$queryRaw<Array<{ vehicleId: string; ts: Date; lat: number; lon: number; speedKmh: number; ignition: string | null }>>(Prisma.sql`
+      SELECT p.vehicle_id AS "vehicleId", p.ts, p.lat, p.lon, p.speed_kmh AS "speedKmh",
+             lower(p.attributes->>'ignition') AS "ignition"
       FROM positions p
       WHERE p.ts >= ${from} AND p.ts <= ${to}
         AND p.vehicle_id = ANY(${ids(vehicleIds)})
@@ -836,7 +859,7 @@ export class ReportsService {
     `);
     return rows
       .filter((r) => r.ignition !== null)
-      .map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, on: ['true', '1', 'on'].includes(String(r.ignition)) }));
+      .map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, speedKmh: r.speedKmh, on: ['true', '1', 'on'].includes(String(r.ignition)) }));
   }
 
   /** First and last odometer of each device's day, cut in the report's own timezone. */
