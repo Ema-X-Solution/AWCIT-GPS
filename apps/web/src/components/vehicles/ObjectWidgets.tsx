@@ -42,10 +42,13 @@ function useDayStats(vehicleId: string): DayStats | null {
   return stats;
 }
 
-/** One label/value row inside a column. Values wrap instead of being cut off. */
-function Line({ label, value, icon, action }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode }) {
+/**
+ * One label/value row inside a column. A long value takes the whole width of the card instead of
+ * sharing it with a neighbour, so a wrapped value never lands on the row beside it.
+ */
+function Line({ label, value, icon, action, wide }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0">
+    <div className={`flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
       <span className="flex min-w-0 items-center gap-1.5 pt-px text-ink-dim">
         {icon ? <span className="shrink-0 text-ink-dim/80">{icon}</span> : null}
         <span className="shrink-0">{label}</span>
@@ -236,7 +239,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             <Line icon={<RoadIcon className="size-3.5" />} label={t.widgets.odometer} value={odometerText} />
             <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.engineHours} value={dash} />
             <Line icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
-            <Line icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
+            <Line wide icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
           </div>
         </Column>
 
