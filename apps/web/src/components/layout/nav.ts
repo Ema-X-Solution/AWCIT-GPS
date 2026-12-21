@@ -31,7 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'activation', Icon: DeviceIcon, href: '/devices' },
   { key: 'maintenance', Icon: WrenchIcon },
   { key: 'tasks', Icon: TasksIcon },
-  { key: 'drivers', Icon: DriversIcon, href: '/drivers', adminOnly: true },
+  { key: 'drivers', Icon: DriversIcon, href: '/drivers' },
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
   { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
   { key: 'roads', Icon: RoadIcon, href: '/roads', adminOnly: true },

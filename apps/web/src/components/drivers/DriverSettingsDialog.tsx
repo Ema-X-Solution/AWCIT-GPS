@@ -127,7 +127,7 @@ export function DriverSettingsDialog({ open, prefs, onClose, onSave }: Props) {
             {t.drivers.cancel}
           </button>
           <button type="button" data-testid="driver-settings-save"
-            onClick={() => { onSave({ columns: orderColumns(columns), filterColumn, dir, pageSize }); onClose(); }}
+            onClick={() => { onSave({ columns: orderColumns(columns), filterColumn, sort: prefs.sort, dir, pageSize }); onClose(); }}
             className="h-[34px] rounded-[8px] bg-brand px-4 text-[13px] font-bold text-white transition hover:bg-brand-strong">
             {t.drivers.save}
           </button>

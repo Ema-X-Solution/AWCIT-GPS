@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { SaveDriverDto, EMAIL_INVALID, NAME_REQUIRED } from '../src/drivers/drivers.dto';
-import { cleanName, cleanOptional, driversWhere, toDriverView, type DriverWithVehicles } from '../src/drivers/drivers.logic';
+import { cleanName, cleanOptional, driversOrderBy, driversWhere, toDriverView, type DriverWithVehicles } from '../src/drivers/drivers.logic';
 
 /**
  * The drivers screen's rules, without a database.
@@ -78,8 +78,29 @@ describe('drivers: the query', () => {
     });
   });
 
+  it('looks in one column when the settings chose one', () => {
+    expect(driversWhere({ q: '0500', field: 'phone' })).toEqual({
+      AND: [{ phone: { contains: '0500', mode: 'insensitive' } }],
+    });
+    expect(driversWhere({ q: 'AWCIT', field: 'currentVehicle' })).toEqual({
+      AND: [{ currentVehicle: { name: { contains: 'AWCIT', mode: 'insensitive' } } }],
+    });
+  });
+
   it('narrows to the drivers on any of the chosen cars', () => {
     expect(driversWhere({ vehicleIds: ['a'] })).toEqual({ AND: [{ vehicles: { some: { vehicleId: { in: ['a'] } } } }] });
+  });
+});
+
+describe('drivers: the order', () => {
+  it('opens on the name, ascending, with the id as the tiebreak', () => {
+    expect(driversOrderBy()).toEqual([{ name: 'asc' }, { id: 'asc' }]);
+    expect(driversOrderBy('name', 'desc')).toEqual([{ name: 'desc' }, { id: 'desc' }]);
+  });
+
+  it('sorts by another column and keeps the name behind it', () => {
+    expect(driversOrderBy('email', 'desc')).toEqual([{ email: 'desc' }, { name: 'desc' }, { id: 'desc' }]);
+    expect(driversOrderBy('currentVehicle', 'asc')).toEqual([{ currentVehicle: { name: 'asc' } }, { name: 'asc' }, { id: 'asc' }]);
   });
 });
 

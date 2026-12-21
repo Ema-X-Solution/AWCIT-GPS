@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
+import { tokenRole } from '@/lib/auth';
 import type { Driver } from '@/lib/types';
 import { GearIcon, KebabIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import { cellValue, drawnColumns, pageBounds, tableWidth, type DriverColumnKey } from '@/lib/drivers';
@@ -29,6 +30,8 @@ function SortGlyph({ active }: { active: boolean }) {
  */
 export function DriversPage() {
   const t = useT();
+  // Reading the drivers is every account's; adding, editing and deleting are the administrator's.
+  const isAdmin = tokenRole() === 'admin';
   const {
     rows, total, vehicles, query, setQuery, filterVehicleIds, setFilterVehicleIds,
     page, setPage, prefs, savePrefs, loading, failed, dialog, setDialog,
@@ -75,11 +78,13 @@ export function DriversPage() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.drivers.search} aria-label={t.drivers.search}
             className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-8 pe-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:ring-brand" />
         </div>
-        <button type="button" onClick={() => setDialog({ open: true, driver: null })} aria-label={t.drivers.addTitle}
-          data-testid="driver-add"
-          className="ms-auto grid h-[34px] w-[52px] place-items-center rounded-[10px] bg-brand text-white transition hover:bg-brand-strong">
-          <PlusIcon className="size-4" />
-        </button>
+        {isAdmin && (
+          <button type="button" onClick={() => setDialog({ open: true, driver: null })} aria-label={t.drivers.addTitle}
+            data-testid="driver-add"
+            className="ms-auto grid h-[34px] w-[52px] place-items-center rounded-[10px] bg-brand text-white transition hover:bg-brand-strong">
+            <PlusIcon className="size-4" />
+          </button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4">
@@ -92,10 +97,18 @@ export function DriversPage() {
             <tr className="h-[35px] text-[12px] font-medium text-ink">
               {columns.map((c) => (
                 <th key={c.key} scope="col" className="px-3 text-start">
-                  <span className="flex items-center gap-1.5">
-                    {header(c.key)}
-                    {c.sortable && <SortGlyph active={false} />}
-                  </span>
+                  {c.sortable ? (
+                    <button type="button" onClick={() => savePrefs({
+                      ...prefs, sort: c.key,
+                      dir: prefs.sort === c.key && prefs.dir === 'asc' ? 'desc' : 'asc',
+                    })} aria-label={`${header(c.key)} · ${prefs.sort === c.key && prefs.dir === 'desc' ? t.drivers.desc : t.drivers.asc}`}
+                      className="flex items-center gap-1.5 text-start hover:text-brand">
+                      {header(c.key)}
+                      <SortGlyph active={prefs.sort === c.key} />
+                    </button>
+                  ) : (
+                    <span className="flex items-center gap-1.5">{header(c.key)}</span>
+                  )}
                 </th>
               ))}
               <th scope="col" className="px-1">
@@ -109,7 +122,7 @@ export function DriversPage() {
           </thead>
           <tbody>
             {rows.map((driver) => (
-              <tr key={driver.id} data-testid={`driver-row-${driver.id}`} className="h-[31px] border-b border-line hover:bg-[#F3F5F7]">
+              <tr key={driver.id} data-testid={`driver-row-${driver.id}`} className="h-[31px] border-b border-line hover:bg-shell-2">
                 {columns.map((c) => (
                   <td key={c.key} className="truncate px-3">{cellValue(driver, c.key)}</td>
                 ))}
@@ -167,14 +180,18 @@ export function DriversPage() {
               className="flex h-[34px] items-center gap-2 rounded-[6px] px-2 text-[12px] text-ink-dim opacity-60">
               {t.drivers.menuActivity}
             </button>
-            <button type="button" role="menuitem" onClick={() => { setDialog({ open: true, driver: menu.driver }); setMenu(null); }}
-              className="flex h-[34px] items-center rounded-[6px] px-2 text-[12px] text-ink hover:bg-shell-2">
-              {t.drivers.menuEdit}
-            </button>
-            <button type="button" role="menuitem" onClick={() => { setRemoving(menu.driver); setMenu(null); }}
-              className="flex h-[34px] items-center rounded-[6px] px-2 text-[12px] text-red-600 hover:bg-shell-2">
-              {t.drivers.menuDelete}
-            </button>
+            {isAdmin && (
+              <button type="button" role="menuitem" onClick={() => { setDialog({ open: true, driver: menu.driver }); setMenu(null); }}
+                className="flex h-[34px] items-center rounded-[6px] px-2 text-[12px] text-ink hover:bg-shell-2">
+                {t.drivers.menuEdit}
+              </button>
+            )}
+            {isAdmin && (
+              <button type="button" role="menuitem" onClick={() => { setRemoving(menu.driver); setMenu(null); }}
+                className="flex h-[34px] items-center rounded-[6px] px-2 text-[12px] text-red-600 hover:bg-shell-2">
+                {t.drivers.menuDelete}
+              </button>
+            )}
           </div>
         </div>
       )}

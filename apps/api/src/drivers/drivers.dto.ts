@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayUnique, IsArray, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf, IsEmail,
+  ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
 
@@ -36,9 +36,21 @@ export class SaveDriverDto {
   @IsOptional() @IsArray() @ArrayUnique() @IsUUID('all', { each: true }) vehicleIds?: string[];
 }
 
-/** GET /drivers: the search box, the «مع الأجهزة» filter, and a page. */
+/**
+ * The columns the settings dialog offers for the filter and the sort. They are the table's own keys,
+ * so the browser sends what it draws instead of a database name.
+ */
+export const DRIVER_SORT_KEYS = ['name', 'currentVehicle', 'rfid', 'phone', 'email', 'description', 'nationalId'] as const;
+export type DriverSortKey = (typeof DRIVER_SORT_KEYS)[number];
+
+/** GET /drivers: the search box, the «مع الأجهزة» filter, the sort the settings chose, and a page. */
 export class DriversQuery {
   @IsOptional() @IsString() @MaxLength(120) q?: string;
+  /** «عمود الفلتر الافتراضي»: the one column the search box looks in. Absent searches every text column. */
+  @IsOptional() @IsIn(DRIVER_SORT_KEYS as unknown as string[]) field?: DriverSortKey;
+  /** The column the settings sort by, and its direction; the platform's default is the name, ascending. */
+  @IsOptional() @IsIn(DRIVER_SORT_KEYS as unknown as string[]) sort?: DriverSortKey;
+  @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   /** «مع الأجهزة»: only the drivers who are on at least one of these cars. */
   @IsOptional() @Transform(toStringList) @IsArray() @IsUUID('all', { each: true }) vehicleIds?: string[];
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;

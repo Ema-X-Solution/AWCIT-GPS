@@ -3,7 +3,7 @@ import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
 import { mapPrismaError } from '../common/prisma-errors';
 import { DriversQuery, SaveDriverDto } from './drivers.dto';
-import { cleanName, cleanOptional, driversWhere, toDriverView } from './drivers.logic';
+import { cleanName, cleanOptional, driversOrderBy, driversWhere, toDriverView } from './drivers.logic';
 
 /** What the include has to bring back for one row to be drawn: the cars, with their names. */
 const WITH_VEHICLES = { vehicles: { include: { vehicle: true } } } as const;
@@ -25,8 +25,9 @@ export class DriversService {
       this.prisma.driver.findMany({
         where,
         include: WITH_VEHICLES,
-        // The platform sorts by name, ascending, and its settings dialog offers the other direction.
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        // The platform sorts by name, ascending, unless its settings dialog chose another column or
+        // the other direction.
+        orderBy: driversOrderBy(query.sort, query.dir),
         take: limit,
         skip: offset,
       }),

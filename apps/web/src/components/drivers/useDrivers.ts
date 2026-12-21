@@ -47,8 +47,11 @@ export function useDrivers() {
   }, []);
 
   const params = useMemo(
-    () => driverQuery({ q: settled, vehicleIds: filterVehicleIds, limit: prefs.pageSize, offset: (page - 1) * prefs.pageSize }),
-    [settled, filterVehicleIds, prefs.pageSize, page],
+    () => driverQuery({
+      q: settled, vehicleIds: filterVehicleIds, limit: prefs.pageSize, offset: (page - 1) * prefs.pageSize,
+      field: prefs.filterColumn, sort: prefs.sort, dir: prefs.dir,
+    }),
+    [settled, filterVehicleIds, prefs.pageSize, prefs.filterColumn, prefs.sort, prefs.dir, page],
   );
 
   const load = useCallback(async () => {

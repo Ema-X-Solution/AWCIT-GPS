@@ -13,8 +13,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
  *
  * What this holds: only the name is required, an empty box is stored as nothing, the list searches and
  * filters by car, an edit replaces the whole list of cars, deleting a driver leaves the cars alone, and
- * a viewer is refused the whole screen — the people who drive the fleet are not part of what a viewer
- * is given.
+ * a viewer may read the screen but may not change it.
  */
 run('drivers', () => {
   const prisma = createTestPrisma();
@@ -125,8 +124,13 @@ run('drivers', () => {
     expect(car).not.toBeNull();
   });
 
-  it('refuses the whole screen to a viewer', async () => {
-    await request(app.getHttpServer()).get('/drivers').set(viewer).expect(403);
+  it('lets a viewer read the screen and refuses every write', async () => {
+    const list = await request(app.getHttpServer()).get('/drivers').set(viewer).expect(200);
+    expect(Array.isArray(list.body.rows)).toBe(true);
     await request(app.getHttpServer()).post('/drivers').set(viewer).send({ name: DRIVER }).expect(403);
+    await request(app.getHttpServer()).patch(`/drivers/${list.body.rows[0]?.id ?? '6f1b7a2e-3a1f-4a6d-9d0f-1b2c3d4e5f60'}`)
+      .set(viewer).send({ name: DRIVER }).expect(403);
+    await request(app.getHttpServer()).delete(`/drivers/${list.body.rows[0]?.id ?? '6f1b7a2e-3a1f-4a6d-9d0f-1b2c3d4e5f60'}`)
+      .set(viewer).expect(403);
   });
 });

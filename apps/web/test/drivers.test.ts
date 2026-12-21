@@ -81,4 +81,16 @@ describe('the request', () => {
     expect(query).toBe('q=ali&vehicleIds=v1&vehicleIds=v2&limit=20&offset=20');
     expect(driverQuery({ q: '  ', vehicleIds: [], limit: 20, offset: 0 })).toBe('limit=20&offset=0');
   });
+
+  it('carries the filter column only while there is a search', () => {
+    expect(driverQuery({ q: 'ali', field: 'rfid', vehicleIds: [], limit: 20, offset: 0 })).toBe('q=ali&field=rfid&limit=20&offset=0');
+    expect(driverQuery({ q: '', field: 'rfid', vehicleIds: [], limit: 20, offset: 0 })).toBe('limit=20&offset=0');
+  });
+
+  it('carries the sort the settings chose, and never one the api cannot sort by', () => {
+    expect(driverQuery({ q: '', vehicleIds: [], limit: 20, offset: 0, sort: 'email', dir: 'desc' }))
+      .toBe('sort=email&dir=desc&limit=20&offset=0');
+    expect(driverQuery({ q: '', vehicleIds: [], limit: 20, offset: 0, sort: 'vehicles', dir: 'asc' }))
+      .toBe('dir=asc&limit=20&offset=0');
+  });
 });

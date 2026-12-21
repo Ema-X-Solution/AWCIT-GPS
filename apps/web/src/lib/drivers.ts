@@ -46,6 +46,8 @@ export interface DriverPrefs {
   columns: DriverColumnKey[];
   /** The column the search box filters on, as the settings dialog offers it. */
   filterColumn: DriverColumnKey | '';
+  /** The column the rows are ordered by; the platform opens on the name. */
+  sort: DriverColumnKey;
   dir: 'asc' | 'desc';
   pageSize: number;
 }
@@ -55,6 +57,7 @@ export const DRIVER_PREFS_KEY = 'awcit.drivers.prefs';
 export const DEFAULT_DRIVER_PREFS: DriverPrefs = {
   columns: DRIVER_COLUMNS.filter((c) => !c.hiddenByDefault).map((c) => c.key),
   filterColumn: '',
+  sort: 'name',
   dir: 'asc',
   pageSize: 20,
 };
@@ -66,9 +69,11 @@ export function readDriverPrefs(raw: string | null): DriverPrefs {
     const parsed = JSON.parse(raw) as Partial<DriverPrefs>;
     const known = new Set(DRIVER_COLUMNS.map((c) => c.key));
     const columns = (parsed.columns ?? []).filter((c): c is DriverColumnKey => known.has(c as DriverColumnKey));
+    const sort = parsed.sort && DRIVER_SORTABLE.includes(parsed.sort) ? parsed.sort : DEFAULT_DRIVER_PREFS.sort;
     return {
       columns: columns.length ? orderColumns(columns) : DEFAULT_DRIVER_PREFS.columns,
       filterColumn: parsed.filterColumn && known.has(parsed.filterColumn) ? parsed.filterColumn : '',
+      sort,
       dir: parsed.dir === 'desc' ? 'desc' : 'asc',
       pageSize: [20, 50, 100].includes(Number(parsed.pageSize)) ? Number(parsed.pageSize) : 20,
     };
@@ -139,12 +144,22 @@ export function validateDriverForm(form: { name: string; email: string }): Drive
   return errors;
 }
 
-/** The query the screen sends: the search, the «مع الأجهزة» cars, and the page. */
-export function driverQuery(input: { q: string; vehicleIds: string[]; limit: number; offset: number }): string {
+/** The columns the api can sort by, which are the table's sortable ones. */
+export const DRIVER_SORTABLE: DriverColumnKey[] = ['name', 'currentVehicle', 'rfid', 'phone', 'email', 'description', 'nationalId'];
+
+/** The query the screen sends: the search, its column, the «مع الأجهزة» cars, the sort and the page. */
+export function driverQuery(input: {
+  q: string; vehicleIds: string[]; limit: number; offset: number;
+  field?: DriverColumnKey | ''; sort?: DriverColumnKey; dir?: 'asc' | 'desc';
+}): string {
   const params = new URLSearchParams();
   const q = input.q.trim();
   if (q) params.set('q', q);
+  // The filter column only means something while there is a search to apply it to.
+  if (q && input.field) params.set('field', input.field);
   for (const id of input.vehicleIds) params.append('vehicleIds', id);
+  if (input.sort && DRIVER_SORTABLE.includes(input.sort)) params.set('sort', input.sort);
+  if (input.dir) params.set('dir', input.dir);
   params.set('limit', String(input.limit));
   params.set('offset', String(input.offset));
   return params.toString();
