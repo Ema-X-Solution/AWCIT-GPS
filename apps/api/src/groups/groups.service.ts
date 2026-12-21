@@ -39,6 +39,7 @@ export class VehicleGroupsService {
       scope,
       now,
       offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
+      presenceCutoff: new Date(now.getTime() - apiConfig.presenceSeconds * 1000),
       today: startOfDay(now),
     };
   }

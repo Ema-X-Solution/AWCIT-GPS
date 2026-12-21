@@ -5,6 +5,8 @@ import { MOVING_SPEED_KMH } from '../common/vehicle-status';
 export interface StatusContext {
   /** A position older than this counts as no contact. */
   offlineCutoff: Date;
+  /** A device last heard before this counts as disconnected. */
+  presenceCutoff: Date;
   /** Midnight today: a SIM that runs out today or earlier counts as expired. */
   today: Date;
 }
@@ -36,7 +38,21 @@ export interface StateOption {
 const hasDevice = (): Prisma.VehicleWhereInput => ({ devices: { some: {} } });
 const noEnabledDevice = (): Prisma.VehicleWhereInput => ({ devices: { none: { enabled: true } } });
 const fresh = (ctx: StatusContext): Prisma.VehicleWhereInput => ({ lastPositionAt: { gte: ctx.offlineCutoff } });
-const stale = (ctx: StatusContext): Prisma.VehicleWhereInput => ({ OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: ctx.offlineCutoff } }] });
+// Connection is the device's own last packet, the same fact the table's "online" column reads.
+// A vehicle whose devices have never reported has no presence to read, so its last position is
+// the only evidence there is: those rows keep the old rule instead of reading offline by omission.
+const neverHeard = (): Prisma.VehicleWhereInput => ({ devices: { none: { lastSeenAt: { not: null } } } });
+const connected = (ctx: StatusContext): Prisma.VehicleWhereInput => ({ OR: [
+  { devices: { some: { lastSeenAt: { gte: ctx.presenceCutoff } } } },
+  { AND: [neverHeard(), { lastPositionAt: { gte: ctx.offlineCutoff } }] },
+] });
+const disconnected = (ctx: StatusContext): Prisma.VehicleWhereInput => ({ AND: [
+  { devices: { none: { lastSeenAt: { gte: ctx.presenceCutoff } } } },
+  { OR: [
+    { devices: { some: { lastSeenAt: { not: null } } } },
+    { OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: ctx.offlineCutoff } }] },
+  ] },
+] });
 const slow = (): Prisma.VehicleWhereInput => ({ OR: [{ lastSpeedKmh: { lte: MOVING_SPEED_KMH } }, { lastSpeedKmh: null }] });
 const engineOn = (): Prisma.VehicleWhereInput => ({ ignition: true });
 const engineOff = (): Prisma.VehicleWhereInput => ({ OR: [{ ignition: false }, { ignition: null }] });
@@ -69,7 +85,7 @@ export const STATE_OPTIONS: StateOption[] = [
   },
   {
     key: 'online', labelAr: 'متصل', labelEn: 'online', supported: true,
-    prisma: (ctx) => fresh(ctx),
+    prisma: (ctx) => connected(ctx),
     sql: () => ONLINE_SQL,
   },
   {
@@ -94,7 +110,7 @@ export const STATE_OPTIONS: StateOption[] = [
   },
   {
     key: 'offline', labelAr: 'غير متصل', labelEn: 'offline', supported: true,
-    prisma: (ctx) => stale(ctx),
+    prisma: (ctx) => disconnected(ctx),
     sql: () => Prisma.sql`NOT ${ONLINE_SQL}`,
   },
   {

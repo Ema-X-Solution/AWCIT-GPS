@@ -48,7 +48,9 @@ rows AS (
          s.has_device     AS "hasDevice",
          s.device_enabled AS "deviceEnabled",
          coalesce(v.last_speed_kmh, 0) AS speed,
-         (v.last_position_at IS NOT NULL AND v.last_position_at >= ${ctx.offlineCutoff}) AS online,
+         (EXISTS (SELECT 1 FROM devices dd WHERE dd.vehicle_id = v.id AND dd.last_seen_at >= ${ctx.presenceCutoff})
+          OR (NOT EXISTS (SELECT 1 FROM devices dh WHERE dh.vehicle_id = v.id AND dh.last_seen_at IS NOT NULL)
+              AND v.last_position_at IS NOT NULL AND v.last_position_at >= ${ctx.offlineCutoff})) AS online,
          (v.sim_expires_at IS NOT NULL AND v.sim_expires_at <= ${ctx.today}) AS "isExpired",
          (NOT s.has_device OR s.device_enabled) AS active,
          (v.last_attributes ->> 'movement') = 'true' AS movement,

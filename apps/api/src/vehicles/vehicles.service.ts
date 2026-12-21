@@ -62,6 +62,7 @@ export class VehiclesService {
       scope,
       now,
       offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
+      presenceCutoff: new Date(now.getTime() - apiConfig.presenceSeconds * 1000),
       today: startOfDay(now),
     };
   }
@@ -116,7 +117,12 @@ export class VehiclesService {
       io: pickIo(attrs),
       address: v.lastAddress,
       // The three facts the platform sends as their own columns beside the badge.
-      online: !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
+      // Connected is the device's own last packet, not the age of its last position: a tracker that
+      // went quiet is offline even while its last position is still inside the offline window. A
+      // vehicle whose devices never reported has no presence to read, so its last position decides.
+      online: devices.some((d) => d.lastSeenAt)
+        ? !!lastSeenAt && lastSeenAt.getTime() >= ctx.presenceCutoff.getTime()
+        : !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
       engineStatus: v.ignition === true ? 'on' : v.ignition === false ? 'off' : null,
       isExpired: simExpired(v.simExpiresAt, ctx.now),
       active: deviceEnabled !== false,

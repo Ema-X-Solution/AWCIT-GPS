@@ -3,7 +3,8 @@ import { buildVehicleOrder, buildVehicleWhere } from '../src/vehicles/vehicles.f
 const now = new Date('2026-12-08T12:00:00Z');
 const cutoff = new Date(now.getTime() - 600_000);
 const today = new Date('2026-12-08T00:00:00Z');
-const ctx = { now, offlineCutoff: cutoff, today };
+const presenceCutoff = new Date(now.getTime() - 900_000);
+const ctx = { now, offlineCutoff: cutoff, presenceCutoff, today };
 const groupId = '3f1a6f0e-0d3d-4f4f-9f0e-111111111111';
 
 describe('buildVehicleWhere: the ten filter conditions', () => {
@@ -34,10 +35,24 @@ describe('buildVehicleWhere: the ten filter conditions', () => {
     });
   });
 
-  test('online and offline split on the last position', () => {
-    expect(buildVehicleWhere({ state: ['online'] }, ctx)).toEqual({ AND: [{ lastPositionAt: { gte: cutoff } }] });
+  test('online and offline split on the device connection, with the last position as the fallback', () => {
+    expect(buildVehicleWhere({ state: ['online'] }, ctx)).toEqual({
+      AND: [{ OR: [
+        { devices: { some: { lastSeenAt: { gte: presenceCutoff } } } },
+        { AND: [
+          { devices: { none: { lastSeenAt: { not: null } } } },
+          { lastPositionAt: { gte: cutoff } },
+        ] },
+      ] }],
+    });
     expect(buildVehicleWhere({ state: ['offline'] }, ctx)).toEqual({
-      AND: [{ OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: cutoff } }] }],
+      AND: [{ AND: [
+        { devices: { none: { lastSeenAt: { gte: presenceCutoff } } } },
+        { OR: [
+          { devices: { some: { lastSeenAt: { not: null } } } },
+          { OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: cutoff } }] },
+        ] },
+      ] }],
     });
   });
 
