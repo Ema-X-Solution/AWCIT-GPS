@@ -11,6 +11,9 @@ export interface SavedReport {
   toAt: string | null;
   vehicleIds: string[];
   speedLimit: number | null;
+  geofenceIds: string[];
+  minStopMinutes: number | null;
+  metaColumns: string[];
   skipEmpty: boolean;
   addresses: boolean;
   zonesInstead: boolean;
@@ -41,6 +44,9 @@ export interface GenerateInput {
   to?: string;
   vehicleIds: string[];
   speedLimit?: number;
+  geofenceIds?: string[];
+  minStopMinutes?: number;
+  metaColumns?: string[];
   skipEmpty?: boolean;
   addresses?: boolean;
   zonesInstead?: boolean;

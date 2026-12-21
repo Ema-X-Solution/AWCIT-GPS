@@ -250,7 +250,7 @@ export const ar = {
     defaultSort: 'عمود الفرز الافتراضي', asc: 'تصاعدي', desc: 'تنازلي', columnsTitle: 'الأعمدة', selectAll: 'اختر الكل',
     yes: 'نعم', no: 'لا',
     form: {
-      title: 'تقرير', name: 'العنوان', namePlaceholder: 'إدراج العنوان...', type: 'النوع', format: 'شكل',
+      title: 'تقرير', name: 'العنوان', namePlaceholder: 'إدراج العنوان...', type: 'النوع', format: 'شكل', period: 'فترة', devicesPlaceholder: 'يختار الاجهزة...',
       from: 'من', to: 'إلى', clearPeriod: 'تفريغ الفترة',
       weekdays: 'التحكم في الأيام والوقت', weekdaysHint: 'إن اخترت أيامًا تُولَّد صفوف تلك الأيام فقط.',
       devices: 'الأجهزة', selectAll: 'اختر الكل', clearAll: 'الغاء تحديد الكل', noVehicles: 'لا توجد سيارات',

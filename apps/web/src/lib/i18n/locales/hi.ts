@@ -246,7 +246,7 @@ export const hi: Strings = {
     defaultSort: 'Default sort column', asc: 'Ascending', desc: 'Descending', columnsTitle: 'Columns', selectAll: 'Select all',
     yes: 'Yes', no: 'No',
     form: {
-      title: 'Report', name: 'Title', namePlaceholder: 'Insert the title...', type: 'Type', format: 'Format',
+      title: 'Report', name: 'Title', namePlaceholder: 'Insert the title...', type: 'Type', format: 'Format', period: 'Period', devicesPlaceholder: 'Choose the devices...',
       from: 'From', to: 'To', clearPeriod: 'Clear the period',
       weekdays: 'Days and time', weekdaysHint: 'Choosing days keeps only those days in the report.',
       devices: 'Devices', selectAll: 'Select all', clearAll: 'Clear all', noVehicles: 'No vehicles',

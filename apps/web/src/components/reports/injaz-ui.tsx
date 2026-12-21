@@ -1,0 +1,203 @@
+'use client';
+/**
+ * The building blocks the reports screen is drawn from, measured off the reference platform's own
+ * markup on 2026-12-21: the same field heights, the same borders, the same dropdown shapes.
+ *
+ * Kept in one file so the page and the form cannot drift apart: both ask for the same select, the
+ * same field label, the same modal frame, and get the reference's look.
+ */
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckIcon, ChevronIcon, CloseIcon, SearchIcon } from '@/components/ui/icons';
+
+/** The reference's own palette, read from its computed styles. */
+export const T = {
+  accent: '#0AA5CA',
+  accentText: '#1CB4D9',
+  ink: '#30313D',
+  dim: '#6B7485',
+  placeholder: '#C5CAD3',
+  line: '#DDE3E8',
+  soft: '#EFF2F7',
+  field: '#F3F5F7',
+  white: '#FFFFFF',
+  font: '"SF Pro Text", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
+} as const;
+
+export const labelStyle = { fontSize: 12, fontWeight: 500, color: T.ink, marginBottom: 2 } as const;
+
+/** A field: the reference's label over its control, nothing else. */
+export function Field({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={className} style={{ display: 'flex', flexDirection: 'column' }}>
+      <span style={labelStyle}>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+export interface Option { key: string; label: string }
+
+/** The reference's select: a bordered box with a chevron, opening a searchable panel. */
+export function Select({ value, options, onChange, placeholder, searchable = false, disabled = false, width }: {
+  value: string;
+  options: Option[];
+  onChange: (key: string) => void;
+  placeholder: string;
+  searchable?: boolean;
+  disabled?: boolean;
+  width?: number | string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.key === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const shown = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  }, [options, query]);
+
+  return (
+    <div ref={box} style={{ position: 'relative', width }}>
+      <div
+        role="combobox" aria-expanded={open} tabIndex={disabled ? -1 : 0}
+        onClick={() => { if (!disabled) { setOpen((o) => !o); setQuery(''); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!disabled) setOpen((o) => !o); } }}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 6, height: 34, borderRadius: 10,
+          border: `1px solid ${open ? T.accent : T.line}`, background: disabled ? T.field : T.white,
+          paddingInline: 12, cursor: disabled ? 'not-allowed' : 'pointer',
+        }}
+      >
+        <span style={{
+          flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          fontSize: 12, fontWeight: current ? 500 : 400, color: current ? T.ink : T.placeholder,
+        }}>{current?.label ?? placeholder}</span>
+        <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
+      </div>
+
+      {open && (
+        <div style={{
+          position: 'absolute', insetInlineStart: 0, top: 36, zIndex: 60, width: '100%', minWidth: 220,
+          background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 10,
+        }}>
+          {searchable && (
+            <div style={{ display: 'flex', alignItems: 'center', height: 32, borderRadius: 10, border: `1px solid ${T.accent}`, paddingInline: 10, gap: 6 }}>
+              <input
+                autoFocus value={query} onChange={(e) => setQuery(e.target.value)}
+                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent' }}
+              />
+              <span style={{ display: 'inline-flex', color: T.dim }}><SearchIcon className="size-3" /></span>
+            </div>
+          )}
+          <div style={{ maxHeight: 260, overflowY: 'auto', marginTop: searchable ? 8 : 0 }}>
+            {shown.length === 0 && <p style={{ fontSize: 12, color: T.dim, padding: '8px 6px' }}>—</p>}
+            {shown.map((option) => {
+              const active = option.key === value;
+              return (
+                <button key={option.key} type="button" onClick={() => { onChange(option.key); setOpen(false); }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'start',
+                    padding: '8px 10px', borderRadius: 10, fontSize: 12, fontWeight: 500, color: T.ink,
+                    border: `1px solid ${active ? T.accent : 'transparent'}`, background: T.white,
+                  }}>
+                  <span style={{ flex: 1, minWidth: 0 }}>{option.label}</span>
+                  {active && <span style={{ display: 'inline-flex', color: T.accent }}><CheckIcon className="size-3" /></span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A check box as the reference draws it: 16px, 1px border, 3.5px radius. */
+export function Check({ checked, onChange, label, disabled }: {
+  checked: boolean; onChange: (next: boolean) => void; label?: ReactNode; disabled?: boolean;
+}) {
+  return (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: disabled ? 'default' : 'pointer', fontSize: 12, color: T.ink }}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 16, height: 16, borderRadius: 3.5, accentColor: T.accent, margin: 0 }} />
+      {label}
+    </label>
+  );
+}
+
+/** The modal frame: 56px header with the icon on the far side, the title, the × on the other. */
+export function ModalShell({ open, title, width, children, footer, onClose, icon }: {
+  open: boolean;
+  title: string;
+  width: number;
+  children: ReactNode;
+  footer: ReactNode;
+  onClose: () => void;
+  icon?: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 2100, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.35)' }}
+      onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          display: 'flex', flexDirection: 'column', width, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+          background: T.white, borderRadius: 16, boxShadow: '0 5px 12px rgba(0,0,0,0.3)', overflow: 'hidden', fontFamily: T.font,
+        }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: 16, borderBottom: `1px solid ${T.line}` }}>
+          {icon}
+          <span style={{ flex: 1, fontSize: 16, fontWeight: 600, color: T.ink, paddingInlineStart: 8 }}>{title}</span>
+          <button type="button" onClick={onClose} aria-label="إغلاق"
+            style={{ display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: 8, border: `1px solid ${T.line}`, background: T.white, color: T.dim }}>
+            <CloseIcon className="size-3.5" />
+          </button>
+        </div>
+        <div style={{ minHeight: 0, flex: 1, overflowY: 'auto' }}>{children}</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 8, height: 70, padding: '12px 16px 16px 12px' }}>
+          {footer}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The three footer buttons, in the reference's order: create, cancel, save. */
+export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelLabel, saveLabel, busy }: {
+  onCreate?: () => void; onCancel: () => void; onSave: () => void;
+  createLabel: string; cancelLabel: string; saveLabel: string; busy?: 'create' | 'save' | null;
+}) {
+  const base = { height: 34, padding: '0 18px', borderRadius: 8, fontSize: 14, fontWeight: 500, fontFamily: T.font } as const;
+  return (
+    <>
+      {onCreate && (
+        <button type="button" onClick={onCreate} disabled={!!busy}
+          style={{ ...base, border: `1px solid ${T.line}`, background: T.white, color: T.dim, opacity: busy ? 0.6 : 1 }}>
+          {busy === 'create' ? 'توليد' : createLabel}
+        </button>
+      )}
+      <button type="button" onClick={onCancel} disabled={!!busy}
+        style={{ ...base, border: `1px solid ${T.accent}`, background: T.white, color: T.accent }}>
+        {cancelLabel}
+      </button>
+      <button type="button" onClick={onSave} disabled={!!busy}
+        style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : 1 }}>
+        {busy === 'save' ? '...' : saveLabel}
+      </button>
+    </>
+  );
+}

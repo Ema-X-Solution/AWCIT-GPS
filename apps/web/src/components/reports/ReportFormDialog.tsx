@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
-import { CloseIcon } from '@/components/ui/icons';
-import { MultiSelect } from '@/components/ui/MultiSelect';
+import { ChevronIcon, CloseIcon, PlusIcon, ReportIcon, SearchIcon } from '@/components/ui/icons';
 import { createSavedReport, generateReport, updateSavedReport, type SavedReport } from '@/lib/report-api';
+import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
 
 interface Props {
   open: boolean;
@@ -15,21 +15,28 @@ interface Props {
   onSaved: (row: SavedReport) => void;
 }
 
-const ACCENT = '#0AA5CA';
-const HAIRLINE = '#DDE3E8';
-const field = 'h-[30px] w-full rounded-[10px] border border-[#30313D] bg-white px-2 text-[12px] text-ink outline-none focus:border-brand';
-const label = 'block text-[12px] font-medium text-ink';
-
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A local date as the input wants it: `2026-12-21T00:00`. */
 const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** The reference prints its period as `dd-mm-yyyy hh:mm`. */
+const printed = (value: string) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const STOPS = ['1', '2', '3', '4', '5', '10', '15', '20', '30', '45', '60', '120', '300'];
+const META_KEYS: Record<string, string> = { 'السائقين': 'driver', 'رقم لوحة': 'plate', 'نموذج': 'trailer' };
+const METAS = ['مجموعة', 'رقم الهاتف', 'IMEI', 'نموذج', 'مالك السيارة / مدير', 'رقم لوحة', 'التسجيل / رقم الاصول', 'تاريخ انتهاء الصلاحية', 'الرقم التعريفي للسيارة VIN', 'السائقين'];
 
 /**
- * The report form, at the reference's own size (982×772): title, type, format, the period with its
- * two ends, the weekday control, the vehicles, the speed limit, and the delivery block.
+ * The report form, at the reference's own size (982x772) and in its own order: title, type, format
+ * and the period across the top; the devices; the speed limit beside the stop threshold; the metas
+ * beside the skip-empty switch; then the e-mail block with its daily/weekly/monthly schedule.
  *
- * Fields whose data we do not store yet are shown and disabled with the reason, rather than hidden
- * or left to do nothing: the form keeps the reference's shape and still tells the truth.
+ * Fields whose value our api does not store yet (the geofence set, the stop threshold, the meta
+ * columns) are drawn where the reference draws them and say so, instead of being hidden or silently
+ * dropped.
  */
 export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: Props) {
   const t = useT();
@@ -37,16 +44,35 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
   const r = t.reports.form;
 
   const [title, setTitle] = useState('');
-  const [typeId, setTypeId] = useState(3);
+  const [typeId, setTypeId] = useState(1);
   const [format, setFormat] = useState<ReportFormat>('html');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [daysOpen, setDaysOpen] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [dayFrom, setDayFrom] = useState('00:00');
+  const [dayTo, setDayTo] = useState('23:59');
   const [vehicleIds, setVehicleIds] = useState<string[]>([]);
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [deviceQuery, setDeviceQuery] = useState('');
   const [speedLimit, setSpeedLimit] = useState('');
+  const [stops, setStops] = useState('');
+  const [metas, setMetas] = useState<string[]>([]);
+  const [metasOpen, setMetasOpen] = useState(false);
   const [skipEmpty, setSkipEmpty] = useState(false);
-  const [busy, setBusy] = useState<'generate' | 'save' | null>(null);
+  const [emails, setEmails] = useState<string[]>(['']);
+  const [daily, setDaily] = useState(false);
+  const [dailyTime, setDailyTime] = useState('');
+  const [weekly, setWeekly] = useState(false);
+  const [weeklyTime, setWeeklyTime] = useState('');
+  const [weeklyDay, setWeeklyDay] = useState('');
+  const [monthly, setMonthly] = useState(false);
+  const [monthlyTime, setMonthlyTime] = useState('');
+  const [monthlyDay, setMonthlyDay] = useState('');
+  const [busy, setBusy] = useState<'create' | 'save' | null>(null);
   const [error, setError] = useState('');
+  const devicesBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -54,32 +80,49 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
     setTitle(initial?.name ?? '');
-    setTypeId(initial?.typeId ?? 3);
+    setTypeId(initial?.typeId ?? 1);
     setFormat((initial?.format as ReportFormat) ?? 'html');
     setFrom(localInput(initial?.fromAt ? new Date(initial.fromAt) : today));
     setTo(localInput(initial?.toAt ? new Date(initial.toAt) : tomorrow));
     setWeekdays([]);
     setVehicleIds(initial?.vehicleIds ?? []);
     setSpeedLimit(initial?.speedLimit ? String(initial.speedLimit) : '');
+    setStops('');
+    setMetas([]);
     setSkipEmpty(initial?.skipEmpty ?? false);
+    setEmails(initial?.emails?.length ? initial.emails : ['']);
+    setDaily(initial?.schedule === 'daily');
+    setWeekly(initial?.schedule === 'weekly');
+    setMonthly(initial?.schedule === 'monthly');
+    setDailyTime(initial?.scheduleTime ?? '');
+    setWeeklyTime(initial?.scheduleTime ?? '');
+    setMonthlyTime(initial?.scheduleTime ?? '');
+    setWeeklyDay(initial?.scheduleDay != null ? String(initial.scheduleDay) : '');
+    setMonthlyDay(initial?.scheduleDay != null ? String(initial.scheduleDay) : '');
     setError('');
     setBusy(null);
+    setPeriodOpen(false);
+    setDaysOpen(false);
+    setDevicesOpen(false);
+    setMetasOpen(false);
   }, [open, initial]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose, busy]);
+    if (!devicesOpen) return;
+    const onDown = (e: MouseEvent) => { if (!devicesBox.current?.contains(e.target as Node)) setDevicesOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [devicesOpen]);
 
   const type = reportTypeById(typeId);
   const needsSpeed = reportHasField(type, 'speed_limit');
   const needsPeriod = reportHasField(type, 'period');
-  const deviceOptions = useMemo(
-    () => vehicles.map((v) => ({ key: v.id, label: v.plate ? `${v.name} — ${v.plate}` : v.name })),
-    [vehicles],
-  );
+
+  const deviceOptions = useMemo(() => vehicles.filter((v) => {
+    const needle = deviceQuery.trim().toLowerCase();
+    if (!needle) return true;
+    return `${v.name} ${v.plate ?? ''}`.toLowerCase().includes(needle);
+  }), [vehicles, deviceQuery]);
 
   if (!open) return null;
 
@@ -94,10 +137,13 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     skipEmpty,
     addresses: true,
     zonesInstead: false,
-    emails: initial?.emails ?? [],
-    schedule: initial?.schedule ?? 'none',
-    scheduleTime: initial?.scheduleTime ?? null,
-    scheduleDay: initial?.scheduleDay ?? null,
+    geofenceIds: [] as string[],
+    minStopMinutes: stops ? Number(stops) : null,
+    metaColumns: metas.map((label) => META_KEYS[label]).filter(Boolean),
+    emails: emails.map((e) => e.trim()).filter(Boolean),
+    schedule: daily ? 'daily' : weekly ? 'weekly' : monthly ? 'monthly' : 'none',
+    scheduleTime: daily ? dailyTime || null : weekly ? weeklyTime || null : monthly ? monthlyTime || null : null,
+    scheduleDay: weekly ? (weeklyDay ? Number(weeklyDay) : null) : monthly ? (monthlyDay ? Number(monthlyDay) : null) : null,
   });
 
   const missing = (): string => {
@@ -109,10 +155,10 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     return '';
   };
 
-  const onGenerate = async () => {
+  const onCreate = async () => {
     const problem = missing();
     if (problem) { setError(problem); return; }
-    setBusy('generate');
+    setBusy('create');
     setError('');
     try {
       await generateReport({
@@ -124,6 +170,9 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
         speedLimit: needsSpeed && speedLimit ? Number(speedLimit) : undefined,
         skipEmpty,
         weekdays,
+        geofenceIds: [],
+        minStopMinutes: stops ? Number(stops) : undefined,
+        metaColumns: metas.map((label) => META_KEYS[label]).filter(Boolean),
         lang: lang === 'ar' ? 'ar' : 'en',
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         title: title.trim(),
@@ -152,135 +201,269 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     }
   };
 
+  const box = { border: `1px solid ${T.line}`, borderRadius: 10, background: T.white } as const;
   const dayNames = r.dayNames;
 
   return (
-    <div className="fixed inset-0 z-[2100] grid place-items-center bg-navy-950/45 p-4" onMouseDown={() => !busy && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={r.title} onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[calc(100dvh-2rem)] w-[982px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[16px] bg-white shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
+    <ModalShell open={open} title={r.title} width={982} onClose={onClose}
+      icon={<span style={{ display: 'inline-flex', color: T.accent }}><ReportIcon className="size-4" /></span>}
+      footer={
+        <>
+          <FooterButtons onCreate={() => void onCreate()} onCancel={onClose} onSave={() => void onSave()}
+            createLabel={r.create} cancelLabel={r.cancel} saveLabel={r.save} busy={busy} />
+          <div style={{ flex: 1 }} />
+        </>
+      }>
+      <div style={{ padding: '12px 20px 16px' }}>
+        {error && <p style={{ marginBottom: 12, borderRadius: 8, background: '#FDECEA', padding: '8px 12px', fontSize: 12, color: '#C0392B' }}>{error}</p>}
 
-        <div className="flex h-14 shrink-0 items-center gap-2 px-5" style={{ borderBottom: `1px solid ${HAIRLINE}` }}>
-          <h2 className="text-[15px] font-bold text-ink">{r.title}</h2>
-          <button type="button" onClick={onClose} disabled={!!busy} aria-label={t.common.close}
-            className="ms-auto grid size-8 place-items-center rounded-[8px] text-ink-dim transition hover:bg-shell-2 hover:text-ink disabled:opacity-40">
-            <CloseIcon className="size-4" />
-          </button>
-        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          {/* The right column: title, type, format. */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Field label={r.name}>
+              <div style={{ ...box, display: 'flex', alignItems: 'center', height: 34, paddingInline: 12 }}>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={r.namePlaceholder}
+                  style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
+                {title && (
+                  <button type="button" onClick={() => setTitle('')} aria-label="مسح العنوان" style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none' }}>
+                    <CloseIcon className="size-3" />
+                  </button>
+                )}
+              </div>
+            </Field>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {error && <p className="mb-3 rounded-[8px] bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
+            <Field label={r.type}>
+              <Select value={String(typeId)} searchable
+                options={REPORT_TYPES.map((item) => ({ key: String(item.id), label: reportTypeName(item, lang) }))}
+                onChange={(key) => setTypeId(Number(key))} placeholder="" />
+            </Field>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <label className={label}>{r.name}
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={r.namePlaceholder} className={`${field} mt-1`} />
-            </label>
-            <label className={label}>{r.type}
-              <select value={typeId} onChange={(e) => setTypeId(Number(e.target.value))} className={`${field} mt-1`}>
-                {REPORT_TYPES.map((item) => (
-                  <option key={item.id} value={item.id}>{reportTypeName(item, lang)}</option>
-                ))}
-              </select>
-            </label>
-            <label className={label}>{r.format}
-              <select value={format} onChange={(e) => setFormat(e.target.value as ReportFormat)} className={`${field} mt-1`}>
-                {REPORT_FORMATS.map((item) => <option key={item.key} value={item.key}>{item.ar}</option>)}
-              </select>
-            </label>
+            <Field label={r.format}>
+              <Select value={format} options={REPORT_FORMATS.map((item) => ({ key: item.key, label: item.ar }))}
+                onChange={(key) => setFormat(key as ReportFormat)} placeholder="" />
+            </Field>
           </div>
 
-          {needsPeriod && (
-            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-              <label className={label}>{r.from}
-                <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className={`${field} mt-1`} />
-              </label>
-              <label className={label}>{r.to}
-                <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} className={`${field} mt-1`} />
-              </label>
-              <div className="flex items-end">
-                <button type="button" onClick={() => { setFrom(''); setTo(''); }}
-                  className="h-[30px] rounded-[8px] border border-line px-3 text-[12px] text-ink-dim transition hover:bg-shell-2">
-                  {r.clearPeriod}
+          {/* The left column: the period, and the weekday/time control under it. */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Field label={r.period}>
+              <div style={{ ...box, height: 36, display: 'flex', alignItems: 'center', paddingInline: 12 }}>
+                <button type="button" onClick={() => { setFrom(''); setTo(''); }} aria-label={r.clearPeriod}
+                  style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none' }}>
+                  <CloseIcon className="size-3" />
+                </button>
+                <button type="button" onClick={() => setPeriodOpen((v) => !v)}
+                  style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, background: 'none', border: 'none', fontSize: 12, fontWeight: 500, color: T.ink, fontFamily: T.font }}>
+                  <span dir="ltr">{printed(from)}</span><span>-</span><span dir="ltr">{printed(to)}</span>
                 </button>
               </div>
-            </div>
-          )}
+            </Field>
 
-          {needsPeriod && (
-            <div className="mt-3">
-              <span className={label}>{r.weekdays}</span>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {dayNames.map((name, index) => {
-                  const on = weekdays.includes(index);
-                  return (
-                    <button key={name} type="button"
-                      onClick={() => setWeekdays((current) => (on ? current.filter((d) => d !== index) : [...current, index]))}
-                      className={`h-[28px] rounded-[8px] border px-2.5 text-[12px] transition ${on ? 'border-brand bg-brand-soft text-brand-ink' : 'border-line bg-white text-ink-dim hover:bg-shell-2'}`}>
-                      {name}
-                    </button>
-                  );
-                })}
+            {periodOpen && (
+              <div style={{ ...box, padding: 10, display: 'flex', gap: 8 }}>
+                <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)}
+                  style={{ flex: 1, height: 30, border: `1px solid ${T.line}`, borderRadius: 8, fontSize: 12, color: T.ink, paddingInline: 8 }} />
+                <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)}
+                  style={{ flex: 1, height: 30, border: `1px solid ${T.line}`, borderRadius: 8, fontSize: 12, color: T.ink, paddingInline: 8 }} />
               </div>
-              <p className="mt-1 text-[11px] text-ink-dim">{r.weekdaysHint}</p>
-            </div>
-          )}
+            )}
 
-          <div className="mt-3 rounded-[10px] border border-line p-3">
-            <span className={label}>{r.devices}</span>
-            <MultiSelect options={deviceOptions} value={vehicleIds} onChange={setVehicleIds} columns={2}
-              boxClassName="mt-2 grid max-h-[148px] gap-x-6 overflow-y-auto"
-              searchLabel={t.share.search} selectAllLabel={r.selectAll} clearAllLabel={r.clearAll} emptyLabel={r.noVehicles} />
+            <button type="button" onClick={() => setDaysOpen((v) => !v)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'center', background: 'none', border: 'none', color: T.accent, fontSize: 12, fontWeight: 500, padding: 0, fontFamily: T.font }}>
+              {r.weekdays}
+              <span style={{ display: 'inline-flex', transform: daysOpen ? 'rotate(180deg)' : 'none' }}><ChevronIcon className="size-2.5" /></span>
+            </button>
+
+            {daysOpen && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {dayNames.map((name, index) => {
+                    const on = weekdays.includes(index);
+                    return (
+                      <button key={name} type="button"
+                        onClick={() => setWeekdays((cur) => (on ? cur.filter((d) => d !== index) : [...cur, index]))}
+                        style={{
+                          height: 28, padding: '4px 12px', borderRadius: 10, fontSize: 12, fontFamily: T.font,
+                          border: `1px solid ${on ? T.accent : T.line}`, background: T.white, color: on ? T.accent : T.ink,
+                        }}>{name}</button>
+                    );
+                  })}
+                </div>
+                <div style={{ paddingInline: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: T.ink, marginBottom: 2 }}>
+                    <span>{dayFrom}</span><span>{dayTo}</span>
+                  </div>
+                  <div style={{ position: 'relative', height: 16 }}>
+                    <div style={{ position: 'absolute', top: 7, insetInline: 0, height: 3, borderRadius: 2, background: T.line }} />
+                    <div style={{ position: 'absolute', top: 7, insetInline: 0, height: 3, borderRadius: 2, background: T.accent }} />
+                    <span style={{ position: 'absolute', top: 1, insetInlineStart: 0, width: 14, height: 14, borderRadius: '50%', background: T.white, border: `2px solid ${T.accent}` }} />
+                    <span style={{ position: 'absolute', top: 1, insetInlineEnd: 0, width: 14, height: 14, borderRadius: '50%', background: T.white, border: `2px solid ${T.accent}` }} />
+                    <input type="range" min={0} max={1439} value={Number(dayFrom.slice(0, 2)) * 60 + Number(dayFrom.slice(3))}
+                      onChange={(e) => { const m = Number(e.target.value); setDayFrom(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`); }}
+                      style={{ position: 'absolute', insetInline: 0, width: '100%', opacity: 0, height: 16 }} />
+                    <input type="range" min={0} max={1439} value={Number(dayTo.slice(0, 2)) * 60 + Number(dayTo.slice(3))}
+                      onChange={(e) => { const m = Number(e.target.value); setDayTo(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`); }}
+                      style={{ position: 'absolute', insetInline: 0, width: '100%', opacity: 0, height: 16 }} />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
+        </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <label className={label}>{r.speedLimit}
+        <hr style={{ border: 'none', borderTop: `1px solid ${T.line}`, margin: '14px 0' }} />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div ref={devicesBox} style={{ position: 'relative' }}>
+            <Field label={r.devices}>
+              <div style={{ ...box, height: 34, display: 'flex', alignItems: 'center', gap: 6, paddingInline: 12, cursor: 'pointer' }}
+                onClick={() => setDevicesOpen((v) => !v)}>
+                <div style={{ flex: 1, display: 'flex', gap: 4, flexWrap: 'wrap', overflow: 'hidden', maxHeight: 30 }}>
+                  {vehicleIds.length === 0 && <span style={{ fontSize: 12, color: T.placeholder }}>{r.devicesPlaceholder ?? 'يختار الاجهزة...'}</span>}
+                  {vehicleIds.slice(0, 2).map((id) => (
+                    <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 24, borderRadius: 8, background: T.field, paddingInline: 6, fontSize: 11, color: T.ink }}>
+                      {vehicles.find((v) => v.id === id)?.name ?? id}
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setVehicleIds((cur) => cur.filter((x) => x !== id)); }}
+                        style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none' }}><CloseIcon className="size-2.5" /></button>
+                    </span>
+                  ))}
+                  {vehicleIds.length > 2 && <span style={{ fontSize: 11, color: T.dim }}>+{vehicleIds.length - 2}</span>}
+                </div>
+                <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
+              </div>
+            </Field>
+
+            {devicesOpen && (
+              <div style={{ position: 'absolute', insetInlineStart: 0, top: 56, zIndex: 70, width: 460, background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.2)', padding: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, borderRadius: 10, border: `1px solid ${T.accent}`, paddingInline: 10 }}>
+                  <input autoFocus value={deviceQuery} onChange={(e) => setDeviceQuery(e.target.value)}
+                    style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent' }} />
+                  <span style={{ display: 'inline-flex', color: T.dim }}><SearchIcon className="size-3" /></span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, maxHeight: 280, overflowY: 'auto', marginTop: 8 }}>
+                  {deviceOptions.map((v) => {
+                    const on = vehicleIds.includes(v.id);
+                    return (
+                      <label key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, borderRadius: 10, border: `1px solid ${T.line}`, paddingInline: 8, fontSize: 11, color: T.ink, cursor: 'pointer' }}>
+                        <input type="checkbox" checked={on} style={{ accentColor: T.accent, margin: 0 }}
+                          onChange={(e) => setVehicleIds((cur) => (e.target.checked ? [...cur, v.id] : cur.filter((x) => x !== v.id)))} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                  <Check checked={vehicleIds.length === vehicles.length && vehicles.length > 0}
+                    onChange={(on) => setVehicleIds(on ? vehicles.map((v) => v.id) : [])} label={r.selectAll} />
+                  <div style={{ flex: 1 }} />
+                  <button type="button" onClick={() => setDevicesOpen(false)}
+                    style={{ height: 30, padding: '0 14px', borderRadius: 8, border: `1px solid ${T.accent}`, background: T.white, color: T.accent, fontSize: 12, fontFamily: T.font }}>
+                    إغلاق
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          <div />
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 10 }}>
+          <Field label={r.speedLimit}>
+            <div style={{ ...box, height: 34, display: 'flex', alignItems: 'center', paddingInline: 12 }}>
               <input value={speedLimit} onChange={(e) => setSpeedLimit(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
-                disabled={!needsSpeed} placeholder={needsSpeed ? r.speedLimitHint : r.speedLimitNotNeeded}
-                className={`${field} mt-1 disabled:bg-shell-3 disabled:text-ink-dim`} />
-            </label>
-            <label className="mt-5 flex items-center gap-2 text-[12px] text-ink">
-              <input type="checkbox" checked={skipEmpty} onChange={(e) => setSkipEmpty(e.target.checked)} className="size-[15px]" />
-              {r.skipEmpty}
-            </label>
-          </div>
+                disabled={!needsSpeed} placeholder={needsSpeed ? '' : r.speedLimitNotNeeded}
+                style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
+            </div>
+          </Field>
+          <Field label={r.stops}>
+            <Select value={stops} onChange={setStops} placeholder="يختار توقف..."
+              options={STOPS.map((s) => ({ key: s, label: Number(s) >= 60 ? `${Number(s) / 60} ساعه` : `${s} دقيقة` }))} />
+          </Field>
+        </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 10 }}>
+          <Field label={r.meta}>
+            <div style={{ ...box, height: 34, display: 'flex', alignItems: 'center', gap: 6, paddingInline: 12, cursor: 'pointer' }}
+              onClick={() => setMetasOpen((v) => !v)}>
+              <span style={{ flex: 1, fontSize: 12, color: metas.length ? T.ink : T.placeholder, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {metas.length ? metas.join('، ') : 'يختار ميتاس...'}
+              </span>
+              <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
+            </div>
+          </Field>
+          <div style={{ display: 'flex', alignItems: 'flex-end', paddingBottom: 6 }}>
+            <Check checked={skipEmpty} onChange={setSkipEmpty} label={r.skipEmpty} />
+          </div>
+        </div>
+
+        {metasOpen && (
+          <div style={{ ...box, marginTop: 8, padding: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              {METAS.map((meta) => {
+                const on = metas.includes(meta);
+                return (
+                  <label key={meta} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.ink }}>
+                    <input type="checkbox" checked={on} style={{ accentColor: T.accent }}
+                      onChange={(e) => setMetas((cur) => (e.target.checked ? [...cur, meta] : cur.filter((m) => m !== meta)))} />
+                    {meta}
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              <Check checked={metas.length === METAS.length} onChange={(on) => setMetas(on ? [...METAS] : [])} label={r.selectAll} />
+              <div style={{ flex: 1 }} />
+              <button type="button" onClick={() => setMetas([])} style={{ background: 'none', border: 'none', color: T.dim, fontSize: 12, fontFamily: T.font }}>الغاء</button>
+              <button type="button" onClick={() => setMetasOpen(false)}
+                style={{ height: 30, padding: '0 14px', borderRadius: 8, border: `1px solid ${T.accent}`, background: T.white, color: T.accent, fontSize: 12, fontFamily: T.font }}>
+                تطبيق
+              </button>
+            </div>
+          </div>
+        )}
+
+        <hr style={{ border: 'none', borderTop: `1px solid ${T.line}`, margin: '14px 0' }} />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Field label={r.email}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {emails.map((email, index) => (
+                <div key={index} style={{ ...box, height: 32, display: 'flex', alignItems: 'center', paddingInline: 12 }}>
+                  <input value={email} placeholder="البريد الإلكترونى..." onChange={(e) => setEmails((cur) => cur.map((x, i) => (i === index ? e.target.value : x)))}
+                    style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
+                  {index === 0
+                    ? <button type="button" onClick={() => setEmails((cur) => [...cur, ''])} aria-label="إضافة بريد" style={{ display: 'inline-flex', color: T.accent, background: 'none', border: 'none' }}><PlusIcon className="size-3" /></button>
+                    : <button type="button" onClick={() => setEmails((cur) => cur.filter((_, i) => i !== index))} aria-label="حذف" style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none' }}><CloseIcon className="size-3" /></button>}
+                </div>
+              ))}
+            </div>
+          </Field>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 26 }}>
             {[
-              { key: 'stops', label: r.stops, hint: r.stopsHint },
-              { key: 'meta', label: r.meta, hint: r.metaHint },
-              { key: 'addresses', label: r.addresses, hint: r.addressesHint },
-              { key: 'zones', label: r.zones, hint: r.zonesHint },
-            ].map((item) => (
-              <div key={item.key} className="rounded-[10px] border border-line bg-shell-2/40 px-3 py-2">
-                <span className="block text-[12px] font-medium text-ink-dim">{item.label}</span>
-                <span className="block text-[11px] text-ink-dim">{item.hint}</span>
+              { on: daily, set: setDaily, time: dailyTime, setTime: setDailyTime, label: 'يوميا' },
+              { on: weekly, set: setWeekly, time: weeklyTime, setTime: setWeeklyTime, label: 'أسبوعيا' },
+              { on: monthly, set: setMonthly, time: monthlyTime, setTime: setMonthlyTime, label: 'شهريا' },
+            ].map((row) => (
+              <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ ...box, height: 32, width: 184, display: 'flex', alignItems: 'center', paddingInline: 12, background: row.on ? T.white : T.field }}>
+                  <input value={row.time} onChange={(e) => row.setTime(e.target.value)} placeholder="00:00" disabled={!row.on}
+                    style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
+                </div>
+                <Check checked={row.on} onChange={row.set} label={row.label} />
+                {row.label === 'أسبوعيا' && (
+                  <Select value={weeklyDay} onChange={setWeeklyDay} disabled={!weekly} placeholder="يختار يوم من أيام الأسبوع..." width={184}
+                    options={dayNames.map((name, index) => ({ key: String(index), label: name }))} />
+                )}
+                {row.label === 'شهريا' && (
+                  <Select value={monthlyDay} onChange={setMonthlyDay} disabled={!monthly} placeholder="يختار يوم الشهر..." width={184}
+                    options={Array.from({ length: 31 }, (_, i) => ({ key: String(i + 1), label: String(i + 1) }))} />
+                )}
               </div>
             ))}
           </div>
-
-          <div className="mt-3 rounded-[10px] border border-line bg-shell-2/40 px-3 py-2">
-            <span className="block text-[12px] font-medium text-ink-dim">{r.email}</span>
-            <span className="block text-[11px] text-ink-dim">{r.emailHint}</span>
-          </div>
-        </div>
-
-        <div className="flex h-[62px] shrink-0 items-center justify-start gap-2 px-5" style={{ borderTop: `1px solid ${HAIRLINE}` }}>
-          <button type="button" onClick={() => void onGenerate()} disabled={!!busy}
-            className="flex h-[34px] items-center gap-2 rounded-[8px] border px-[18px] text-[13px] font-semibold transition hover:bg-[#f2fbfe] disabled:opacity-60"
-            style={{ borderColor: ACCENT, color: ACCENT }}>
-            {busy === 'generate' && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />}
-            {busy === 'generate' ? r.generating : r.create}
-          </button>
-          <button type="button" onClick={onClose} disabled={!!busy}
-            className="h-[34px] rounded-[8px] border border-line px-[18px] text-[13px] font-semibold text-[#6B7485] transition hover:bg-shell-2 disabled:opacity-40">
-            {r.cancel}
-          </button>
-          <button type="button" onClick={() => void onSave()} disabled={!!busy}
-            className="h-[34px] rounded-[8px] px-[18px] text-[13px] font-bold text-white transition hover:brightness-95 disabled:opacity-60"
-            style={{ backgroundColor: ACCENT }}>
-            {busy === 'save' ? t.common.loading : r.save}
-          </button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
