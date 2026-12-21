@@ -35,12 +35,14 @@ interface Props {
   onAddGroup?: () => void;
   onFollow?: (id: string) => void;
   onEdit?: (id: string) => void;
+  /** Opens the vehicle's own window; the panel passes it so the row menu can carry «تفاصيل». */
+  onDetails?: (id: string) => void;
   loading: boolean;
 }
 
 /** The floating panel: the tools, the applied conditions, the counter and the list grouped by group. */
 export function VehicleListPanel({
-  vehicles, total, groups, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, loading,
+  vehicles, total, groups, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, onDetails, loading,
   onToggleGroupMap, hiddenVehicles, onToggleVehicle, onAddGroup,
 }: Props) {
   const t = useT();
@@ -53,7 +55,7 @@ export function VehicleListPanel({
     // for the rows until the search box narrows the list further.
     useServerCounts: query.trim() === '' && (filter.states.length > 0 || filter.online !== null || filter.offline !== null),
   }), [vehicles, groups, filter, query]);
-  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow });
+  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow, onDetails });
   const clear = () => {
     onFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' });
     onQuery('');

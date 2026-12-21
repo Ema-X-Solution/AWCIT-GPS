@@ -2,11 +2,19 @@
  *  wherever it appears. Outlined and solid shapes are mixed the way the platform's own menu is. */
 import type { ComponentType } from 'react';
 
-export type MenuIconKey = 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share' | 'sharings' | 'activate' | 'alerts';
+export type MenuIconKey = 'details' | 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share' | 'sharings' | 'activate' | 'alerts';
 
 type P = { className?: string };
 const line = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 const solid = { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true } as const;
+
+/** Details: the eye that opens the object's own window. */
+const Details = ({ className }: P) => (
+  <svg {...line} className={className}>
+    <path d="M2.6 12s3.5-6.3 9.4-6.3S21.4 12 21.4 12s-3.5 6.3-9.4 6.3S2.6 12 2.6 12Z" />
+    <circle cx="12" cy="12" r="2.6" />
+  </svg>
+);
 
 /** The last hour: a clock with a broken ring. */
 const HistoryHour = ({ className }: P) => (
@@ -92,6 +100,7 @@ const Alerts = ({ className }: P) => (
 );
 
 export const MENU_ICONS: Record<MenuIconKey, ComponentType<P>> = {
+  details: Details,
   historyHour: HistoryHour,
   historyToday: HistoryToday,
   historyYesterday: HistoryYesterday,

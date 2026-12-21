@@ -83,12 +83,14 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
       <form onSubmit={submit} className="flex flex-col">
-        {/* Seven equal tabs: a single row on a wide screen, a packed grid of four per row on a phone. */}
-        <div className="grid grid-cols-4 border-b border-line bg-shell-2 sm:flex sm:flex-nowrap" role="tablist">
+        {/* The tabs on one row at every width. They share the width equally instead of a fixed 115px
+            each, which added up to more than the modal and pushed the last one past its edge, and the
+            row never scrolls sideways: no tab is ever outside the strip. */}
+        <div className="flex flex-nowrap border-b border-line bg-shell-2" role="tablist">
           {tabs.map((x) => (
             <button key={x.key} type="button" role="tab" disabled={x.disabled}
               aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
-              className={`relative h-12 px-2 pb-0.5 text-[13px] transition sm:w-[115px] sm:shrink-0 sm:px-4 sm:text-[14px] ${
+              className={`relative h-12 min-w-0 flex-1 basis-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
                 tab === x.key
                   ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
                   : x.disabled
@@ -97,6 +99,19 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               {x.label}
             </button>
           ))}
+        </div>
+        {/* «كاميرات» takes a row of its own inside the same strip, under «رئيسي», as the platform's
+            form has it: a seventh tab in the one row would either squeeze every tab or scroll. */}
+        <div className="flex border-b border-line bg-shell-2" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'cameras'} onClick={() => setTab('cameras')}
+            className={`relative h-11 min-w-0 flex-1 basis-0 truncate px-1 pb-0.5 text-[11px] transition sm:px-2 sm:text-[13px] ${
+              tab === 'cameras'
+                ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
+                : 'text-ink hover:bg-shell/70'}`}>
+            {t.dialog.tabs.cameras}
+          </button>
+          {/* The five empty slots keep the tab exactly one tab wide, so it lines up under «رئيسي». */}
+          {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden className="min-w-0 flex-1 basis-0" />)}
         </div>
 
         <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
@@ -153,6 +168,14 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                 </div>
               )}
             </>
+          )}
+
+          {tab === 'cameras' && (
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-ink">{t.dialog.cameraModel}</span>
+              <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
+              <span className={hint}>{t.dialog.camerasHint}</span>
+            </label>
           )}
 
           {tab === 'icons' && (
@@ -235,14 +258,6 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               </label>
               {text('trailDistanceKm', t.dialog.trailDistance, { type: 'number' })}
             </>
-          )}
-
-          {tab === 'cameras' && (
-            <label className="block space-y-1">
-              <span className="text-[12px] font-medium text-ink">{t.dialog.cameraModel}</span>
-              <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
-              <span className={hint}>{t.dialog.camerasHint}</span>
-            </label>
           )}
 
           {error && <p className="text-[12px] font-semibold text-danger">{error}</p>}

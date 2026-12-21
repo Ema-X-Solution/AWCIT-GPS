@@ -124,6 +124,8 @@ export function VehiclesTablePage() {
               triggerClassName="grid h-3 w-3 place-items-center text-[#30313d] hover:text-[#0aa5ca]"
               iconClassName="size-3"
               items={[
+                // «تفاصيل» first: the window had no visible way in from this screen.
+                { key: 'details', label: t.menu.details, icon: 'details', onSelect: () => setWindowId(vehicle.id) },
                 { key: 'edit', label: t.menu.edit, icon: 'edit', onSelect: () => setEditId(vehicle.id) },
                 { key: 'follow', label: t.menu.followShort, icon: 'follow', onSelect: () => setFollowId(vehicle.id) },
               ]} />
@@ -140,7 +142,7 @@ export function VehiclesTablePage() {
         onSaved={() => { setAddOpen(false); setEditId(null); void refresh(); }} />
 
       {windowVehicle && (
-        <VehicleWindow vehicle={windowVehicle} initialTab="advanced" onClose={() => setWindowId(null)}
+        <VehicleWindow vehicle={windowVehicle} initialTab="main" onClose={() => setWindowId(null)}
           onLocate={() => router.push(`/?follow=${windowVehicle.id}`)} />
       )}
 
