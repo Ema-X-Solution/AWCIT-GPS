@@ -1,0 +1,97 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength,
+} from 'class-validator';
+
+/** The six export shapes the form offers, by the reference's own names. */
+export const FORMAT_KEYS = ['html', 'json', 'xls', 'xlsx', 'pdf', 'pdf-landscape'] as const;
+
+export class GenerateReportDto {
+  @IsInt() @Min(1) @Max(1000)
+  typeId!: number;
+
+  @IsOptional() @IsISO8601()
+  from?: string;
+
+  @IsOptional() @IsISO8601()
+  to?: string;
+
+  @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })
+  vehicleIds!: string[];
+
+  @IsOptional() @IsInt() @Min(1) @Max(400)
+  speedLimit?: number;
+
+  @IsOptional() @IsBoolean()
+  skipEmpty?: boolean;
+
+  @IsOptional() @IsBoolean()
+  addresses?: boolean;
+
+  @IsOptional() @IsBoolean()
+  zonesInstead?: boolean;
+
+  /** Weekday numbers as JS counts them (0 = Sunday); empty means every day. */
+  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
+  weekdays?: number[];
+
+  @IsOptional() @IsIn(['ar', 'en'])
+  lang?: 'ar' | 'en';
+
+  @IsOptional() @IsString() @MaxLength(64)
+  tz?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  title?: string;
+
+  @IsIn(FORMAT_KEYS as unknown as string[])
+  format!: string;
+
+  /** Set when the file came from a saved row, so the log can point at it. */
+  @IsOptional() @IsUUID()
+  savedReportId?: string;
+}
+
+export class SavedReportDto {
+  @IsString() @MinLength(1) @MaxLength(120)
+  name!: string;
+
+  @IsInt() @Min(1) @Max(1000)
+  typeId!: number;
+
+  @IsIn(FORMAT_KEYS as unknown as string[])
+  format!: string;
+
+  @IsOptional() @IsISO8601()
+  fromAt?: string | null;
+
+  @IsOptional() @IsISO8601()
+  toAt?: string | null;
+
+  @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })
+  vehicleIds!: string[];
+
+  @IsOptional() @IsInt() @Min(1) @Max(400)
+  speedLimit?: number | null;
+
+  @IsOptional() @IsBoolean()
+  skipEmpty?: boolean;
+
+  @IsOptional() @IsBoolean()
+  addresses?: boolean;
+
+  @IsOptional() @IsBoolean()
+  zonesInstead?: boolean;
+
+  @IsOptional() @IsArray() @IsString({ each: true })
+  emails?: string[];
+
+  @IsOptional() @IsIn(['none', 'daily', 'weekly', 'monthly'])
+  schedule?: string;
+
+  @IsOptional() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  scheduleTime?: string | null;
+
+  @IsOptional() @IsInt() @Min(0) @Max(31) @Type(() => Number)
+  scheduleDay?: number | null;
+}

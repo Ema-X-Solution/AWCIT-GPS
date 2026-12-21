@@ -1,0 +1,134 @@
+/**
+ * Right-to-left text for the PDF renderer.
+ *
+ * A PDF has no bidi: every string is drawn left to right, glyph by glyph. The report's HTML is laid
+ * out by the browser and needs none of this, but the PDF is built by hand, so an Arabic cell has to
+ * reach the page already in the order the eye reads it: rightmost first.
+ *
+ * Two steps, in this order:
+ *  1. `shapeArabic` replaces each letter with its contextual form (initial, medial, final, isolated)
+ *     so the letters join, because the PDF engine draws glyphs, not scripts.
+ *  2. `visualOrder` flips the string so it reads correctly from the right, while leaving numbers,
+ *     dates and Latin words in their own order: reversing "103" would print "301".
+ *
+ * Pure functions, no dependencies on the platform's own code, so both are unit tested.
+ */
+
+/** Any letter in the Arabic blocks the reports print in. */
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+/** A number, a date or a Latin word: everything that must keep its own left-to-right order. */
+const LTR_RUN = /[A-Za-z0-9\u0660-\u0669\u06F0-\u06F9][A-Za-z0-9\u0660-\u0669\u06F0-\u06F9.,:/_%+\-]*/g;
+
+export const hasArabic = (text: string): boolean => ARABIC.test(text);
+
+/**
+ * The string in reading order for a page drawn left to right: runs of Arabic reversed letter by
+ * letter, numbers and Latin words kept whole, and the runs themselves laid out right to left.
+ */
+export function visualOrder(logical: string): string {
+  const parts: { text: string; ltr: boolean }[] = [];
+  let at = 0;
+  LTR_RUN.lastIndex = 0;
+  for (let m = LTR_RUN.exec(logical); m; m = LTR_RUN.exec(logical)) {
+    if (m.index > at) parts.push({ text: logical.slice(at, m.index), ltr: false });
+    parts.push({ text: m[0], ltr: true });
+    at = m.index + m[0].length;
+  }
+  if (at < logical.length) parts.push({ text: logical.slice(at), ltr: false });
+  return parts
+    .reverse()
+    .map((p) => (p.ltr ? p.text : [...p.text].reverse().join('')))
+    .join('');
+}
+
+/** Contextual forms, by Unicode's Arabic presentation forms table. */
+type Forms = [isolated: string, final: string, initial: string, medial: string];
+
+const F = (isolated: number, final: number, initial: number, medial: number): Forms => [
+  String.fromCharCode(isolated), String.fromCharCode(final), String.fromCharCode(initial), String.fromCharCode(medial),
+];
+
+/** Letters that join only to the letter before them. */
+const RIGHT_JOINING = new Set([
+  'ا', 'أ', 'إ', 'آ', 'د', 'ذ', 'ر', 'ز', 'و', 'ؤ', 'ة', 'ى', 'ء',
+]);
+
+/** Letters with a four-form table. Anything absent keeps its isolated shape. */
+const FORMS: Record<string, Forms> = {
+  'ب': F(0xFE8F, 0xFE90, 0xFE91, 0xFE92),
+  'پ': F(0xFB56, 0xFB57, 0xFB58, 0xFB59),
+  'ت': F(0xFE95, 0xFE96, 0xFE97, 0xFE98),
+  'ث': F(0xFE99, 0xFE9A, 0xFE9B, 0xFE9C),
+  'ج': F(0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0),
+  'ح': F(0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4),
+  'خ': F(0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8),
+  'س': F(0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4),
+  'ش': F(0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8),
+  'ص': F(0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC),
+  'ض': F(0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0),
+  'ط': F(0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4),
+  'ظ': F(0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8),
+  'ع': F(0xFEC9, 0xFECA, 0xFECB, 0xFECC),
+  'غ': F(0xFECD, 0xFECE, 0xFECF, 0xFED0),
+  'ف': F(0xFED1, 0xFED2, 0xFED3, 0xFED4),
+  'ق': F(0xFED5, 0xFED6, 0xFED7, 0xFED8),
+  'ك': F(0xFED9, 0xFEDA, 0xFEDB, 0xFEDC),
+  'ل': F(0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0),
+  'م': F(0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4),
+  'ن': F(0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8),
+  'ه': F(0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC),
+  'ي': F(0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4),
+  'ى': F(0xFEEF, 0xFEF0, 0xFEEF, 0xFEF0),
+  'ة': F(0xFE93, 0xFE94, 0xFE93, 0xFE94),
+  'و': F(0xFEED, 0xFEEE, 0xFEED, 0xFEEE),
+  'د': F(0xFEA9, 0xFEAA, 0xFEA9, 0xFEAA),
+  'ر': F(0xFEAD, 0xFEAE, 0xFEAD, 0xFEAE),
+  'ز': F(0xFEAF, 0xFEB0, 0xFEAF, 0xFEB0),
+  'ا': F(0xFE8D, 0xFE8E, 0xFE8D, 0xFE8E),
+  'أ': F(0xFE83, 0xFE84, 0xFE83, 0xFE84),
+  'إ': F(0xFE87, 0xFE88, 0xFE87, 0xFE88),
+  'آ': F(0xFE81, 0xFE82, 0xFE81, 0xFE82),
+  'ء': F(0xFE80, 0xFE80, 0xFE80, 0xFE80),
+  'ؤ': F(0xFE85, 0xFE86, 0xFE85, 0xFE86),
+  'ئ': F(0xFE89, 0xFE8A, 0xFE8B, 0xFE8C),
+  'لا': F(0xFEFB, 0xFEFC, 0xFEFB, 0xFEFC),
+};
+
+/** The letter itself, whatever marks ride on it, so a diacritic does not break the joining. */
+const LETTER = /[\u0621-\u064A]/;
+
+/**
+ * Replaces each Arabic letter with the form the letters around it call for. Marks (harakat) are kept
+ * where they are and do not take part in joining, the way the script treats them.
+ */
+export function shapeArabic(text: string): string {
+  const chars = [...text];
+  const isLetter = (c: string | undefined) => !!c && LETTER.test(c);
+  // A letter joins to what follows it unless it is right-joining; it joins to what precedes it
+  // unless it is a letter that only starts a word.
+  const joinsForward = (c: string) => isLetter(c) && !RIGHT_JOINING.has(c as string);
+  const joinsBackward = (c: string) => isLetter(c) && c !== 'ء';
+
+  return chars
+    .map((c, i) => {
+      const forms = FORMS[c];
+      if (!forms) return c;
+      // Neighbours are read through any marks between them, so "بَ" still joins on both sides.
+      let before = i - 1;
+      while (before >= 0 && !isLetter(chars[before]) && /[\u064B-\u065F\u0670]/.test(chars[before])) before--;
+      let after = i + 1;
+      while (after < chars.length && !isLetter(chars[after]) && /[\u064B-\u065F\u0670]/.test(chars[after])) after++;
+      const prevJoins = joinsForward(chars[before]);
+      const nextJoins = joinsBackward(chars[after]);
+      const [isolated, final, initial, medial] = forms;
+      if (prevJoins && nextJoins) return medial;
+      if (prevJoins) return final;
+      if (nextJoins) return initial;
+      return isolated;
+    })
+    .join('');
+}
+
+/** A whole cell as the PDF draws it: shaped, then in reading order. */
+export const pdfText = (text: string): string => (hasArabic(text) ? visualOrder(shapeArabic(text)) : text);

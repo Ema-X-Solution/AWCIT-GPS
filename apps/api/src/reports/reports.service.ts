@@ -1,0 +1,552 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@awcit/db';
+import { REPORT_TYPES, reportTypeById, type ReportType } from '@awcit/core';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
+import { PrismaService } from '../common/prisma.service';
+import {
+  Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, duration, km, mapCell, offsetMinutes, stamp,
+} from './report-doc';
+import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
+
+/** What the form sends to the generator. */
+export interface GenerateInput {
+  typeId: number;
+  from: Date | null;
+  to: Date | null;
+  vehicleIds: string[];
+  speedLimit?: number | null;
+  skipEmpty: boolean;
+  addresses: boolean;
+  zonesInstead: boolean;
+  lang: 'ar' | 'en';
+  tz: string;
+  /** Weekday numbers as JS counts them (0 = Sunday); empty or absent means every day. */
+  weekdays?: number[];
+  /** The saved report's own name, when the generation came from a saved row. */
+  title?: string | null;
+}
+
+interface OdometerRow { vehicleId: string; firstOdo: number | null; lastOdo: number | null }
+interface IdleRow { vehicleId: string; start: Date; end: Date }
+interface OverspeedRow {
+  vehicleId: string; start: Date; end: Date; maxSpeed: number; avgSpeed: number;
+  lat: number | null; lon: number | null;
+}
+interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+
+const MAX_EVENT_ROWS = 5000;
+const MIN_IDLE_SECONDS = 60;
+
+const ids = (list: string[]) => Prisma.sql`ARRAY[${Prisma.join(list.map((id) => Prisma.sql`${id}::uuid`))}]`;
+
+/** Keeps only the chosen weekdays, cut in the report's own timezone, as a SQL condition. */
+function dayFilter(column: Prisma.Sql, tz: string, days?: number[]): Prisma.Sql {
+  if (!days || days.length === 0 || days.length === 7) return Prisma.empty;
+  return Prisma.sql`AND EXTRACT(DOW FROM ${column} AT TIME ZONE ${tz})::int = ANY(ARRAY[${Prisma.join(days)}]::int[])`;
+}
+
+/**
+ * Report generation and the saved rows behind the reports screen.
+ *
+ * Every query is scoped twice: the account's vehicles are resolved first (`vehicleScope`), then the
+ * query is given only those ids, so a report can never be asked for a vehicle the account cannot
+ * see. The period is applied in the database, not after the fact, so the position partitions are
+ * pruned by the same bounds the report prints.
+ */
+@Injectable()
+export class ReportsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** The vehicles a request may report on: what it asked for, narrowed to what the account sees. */
+  async resolveVehicles(actor: Actor | undefined, requested: string[]): Promise<ReportDevice[]> {
+    const scope = await vehicleScope(this.prisma, actor);
+    const allowed = (id: string) => scope === null || scope.includes(id);
+    const wanted = requested.filter(allowed);
+    const where = requested.length ? { id: { in: wanted } } : scope === null ? {} : { id: { in: scope } };
+    const rows = await this.prisma.vehicle.findMany({ where, select: { id: true, name: true, plate: true }, orderBy: { name: 'asc' } });
+    return rows.map((v) => ({ id: v.id, name: v.name, plate: v.plate }));
+  }
+
+  async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
+    const type = reportTypeById(input.typeId);
+    if (!type) throw new BadRequestException('unknown report type');
+    if (!type.implemented) throw new BadRequestException('this report type is not generated yet');
+    const devices = await this.resolveVehicles(actor, input.vehicleIds);
+    if (devices.length === 0) throw new BadRequestException('no vehicles');
+
+    const needsPeriod = type.fields.includes('period');
+    const to = input.to ?? new Date();
+    const from = input.from ?? new Date(to.getTime() - 24 * 3600 * 1000);
+    if (needsPeriod && to <= from) throw new BadRequestException('the period ends before it starts');
+    const vehicleIds = devices.map((d) => d.id);
+
+    const base = {
+      typeId: type.id,
+      typeAr: type.ar,
+      typeEn: type.en,
+      title: input.title?.trim() || (input.lang === 'ar' ? type.ar : type.en),
+      lang: input.lang,
+      from: needsPeriod ? from : null,
+      to: needsPeriod ? to : null,
+      offsetMinutes: offsetMinutes(needsPeriod ? from : to, input.tz),
+      tz: input.tz,
+      devices,
+      generatedAt: new Date(),
+    };
+
+    switch (type.slug) {
+      case 'drives_stops':
+      case 'stops':
+        return { ...base, ...(await this.movementReport(type, base, vehicleIds, from, to, input)) };
+      case 'trip_statement':
+        return { ...base, ...(await this.tripStatement(base, vehicleIds, from, to, input)) };
+      case 'overspeed':
+        return { ...base, ...(await this.overspeedReport(base, vehicleIds, from, to, input)) };
+      case 'events':
+        return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
+      case 'odometer':
+        return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      default:
+        throw new BadRequestException('this report type is not generated yet');
+    }
+  }
+
+  // ---- the report types -------------------------------------------------------------------
+
+  /** حركة وتوقف and التوقفات: the same segments, one of them filtered to the stops. */
+  private async movementReport(
+    type: ReportType, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput,
+  ): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const [trips, idle, odo] = await Promise.all([
+      this.trips(vehicleIds, from, to, input),
+      this.idleIntervals(vehicleIds, from, to),
+      this.odometer(vehicleIds, from, to),
+    ]);
+    const segments = segmentsFor(trips, from, to);
+    const stopsOnly = type.slug === 'stops';
+    const shown = stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+
+    const columns: ReportColumn[] = stopsOnly
+      ? [
+          { key: 'start', ar: 'بداية', en: 'Start' },
+          { key: 'end', ar: 'النهاية', en: 'End' },
+          { key: 'duration', ar: 'مدة', en: 'Duration' },
+          { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+          { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+        ]
+      : [
+          { key: 'status', ar: 'الحالة', en: 'Status' },
+          { key: 'start', ar: 'بداية', en: 'Start' },
+          { key: 'end', ar: 'النهاية', en: 'End' },
+          { key: 'duration', ar: 'مدة', en: 'Duration' },
+          { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+          { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+          { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+          { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+        ];
+
+    const rows: Cell[][] = shown.map((s) => {
+      const seconds = (s.end.getTime() - s.start.getTime()) / 1000;
+      const idleSeconds = idleSecondsIn(s, idle);
+      const speed = s.kind === 'moving' && seconds > 0 ? (s.distanceM / 1000) / (seconds / 3600) : 0;
+      const common = [
+        stamp(s.start, input.tz),
+        stamp(s.end, input.tz),
+        duration(seconds, input.lang),
+        idleSeconds >= MIN_IDLE_SECONDS ? duration(idleSeconds, input.lang) : duration(0, input.lang),
+        mapCell(s.lat, s.lon),
+      ];
+      if (stopsOnly) return common;
+      return [
+        s.kind === 'moving' ? (input.lang === 'ar' ? 'تحرك' : 'Moving') : (input.lang === 'ar' ? 'توقف' : 'Stopped'),
+        ...common,
+        Math.round(s.maxSpeedKmh),
+        Math.round(speed),
+      ];
+    });
+
+    const sum = totals(segments);
+    const stopCount = segments.filter((s) => s.kind === 'stopped').length;
+    const idleTotal = idle.reduce((acc, i) => acc + (i.end.getTime() - i.start.getTime()) / 1000, 0);
+    const summary = this.summaryFor(base, sum, stopCount, idleTotal, odo);
+
+    // The vehicle's name heads nothing in the reference's own columns, but a multi-vehicle report
+    // would be unreadable without it, so it becomes the first column only when more than one is asked.
+    if (base.devices.length > 1) {
+      columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
+      rows.forEach((row, i) => row.unshift(name.get(shown[i].vehicleId) ?? ''));
+    }
+    return { columns, rows, summary };
+  }
+
+  /** بيان الحركة للرحلة: one line per trip, with where it started and where it ended. */
+  private async tripStatement(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const trips = await this.trips(vehicleIds, from, to, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'date', ar: 'تاريخ', en: 'Date' },
+      { key: 'duration', ar: 'مدة', en: 'Duration' },
+      { key: 'from', ar: 'موقع A', en: 'Location A' },
+      { key: 'to', ar: 'موقع B', en: 'Location B' },
+      { key: 'distance', ar: 'طول الطريق', en: 'Route length', align: 'end' },
+    ];
+    if (base.devices.length > 1) columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
+
+    const rows: Cell[][] = trips
+      .slice()
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
+      .map((t) => {
+        const end = t.endedAt ?? to;
+        const seconds = Math.max(0, (end.getTime() - t.startedAt.getTime()) / 1000);
+        const row: Cell[] = [
+          stamp(t.startedAt, input.tz),
+          duration(seconds, input.lang),
+          mapCell(t.startLat, t.startLon),
+          mapCell(t.endLat, t.endLon),
+          km(t.distanceM),
+        ];
+        if (base.devices.length > 1) row.unshift(name.get(t.vehicleId) ?? '');
+        return row;
+      });
+    const distance = trips.reduce((acc, t) => acc + t.distanceM, 0);
+    const summary: SummaryItem[] = [
+      { ar: 'عدد الرحلات', en: 'Trips', value: String(trips.length) },
+      { ar: 'طول الطريق', en: 'Route length', value: `${km(distance)} km` },
+    ];
+    return { columns, rows, summary };
+  }
+
+  /** السرعة الزائدة: every run above the limit, with how long it lasted and how fast it got. */
+  private async overspeedReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
+    if (!limit || limit <= 0) throw new BadRequestException('speed limit');
+    const runs = await this.overspeedRuns(vehicleIds, from, to, limit, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'start', ar: 'بداية', en: 'Start' },
+      { key: 'end', ar: 'النهاية', en: 'End' },
+      { key: 'duration', ar: 'مدة', en: 'Duration' },
+      { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+      { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    if (base.devices.length > 1) columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
+    const rows: Cell[][] = runs.map((r) => {
+      const row: Cell[] = [
+        stamp(r.start, input.tz),
+        stamp(r.end, input.tz),
+        duration((r.end.getTime() - r.start.getTime()) / 1000, input.lang),
+        Math.round(r.maxSpeed),
+        Math.round(r.avgSpeed),
+        mapCell(r.lat, r.lon),
+      ];
+      if (base.devices.length > 1) row.unshift(name.get(r.vehicleId) ?? '');
+      return row;
+    });
+    const totalSeconds = runs.reduce((acc, r) => acc + (r.end.getTime() - r.start.getTime()) / 1000, 0);
+    const summary: SummaryItem[] = [
+      { ar: 'حد السرعة', en: 'Speed limit', value: `${limit} km/h` },
+      { ar: 'عدد مرات الزيادة', en: 'Overspeed count', value: String(runs.length) },
+      { ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', value: duration(totalSeconds, input.lang) },
+      { ar: 'أقصى سرعة', en: 'Max speed', value: `${Math.round(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0))} km/h` },
+    ];
+    return { columns, rows, summary };
+  }
+
+  /** الأحداث: the alerts the platform raised, newest first. */
+  private async eventsReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const events = await this.events(vehicleIds, from, to, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'event', ar: 'الحدث', en: 'Event' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    const rows: Cell[][] = events.map((e) => [
+      name.get(e.vehicleId) ?? '',
+      stamp(e.occurredAt, input.tz),
+      alertLabel(e.type, input.lang),
+      mapCell(e.lat, e.lon),
+    ]);
+    return {
+      columns, rows,
+      summary: [{ ar: 'عدد الأحداث', en: 'Events', value: String(events.length) }],
+    };
+  }
+
+  /** عداد المسافات: the odometer the device reports, and the distance travelled in the period. */
+  private async odometerReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const [odo, trips] = await Promise.all([this.odometer(vehicleIds, from, to), this.trips(vehicleIds, from, to, input)]);
+    const byVehicle = new Map(odo.map((o) => [o.vehicleId, o]));
+    const travelled = new Map<string, number>();
+    for (const t of trips) travelled.set(t.vehicleId, (travelled.get(t.vehicleId) ?? 0) + t.distanceM);
+
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'start', ar: 'بداية', en: 'Start', align: 'end' },
+      { key: 'end', ar: 'النهاية', en: 'End', align: 'end' },
+      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    ];
+    const rows: Cell[][] = base.devices.map((d) => {
+      const o = byVehicle.get(d.id);
+      // Without a device odometer, the period's own distance is the honest answer; the two ends stay
+      // a dash rather than a number invented from a distance.
+      const distance = o?.firstOdo != null && o.lastOdo != null ? o.lastOdo - o.firstOdo : (travelled.get(d.id) ?? 0) / 1000;
+      return [
+        d.name,
+        o?.firstOdo != null ? o.firstOdo.toFixed(1) : '—',
+        o?.lastOdo != null ? o.lastOdo.toFixed(1) : '—',
+        distance.toFixed(1),
+      ];
+    });
+    const total = rows.reduce((acc, r) => acc + Number(r[3] ?? 0), 0);
+    return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(1)} km` }] };
+  }
+
+  // ---- queries ----------------------------------------------------------------------------
+
+  private async trips(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<TripRow[]> {
+    return this.prisma.$queryRaw<TripRow[]>(Prisma.sql`
+      SELECT t.vehicle_id AS "vehicleId",
+             t.started_at AS "startedAt",
+             COALESCE(t.ended_at, t.last_moving_at) AS "endedAt",
+             t.ended_at AS "closedAt",
+             t.distance_m AS "distanceM",
+             t.max_speed_kmh AS "maxSpeedKmh",
+             t.start_lat AS "startLat", t.start_lon AS "startLon",
+             t.end_lat AS "endLat", t.end_lon AS "endLon",
+             lead(t.started_at) OVER (PARTITION BY t.vehicle_id ORDER BY t.started_at) AS "nextStart"
+      FROM trips t
+      WHERE t.started_at >= ${from} AND t.started_at <= ${to}
+        AND t.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`t.started_at`, input?.tz ?? 'UTC', input?.weekdays)}
+      ORDER BY t.vehicle_id, t.started_at
+    `);
+  }
+
+  /**
+   * Engine-on standing still, as intervals. Only positions that carry an ignition reading take part:
+   * a device that never reports ignition leaves the idle columns empty rather than zero, which is a
+   * different statement.
+   */
+  private async idleIntervals(vehicleIds: string[], from: Date, to: Date): Promise<IdleInterval[]> {
+    const rows = await this.prisma.$queryRaw<IdleRow[]>(Prisma.sql`
+      WITH readings AS (
+        SELECT p.vehicle_id, p.ts,
+               CASE WHEN p.speed_kmh <= 1 AND lower(p.attributes->>'ignition') IN ('true', '1', 'on') THEN 1 ELSE 0 END AS idle
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)})
+          AND p.attributes ? 'ignition'
+      ),
+      flagged AS (
+        SELECT vehicle_id, ts, idle, lag(idle) OVER (PARTITION BY vehicle_id ORDER BY ts) AS previous FROM readings
+      ),
+      islands AS (
+        SELECT vehicle_id, ts, idle,
+               sum(CASE WHEN idle IS DISTINCT FROM COALESCE(previous, 0) THEN 1 ELSE 0 END)
+                 OVER (PARTITION BY vehicle_id ORDER BY ts) AS grp
+        FROM flagged
+      )
+      SELECT vehicle_id AS "vehicleId", min(ts) AS "start", max(ts) AS "end"
+      FROM islands
+      WHERE idle = 1
+      GROUP BY vehicle_id, grp
+      ORDER BY 1, 2
+    `);
+    return rows;
+  }
+
+  private async odometer(vehicleIds: string[], from: Date, to: Date): Promise<OdometerRow[]> {
+    return this.prisma.$queryRaw<OdometerRow[]>(Prisma.sql`
+      WITH readings AS (
+        SELECT p.vehicle_id, p.ts, NULLIF(p.attributes->>'odometer', '')::float8 AS odo
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)})
+          AND p.attributes ? 'odometer'
+      )
+      SELECT vehicle_id AS "vehicleId",
+             (array_agg(odo ORDER BY ts) FILTER (WHERE odo IS NOT NULL))[1] AS "firstOdo",
+             (array_agg(odo ORDER BY ts DESC) FILTER (WHERE odo IS NOT NULL))[1] AS "lastOdo"
+      FROM readings
+      GROUP BY vehicle_id
+    `);
+  }
+
+  /** Runs above the limit: one row per continuous stretch, split where the readings pause. */
+  private async overspeedRuns(vehicleIds: string[], from: Date, to: Date, limit: number, input?: GenerateInput): Promise<OverspeedRow[]> {
+    return this.prisma.$queryRaw<OverspeedRow[]>(Prisma.sql`
+      WITH over AS (
+        SELECT p.vehicle_id, p.ts, p.speed_kmh, p.lat, p.lon,
+               CASE WHEN p.ts - lag(p.ts) OVER (PARTITION BY p.vehicle_id ORDER BY p.ts) > interval '5 minutes'
+                      OR lag(p.ts) OVER (PARTITION BY p.vehicle_id ORDER BY p.ts) IS NULL
+                    THEN 1 ELSE 0 END AS brk
+        FROM positions p
+        WHERE p.ts >= ${from} AND p.ts <= ${to}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)})
+          AND p.speed_kmh > ${limit} ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      ),
+      islands AS (
+        SELECT *, sum(brk) OVER (PARTITION BY vehicle_id ORDER BY ts) AS grp FROM over
+      )
+      SELECT vehicle_id AS "vehicleId",
+             min(ts) AS "start", max(ts) AS "end",
+             max(speed_kmh) AS "maxSpeed", avg(speed_kmh) AS "avgSpeed",
+             (array_agg(lat ORDER BY ts))[1] AS "lat",
+             (array_agg(lon ORDER BY ts))[1] AS "lon"
+      FROM islands
+      GROUP BY vehicle_id, grp
+      ORDER BY 2 DESC
+    `);
+  }
+
+  private async events(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<EventRow[]> {
+    return this.prisma.$queryRaw<EventRow[]>(Prisma.sql`
+      SELECT a.vehicle_id AS "vehicleId", a.type::text AS "type", a.occurred_at AS "occurredAt",
+             a.lat, a.lon
+      FROM alerts a
+      WHERE a.occurred_at >= ${from} AND a.occurred_at <= ${to}
+        AND a.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`a.occurred_at`, input?.tz ?? 'UTC', input?.weekdays)}
+      ORDER BY a.occurred_at DESC
+      LIMIT ${MAX_EVENT_ROWS}
+    `);
+  }
+
+  /** The limit the fleet itself is configured with, when the form left it empty. */
+  private async defaultSpeedLimit(vehicleIds: string[]): Promise<number | null> {
+    const rows = await this.prisma.vehicle.findMany({ where: { id: { in: vehicleIds } }, select: { speedLimitKmh: true } });
+    const values = rows.map((r) => r.speedLimitKmh).filter((v): v is number => typeof v === 'number' && v > 0);
+    return values.length ? Math.min(...values) : null;
+  }
+
+  private summaryFor(
+    base: DocBase, sum: ReturnType<typeof totals>, stopCount: number, idleSeconds: number, odo: OdometerRow[],
+  ): SummaryItem[] {
+    const lang = base.lang;
+    const first = odo.reduce<number | null>((acc, o) => (o.firstOdo == null ? acc : acc === null ? o.firstOdo : Math.min(acc, o.firstOdo)), null);
+    const last = odo.reduce<number | null>((acc, o) => (o.lastOdo == null ? acc : acc === null ? o.lastOdo : Math.max(acc, o.lastOdo)), null);
+    const items: SummaryItem[] = [
+      { ar: 'طول الطريق', en: 'Route length', value: `${km(sum.distanceM)} km` },
+      { ar: 'مدة التحرك', en: 'Moving time', value: duration(sum.movingSeconds, lang) },
+      { ar: 'مدة التوقف', en: 'Stopped time', value: duration(sum.stoppedSeconds, lang) },
+      { ar: 'أقصى سرعة', en: 'Max speed', value: `${Math.round(sum.maxSpeedKmh)} km/h` },
+      { ar: 'متوسط السرعة', en: 'Average speed', value: `${Math.round(sum.avgSpeedKmh)} km/h` },
+      { ar: 'المحرك خامل', en: 'Engine idle', value: idleSeconds > 0 ? duration(idleSeconds, lang) : '—' },
+      { ar: 'COUNT', en: 'COUNT', value: String(stopCount) },
+    ];
+    if (first !== null) items.push({ ar: 'عداد المسافات بداية', en: 'Odometer start', value: first.toFixed(1) });
+    if (last !== null) items.push({ ar: 'عداد المسافات نهاية', en: 'Odometer end', value: last.toFixed(1) });
+    return items;
+  }
+
+  // ---- saved reports and the log ----------------------------------------------------------
+
+  async listSaved() {
+    return this.prisma.savedReport.findMany({ orderBy: { createdAt: 'desc' } });
+  }
+
+  async createSaved(dto: SavedReportInput, actor: Actor | undefined) {
+    this.assertSaved(dto);
+    return this.prisma.savedReport.create({
+      data: {
+        name: dto.name.trim(),
+        typeId: dto.typeId,
+        format: dto.format,
+        fromAt: dto.fromAt ?? null,
+        toAt: dto.toAt ?? null,
+        vehicleIds: dto.vehicleIds,
+        speedLimit: dto.speedLimit ?? null,
+        skipEmpty: dto.skipEmpty ?? false,
+        addresses: dto.addresses ?? true,
+        zonesInstead: dto.zonesInstead ?? false,
+        emails: dto.emails ?? [],
+        schedule: dto.schedule ?? 'none',
+        scheduleTime: dto.scheduleTime ?? null,
+        scheduleDay: dto.scheduleDay ?? null,
+        createdBy: actor?.sub ?? null,
+      },
+    });
+  }
+
+  async updateSaved(id: string, dto: SavedReportInput) {
+    const existing = await this.prisma.savedReport.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    this.assertSaved(dto);
+    return this.prisma.savedReport.update({
+      where: { id },
+      data: {
+        name: dto.name.trim(),
+        typeId: dto.typeId,
+        format: dto.format,
+        fromAt: dto.fromAt ?? null,
+        toAt: dto.toAt ?? null,
+        vehicleIds: dto.vehicleIds,
+        speedLimit: dto.speedLimit ?? null,
+        skipEmpty: dto.skipEmpty ?? false,
+        addresses: dto.addresses ?? true,
+        zonesInstead: dto.zonesInstead ?? false,
+        emails: dto.emails ?? [],
+        schedule: dto.schedule ?? 'none',
+        scheduleTime: dto.scheduleTime ?? null,
+        scheduleDay: dto.scheduleDay ?? null,
+      },
+    });
+  }
+
+  async deleteSaved(id: string): Promise<void> {
+    const existing = await this.prisma.savedReport.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    await this.prisma.savedReport.delete({ where: { id } });
+  }
+
+  async listLogs() {
+    return this.prisma.reportLog.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
+  }
+
+  async logGeneration(entry: { name: string; typeId: number; format: string; sizeBytes: number; savedReportId?: string | null }, actor: Actor | undefined) {
+    await this.prisma.reportLog.create({
+      data: {
+        name: entry.name,
+        typeId: entry.typeId,
+        format: entry.format,
+        sizeBytes: entry.sizeBytes,
+        savedReportId: entry.savedReportId ?? null,
+        generatedBy: actor?.sub ?? null,
+      },
+    });
+  }
+
+  private assertSaved(dto: SavedReportInput): void {
+    if (!dto.name?.trim()) throw new BadRequestException('name');
+    const type = reportTypeById(dto.typeId);
+    if (!type) throw new BadRequestException('unknown report type');
+    if (!type.implemented) throw new BadRequestException('this report type is not generated yet');
+    if (!dto.format) throw new BadRequestException('format');
+    if (!dto.vehicleIds?.length) throw new BadRequestException('devices');
+  }
+}
+
+export interface SavedReportInput {
+  name: string;
+  typeId: number;
+  format: string;
+  fromAt?: Date | null;
+  toAt?: Date | null;
+  vehicleIds: string[];
+  speedLimit?: number | null;
+  skipEmpty?: boolean;
+  addresses?: boolean;
+  zonesInstead?: boolean;
+  emails?: string[];
+  schedule?: string;
+  scheduleTime?: string | null;
+  scheduleDay?: number | null;
+}
+
+/** The fields every report shares, so each type's builder takes one shape. */
+export type DocBase = Pick<ReportDoc, 'typeId' | 'typeAr' | 'typeEn' | 'title' | 'lang' | 'from' | 'to' | 'offsetMinutes' | 'tz' | 'devices' | 'generatedAt'>;
+
+/** The catalog, for a screen that would rather read it from the api than from a copy. */
+export const reportCatalog = () => REPORT_TYPES;

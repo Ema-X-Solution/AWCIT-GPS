@@ -7,3 +7,5 @@ export * from './device-adapter';
 export * from './geo';
 export * from './password';
 export * from './identifier';
+export * from './rtl-text';
+export * from './report-types';

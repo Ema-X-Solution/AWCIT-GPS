@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
+
+/**
+ * The report as a standalone page, the way the reference ships one: a document of its own, right to
+ * left, with the company's mark, one card carrying the period and the report's own name, the table,
+ * and the summary block under it. It opens with no server and no stylesheet beside it.
+ *
+ * Location cells link to a map, and the file is the same in both languages: only the words change.
+ */
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value: string): string => value.replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+/** The small mark, inline, so the file needs nothing fetched to show it. */
+function logo(): string {
+  try {
+    const png = readFileSync(join(__dirname, '../../../assets/brand/awcit-icon-180.png'));
+    return `<img class="logo" alt="AWCIT" src="data:image/png;base64,${png.toString('base64')}">`;
+  } catch {
+    return '';
+  }
+}
+
+function cellHtml(cell: Cell): string {
+  if (typeof cell === 'object') {
+    return `<a href="${esc(cell.href ?? '#')}" target="_blank" rel="noreferrer">${esc(cell.text)}</a>`;
+  }
+  return esc(String(cell));
+}
+
+const emptyLine = (lang: 'ar' | 'en') => (lang === 'ar' ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.');
+
+export function renderReportHtml(doc: ReportDoc): string {
+  const ar = doc.lang === 'ar';
+  const dir = ar ? 'rtl' : 'ltr';
+  const period = doc.from && doc.to
+    ? `${ar ? 'الفترة' : 'Period'}: ${esc(stamp(doc.from, doc.tz))} — ${esc(stamp(doc.to, doc.tz))} (${offsetLabel(doc.offsetMinutes)})`
+    : '';
+  const devices = doc.devices.map((d) => d.name).join(' | ');
+  const title = esc(doc.title);
+
+  const head = doc.columns.map((c) => `<th>${esc(ar ? c.ar : c.en)}</th>`).join('');
+  const body = doc.rows.length
+    ? doc.rows.map((row) => `<tr>${row.map((cell) => `<td>${cellHtml(cell)}</td>`).join('')}</tr>`).join('')
+    // One behaviour for every type: the header stays, and the message sits in the table where the
+    // rows would have been, so the reader can see what the report would have shown.
+    : `<tr><td class="empty" colspan="${doc.columns.length}">${emptyLine(doc.lang)}</td></tr>`;
+
+  const summary = doc.rows.length && doc.summary.length
+    ? `<div class="summary">${doc.summary.map((s) => `<div class="pair"><span class="label">${esc(ar ? s.ar : s.en)}:</span><span class="value">${esc(s.value)}</span></div>`).join('')}</div>`
+    : '';
+
+  return `<!doctype html>
+<html lang="${doc.lang}" dir="${dir}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 28px 40px; background: #fff; color: #30313d;
+         font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif; font-size: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+           border-bottom: 1px solid #dde3e8; padding-bottom: 10px; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: .3px; }
+  .logo { width: 34px; height: 34px; object-fit: contain; }
+  .brand small { display: block; font-size: 10px; font-weight: 500; color: #6b7485; letter-spacing: 1.6px; }
+  .title { font-size: 15px; font-weight: 700; }
+  .card { border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden; }
+  .card .row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+               padding: 9px 12px; border-bottom: 1px solid #eef1f5; font-size: 12px; }
+  .card .row:last-child { border-bottom: 0; }
+  .card .row .name { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  thead th { background: #f4f7fb; color: #30313d; font-size: 11.5px; font-weight: 700;
+             padding: 8px 10px; text-align: ${ar ? 'right' : 'left'}; border-bottom: 1px solid #dde3e8; white-space: nowrap; }
+  tbody td { padding: 7px 10px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; text-align: ${ar ? 'right' : 'left'}; }
+  tbody tr:nth-child(even) { background: #fafbfd; }
+  td a { color: #1a73e8; text-decoration: none; }
+  td.empty { text-align: center; color: #6b7485; padding: 18px 10px; }
+  .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden;
+             display: grid; grid-template-columns: 1fr 1fr; }
+  .pair { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; }
+  .pair:nth-child(4n+1), .pair:nth-child(4n+2) { background: #fafbfd; }
+  .pair .label { font-weight: 600; }
+  .pair .value { color: #30313d; }
+  footer { margin-top: 22px; font-size: 10px; color: #8b97ab; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">${logo()}<span>AWCIT GPS<small>VEHICLE TRACKING</small></span></div>
+  <div class="title">${title}</div>
+</header>
+<div class="card">
+  <div class="row"><span class="name">${period}</span><span>${ar ? 'نوع التقرير' : 'Report type'}: <strong>${esc(ar ? doc.typeAr : doc.typeEn)}</strong></span></div>
+  <div class="row"><span>${ar ? 'جهاز' : 'Device'}: ${esc(devices)}</span></div>
+</div>
+<table>
+  <thead><tr>${head}</tr></thead>
+  <tbody>${body}</tbody>
+</table>
+${summary}
+<footer><span>AWCIT GPS</span><span>${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
+</body>
+</html>`;
+}

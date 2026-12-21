@@ -1,0 +1,112 @@
+/**
+ * What a generated report is, before it becomes a file.
+ *
+ * The generator produces one document; the four renderers (HTML, PDF, XLSX, JSON) only read it. That
+ * keeps the numbers in one place and lets a new report type be a new query and a column list, not a
+ * new template. A chart or a RAG block is a later addition to this shape, not a new pipeline.
+ */
+
+export type Cell = string | number | { text: string; href?: string };
+
+export interface ReportColumn {
+  key: string;
+  ar: string;
+  en: string;
+  /** Numbers sit at the start of the cell in Arabic and at the end in English, like the reference. */
+  align?: 'start' | 'end';
+}
+
+export interface SummaryItem {
+  ar: string;
+  en: string;
+  value: string;
+}
+
+export interface ReportDevice {
+  id: string;
+  name: string;
+  plate: string | null;
+}
+
+export interface ReportDoc {
+  typeId: number;
+  typeAr: string;
+  typeEn: string;
+  /** The report's title: the saved name when it came from a saved row, else the type's own name. */
+  title: string;
+  lang: 'ar' | 'en';
+  from: Date | null;
+  to: Date | null;
+  /** The offset the period is printed with, in minutes east of UTC (Cairo is +180 in winter). */
+  offsetMinutes: number;
+  tz: string;
+  devices: ReportDevice[];
+  columns: ReportColumn[];
+  rows: Cell[][];
+  summary: SummaryItem[];
+  generatedAt: Date;
+}
+
+/** `21-12-2026 00:04:51`, the reference's own stamp, in the report's timezone. */
+export function stamp(date: Date, tz: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')}-${get('month')}-${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
+}
+
+/** `5 ساعة 45 دقيقة`, or `5 h 45 m`; a duration of nothing is a dash, not "0 seconds". */
+export function duration(seconds: number, lang: 'ar' | 'en'): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total === 0) return lang === 'ar' ? '٠' : '0';
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const parts: string[] = [];
+  const push = (n: number, arOne: string, arMany: string, enOne: string, enMany: string) => {
+    if (n === 0) return;
+    parts.push(lang === 'ar' ? `${n} ${n === 1 ? arOne : arMany}` : `${n} ${n === 1 ? enOne : enMany}`);
+  };
+  push(h, 'ساعة', 'ساعة', 'h', 'h');
+  push(m, 'دقيقة', 'دقيقة', 'm', 'm');
+  push(s, 'ثانية', 'ثانية', 's', 's');
+  return parts.join(' ');
+}
+
+/** Kilometres with two decimals, the way the reference prints them ("km 14.27"). */
+export function km(metres: number): string {
+  return (Math.max(0, metres) / 1000).toFixed(2);
+}
+
+/** The offset of a zone at an instant, in minutes east of UTC, for the `(UTC +3)` card. */
+export function offsetMinutes(date: Date, tz: string): number {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' })
+    .formatToParts(date).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+0';
+  const m = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(name);
+  if (!m) return 0;
+  const sign = m[1] === '-' ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+}
+
+/** `UTC +3`, as the period card prints it. */
+export function offsetLabel(minutes: number): string {
+  const sign = minutes < 0 ? '-' : '+';
+  const abs = Math.abs(minutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `UTC ${sign}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
+}
+
+/** A coordinate cell: the reference prints "lat , lon" and links it to a map. */
+export function mapCell(lat: number | null, lon: number | null): Cell {
+  if (lat === null || lon === null) return '—';
+  return { text: `${lat.toFixed(5)} , ${lon.toFixed(5)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
+}
+
+export const alertLabel = (type: string, lang: 'ar' | 'en'): string => {
+  const ar: Record<string, string> = { overspeed: 'سرعة زائدة', geofence_enter: 'دخول حدود جغرافية', geofence_exit: 'خروج حدود جغرافية' };
+  const en: Record<string, string> = { overspeed: 'Overspeed', geofence_enter: 'Geofence enter', geofence_exit: 'Geofence exit' };
+  return (lang === 'ar' ? ar[type] : en[type]) ?? type;
+};

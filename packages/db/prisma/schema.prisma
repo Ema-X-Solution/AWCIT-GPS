@@ -781,3 +781,51 @@ model ProtocolStatusAudit {
   @@index([protocolId, createdAt])
   @@map("protocol_status_audit")
 }
+
+/// A report saved from the reports form: what it shows, over which period, for which vehicles, and
+/// how it is scheduled. The generated files themselves are not kept (migration 0046).
+model SavedReport {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String
+  /// The reference platform's own type id, so a saved row keeps its meaning if the catalog is reordered.
+  typeId       Int       @map("type_id")
+  format       String
+  fromAt       DateTime? @map("from_at") @db.Timestamptz(3)
+  toAt         DateTime? @map("to_at") @db.Timestamptz(3)
+  vehicleIds   String[]  @map("vehicle_ids") @db.Uuid
+  speedLimit   Int?      @map("speed_limit")
+  skipEmpty    Boolean   @default(false) @map("skip_empty")
+  addresses    Boolean   @default(true)
+  zonesInstead Boolean   @default(false) @map("zones_instead")
+  emails       String[]  @default([])
+  /// none | daily | weekly | monthly. Nothing sends yet; the row records the choice.
+  schedule     String    @default("none")
+  /// HH:MM for daily, weekly and monthly.
+  scheduleTime String?   @map("schedule_time")
+  /// 0-6 for weekly, 1-31 for monthly.
+  scheduleDay  Int?      @map("schedule_day")
+  createdBy    String?   @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  logs         ReportLog[]
+
+  @@index([createdAt(sort: Desc)])
+  @@map("saved_reports")
+}
+
+/// One line of the reports log: a file that was generated, when, by whom, and whether it went out.
+model ReportLog {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  savedReportId String?     @map("saved_report_id") @db.Uuid
+  name          String
+  typeId        Int         @map("type_id")
+  format        String
+  sizeBytes     Int         @map("size_bytes")
+  sent          Boolean     @default(false)
+  generatedBy   String?     @map("generated_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  saved         SavedReport? @relation(fields: [savedReportId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("report_logs")
+}
