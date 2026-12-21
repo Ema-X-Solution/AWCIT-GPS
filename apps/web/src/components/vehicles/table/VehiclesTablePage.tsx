@@ -116,7 +116,7 @@ export function VehiclesTablePage() {
               iconClassName="size-3"
               items={[
                 { key: 'edit', label: t.menu.edit, icon: 'edit', onSelect: () => setEditId(vehicle.id) },
-                { key: 'follow', label: t.menu.follow, icon: 'follow', onSelect: () => setFollowId(vehicle.id) },
+                { key: 'follow', label: t.menu.followShort, icon: 'follow', onSelect: () => setFollowId(vehicle.id) },
               ]} />
           );
         }} />

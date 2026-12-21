@@ -11,12 +11,28 @@ export const STATUS_COLOR: Record<VehicleStatus, string> = {
   expired: '#b46bd4',
 };
 
-export function StatusBadge({ status }: { status: VehicleStatus }) {
+/**
+ * The one state dot every screen draws.
+ *
+ * The vehicle list, the table's connection column, the map's card and the device window all render
+ * this component, so the colour and the word come from the same place: a vehicle reads the same
+ * outside in the list and inside the window, and no screen can paint one state in another's colour.
+ */
+export function StatusDot({ status, withLabel = false, className = 'size-2' }: { status: VehicleStatus; withLabel?: boolean; className?: string }) {
   const t = useT();
+  const label = t.status[status];
+  const dot = (
+    <span className={`${className} inline-block shrink-0 rounded-full`} style={{ backgroundColor: STATUS_COLOR[status] }}
+      role="img" aria-label={label} title={label} />
+  );
+  if (!withLabel) return dot;
+  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{dot}<span>{label}</span></span>;
+}
+
+export function StatusBadge({ status }: { status: VehicleStatus }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
-      <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_COLOR[status] }} />
-      {t.status[status]}
+      <StatusDot status={status} withLabel />
     </span>
   );
 }

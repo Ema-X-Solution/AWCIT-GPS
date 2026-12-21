@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { formatTableDate, formatTableTime } from '@/lib/format';
 import type { VehicleTableRow } from '@/lib/types';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { StatusBadge, StatusDot } from '@/components/ui/StatusBadge';
 import type { CellKind } from './vehicleColumns';
 
 /** The row read through the column's key: the same names the api uses. */
@@ -27,13 +27,11 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
 
   if (kind === 'status') return <StatusBadge status={row.status} />;
   if (columnKey === 'online') {
-    // The platform draws this column as one solid dot, green when connected and red when not.
-    const label = value ? t.filter.states.online : t.filter.states.offline;
-    return (
-      <span className="inline-flex items-center" title={label} aria-label={label} role="img">
-        <span className="inline-block size-2 rounded-full" style={{ backgroundColor: value ? '#008000' : '#FF0000' }} />
-      </span>
-    );
+    // The platform draws this column as one solid dot, and its colour is the vehicle's state, the
+    // same dot the list row, the map and the device window paint: green moving, amber with the engine
+    // on, red standing with it off, dark once it stops reporting. One state, one colour, wherever the
+    // vehicle is read - the old dot here was connection only and disagreed with the list beside it.
+    return <StatusDot status={row.status} />;
   }
   if (kind === 'bool') {
     if (value === null || value === undefined) return <span className="text-ink-dim">{EMPTY}</span>;

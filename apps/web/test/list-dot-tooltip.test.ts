@@ -32,9 +32,11 @@ describe('vehicles list dot tooltip', () => {
     expect(en.status.stopped).toBe('Stopped (engine off)');
     expect(en.status.moving).toBe('Moving');
     expect(en.status.offline).toBe('Offline');
-    expect(ar.status.idle).toBe('متوقفة والمحرك يعمل');
-    expect(ar.status.stopped).toBe('متوقفة والمحرك متوقف');
-    expect(ar.status.moving).toBe('متحركة');
-    expect(ar.status.offline).toBe('غير متصلة');
+    // The short state words Amr asked for: the same three the list, the table and the device window
+    // paint. "شغال" is the engine-on state, the word the platform uses for a running engine.
+    expect(ar.status.idle).toBe('شغال');
+    expect(ar.status.stopped).toBe('متوقف');
+    expect(ar.status.moving).toBe('متحرك');
+    expect(ar.status.offline).toBe('مفصول');
   });
 });
