@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
-import { layoutRuns, shapeArabic } from '@awcit/core';
+import { pdfPlacement, shapeArabic } from '@awcit/core';
 import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
 
 /**
@@ -33,10 +33,16 @@ const MIN_SIZE = 6;
 
 interface Run { text: string; rtl: boolean; width: number }
 
-/** The runs of one string at one size, shaped and measured, in logical order. */
-function runsOf(pdf: PDFKit.PDFDocument, text: string, size: number, bold: boolean): Run[] {
+/**
+ * The items of one line at one size, shaped and measured, in placement order: the engine reverses a
+ * word but not a phrase, so a phrase arrives as separate words and spaces, already ordered from the
+ * reading edge.
+ */
+function runsOf(pdf: PDFKit.PDFDocument, text: string, size: number, bold: boolean, fromRight: boolean): Run[] {
   pdf.font(bold ? 'bold' : 'body').fontSize(size);
-  return layoutRuns(text).map((run) => {
+  const items = pdfPlacement(text);
+  const ordered = fromRight ? items : [...items].reverse();
+  return ordered.map((run) => {
     const shaped = run.rtl ? shapeArabic(run.text) : run.text;
     return { text: shaped, rtl: run.rtl, width: pdf.widthOfString(shaped) };
   });
@@ -45,12 +51,12 @@ function runsOf(pdf: PDFKit.PDFDocument, text: string, size: number, bold: boole
 const totalWidth = (runs: Run[]) => runs.reduce((acc, r) => acc + r.width, 0);
 
 /** Shrink, then cut, until the runs fit the width they are given. */
-function fitRuns(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold: boolean): { runs: Run[]; size: number } {
+function fitRuns(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold: boolean, fromRight: boolean): { runs: Run[]; size: number } {
   let current = size;
-  let runs = runsOf(pdf, text, current, bold);
+  let runs = runsOf(pdf, text, current, bold, fromRight);
   while (totalWidth(runs) > width && current > MIN_SIZE) {
     current -= 0.5;
-    runs = runsOf(pdf, text, current, bold);
+    runs = runsOf(pdf, text, current, bold, fromRight);
   }
   if (totalWidth(runs) <= width) return { runs, size: current };
   // Still too wide at the smallest size: cut the last left-to-right run, which is where the tail of
@@ -78,11 +84,13 @@ function drawLine(
 ): void {
   if (!text) return;
   const inner = box.width - PAD * 2;
-  const { runs, size } = fitRuns(pdf, text, inner, options.size, !!options.bold);
+  const fromRight = options.align === 'end';
+  const { runs, size } = fitRuns(pdf, text, inner, options.size, !!options.bold, fromRight);
   pdf.font(options.bold ? 'bold' : 'body').fontSize(size).fillColor(options.color);
   const right = box.x + box.width - PAD;
   const left = box.x + PAD;
-  if (options.align === 'end') {
+  if (fromRight) {
+    // Placement order is already right to left: the first item hugs the reading edge.
     let cursor = right;
     for (const run of runs) {
       cursor -= run.width;

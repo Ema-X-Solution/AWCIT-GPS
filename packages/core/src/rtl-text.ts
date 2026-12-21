@@ -187,3 +187,24 @@ export function shapeArabic(text: string): string {
  * exactly as given.
  */
 export const pdfText = (text: string): string => (hasArabic(text) ? shapeArabic(text) : text);
+
+/**
+ * The items one line is drawn from, in the order they are placed across the page.
+ *
+ * A PDF engine reverses a single word correctly and a phrase wrongly: "أقصى سرعة" came out
+ * "سرعةأقصى", the two words swapped and the space gone. So an Arabic phrase is cut into words here,
+ * each word is its own item. The items come back in logical order and the renderer places the first
+ * one against the right edge. Spaces are items too, which is what keeps the gap between two words
+ * instead of gluing them together.
+ */
+export function pdfPlacement(text: string): TextRun[] {
+  const items: TextRun[] = [];
+  for (const run of layoutRuns(text)) {
+    if (!run.rtl) { items.push(run); continue; }
+    const words = run.text.split(/(\s+)/).filter((piece) => piece.length > 0);
+    for (const piece of words) items.push({ text: piece, rtl: /\S/.test(piece) });
+  }
+  // Logical order: the renderer puts the first item against the right edge, which is where the
+  // first thing said in an Arabic sentence belongs. Reversing here as well swapped every phrase.
+  return items;
+}

@@ -1,4 +1,4 @@
-import { hasArabic, layoutRuns, shapeArabic, visualOrder, pdfText } from '../src/rtl-text';
+import { hasArabic, layoutRuns, pdfPlacement, shapeArabic, visualOrder, pdfText } from '../src/rtl-text';
 
 /** The PDF draws left to right, so Arabic has to arrive joined and already in reading order. */
 describe('rtl text for the pdf', () => {
@@ -54,6 +54,19 @@ describe('rtl text for the pdf', () => {
       { text: '1', rtl: false },
       { text: ' ساعة', rtl: true },
     ]);
+  });
+
+  it('places a phrase word by word, in logical order, with the spaces kept', () => {
+    // Drawn from the right edge in this order, "أقصى سرعة" reads correctly; reversing the words
+    // printed "سرعةأقصى" with the gap gone.
+    const phrase = pdfPlacement('أقصى سرعة');
+    expect(phrase.map((r) => r.text)).toEqual(['أقصى', ' ', 'سرعة']);
+    expect(phrase.map((r) => r.text).join('')).toBe('أقصى سرعة');
+    expect(pdfPlacement('طول الطريق').map((r) => r.text).join('')).toBe('طول الطريق');
+    // A duration alternates a number and a word, and keeps every space between them.
+    const duration = pdfPlacement('11 ساعة 30 دقيقة 43 ثانية');
+    expect(duration.map((r) => r.text).join('')).toBe('11 ساعة 30 دقيقة 43 ثانية');
+    expect(duration.filter((r) => r.text === ' ')).toHaveLength(5);
   });
 
   it('shapes for the pdf without reordering, because the engine reorders', () => {
