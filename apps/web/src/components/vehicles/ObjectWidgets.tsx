@@ -106,7 +106,7 @@ function Column({ icon, title, children, width, actions, order }: {
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>
         {actions}
       </header>
-      <div className="flex-1 px-2.5 py-0.5">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-0.5">{children}</div>
     </section>
   );
 }
@@ -266,7 +266,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             </button>
           </div>
         </div>
-        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory">
+        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory md:h-[198px]">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
