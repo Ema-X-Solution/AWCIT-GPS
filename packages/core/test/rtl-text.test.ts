@@ -33,6 +33,13 @@ describe('rtl text for the pdf', () => {
     expect(shapeArabic('بَب')).toBe('\uFE91\u064E\uFE90');
   });
 
+  it('takes the medial form when a letter joins it from both sides', () => {
+    // The leading beh is the point: the beh after the fatha has a letter before it to join to as
+    // well as one after it, and that is the only context that takes the medial form. A word that
+    // starts with the beh itself can never reach it, which is what the expectation above pins.
+    expect(shapeArabic('بَبب')).toBe('\uFE91\u064E\uFE92\uFE90');
+  });
+
   it('keeps a date, a time and a coordinate pair in one left-to-right run', () => {
     // Split into two runs, a renderer places the time before the date and the pair backwards.
     expect(layoutRuns('21-12-2026 12:16:30')).toEqual([{ text: '21-12-2026 12:16:30', rtl: false }]);
@@ -68,6 +75,27 @@ describe('rtl text for the pdf', () => {
     const duration = pdfPlacement('11 ساعة 30 دقيقة 43 ثانية');
     expect(duration.map((r) => r.text).join('')).toBe('11 ساعة 30 دقيقة 43 ثانية');
     expect(duration.filter((r) => r.text === ' ')).toHaveLength(5);
+  });
+
+  it('keeps a bracket with the latin run it belongs to', () => {
+    // pdf.ts draws what pdfPlacement gives it. The report's offset label is a cell of its own, and
+    // it has to arrive as one run: split, the renderer places the "(" on the far side of the number
+    // and the page reads "UTC +3)(".
+    expect(pdfPlacement('(UTC +3)')).toEqual([{ text: '(UTC +3)', rtl: false }]);
+    // In a cell that starts with arabic the same bracket travels with the run it opens, because the
+    // items are placed from the right edge: the "(" lands between the label and the latin text.
+    const cell = pdfPlacement('الحركة (UTC +3)');
+    expect(cell.map((r) => r.text)).toEqual(['الحركة', ' ', '(', 'UTC +3)']);
+    expect(cell.map((r) => r.text).join('')).toBe('الحركة (UTC +3)');
+  });
+
+  it('keeps a latin name and its number in one run, in that order', () => {
+    // A device column as the renderer gets it. Split into two runs and reversed one by one, the
+    // number jumped in front of the name and the page read "1027 ALBASET".
+    expect(pdfPlacement('ALBASET 1027')).toEqual([{ text: 'ALBASET 1027', rtl: false }]);
+    const cell = pdfPlacement('جهاز: ALBASET 1027');
+    expect(cell.map((r) => r.text).join('')).toBe('جهاز: ALBASET 1027');
+    expect(cell[cell.length - 1]).toEqual({ text: 'ALBASET 1027', rtl: false });
   });
 
   it('shapes for the pdf without reordering, because the engine reorders', () => {
