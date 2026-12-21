@@ -387,13 +387,13 @@ export function ReportsPage() {
         .rp-th:hover .rp-hide, .rp-th:focus-within .rp-hide { opacity: 1; }
       `}</style>
       {/* The page title, over its own hairline. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 49, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 49, flexShrink: 0, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
         <span style={{ display: 'inline-flex', color: T.accent }}><ReportIcon className="size-4" /></span>
-        <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: T.ink }}>{r.title}</span>
+        <span data-page-title style={{ flex: 1, fontSize: 16, fontWeight: 500, color: T.ink }}>{r.title}</span>
       </div>
 
       {/* The two tabs, on the reference's grey strip. */}
-      <div style={{ display: 'flex', height: 47, background: T.soft }}>
+      <div style={{ display: 'flex', height: 47, flexShrink: 0, background: T.soft }}>
         {(['saved', 'logs'] as Tab[]).map((key) => {
           const active = tab === key;
           return (
@@ -587,7 +587,7 @@ export function ReportsPage() {
 
       {/* The pagination strip: rows per page, then the page itself. It stays at the foot of the
           report area whichever page or row count is showing, so changing page never moves it. */}
-      <div data-pagination-strip style={{ position: 'sticky', bottom: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, height: 27, paddingBlock: 6, marginTop: 12, paddingInline: 12, fontSize: 12, color: T.ink, background: T.white }}>
+      <div data-pagination-strip style={{ position: 'sticky', bottom: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, height: 39, flexShrink: 0, paddingTop: 12, paddingBottom: 6, paddingInline: 12, fontSize: 12, whiteSpace: 'nowrap', overflowX: 'auto', color: T.ink, background: theme === 'dark' ? '#0f1727' : '#FFFFFF' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{r.rowsPerPage}</span>
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
