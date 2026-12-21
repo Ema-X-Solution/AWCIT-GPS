@@ -5,6 +5,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
+import { DEFAULT_WIDGETS } from './WidgetsDialog';
 import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, GearIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
@@ -63,15 +64,17 @@ function Line({ label, value, icon, action }: { label: string; value: React.Reac
  * Each card is its own bordered box, spaced from the next, so the strip reads as separate
  * widgets rather than one sheet split by hairlines; the strip itself has a single fold control.
  */
-function Column({ icon, title, children, width, actions }: {
+function Column({ icon, title, children, width, actions, order }: {
   icon: React.ReactNode; title: string; children: React.ReactNode;
   /** Buttons the card carries beside its title, in the reference's own header. */
   actions?: React.ReactNode;
   /** The platform's width for this card, on a screen wide enough to hold it. */
   width?: string;
+  /** Where the widget dialog's own order puts this card; the strip follows it without moving the DOM. */
+  order?: number;
 }) {
   return (
-    <section className={`flex h-[184px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+    <section style={order === undefined ? undefined : { order }} className={`flex h-[184px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#DDE3E8] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>
@@ -186,6 +189,13 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
 
+  /** The dialog's grid order, the same one the strip draws in: the default four, or his own picks. */
+  const orderOf = (key: string) => {
+    const list: string[] = isDefault ? DEFAULT_WIDGETS : picked;
+    const i = list.indexOf(key);
+    return i < 0 ? 99 : i;
+  };
+
   return (
     <div ref={stripRef} data-vehicle-card={vehicle.id} data-vehicle-strip
       style={startInset === null ? undefined : { insetInlineStart: startInset }}
@@ -215,8 +225,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </div>
         <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden ps-11 max-md:snap-x max-md:snap-mandatory">
-        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width="md:basis-[280px] md:grow md:shrink"
->
+        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width="md:basis-[280px] md:grow md:shrink" order={orderOf('vehicle')}>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
@@ -230,7 +239,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
         </Column>
 
-        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px] md:grow md:shrink">
+        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px] md:grow md:shrink" order={orderOf('sensors')}>
           {/* Two columns of icon-led rows, as the reference lays this card out. */}
           <div className="grid grid-cols-2 content-start gap-x-4">
             <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
@@ -245,7 +254,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </Column>}
 
-        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width="md:basis-[280px] md:grow md:shrink">
+        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width="md:basis-[280px] md:grow md:shrink" order={orderOf('maintenance')}>
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
             <button type="button" disabled
@@ -257,7 +266,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>}
 
         {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
-        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width="md:basis-[280px] md:grow md:shrink">
+        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width="md:basis-[280px] md:grow md:shrink" order={orderOf('cameras')}>
           <div className="flex h-full items-center justify-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
           </div>

@@ -1,27 +1,36 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import { CloseIcon } from '../ui/icons';
+import { CloseIcon, WidgetsIcon } from '../ui/icons';
 
 /** Every widget the platform lists, in its own order, right to left, row by row. */
 export const WIDGET_KEYS = [
   'vehicle', 'sensors', 'maintenance',
-  'cameras', 'streetview', 'location',
-  'deviceCamera', 'image', 'fuel',
-  'gprs', 'recentEvents', 'driver',
-  'dailyStats', 'dashCam',
+  'streetview', 'location', 'cameras',
+  'image', 'fuel', 'gprs',
+  'recentEvents', 'driver', 'dailyStats',
+  'dashCam',
 ] as const;
 export type WidgetKey = (typeof WIDGET_KEYS)[number];
 
 /** The four the strip opens with, as the reference does. */
 export const DEFAULT_WIDGETS: WidgetKey[] = ['vehicle', 'sensors', 'maintenance', 'cameras'];
 
-/** The ones this build can actually draw; the rest say so and stay still. */
+/** The ones this build can actually draw; the rest are listed as the reference lists them. */
 export const BUILT_WIDGETS = new Set<string>(['vehicle', 'sensors', 'maintenance', 'cameras']);
 
-export interface WidgetsState { enabled: boolean; isDefault: boolean; picked: WidgetKey[] }
+export interface WidgetsState {
+  enabled: boolean;
+  isDefault: boolean;
+  /** The boxes he ticked, in the order they sit on the grid. */
+  picked: WidgetKey[];
+  /** The grid's own order, which dragging the handles changes and the strip follows. */
+  order: WidgetKey[];
+}
 
-export const WIDGETS_INITIAL: WidgetsState = { enabled: true, isDefault: true, picked: DEFAULT_WIDGETS };
+export const WIDGETS_INITIAL: WidgetsState = {
+  enabled: true, isDefault: true, picked: DEFAULT_WIDGETS, order: [...WIDGET_KEYS],
+};
 
 interface Props {
   open: boolean;
@@ -30,76 +39,112 @@ interface Props {
   onClose: () => void;
 }
 
+/** The six-dot grip the reference puts at the outer edge of every box. */
+function GripIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden className={className} fill="currentColor">
+      <circle cx="5" cy="3.5" r="1.15" /><circle cx="9" cy="3.5" r="1.15" />
+      <circle cx="5" cy="7" r="1.15" /><circle cx="9" cy="7" r="1.15" />
+      <circle cx="5" cy="10.5" r="1.15" /><circle cx="9" cy="10.5" r="1.15" />
+    </svg>
+  );
+}
+
 /**
- * The widget apps dialog, to the reference's own numbers: a 690 card, a 56 header with the title and
- * a close button, the two switches above a three-column grid of 209x40 boxes, and a 70 footer with
- * the filled save and the outlined cancel. Nothing is saved until حفظ: إلغاء throws the draft away.
+ * The widget apps dialog, to the reference's own numbers: a 690x474 card, a 56 header with the
+ * widget icon at its right and the close at its left, a 348 body whose two boxes stand one above the
+ * other at the right edge over a three-column grid of 40-tall boxes 8 apart, and a 70 footer with the
+ * filled save and the outlined cancel. The grip at each box's outer edge reorders the grid, and the
+ * strip follows that order. Nothing is saved until حفظ: إلغاء throws the draft away.
  */
 export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
   const t = useT();
   const [draft, setDraft] = useState<WidgetsState>(value);
-  useEffect(() => { if (open) setDraft(value); }, [open, value]);
+  const [dragKey, setDragKey] = useState<WidgetKey | null>(null);
+  useEffect(() => { if (open) { setDraft(value); setDragKey(null); } }, [open, value]);
   if (!open) return null;
+
+  const labels = t.widgets as unknown as Record<string, string>;
+  /** The reference names the camera box by the device, while the card it draws says cameras. */
+  const boxLabel = (key: WidgetKey) => (key === 'cameras' ? labels.deviceCamera : labels[key]) ?? key;
+  const order = draft.order.length ? draft.order : [...WIDGET_KEYS];
 
   const toggle = (key: WidgetKey) => setDraft((d) => ({
     ...d,
     picked: d.picked.includes(key) ? d.picked.filter((k) => k !== key) : [...d.picked, key],
   }));
-  const labels = t.widgets as unknown as Record<string, string>;
+
+  const drop = (target: WidgetKey) => setDraft((d) => {
+    const from = order.indexOf(dragKey as WidgetKey);
+    const to = order.indexOf(target);
+    if (from < 0 || to < 0 || from === to) return d;
+    const next = [...order];
+    next.splice(from, 1);
+    next.splice(to, 0, dragKey as WidgetKey);
+    return { ...d, order: next };
+  });
+
+  /** What gets stored is the grid's order, cut down to the boxes that are ticked. */
+  const save = () => onSave({ ...draft, order, picked: order.filter((k) => draft.picked.includes(k)) });
 
   return (
     <div className="fixed inset-0 z-[3000] grid place-items-center bg-black/30"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={t.widgets.apps}
-        className="w-[690px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
-        <header className="flex h-14 items-center gap-3 border-b border-[#DDE3E8] px-4">
+        className="flex h-[474px] w-[690px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[#DDE3E8] px-4">
+          <WidgetsIcon className="size-4 shrink-0 text-brand" />
+          <h2 className="flex-1 text-start text-[16px] font-medium text-[color:var(--strip-ink)]">{t.widgets.apps}</h2>
           <button type="button" onClick={onClose} aria-label={t.common.close}
-            className="grid size-8 place-items-center rounded-[8px] text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+            className="grid size-8 shrink-0 place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2">
             <CloseIcon className="size-4" />
           </button>
-          <h2 className="flex-1 text-start text-[16px] font-semibold text-[color:var(--strip-ink)]">{t.widgets.apps}</h2>
         </header>
 
-        <div className="px-4 py-3">
-          <div className="mb-3 flex items-center justify-end gap-6 text-[13px] text-[color:var(--strip-ink)]">
-            <label className="flex cursor-pointer items-center gap-2">
+        <div className="min-h-0 flex-1 px-5 pt-5">
+          <div className="flex flex-col items-end gap-3">
+            <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
               <input type="checkbox" checked={draft.isDefault} onChange={(e) => setDraft({ ...draft, isDefault: e.target.checked })}
-                className="size-4 rounded-[3.5px] accent-[#0AA5CA]" />
+                className="size-4 shrink-0 rounded-[3.5px] accent-[#0AA5CA]" />
               {labels.defaultSet}
             </label>
-            <label className="flex cursor-pointer items-center gap-2">
+            <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-                className="size-4 rounded-[3.5px] accent-[#0AA5CA]" />
+                className="size-4 shrink-0 rounded-[3.5px] accent-[#0AA5CA]" />
               {labels.enable}
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {WIDGET_KEYS.map((key) => {
-              const built = BUILT_WIDGETS.has(key);
+          <div className="mt-[26px] grid grid-cols-3 gap-2">
+            {order.map((key) => {
+              const on = draft.picked.includes(key);
               return (
-                <label key={key}
-                  className={`flex h-10 items-center gap-2 rounded-[10px] border border-[#DDE3E8] px-3 text-[14px] text-[color:var(--strip-ink)] ${built ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
-                  <input type="checkbox" checked={built && draft.picked.includes(key)} disabled={!built} onChange={() => toggle(key)}
-                    className="size-4 shrink-0 rounded-[3.5px] accent-[#0AA5CA]" />
-                  <span className="min-w-0 flex-1 truncate text-start">{labels[key] ?? key}</span>
-                  {built
-                    ? <span aria-hidden className="shrink-0 text-[13px] leading-none text-ink-dim/50">⠿</span>
-                    : <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold text-ink-dim">{t.nav.soon}</span>}
-                </label>
+                <div key={key}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => drop(key)}
+                  className={`flex h-10 items-center gap-2 rounded-[10px] border border-[#DDE3E8] bg-shell px-3 text-[12px] text-[color:var(--strip-ink)] ${dragKey === key ? 'opacity-50' : ''}`}>
+                  <span draggable onDragStart={() => setDragKey(key)} onDragEnd={() => setDragKey(null)}
+                    title={labels.apps} aria-hidden
+                    className="shrink-0 cursor-grab text-[#AAB3C0] active:cursor-grabbing">
+                    <GripIcon className="size-3.5" />
+                  </span>
+                  <input type="checkbox" checked={on} onChange={() => toggle(key)}
+                    className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
+                  <span className="min-w-0 flex-1 truncate text-start">{boxLabel(key)}</span>
+                </div>
               );
             })}
           </div>
         </div>
 
-        <footer className="flex h-[70px] items-center gap-2 border-t border-[#DDE3E8] px-4">
-          <button type="button" onClick={() => onSave(draft)}
+        <footer className="flex h-[70px] shrink-0 items-center gap-2 border-t border-[#DDE3E8] px-5">
+          <button type="button" onClick={onClose}
+            className="h-[34px] rounded-[8px] border border-[#0AA5CA] px-4 text-[14px] font-medium text-[#0AA5CA] transition hover:bg-brand-soft">
+            {t.common.cancel}
+          </button>
+          <button type="button" onClick={save}
             className="h-[34px] rounded-[8px] bg-[#0AA5CA] px-4 text-[14px] font-medium text-white transition hover:brightness-95">
             {t.common.save}
-          </button>
-          <button type="button" onClick={onClose}
-            className="h-[34px] rounded-[8px] border border-[#DDE3E8] px-4 text-[14px] font-medium text-[color:var(--strip-ink)] transition hover:bg-shell-2">
-            {t.common.cancel}
           </button>
         </footer>
       </div>
