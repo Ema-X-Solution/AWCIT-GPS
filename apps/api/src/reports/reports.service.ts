@@ -9,6 +9,7 @@ import {
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable } from './report-general';
+import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -163,6 +164,9 @@ export class ReportsService {
       case 'general_info_custom_4':
       case 'general_info_custom_5':
         return { ...base, ...(await this.generalInfoReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'travel_sheet':
+      case 'trip_statement_business':
+        return { ...base, ...(await this.tripSheetReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'last_location':
         return { ...base, ...(await this.lastLocationReport(base, vehicleIds)) };
       case 'devices_offline':
@@ -307,10 +311,53 @@ export class ReportsService {
       columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
       rows.forEach((row, i) => row.unshift(name.get(shown[i].vehicleId) ?? ''));
     }
-    // The two-row header the reference draws is built and tested in the renderers, but the column
-    // geometry does not line up yet, so no type uses it until it does: a header that mislabels a
-    // column is worse than a plain one.
+    // 61 بيان الحركة للرحلة sets headerGroups: one عداد المسافات label over its two odometer
+    // columns, with A and B named again below it, which is the two-row header the reference draws.
     return { columns, rows, summary };
+  }
+
+  /**
+   * ورقة سفر مخصصة and بيان الحركة للرحلة: the same trips with different columns, so they share the
+   * visit arithmetic; the odometer at each end comes from the readings themselves, because that is
+   * where the device wrote it.
+   */
+  private async tripSheetReport(
+    slug: string,
+    base: DocBase,
+    vehicleIds: string[],
+    from: Date,
+    to: Date,
+    input: GenerateInput,
+  ): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'summaryColumns' | 'headerGroups'>> {
+    const trips = await this.trips(vehicleIds, from, to, input);
+    // The odometer a trip started and ended on, from the readings that carried one.
+    const log = await this.positionLog(vehicleIds, from, to, input);
+    const odoByVehicle = new Map<string, Array<{ ts: number; odo: number }>>();
+    for (const r of log) {
+      if (r.odometer === null) continue;
+      odoByVehicle.set(r.vehicleId, [...(odoByVehicle.get(r.vehicleId) ?? []), { ts: r.ts.getTime(), odo: r.odometer }]);
+    }
+    for (const list of odoByVehicle.values()) list.sort((a, b) => a.ts - b.ts);
+    const odoAt = (vehicleId: string, at: Date): number | null => {
+      const list = odoByVehicle.get(vehicleId);
+      if (!list?.length) return null;
+      let best: number | null = null;
+      for (const entry of list) {
+        if (entry.ts <= at.getTime()) best = entry.odo;
+        else break;
+      }
+      // A trip that starts before the first reading with an odometer takes that first one: the
+      // device wrote it at the start of the period, which is the closest true value there is.
+      return best ?? list[0].odo;
+    };
+    const visits = tripVisits(trips, { devices: base.devices.map((d) => ({ id: d.id, name: d.name })), odoAt });
+    const opts = { lang: input.lang, tz: input.tz };
+    if (slug === 'travel_sheet') {
+      const sheet = travelSheetTable(visits, opts);
+      return { columns: sheet.columns, rows: sheet.rows, summary: sheet.summary };
+    }
+    const statement = tripStatementTable(visits, opts);
+    return { columns: statement.columns, rows: statement.rows, summary: [], headerGroups: statement.headerGroups };
   }
 
   /** بيان الحركة للرحلة: one line per trip, with where it started and where it ended. */
