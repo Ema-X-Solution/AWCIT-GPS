@@ -41,6 +41,7 @@ export function paletteVars(theme: 'light' | 'dark'): Record<string, string> {
       '--rp-soft': '#131d30',
       '--rp-field': '#131d30',
       '--rp-surface': '#0f1727',
+      '--rp-range': 'rgba(47,168,221,0.25)',
     };
   }
   return {
@@ -53,6 +54,7 @@ export function paletteVars(theme: 'light' | 'dark'): Record<string, string> {
     '--rp-soft': '#EFF2F7',
     '--rp-field': '#F3F5F7',
     '--rp-surface': '#FFFFFF',
+    '--rp-range': '#D8F2F9',
   };
 }
 

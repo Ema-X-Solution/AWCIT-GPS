@@ -6,6 +6,7 @@ import { Vehicle } from '@/lib/types';
 import { ChevronIcon, CloseIcon, PlusIcon, ReportIcon, SearchIcon } from '@/components/ui/icons';
 import { createSavedReport, generateReport, updateSavedReport, type SavedReport } from '@/lib/report-api';
 import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
+import { PeriodCalendar } from './PeriodCalendar';
 
 interface Props {
   open: boolean;
@@ -49,6 +50,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [periodOpen, setPeriodOpen] = useState(false);
+  const [periodAnchor, setPeriodAnchor] = useState<{ left: number; top: number } | null>(null);
   const [daysOpen, setDaysOpen] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [dayFrom, setDayFrom] = useState('00:00');
@@ -252,20 +254,21 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
                   style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none' }}>
                   <CloseIcon className="size-3" />
                 </button>
-                <button type="button" onClick={() => setPeriodOpen((v) => !v)}
+                <button type="button" onClick={(e) => {
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setPeriodAnchor({ left: rect.left + rect.width / 2 - 339, top: rect.bottom + 6 });
+                  setPeriodOpen((v) => !v);
+                }}
                   style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, background: 'none', border: 'none', fontSize: 12, fontWeight: 500, color: T.ink, fontFamily: T.font }}>
                   <span dir="ltr">{printed(from)}</span><span>-</span><span dir="ltr">{printed(to)}</span>
                 </button>
               </div>
             </Field>
 
-            {periodOpen && (
-              <div style={{ ...box, padding: 10, display: 'flex', gap: 8 }}>
-                <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)}
-                  style={{ flex: 1, height: 30, border: `1px solid ${T.line}`, borderRadius: 8, fontSize: 12, color: T.ink, paddingInline: 8 }} />
-                <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)}
-                  style={{ flex: 1, height: 30, border: `1px solid ${T.line}`, borderRadius: 8, fontSize: 12, color: T.ink, paddingInline: 8 }} />
-              </div>
+            {periodOpen && periodAnchor && (
+              <PeriodCalendar anchor={periodAnchor} from={from} to={to}
+                onClose={() => setPeriodOpen(false)}
+                onConfirm={(nextFrom, nextTo) => { setFrom(nextFrom); setTo(nextTo); }} />
             )}
 
             <button type="button" onClick={() => setDaysOpen((v) => !v)}
