@@ -117,7 +117,7 @@ export const zh: Strings = {
   },
    /* The vehicle popup's own words. */
   popup: {
-    options: '车辆选项',
+    options: '车辆选项', details: '详情',
     address: '地址', time: '时间', stop: '停止时长', engine: '发动机状态', engineHours: '发动机小时',
     weight: '载重', satellites: '卫星', count: 'COUNT', location: '位置', altitude: '海拔',
     course: '航向', driver: '驾驶员', model: '型号', plate: '车牌', protocol: '协议',

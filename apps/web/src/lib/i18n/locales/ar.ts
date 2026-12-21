@@ -124,7 +124,7 @@ export const ar = {
   popup: {
     address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك',
     weight: 'weight', satellites: 'الاقمار', count: 'COUNT', location: 'الموقع', altitude: 'الارتفاع',
-    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول', options: 'خيارات السيارة',
+    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول', options: 'خيارات السيارة', details: 'تفاصيل',
     running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق',
     expand: 'عرض المزيد', collapse: 'عرض أقل', showOnMap: 'إظهار على الخريطة', countUnit: 'km', metre: 'م',
     duration: (h: number, m: number, s: number) => `${h}ساعه ${m}دقيقة ${s}ثانيه`,

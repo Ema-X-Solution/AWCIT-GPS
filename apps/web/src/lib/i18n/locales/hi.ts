@@ -117,7 +117,7 @@ export const hi: Strings = {
   },
    /* The vehicle popup's own words. */
   popup: {
-    options: 'वाहन विकल्प',
+    options: 'वाहन विकल्प', details: 'विवरण',
     address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
     weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
     course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',
