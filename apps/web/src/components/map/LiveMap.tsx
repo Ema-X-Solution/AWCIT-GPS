@@ -2,7 +2,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type L from 'leaflet';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
@@ -46,6 +46,7 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
 export function LiveMap() {
   const t = useT();
   const params = useSearchParams();
+  const router = useRouter();
   const { vehicles, loading, reload } = useVehicles();
   const { filter, setFilter } = useVehicleFilter();
   const { groups } = useGroups(filter);
@@ -300,6 +301,7 @@ export function LiveMap() {
         const items = vehicleMenuItems(menuVehicle, t, {
           onEdit: (id) => { setBubbleMenu(null); setEditingId(id); },
           onFollow: (id) => { setBubbleMenu(null); setSelectedId(id); setFollowId(id); },
+          onAlerts: () => { setBubbleMenu(null); router.push('/alerts'); },
         });
         return (
           <>
