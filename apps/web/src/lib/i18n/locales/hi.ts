@@ -148,8 +148,8 @@ export const hi: Strings = {
     settings: 'सेटिंग्स', export: 'निर्यात', refresh: 'रीफ़्रेश',
     columns: 'कॉलम', selectAll: 'सभी चुनें', searchColumns: 'कॉलम खोजें',
     defaultSort: 'डिफ़ॉल्ट क्रम', direction: 'दिशा', asc: 'बढ़ता', desc: 'घटता',
-    pageSize: 'प्रति पेज पंक्तियाँ', perPage: 'प्रति पेज', goToPage: 'पेज पर जाएँ', page: 'पेज', prevPage: 'पिछला पेज', nextPage: 'अगला पेज',
-    of: 'में से', total: (n: number) => `${n} वाहन`, loading: 'लोड हो रहा है…',
+    pageSize: 'प्रति पेज पंक्तियाँ', perPage: 'प्रति पेज', goToPage: 'पेज पर जाएँ', page: 'पेज', search: 'खोजें', prevPage: 'पिछला पेज', nextPage: 'अगला पेज',
+    of: 'में से', total: (n: number) => `${n}`, loading: 'लोड हो रहा है…',
     empty: 'फ़िल्टर से मेल खाता कोई वाहन नहीं', clearFilter: 'फ़िल्टर साफ़ करें',
     unlimited: 'असीमित',
     hideColumn: 'कॉलम छिपाएँ', sortBy: 'क्रमबद्ध करें', yes: 'हाँ', no: 'नहीं',
@@ -161,7 +161,7 @@ export const hi: Strings = {
     },
   },
 
-  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', share: 'साझा करें', options: 'सूची विकल्प' , sharings: 'Sharings', activateGps: 'GPS डिवाइस सक्रिय करें', alerts: 'अलर्ट' },
+  menu: { edit: 'वाहन संपादित करें', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', followShort: 'फ़ॉलो', share: 'साझा करें', options: 'सूची विकल्प' , sharings: 'Sharings', activateGps: 'GPS डिवाइस सक्रिय करें', alerts: 'अलर्ट' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
     title: 'अलर्ट', empty: 'कोई अलर्ट नहीं', markAll: 'सभी को पढ़ा हुआ करें',
@@ -248,6 +248,8 @@ export const hi: Strings = {
   trips: {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',
     duration: 'अवधि', start: 'शुरू', end: 'अंत', running: 'चल रही है', play: 'चलाएँ', speed: 'रीप्ले गति', pause: 'रोकें', pick: 'देखने के लिए यात्रा चुनें', km: 'किमी', min: 'मिनट', noPoints: 'इस यात्रा के कोई बिंदु नहीं',
+    showLog: 'लॉग दिखाएँ', advanced: 'उन्नत', noMetric: 'इस पैरामीटर का स्रोत हमारे पास अभी नहीं है',
+    metric: { speed: 'गति', altitude: 'ऊँचाई', engine: 'इंजन कार्य', weight: 'weight', count: 'COUNT' },
   },
   reports: {
     title: 'Reports', tabSaved: 'Saved reports', tabLogs: 'Scheduled report log',

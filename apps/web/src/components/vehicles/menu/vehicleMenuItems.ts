@@ -15,8 +15,12 @@ export function historyRanges(now: Date = new Date()) {
   };
 }
 
-export const tripsHref = (id: string, range: { from: string; to: string }) =>
-  `/trips?vehicle=${id}&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
+/**
+ * The platform's own history deep link: the template says which day (today, yesterday, the last
+ * hour), the device names the vehicle, and the tab names the parameter the chart opens on.
+ */
+export const tripsHref = (id: string, template: 'hour' | 'today' | 'yesterday', tab = 'speed') =>
+  `/history?device=${encodeURIComponent(id)}&template=${template}${tab ? `&tab=${tab}` : ''}`;
 
 export interface VehicleMenuHandlers {
   /** Opens the edit dialog; only the screens that have one pass it. */
@@ -32,12 +36,11 @@ export interface VehicleMenuHandlers {
  * drift apart. Entries whose screen does not exist yet stay visible and marked as coming.
  */
 export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHandlers = {}): MenuAction[] {
-  const ranges = historyRanges();
   // Order and glyphs follow the platform's row menu: the three history shortcuts first.
   const items: MenuAction[] = [
-    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, ranges.lastHour), icon: 'historyHour' },
-    { key: 'today', label: t.menu.today, href: tripsHref(v.id, ranges.today), icon: 'historyToday' },
-    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, ranges.yesterday), icon: 'historyYesterday' },
+    { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, 'hour'), icon: 'historyHour' },
+    { key: 'today', label: t.menu.today, href: tripsHref(v.id, 'today'), icon: 'historyToday' },
+    { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, 'yesterday'), icon: 'historyYesterday' },
     { key: 'commands', label: t.menu.commands, icon: 'commands', soon: true },
     ...(handlers.onEdit ? [{ key: 'edit', label: t.menu.edit, icon: 'edit' as const, onSelect: () => handlers.onEdit?.(v.id) }] : []),
     ...(handlers.onFollow ? [{ key: 'follow', label: t.menu.follow, icon: 'follow' as const, onSelect: () => handlers.onFollow?.(v.id) }] : []),

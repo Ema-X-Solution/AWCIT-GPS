@@ -3,6 +3,7 @@ import { useVehicleDialog, type Form, type Props } from './useVehicleDialog';
 import { useEffect, useRef, useState } from 'react';
 
 import { Modal } from '../ui/Modal';
+import { ObjectArrowIcon } from '../ui/icons';
 
 /** The object form's own type: 12px label above a 30px field, as the platform draws it. */
 const labelCls = 'block text-[12px] font-medium text-ink';
@@ -79,18 +80,15 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
   return (
     <Modal open={open} frame="form" width="max-w-[690px]" closeLabel={t.common.close} onClose={onClose}
       title={editing ? t.dialog.editTitle(vehicle?.name ?? '') : t.dialog.deviceTitle}
-      headerIcon={
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-          <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" /><circle cx="12" cy="10" r="2.4" />
-        </svg>
-      }>
+      headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
+      >
       <form onSubmit={submit} className="flex flex-col">
-        {/* Seven equal tabs that wrap onto a second line when they run out of room, as the platform's do. */}
-        <div className="flex flex-wrap border-b border-line bg-shell-2" role="tablist">
+        {/* Seven equal tabs: a single row on a wide screen, a packed grid of four per row on a phone. */}
+        <div className="grid grid-cols-4 border-b border-line bg-shell-2 sm:flex sm:flex-nowrap" role="tablist">
           {tabs.map((x) => (
             <button key={x.key} type="button" role="tab" disabled={x.disabled}
               aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
-              className={`relative h-12 basis-[115px] grow px-4 pb-0.5 text-[14px] transition ${
+              className={`relative h-12 px-2 pb-0.5 text-[13px] transition sm:w-[115px] sm:shrink-0 sm:px-4 sm:text-[14px] ${
                 tab === x.key
                   ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
                   : x.disabled
@@ -101,7 +99,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           ))}
         </div>
 
-        <div className="max-h-[calc(100dvh-15rem)] min-h-[19rem] space-y-3 overflow-y-auto px-5 py-4">
+        <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
           {tab === 'main' && (
             <>
               <label className="block space-y-1">
@@ -114,10 +112,10 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                   disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
               </label>
 
-              <label className="flex items-center justify-between gap-2 pt-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.activate}</span>
+              <label className="flex items-center gap-2 pt-1">
                 <input type="checkbox" className="size-4 accent-brand" checked={form.activate}
                   onChange={(e) => set('activate')(e.target.checked)} />
+                <span className="text-[12px] font-medium text-ink">{t.dialog.activate}</span>
               </label>
 
               {form.activate && (

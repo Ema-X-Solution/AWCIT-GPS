@@ -44,8 +44,8 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
         <div className={form
           ? 'flex h-14 items-center gap-2 px-4'
           : 'flex items-center gap-2 border-b border-line px-4 py-3'}>
+          {headerIcon && <span className="shrink-0">{headerIcon}</span>}
           <h2 id={titleId} className={`min-w-0 flex-1 truncate ${form ? 'text-[16px] font-semibold' : 'text-[15px] font-bold'} text-ink`}>{title}</h2>
-          {headerIcon && <span className="shrink-0 text-ink">{headerIcon}</span>}
           <button type="button" onClick={onClose} aria-label={closeLabel}
             className={`grid shrink-0 place-items-center text-ink-dim hover:bg-shell-2 hover:text-ink ${form ? 'size-8 rounded-lg' : 'size-7 rounded-lg'}`}>
             <CloseIcon className={form ? 'size-[18px]' : 'size-4'} />

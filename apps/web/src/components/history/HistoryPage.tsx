@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fetchHistory, HistoryDay } from '@/lib/history';
@@ -18,6 +19,22 @@ const today = () => {
 };
 
 /**
+ * The window the row menu asks for: the platform's own history link carries a template (today,
+ * yesterday, the last hour), so the screen opens on that day without the operator picking it.
+ */
+function windowOf(template: string | null): { from: Date; to: Date } {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0);
+  if (template === 'hour') return { from: new Date(now.getTime() - 3_600_000), to: now };
+  if (template === 'yesterday') {
+    const from = new Date(startOfToday); from.setDate(from.getDate() - 1);
+    const to = new Date(startOfToday.getTime() - 60_000);
+    return { from, to };
+  }
+  return today();
+}
+
+/**
  * The history screen: the panel over the map.
  *
  * The panel reloads by itself when the device, the range, the stop threshold or the switch changes,
@@ -28,8 +45,15 @@ const today = () => {
 export function HistoryPage() {
   const t = useT();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [vehicleId, setVehicleId] = useState('');
-  const [range, setRange] = useState(today);
+  const params = useSearchParams();
+  const wantedDevice = params.get('device') ?? params.get('vehicle');
+  const [vehicleId, setVehicleId] = useState(() => wantedDevice ?? '');
+  const [range, setRange] = useState(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    if (from && to) return { from: new Date(from), to: new Date(to) };
+    return windowOf(params.get('template'));
+  });
   const [stopSec, setStopSec] = useState(DEFAULT_STOP_SEC);
   const [includeInvalid, setIncludeInvalid] = useState(true);
   const [data, setData] = useState<HistoryDay | null>(null);
@@ -49,7 +73,13 @@ export function HistoryPage() {
   const [playing, setPlaying] = useState(false);
   const request = useRef(0);
 
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
+  // The device the link names wins; without one the first vehicle is picked, so the day shows at once.
+  useEffect(() => {
+    api<Vehicle[]>('/vehicles').then((list) => {
+      setVehicles(list);
+      setVehicleId((current) => current || list[0]?.id || '');
+    }).catch(() => setVehicles([]));
+  }, []);
 
   const backwards = range.to < range.from;
 

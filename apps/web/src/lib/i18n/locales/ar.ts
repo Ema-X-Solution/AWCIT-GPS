@@ -153,8 +153,8 @@ export const ar = {
     settings: 'الإعدادات', export: 'تصدير', refresh: 'ينعش',
     columns: 'الأعمدة', selectAll: 'اختر الكل', searchColumns: 'بحث في الأعمدة',
     defaultSort: 'عمود الفرز الافتراضي', direction: 'الاتجاه', asc: 'تصاعدي', desc: 'تنازلي',
-    pageSize: 'الصفوف لكل صفحة', perPage: 'لكل صفحة', goToPage: 'انتقل إلى صفحة', page: 'صفحة',
-    of: 'من', total: (n: number) => `${n} سيارة`, loading: 'جارٍ التحميل…', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية',
+    pageSize: 'الصفوف لكل صفحة', perPage: 'لكل صفحة', goToPage: 'انتقل إلى الصفحة', page: 'صفحة', search: 'بحث',
+    of: 'ل', total: (n: number) => `${n}`, loading: 'جارٍ التحميل…', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية',
     empty: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',
     unlimited: 'غير محدود',
     hideColumn: 'إخفاء العمود', sortBy: 'ترتيب حسب', yes: 'نعم', no: 'لا',
@@ -166,7 +166,7 @@ export const ar = {
     },
   },
 
-  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
+  menu: { edit: 'تعديل السيارة', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', followShort: 'إتبع', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',
@@ -252,6 +252,8 @@ export const ar = {
   trips: {
     title: 'الرحلات', vehicle: 'السيارة', date: 'التاريخ', empty: 'لا توجد رحلات في هذا اليوم', distance: 'المسافة', maxSpeed: 'أقصى سرعة',
     duration: 'المدة', start: 'البداية', end: 'النهاية', running: 'جارية', play: 'تشغيل', speed: 'سرعة الإعادة', pause: 'إيقاف مؤقت', pick: 'اختر رحلة لعرضها', km: 'كم', min: 'د', noPoints: 'لا توجد نقاط لهذه الرحلة',
+    showLog: 'عرض السجل', advanced: 'المتقدمة', noMetric: 'لا توجد بيانات لهذا المؤشر عندنا بعد',
+    metric: { speed: 'السرعة', altitude: 'الارتفاع', engine: 'عمل المحرك', weight: 'weight', count: 'COUNT' },
   },
   reports: {
     title: 'التقارير', tabSaved: 'التقارير المصدرة', tabLogs: 'سجلات التقارير المقرر',

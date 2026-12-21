@@ -24,7 +24,9 @@ const MENU_WIDTH = 182;
 const ITEM_HEIGHT = 34;
 const GAP = 4;
 
-export function RowMenu({ label, soonLabel, items, className = '' }: { label: string; soonLabel: string; items: MenuAction[]; className?: string }) {
+export function RowMenu({ label, soonLabel, items, className = '', triggerClassName, iconClassName }: { label: string; soonLabel: string; items: MenuAction[]; className?: string;
+  /** A tighter trigger for the table's 31px rows, where the platform draws a bare 12px mark. */
+  triggerClassName?: string; iconClassName?: string }) {
   const [open, setOpen] = useState(false);
   /** Where the menu sits, worked out from the button so it never leaves the screen. */
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -71,8 +73,8 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
     <div ref={box} className={`relative shrink-0 ${className}`}>
       <button ref={button} type="button" onClick={(e) => { e.stopPropagation(); if (!open) place(); setOpen((o) => !o); }}
         aria-label={label} title={label} aria-expanded={open} aria-haspopup="menu"
-        className={`grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
-        <KebabIcon className="size-3.5" />
+        className={triggerClassName ?? `grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
+        <KebabIcon className={iconClassName ?? 'size-3.5'} />
       </button>
       {open && pos && (
         <div role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}

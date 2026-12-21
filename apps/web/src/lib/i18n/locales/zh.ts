@@ -148,8 +148,8 @@ export const zh: Strings = {
     settings: '设置', export: '导出', refresh: '刷新',
     columns: '列', selectAll: '全选', searchColumns: '搜索列',
     defaultSort: '默认排序列', direction: '方向', asc: '升序', desc: '降序',
-    pageSize: '每页行数', perPage: '每页', goToPage: '跳转到页', page: '页', prevPage: '上一页', nextPage: '下一页',
-    of: '共', total: (n: number) => `${n} 辆车`, loading: '加载中…',
+    pageSize: '每页行数', perPage: '每页', goToPage: '跳转到页', page: '页', search: '搜索', prevPage: '上一页', nextPage: '下一页',
+    of: '共', total: (n: number) => `${n}`, loading: '加载中…',
     empty: '没有符合筛选的车辆', clearFilter: '清除筛选',
     unlimited: '无限制',
     hideColumn: '隐藏此列', sortBy: '排序方式', yes: '是', no: '否',
@@ -161,7 +161,7 @@ export const zh: Strings = {
     },
   },
 
-  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', share: '分享', options: '列表选项' , sharings: 'Sharings', activateGps: '激活 GPS 设备', alerts: '警报' },
+  menu: { edit: '编辑车辆', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', followShort: '跟随', share: '分享', options: '列表选项' , sharings: 'Sharings', activateGps: '激活 GPS 设备', alerts: '警报' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
     title: '提醒', empty: '暂无提醒', markAll: '全部标为已读',
@@ -248,6 +248,8 @@ export const zh: Strings = {
   trips: {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',
     duration: '时长', start: '开始', end: '结束', running: '进行中', play: '播放', speed: '回放速度', pause: '暂停', pick: '选择要查看的行程', km: '公里', min: '分', noPoints: '此行程没有轨迹点',
+    showLog: '查看日志', advanced: '高级', noMetric: '我们目前没有该参数的数据源',
+    metric: { speed: '速度', altitude: '海拔', engine: '发动机工作', weight: 'weight', count: 'COUNT' },
   },
   reports: {
     title: 'Reports', tabSaved: 'Saved reports', tabLogs: 'Scheduled report log',

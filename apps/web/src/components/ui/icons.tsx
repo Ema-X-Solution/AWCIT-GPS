@@ -61,3 +61,13 @@ export const RefreshIcon = ({ className }: P) => <svg {...base} className={class
 export const DownloadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14" /></svg>;
 export const PencilIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /></svg>;
 export const TrashIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
+
+/**
+ * The glyph the platform's object form puts before its title: the filled device arrow from the
+ * platform's own icon font (drawn here from that font's outline, so the shape is the same).
+ */
+export const ObjectArrowIcon = ({ className }: P) => <svg className={className} viewBox="0 0 1024 1024" fill="currentColor" stroke="none" aria-hidden="true">
+  <g transform="translate(0 1024) scale(1 -1)">
+    <path d="M510 448H128Q138 448 115 448Q107 448 102 448Q94 449 89 451Q82 452 78 456Q62 469 51 482Q37 499 34 514Q34 515 34 516V517Q34 529 43 547Q49 559 60 576Q64 583 75 588Q82 592 94 596Q352 702 481 755Q697 843 870 912Q874 914 882 917Q890 920 894 922Q900 924 906 925Q912 926 918 926Q932 926 945 920Q957 915 968 904Q979 892 984 881Q990 868 990 855Q990 849 988 842Q987 835 984 828Q971 793 953 749Q942 722 920 668Q877 564 792 355Q707 146 664 42Q662 38 656 26Q652 16 649 11Q644 2 640 -4Q629 -17 615 -24Q600 -30 585 -30Q563 -30 545 -19Q526 -7 518 14Q514 25 512 39Q510 51 510 64Z" />
+  </g>
+</svg>;

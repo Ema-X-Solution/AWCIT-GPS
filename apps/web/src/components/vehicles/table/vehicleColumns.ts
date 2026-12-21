@@ -72,7 +72,7 @@ export const TABLE_COLUMNS: TableColumn[] = [
 
 export const COLUMN_KEYS = TABLE_COLUMNS.map((c) => c.key);
 /** The five the platform shows on a fresh table, in its own order. */
-export const DEFAULT_COLUMN_KEYS = ['name', 'imei', 'online', 'expiresAt', 'lastSeen'];
+export const DEFAULT_COLUMN_KEYS = ['name', 'imei', 'online', 'lastSeen', 'expiresAt'];
 
 /** The keys the api's export understands, in the same order as the visible columns. */
 export const exportKeys = (keys: string[]): string[] =>

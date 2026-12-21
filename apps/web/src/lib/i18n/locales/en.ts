@@ -149,8 +149,8 @@ export const en: Strings = {
     settings: 'Settings', export: 'Export', refresh: 'Refresh',
     columns: 'Columns', selectAll: 'Select all', searchColumns: 'Search columns',
     defaultSort: 'Default sort column', direction: 'Direction', asc: 'Ascending', desc: 'Descending',
-    pageSize: 'Rows per page', perPage: 'per page', goToPage: 'Go to page', page: 'Page', prevPage: 'Previous page', nextPage: 'Next page',
-    of: 'of', total: (n: number) => `${n} vehicles`, loading: 'Loading…',
+    pageSize: 'Rows per page', perPage: 'per page', goToPage: 'Go to page', page: 'Page', search: 'Search', prevPage: 'Previous page', nextPage: 'Next page',
+    of: 'of', total: (n: number) => `${n}`, loading: 'Loading…',
     empty: 'No vehicles match the filter', clearFilter: 'Clear filter',
     unlimited: 'Unlimited',
     hideColumn: 'Hide column', sortBy: 'Sort by', yes: 'Yes', no: 'No',
@@ -162,7 +162,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
+  menu: { edit: 'Edit vehicle', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', followShort: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
@@ -249,6 +249,8 @@ export const en: Strings = {
   trips: {
     title: 'Trips', vehicle: 'Vehicle', date: 'Date', empty: 'No trips on this day', distance: 'Distance', maxSpeed: 'Max speed',
     duration: 'Duration', start: 'Start', end: 'End', running: 'In progress', play: 'Play', speed: 'Replay speed', pause: 'Pause', pick: 'Pick a trip to view', km: 'km', min: 'min', noPoints: 'No points for this trip',
+    showLog: 'Show the log', advanced: 'Advanced', noMetric: 'We have no source for this parameter yet',
+    metric: { speed: 'Speed', altitude: 'Altitude', engine: 'Engine work', weight: 'weight', count: 'COUNT' },
   },
   reports: {
     title: 'Reports', tabSaved: 'Saved reports', tabLogs: 'Scheduled report log',
