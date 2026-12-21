@@ -102,6 +102,15 @@ run('reports generate: the list types', () => {
     expect(body).not.toContain('reports-silent');
   });
 
+  it('gives the odometer one line per device per day, with the day in the report\'s timezone', async () => {
+    const body = (await generate(78, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
+    // The reading is at 06:00 UTC, which is 08:00 in Cairo, and belongs to 01-12-2026 in Cairo.
+    expect(body).toContain('01-12-2026');
+    // These readings carry no odometer attribute, so the two ends are dashes rather than zeros.
+    expect(body).toContain('عداد المسافات يوميا');
+    expect(body).toContain('—');
+  });
+
   it('names the device that went quiet and leaves out the one that reported', async () => {
     const body = (await generate(38, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
     expect(body).toContain('reports-silent');
