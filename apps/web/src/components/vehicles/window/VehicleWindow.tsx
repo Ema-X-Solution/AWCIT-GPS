@@ -16,8 +16,8 @@ import { CloseIcon, EyeIcon } from '../../ui/icons';
 const TABS = ['main', 'icons', 'advanced', 'sensors', 'maintenance', 'accuracy', 'tail', 'expenses', 'cameras'] as const;
 type TabKey = typeof TABS[number];
 
-/** The four tabs whose data this screen already holds. */
-const BUILT: TabKey[] = ['main', 'advanced', 'sensors', 'maintenance', 'accuracy', 'tail', 'cameras', 'expenses'];
+/** The tabs whose data this screen holds. «الأيقونات» was the last one missing: its fields are on the vehicle. */
+const BUILT: TabKey[] = ['main', 'icons', 'advanced', 'sensors', 'maintenance', 'accuracy', 'tail', 'expenses', 'cameras'];
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -70,14 +70,16 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
           </button>
         </header>
 
-        {/* The platform's page tabs: 47 px strip, 129x48 tabs, a teal underline on the open one. */}
+        {/* The platform's page tabs: six to a row, the last three wrapped onto a second row that starts
+            on the inline-start edge, and a teal underline on the open one. No tab is ever outside the
+            strip and the strip never scrolls sideways. */}
         <div className="shrink-0 border-b border-[rgb(221,227,232)] px-4">
-          <div role="tablist" aria-label={t.window.title} className="flex h-[47px] items-stretch">
+          <div role="tablist" aria-label={t.window.title} className="grid grid-cols-6">
             {TABS.filter((key) => BUILT.includes(key)).map((key) => {
               const active = key === tab;
               return (
                 <button key={key} role="tab" aria-selected={active} type="button" onClick={() => setTab(key)}
-                  className={`relative w-[129px] shrink-0 px-2 text-[12px] font-medium transition ${
+                  className={`relative h-[47px] min-w-0 px-2 text-[12px] font-medium transition ${
                     active ? 'bg-shell text-[rgb(28,180,217)]' : 'text-[rgb(107,116,133)] hover:text-ink'}`}>
                   <span className="block truncate">{t.window.tabs[key]}</span>
                   {active && <span aria-hidden className="absolute inset-x-0 bottom-0 h-[5px] rounded-t bg-[#0AA5CA]" />}
@@ -102,6 +104,24 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
                 <Row label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
                 <Row label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
                 <Row label={t.window.lastConnection} value={timeAgo(vehicle.lastSeenAt ?? null, t)} />
+              </Panel>
+            </div>
+          )}
+
+          {tab === 'icons' && (
+            <div className="grid gap-3 md:grid-cols-2">
+              <Panel title={t.window.tabs.icons}>
+                <Row label={t.dialog.iconType}
+                  value={vehicle.iconType === 'side' ? t.dialog.iconSide : vehicle.iconType === 'arrow' ? t.dialog.iconArrow : dash} />
+                {([['iconColorMoving', t.dialog.colorMoving], ['iconColorStopped', t.dialog.colorStopped],
+                   ['iconColorOffline', t.dialog.colorOffline], ['iconColorEngine', t.dialog.colorEngine],
+                   ['iconColorBlocked', t.dialog.colorBlocked]] as const).map(([key, label]) => (
+                  <Row key={key} label={label} value={
+                    <span className="flex items-center justify-end gap-2">
+                      <span className="size-3 rounded-full ring-1 ring-line" style={{ background: vehicle[key] || 'transparent' }} />
+                      <span dir="ltr">{vehicle[key] ?? dash}</span>
+                    </span>} />
+                ))}
               </Panel>
             </div>
           )}
