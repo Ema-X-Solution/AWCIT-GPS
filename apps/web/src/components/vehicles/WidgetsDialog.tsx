@@ -119,7 +119,7 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
         </header>
 
         <div className="min-h-0 flex-1 px-5 pt-5">
-          <div className="flex flex-col items-end gap-3">
+          <div className="flex flex-col items-start gap-3">
             <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
               <Tick checked={draft.isDefault} onChange={() => setDraft({ ...draft, isDefault: !draft.isDefault })} />
               {labels.defaultSet}
