@@ -140,8 +140,27 @@ export function mapCellLatFirst(lat: number | null, lon: number | null): Cell {
   return { text: `${fix(lat)},${fix(lon)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
 }
 
-/** `116 kph`: the unit the reference prints beside every speed, in both languages. */
-export const speed = (kmh: number): string => `${Math.round(kmh)} kph`;
+/**
+ * `kph 116`: the reference prints the unit before the number, in every file that carries a speed.
+ * The number is pinned left to right by the renderers, so the two never come apart on the page.
+ */
+export const speed = (kmh: number): string => `kph ${Math.round(kmh)}`;
+
+/** `04:42:15 20-12-2026`: the clock first, which is the order the reference's table cells print. */
+export function stampTimeFirst(date: Date, tz: string): string {
+  const full = stamp(date, tz);
+  return `${full.slice(11)} ${full.slice(0, 10)}`;
+}
+
+/**
+ * `26.843872 49.89689`: latitude first, one space between, no comma. The reference prints this pair in
+ * its zone reports and the other way round in its movement reports; each report follows its own file.
+ */
+export function mapCellLatSpace(lat: number | null, lon: number | null): Cell {
+  if (lat === null || lon === null) return '—';
+  const fix = (n: number) => n.toFixed(6).replace(/\.?0+$/, '');
+  return { text: `${fix(lat)} ${fix(lon)}`, href: `https://www.google.com/maps?q=${lat},${lon}` };
+}
 
 /** `14.27 كيلومتر` in a table cell; the summary keeps the reference's `km 14.27`. */
 export const distanceCell = (metres: number, lang: 'ar' | 'en'): string =>

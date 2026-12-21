@@ -8,7 +8,7 @@
  * code's own numbers instead of numbers typed beside it.
  */
 
-import { Cell, ReportColumn, distanceCell, duration, mapCell, stamp } from './report-doc';
+import { Cell, ReportColumn, distanceCell, duration, mapCell, mapCellLatSpace, speed, stampTimeFirst } from './report-doc';
 
 export interface ZoneShape {
   name: string;
@@ -28,6 +28,8 @@ export interface ZoneReading {
   lon: number;
   /** The ignition bit when the device sent one: null when it never did. */
   ignition?: boolean | null;
+  /** The speed the reading carried, for the reports that split moving from standing. */
+  speedKmh?: number;
 }
 
 export interface Stay {
@@ -154,8 +156,8 @@ export function geofenceInOutTable(
   for (const zone of zones) {
     for (const stay of staysInside(zone, readings)) {
       rows.push([
-        stamp(stay.start, opts.tz),
-        stay.end ? stamp(stay.end, opts.tz) : '—',
+        stampTimeFirst(stay.start, opts.tz),
+        stay.end ? stampTimeFirst(stay.end, opts.tz) : '—',
         duration(stay.seconds, opts.lang),
         distanceCell(stay.metres, opts.lang),
         stay.zone,
@@ -194,8 +196,8 @@ export function geofenceIgnitionTable(
   const rows: Cell[][] = [];
   for (const zone of zones) {
     for (const stay of staysInside(zone, readings)) {
-      const inside = stamp(stay.start, opts.tz);
-      const outside = stay.end ? stamp(stay.end, opts.tz) : '—';
+      const inside = stampTimeFirst(stay.start, opts.tz);
+      const outside = stay.end ? stampTimeFirst(stay.end, opts.tz) : '—';
       const place = mapCell(stay.lat, stay.lon);
       rows.push([
         opts.lang === 'ar' ? 'تشغيل' : 'On',
@@ -321,12 +323,12 @@ export function overspeedInZonesTable(
       if (!insideZone(zone, r.lat, r.lon)) continue;
       rows.push([
         zone.name,
-        stamp(r.start, opts.tz),
-        stamp(r.end, opts.tz),
+        stampTimeFirst(r.start, opts.tz),
+        stampTimeFirst(r.end, opts.tz),
         duration((r.end.getTime() - r.start.getTime()) / 1000, opts.lang),
-        `${Math.round(r.maxSpeed)} kph`,
-        `${Math.round(r.avgSpeed)} kph`,
-        mapCell(r.lat, r.lon),
+        speed(r.maxSpeed),
+        speed(r.avgSpeed),
+        mapCellLatSpace(r.lat, r.lon),
         // No drivers are stored yet, so the column is here and empty rather than filled with a guess.
         '—',
         name.get(r.vehicleId) ?? '',
@@ -338,7 +340,69 @@ export function overspeedInZonesTable(
   const peak = rows.length ? Math.max(...runs.map((r) => r.maxSpeed)) : 0;
   const avg = rows.length ? runs.reduce((a, r) => a + r.avgSpeed, 0) / runs.length : 0;
   const totals: Cell[] = [
-    'المجموع', '', '', duration(totalSeconds, opts.lang), `${Math.round(peak)} kph`, `${Math.round(avg)} kph`, '', '', '',
+    'المجموع', '', '', duration(totalSeconds, opts.lang), speed(peak), speed(avg), '', '', '',
   ];
   return { columns, rows, totals };
+}
+
+/** The calendar day an instant falls on in a zone, as YYYY-MM-DD. */
+function dayIn(date: Date, tz: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/**
+ * Geofence (المس الكل) 2: one line per zone per day, with the time the vehicle spent moving inside the
+ * zone, the time it stood there, and the distance it covered. Moving and standing are read from the
+ * speed on the reading the interval starts at, which is the only thing we know about that interval.
+ */
+export function geofenceDailyTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const columns: ReportColumn[] = [
+    { key: 'date', ar: 'تاريخ', en: 'Date' },
+    { key: 'zone', ar: 'حدود جغرافية', en: 'Geofence' },
+    { key: 'moving', ar: 'مدة التحرك', en: 'Moving time', align: 'end' },
+    { key: 'stopped', ar: 'مدة التوقف', en: 'Stopped time', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+  ];
+  const rows: Cell[][] = [];
+  let totalMoving = 0;
+  let totalStopped = 0;
+  let totalMetres = 0;
+  for (const zone of zones) {
+    const byDay = new Map<string, { moving: number; stopped: number; metres: number }>();
+    const byVehicle = new Map<string, ZoneReading[]>();
+    for (const r of readings) {
+      if (zone.vehicleIds.length && !zone.vehicleIds.includes(r.vehicleId)) continue;
+      byVehicle.set(r.vehicleId, [...(byVehicle.get(r.vehicleId) ?? []), r]);
+    }
+    for (const list of byVehicle.values()) {
+      const sorted = [...list].sort((a, b) => a.ts.getTime() - b.ts.getTime());
+      for (let i = 1; i < sorted.length; i++) {
+        const prev = sorted[i - 1];
+        const cur = sorted[i];
+        if (!insideZone(zone, prev.lat, prev.lon) || !insideZone(zone, cur.lat, cur.lon)) continue;
+        const key = dayIn(prev.ts, opts.tz);
+        const acc = byDay.get(key) ?? { moving: 0, stopped: 0, metres: 0 };
+        const gap = (cur.ts.getTime() - prev.ts.getTime()) / 1000;
+        if ((prev.speedKmh ?? 0) > 1) acc.moving += gap;
+        else acc.stopped += gap;
+        acc.metres += metresBetween(prev.lat, prev.lon, cur.lat, cur.lon);
+        byDay.set(key, acc);
+      }
+    }
+    for (const day of [...byDay.keys()].sort()) {
+      const acc = byDay.get(day)!;
+      rows.push([day, zone.name, duration(acc.moving, opts.lang), duration(acc.stopped, opts.lang), distanceCell(acc.metres, opts.lang)]);
+      totalMoving += acc.moving;
+      totalStopped += acc.stopped;
+      totalMetres += acc.metres;
+    }
+  }
+  return {
+    columns, rows,
+    totals: ['المجموع', '', duration(totalMoving, opts.lang), duration(totalStopped, opts.lang), distanceCell(totalMetres, opts.lang)],
+  };
 }

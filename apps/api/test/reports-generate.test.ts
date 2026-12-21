@@ -116,7 +116,7 @@ run('reports generate: the list types', () => {
     expect(body).toContain('سجل السيارة');
     expect(body).toContain('عداد المسافات');
     expect(body).toContain('01-12-2026 08:00:00');
-    expect(body).toContain('69 kph');
+    expect(body).toContain('kph 69');
     // A device that did not report inside the period has no line in a log of what was recorded.
     expect(rowsOf(body)).not.toContain('reports-silent');
   });
@@ -136,7 +136,7 @@ run('reports generate: the list types', () => {
     expect(body).toContain('مدة السرعة الزائدة');
     expect(body).toContain('سائق');
     // The fixture's reading of 69 kph is over a 50 limit, and the row carries it as the peak.
-    expect(body).toContain('69 kph');
+    expect(body).toContain('kph 69');
     // No chart block on this type: the reference's own file has none.
     expect(body).not.toContain('class="chart"');
   });

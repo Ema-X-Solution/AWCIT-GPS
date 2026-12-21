@@ -13,8 +13,8 @@ describe('report formats', () => {
   });
 
   it('writes a speed with the unit the reference prints beside it', () => {
-    expect(speed(116)).toBe('116 kph');
-    expect(speed(68.6)).toBe('69 kph');
+    expect(speed(116)).toBe('kph 116');
+    expect(speed(68.6)).toBe('kph 69');
   });
 
   it('names the kilometre in the table and keeps km for the summary', () => {

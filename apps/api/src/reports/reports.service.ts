@@ -8,7 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone, overspeedInZonesTable } from './report-geofence';
+import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -136,6 +136,7 @@ export class ReportsService {
         return { ...base, ...(await this.overspeedInZones(base, vehicleIds, from, to, input)) };
       case 'geofence_stops':
       case 'geofence_stops_transitions':
+      case 'geofence_touch_all_2':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
@@ -401,7 +402,7 @@ export class ReportsService {
       name: z.name, shape: z.shape, centerLat: z.centerLat, centerLon: z.centerLon, radiusM: z.radiusM,
       polygon: z.polygon, vehicleIds: z.vehicles.map((v) => v.vehicleId),
     }));
-    const readings = log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, ignition: r.ignition }));
+    const readings = log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, ignition: r.ignition, speedKmh: r.speedKmh }));
     const opts = { lang: input.lang, tz: base.tz };
     if (slug === 'geofence_ignition') {
       const table = geofenceIgnitionTable(shapes, readings, opts);
@@ -409,6 +410,10 @@ export class ReportsService {
     }
     if (slug === 'geofence_grouped') {
       const table = geofenceGroupedTable(shapes, readings, opts);
+      return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+    }
+    if (slug === 'geofence_touch_all_2') {
+      const table = geofenceDailyTable(shapes, readings, opts);
       return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
     }
     if (slug === 'geofence_stops' || slug === 'geofence_stops_transitions') {

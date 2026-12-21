@@ -40,7 +40,7 @@ const WITH_SPEED: ReportField[] = ['period', 'devices', 'metas', 'speed_limit', 
 const PLAIN: ReportField[] = ['period', 'devices', 'metas', 'speed_limit', 'stops'];
 
 /** The six this phase generates, by the reference's id. */
-const IMPLEMENTED = new Set([3, 4, 5, 7, 8, 15, 20, 25, 30, 34, 40, 45, 47, 57, 62, 67, 68, 72, 78, 80, 95, 38, 93]);
+const IMPLEMENTED = new Set([3, 4, 5, 7, 8, 15, 20, 25, 30, 34, 40, 44, 45, 47, 57, 62, 67, 68, 72, 78, 80, 95, 38, 93]);
 
 interface Row {
   id: number;
