@@ -88,7 +88,7 @@ export const en: Strings = {
     weight: 'Weight', satellites: 'Satellites', odometer: 'Odometer', showOnMap: 'Show on map',
     emptyMaintenance: 'No maintenance recorded', emptyCameras: 'No cameras recorded',
     addService: 'Add maintenance', addCamera: 'Add camera',
-    pin: 'Pin the strip to the page width', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
+    pin: 'Pin the strip to the page width', apps: 'Widget apps', unpin: 'Unpin the strip', collapse: 'Collapse the strip', show: 'Show the cards strip',
     duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
   },
    /* The vehicle popup's own words; the Arabic file is the reference, and COUNT and weight stay Latin
