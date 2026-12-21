@@ -165,7 +165,7 @@ run('vehicles screen', () => {
     expect(keys(await list('?q=PLT-3'))).toEqual(['idle']);
     const live = await list('?fields=live&q=PLT-3');
     expect(Object.keys(live[0]).sort()).toEqual(
-      ['groupId', 'heading', 'id', 'ignition', 'lastPositionAt', 'lat', 'lon', 'name', 'plate', 'speedKmh', 'status'].sort(),
+      ['driver', 'groupId', 'heading', 'id', 'ignition', 'lastPositionAt', 'lat', 'lon', 'name', 'plate', 'speedKmh', 'status'].sort(),
     );
   });
 

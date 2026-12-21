@@ -308,3 +308,10 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
   padding: 0; border: 0; background: none; color: #aab3c0; cursor: pointer;
 }
 .map-popup__more:hover { color: #4c4e61; }
+
+/* The drivers table wears the card's width instead of scrolling sideways: its columns keep the
+   platform's proportions and shrink to fit the frame. Under the md breakpoint it keeps its platform
+   width and the frame scrolls, with the horizontal bar hidden the way the platform hides it. */
+.drivers-table { width: 100%; }
+@media (max-width: 767px) { .drivers-table { min-width: var(--drivers-table-min, 720px); } }
+.scroll-x-hidden::-webkit-scrollbar:horizontal { height: 0; }

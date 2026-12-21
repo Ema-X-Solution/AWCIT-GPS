@@ -124,6 +124,24 @@ run('drivers', () => {
     expect(car).not.toBeNull();
   });
 
+  it('names the driver on the car it is assigned to, in the car and in the list', async () => {
+    // A card has room for one name, so the join is checked on a car with exactly one driver.
+    await prisma.driver.deleteMany({ where: { name: { startsWith: DRIVER } } });
+    const created = await request(app.getHttpServer())
+      .post('/drivers').set(admin)
+      .send({ name: `${DRIVER} named`, rfid: 'CARD-9', vehicleIds: [carA] })
+      .expect(201);
+
+    const car = await request(app.getHttpServer()).get(`/vehicles/${carA}`).set(admin).expect(200);
+    expect(car.body.driver).toEqual({ id: created.body.id, name: `${DRIVER} named`, rfid: 'CARD-9', phone: null, email: null });
+
+    const rows = await request(app.getHttpServer()).get('/vehicles').set(admin).expect(200);
+    const row = rows.body.find((v: { id: string }) => v.id === carA);
+    expect(row?.driver?.name).toBe(`${DRIVER} named`);
+    // The car nobody drives carries no driver at all, so the cards print their dash.
+    expect(rows.body.find((v: { id: string }) => v.id === carB)?.driver).toBeNull();
+  });
+
   it('lets a viewer read the screen and refuses every write', async () => {
     const list = await request(app.getHttpServer()).get('/drivers').set(viewer).expect(200);
     expect(Array.isArray(list.body.rows)).toBe(true);

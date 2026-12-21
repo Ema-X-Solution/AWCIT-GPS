@@ -75,7 +75,7 @@ export function readDriverPrefs(raw: string | null): DriverPrefs {
       filterColumn: parsed.filterColumn && known.has(parsed.filterColumn) ? parsed.filterColumn : '',
       sort,
       dir: parsed.dir === 'desc' ? 'desc' : 'asc',
-      pageSize: [20, 50, 100].includes(Number(parsed.pageSize)) ? Number(parsed.pageSize) : 20,
+      pageSize: [20, 100, 200].includes(Number(parsed.pageSize)) ? Number(parsed.pageSize) : 20,
     };
   } catch {
     return DEFAULT_DRIVER_PREFS;

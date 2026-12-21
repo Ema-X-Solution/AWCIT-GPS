@@ -15,7 +15,7 @@ import type { PageSize, TableSortKey } from '@/lib/types';
 import { exportKeys, visibleColumns } from './vehicleColumns';
 import { VehiclesTable } from './VehiclesTable';
 import { VehiclesTableToolbar } from './VehiclesTableToolbar';
-import { TablePagination } from './TablePagination';
+import { TablePagination } from '@/components/ui/TablePagination';
 import { TableSettingsDialog } from './TableSettingsDialog';
 
 /** The table screen: the server pages, sorts and filters; the profile keeps how it looks. */

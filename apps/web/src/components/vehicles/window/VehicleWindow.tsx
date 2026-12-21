@@ -93,6 +93,7 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
               <Panel title={t.window.identity}>
                 <Row label={t.list.vehicleCol} value={vehicle.name} />
                 <Row label={t.window.plate} value={vehicle.plate ?? dash} />
+                <Row label={t.widgets.driver} value={vehicle.driver?.name ?? dash} />
                 <Row label={t.window.group} value={vehicle.groupName ?? dash} />
                 <Row label={t.widgets.state} value={<StatusDot status={vehicle.status} withLabel />} />
               </Panel>

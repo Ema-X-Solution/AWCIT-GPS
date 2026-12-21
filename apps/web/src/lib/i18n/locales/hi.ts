@@ -37,7 +37,7 @@ export const hi: Strings = {
   nav: {
     vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', commands: 'कमांड भेजें',
     camera: 'कैमरा और मीडिया', sharing: 'साझा करें', activation: 'GPS डिवाइस सक्रियण', maintenance: 'रखरखाव',
-    tasks: 'कार्य', drivers: 'ड्राइवर', geofences: 'जियोफेंस', landmarks: 'महत्वपूर्ण स्थान', roads: 'सड़कें', cases: 'महत्वपूर्ण मामले',
+    tasks: 'कार्य', drivers: 'ड्राइवर', geofences: 'जियोफेंस', landmarks: 'महत्वपूर्ण स्थान', roads: 'सड़कें',
     summary: 'सारांश', logout: 'लॉग आउट', collapse: 'मेनू छोटा करें', expand: 'मेनू खोलें',
     soon: 'जल्द आ रहा है', soonHint: 'यह स्क्रीन इस संस्करण में अभी उपलब्ध नहीं है',
  },

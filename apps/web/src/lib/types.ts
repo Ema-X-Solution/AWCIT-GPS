@@ -16,6 +16,11 @@ export interface PowerState {
   batteryLevelPct: number | null;
 }
 
+/** The driver a vehicle's cards name: the first car assignment the drivers screen made. */
+export interface VehicleDriver {
+  id: string; name: string; rfid: string | null; phone: string | null; email: string | null;
+}
+
 export interface Vehicle {
   id: string; name: string; plate: string | null; type: string | null; speedLimitKmh: number;
   lat: number | null; lon: number | null; speedKmh: number | null; heading: number | null;
@@ -33,6 +38,8 @@ export interface Vehicle {
   stoppedSince?: string | null;
   /** The io values the card's sensor rows read (io_16, io_199, io_21, io_67, io_113, io_239). */
   io?: Record<string, number | boolean | string> | null;
+  /** The driver this car is assigned to on the drivers screen; null until one is assigned. */
+  driver?: VehicleDriver | null;
   // Dialog tabs (present once the vehicle is saved with them).
   groupName?: string | null; phone?: string | null;
   installDate?: string | null; simActivatedAt?: string | null; simExpiresAt?: string | null;

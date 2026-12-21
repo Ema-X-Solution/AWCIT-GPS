@@ -11,6 +11,7 @@ import { GroupChip } from './GroupChip';
 import { VehicleRow } from './VehicleRow';
 import { VehicleListToolbar } from './VehicleListToolbar';
 import { buildSections } from './groupSections';
+import { ListSkeleton } from '../../ui/Skeleton';
 import { useCollapsedGroups } from './useCollapsedGroups';
 
 interface Props {
@@ -74,7 +75,7 @@ export function VehicleListPanel({
       <div className="border-b border-line" />
 
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-        {loading && <li className="p-6 text-center text-[12.5px] text-ink-dim">{t.common.loading}</li>}
+        {loading && <ListSkeleton rows={6} />}
         {!loading && vehicles.length === 0 && (
           <li className="flex flex-col items-center gap-2 p-6 text-center">
             <span className="text-[12.5px] text-ink-dim">{filtered ? t.list.emptyFiltered : t.list.empty}</span>

@@ -15,6 +15,8 @@ interface Props {
   disabled?: boolean;
   /** Marks the field red, the way the platform marks a field it refused. */
   invalid?: boolean;
+  /** The closed field's own box, when the screen around it draws one of its own. */
+  fieldClassName?: string;
 }
 
 const PAGE = 12;
@@ -29,7 +31,7 @@ const PAGE = 12;
  * The panel is a popover of its own, not a browser `<select multiple>`: the platform's field is one
  * box that keeps its width, and a native list box cannot be styled to match it.
  */
-export function VehiclePicker({ vehicles, selected, onChange, placeholder, labels, ariaLabel, disabled, invalid }: Props) {
+export function VehiclePicker({ vehicles, selected, onChange, placeholder, labels, ariaLabel, disabled, invalid, fieldClassName }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -63,9 +65,11 @@ export function VehiclePicker({ vehicles, selected, onChange, placeholder, label
     <div ref={box} className="relative">
       <button type="button" disabled={disabled} aria-label={ariaLabel} aria-expanded={open} aria-haspopup="listbox"
         onClick={() => { setOpen((o) => !o); setQuery(''); setPage(1); }}
-        className={`flex h-[30px] w-full items-center gap-2 rounded-[10px] border bg-shell px-3 text-start text-[12px] outline-none disabled:bg-shell-2 ${
-          invalid ? 'border-red-500' : 'border-line'
-        } ${disabled ? 'cursor-not-allowed text-ink-dim' : 'text-ink'}`}>
+        className={fieldClassName
+          ? `${fieldClassName} ${disabled ? 'cursor-not-allowed text-ink-dim' : names.length ? 'text-ink' : 'text-muted'}`
+          : `flex h-[30px] w-full items-center gap-2 rounded-[10px] border bg-shell px-3 text-start text-[12px] outline-none disabled:bg-shell-2 ${
+            invalid ? 'border-red-500' : 'border-line'
+          } ${disabled ? 'cursor-not-allowed text-ink-dim' : 'text-ink'}`}>
         <span className={`min-w-0 flex-1 truncate ${names.length ? 'text-ink' : 'text-ink-dim'}`}>
           {names.length ? names.join('، ') : placeholder}
         </span>

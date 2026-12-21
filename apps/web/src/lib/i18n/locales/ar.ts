@@ -41,7 +41,7 @@ export const ar = {
   nav: {
     vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', commands: 'إرسال الأوامر',
     camera: 'الكاميرا والوسائط', sharing: 'المشاركة', activation: 'تفعيل جهاز GPS', maintenance: 'أعمال الصيانة',
-    tasks: 'المهام', drivers: 'السائقون', geofences: 'الحدود الجغرافية', landmarks: 'المعالم المهمة', roads: 'الطرق', cases: 'الحالات المهمة',
+    tasks: 'المهام', drivers: 'السائقون', geofences: 'الحدود الجغرافية', landmarks: 'المعالم المهمة', roads: 'الطرق',
     summary: 'الملخص', logout: 'تسجيل الخروج', collapse: 'طيّ القائمة', expand: 'فتح القائمة',
     soon: 'قريبًا', soonHint: 'هذه الشاشة غير متاحة في النسخة الحالية',
  },
