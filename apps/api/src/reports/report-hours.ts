@@ -7,6 +7,11 @@
  *
  * A device that never reports the counter leaves both ends a dash and the difference a dash too: a
  * zero there would read as an engine that never ran.
+ *
+ * The two figures are not reconciled on purpose. ساعات المحرك in the general-information family is
+ * engine-on time added up from the ignition bit, which answers "how long did the engine run"; this
+ * answers "how far did the meter move". On a device that reports both they will differ, and neither
+ * is wrong.
  */
 
 import { Cell, ReportColumn } from './report-doc';
@@ -25,8 +30,12 @@ const fix = (n: number | null): Cell => (n === null ? dash : n.toFixed(2));
 
 /**
  * Their table: the device, the day, the counter at each end, and how far it moved. The totals row
- * carries their own label, which names how many devices it adds up, and the sum under the last
- * column; the three middle cells stay empty because a sum of meters is not a meter.
+ * carries their own label and the sum under the last column; the three middle cells stay empty
+ * because a sum of meters is not a meter.
+ *
+ * The number in their label, المجموع (1), is read as the count of devices added up: nothing else in
+ * the sheet explains a 1 there, and a two-device file would settle it. Until one turns up, the label
+ * prints the device count.
  */
 export function engineHoursDailyTable(
   rows: HoursRow[],
