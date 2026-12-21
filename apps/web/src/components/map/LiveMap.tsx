@@ -15,6 +15,7 @@ import { FullscreenIcon } from '../ui/icons';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
+import { WidgetsDialog, WIDGETS_INITIAL, WidgetsState } from '../vehicles/WidgetsDialog';
 import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { GroupDialog } from '../vehicles/groups/GroupDialog';
@@ -27,6 +28,7 @@ import { MapRail } from './MapRail';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
 
 /** Where the rail's switches are kept between visits. */
+const WIDGETS_KEY = 'awcit.widgets';
 const TOOLS_KEY = 'awcit.map-tools';
 import { DEFAULT_MAP_LAYER, MapLayer } from './layer-options';
 
@@ -74,6 +76,13 @@ export function LiveMap() {
   const listRef = useRef<HTMLElement | null>(null);
   const [listMaxH, setListMaxH] = useState<number | null>(null);
   const [stripOpen, setStripOpen] = useState(true);
+  // The operator's widget apps: the master switch hides the strip and its gear, and the default set
+  // keeps the four the reference opens with. Kept across reloads, as the reference keeps them.
+  const [widgets, setWidgets] = useState<WidgetsState>(() => {
+    try { const raw = window.localStorage.getItem(WIDGETS_KEY); if (raw) return { ...WIDGETS_INITIAL, ...JSON.parse(raw) }; } catch { /* first run */ }
+    return WIDGETS_INITIAL;
+  });
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The vehicle whose device window is open, from a marker double-click. */
@@ -268,13 +277,22 @@ export function LiveMap() {
           onLocate={() => { setSelectedId(windowVehicle.id); setFollowId(windowVehicle.id); }} />
       )}
 
-      {selected && stripOpen && (
+      {selected && stripOpen && widgets.enabled && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}
           onTogglePin={() => setStripPinned((p) => !p)}
           onCollapse={() => setStripOpen(false)}
-          onLocate={() => setFollowId(selected.id)} />
+          onLocate={() => setFollowId(selected.id)}
+          onOpenWidgets={() => setWidgetsOpen(true)}
+          isDefault={widgets.isDefault} picked={widgets.picked} />
       )}
-      {selected && !stripOpen && (
+      <WidgetsDialog open={widgetsOpen} value={widgets}
+        onSave={(next) => {
+          setWidgets(next);
+          try { window.localStorage.setItem(WIDGETS_KEY, JSON.stringify(next)); } catch { /* nothing to do */ }
+          setWidgetsOpen(false);
+        }}
+        onClose={() => setWidgetsOpen(false)} />
+      {selected && !stripOpen && widgets.enabled && (
         <button onClick={() => setStripOpen(true)} title={t.widgets.show} aria-label={t.widgets.show}
           className="absolute bottom-3 end-16 z-[1100] grid size-11 place-items-center rounded-full bg-shell text-brand shadow-2xl ring-1 ring-line transition hover:bg-shell-2">
           <WidgetsIcon className="size-5" />

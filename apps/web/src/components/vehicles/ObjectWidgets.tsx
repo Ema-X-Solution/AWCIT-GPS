@@ -91,6 +91,11 @@ interface Props {
   onCollapse: () => void;
   /** Centre the map on this vehicle (the eye beside the address). */
   onLocate: () => void;
+  /** The widget apps dialog: the gear in the strip's column opens it. */
+  onOpenWidgets: () => void;
+  /** The operator's widget choices: the default four, or the ones he ticked himself. */
+  isDefault: boolean;
+  picked: string[];
 }
 
 /**
@@ -99,7 +104,7 @@ interface Props {
  * its own scroll, an edge rail that folds the strip away or pins it to the page width.
  * Values that nothing stores yet show a dash, never a guess.
  */
-export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onCollapse, onLocate }: Props) {
+export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onCollapse, onLocate, onOpenWidgets, isDefault, picked }: Props) {
   const t = useT();
   // Where the strip must stop: the sidebar's own inner edge, measured from the element rather than
   // read off a custom property, so a folded rail, a narrow window or a different theme all agree.
@@ -203,8 +208,8 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
               className={`grid size-8 place-items-center rounded-[8px] border border-[#DDE3E8] shadow-sm transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'bg-shell text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
               <PinIcon className="size-4" />
             </button>
-            <button type="button" disabled title={`${t.widgets.apps} · ${soon}`} aria-label={t.widgets.apps}
-              className="grid size-8 cursor-not-allowed place-items-center rounded-[8px] border border-[#DDE3E8] bg-shell text-ink-dim/60 shadow-sm">
+            <button type="button" onClick={onOpenWidgets} title={t.widgets.apps} aria-label={t.widgets.apps}
+              className="grid size-8 place-items-center rounded-[8px] border border-[#DDE3E8] bg-shell text-ink-dim shadow-sm transition hover:bg-shell-2 hover:text-ink">
               <GearIcon className="size-4" />
             </button>
           </div>
@@ -225,7 +230,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
         </Column>
 
-        <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px] md:grow md:shrink">
+        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px] md:grow md:shrink">
           {/* Two columns of icon-led rows, as the reference lays this card out. */}
           <div className="grid grid-cols-2 content-start gap-x-4">
             <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
@@ -238,9 +243,9 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             <Line icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
             <Line icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
           </div>
-        </Column>
+        </Column>}
 
-        <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width="md:basis-[280px] md:grow md:shrink">
+        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width="md:basis-[280px] md:grow md:shrink">
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
             <button type="button" disabled
@@ -249,14 +254,14 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
               <span className="rounded-full bg-shell-3 px-1.5 py-0.5 text-[9px] font-semibold">{soon}</span>
             </button>
           </div>
-        </Column>
+        </Column>}
 
         {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
-        <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width="md:basis-[280px] md:grow md:shrink">
+        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width="md:basis-[280px] md:grow md:shrink">
           <div className="flex h-full items-center justify-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
           </div>
-        </Column>
+        </Column>}
         </div>
       </div>
 

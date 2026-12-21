@@ -87,6 +87,10 @@ export const ar = {
   vehicle: { speed: 'السرعة', ignition: 'الإشعال', on: 'يعمل', off: 'متوقف', lastUpdate: 'وقت آخر تحديث', limit: 'حد السرعة', plate: 'اللوحة', battery: 'البطارية', address: 'العنوان', none: 'لا توجد بيانات', kmh: 'كم/س', distanceToday: 'المسافة اليوم', trips: 'الرحلات', replay: 'إعادة الرحلة', noTripToday: 'لا توجد رحلة اليوم', powerVehicle: 'بطارية السيارة', powerInternal: 'البطارية الداخلية', volt: 'فولت', data: 'بيانات السيارة', state: 'الحالة', power: 'مصدر الطاقة' },
   map: { showList: 'إظهار قائمة السيارات', hideList: 'إخفاء قائمة السيارات', fullscreen: 'ملء الشاشة', street: 'خريطة', satellite: 'قمر صناعي', satelliteAr: 'قمر صناعي بالعربية', satelliteEn: 'قمر صناعي بالإنجليزية', fitAll: 'عرض جميع السيارات', layers: 'نوع الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', cluster: 'تجميع الأجهزة', objects: 'عرض الأجهزة', geofences: 'الحدود الجغرافية', routes: 'المسارات', poi: 'نقاط الاهتمام', names: 'عرض الأسماء', trail: 'عرض الأثر', traffic: 'حركة المرور', tools: 'أدوات الخريطة', attribution: 'بيانات الخريطة', settings: 'الإعدادات' },
   widgets: {
+    defaultSet: 'افتراضي', enable: 'تمكين تطبيقات الودجت',
+    vehicle: 'السيارة', streetview: 'رؤية الشارع', location: 'موقعك', deviceCamera: 'كاميرا الجهاز',
+    image: 'صورة', fuel: 'وقود', gprs: 'أمر GPRS', recentEvents: 'الأحداث الأخيرة',
+    dailyStats: 'إحصائيات يومية', dashCam: 'كاميرا السيارة',
     sensors: 'أجهزة الاستشعار', maintenance: 'الصيانة', cameras: 'الكاميرات', state: 'الحالة',
     stopDuration: 'مدة التوقف', driver: 'السائق', engineState: 'حالة المحرك', engineHours: 'ساعات المحرك',
     weight: 'الوزن', satellites: 'الأقمار', odometer: 'عداد المسافات', showOnMap: 'إظهار على الخريطة',
