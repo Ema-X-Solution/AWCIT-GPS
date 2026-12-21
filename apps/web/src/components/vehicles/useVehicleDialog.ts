@@ -1,14 +1,15 @@
 'use client';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { Device, Vehicle } from '@/lib/types';
+import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 
-type TabKey = 'main' | 'icons' | 'advanced' | 'accuracy' | 'trail' | 'sensors' | 'maintenance' | 'expenses' | 'cameras';
+type TabKey = 'main' | 'icons' | 'advanced' | 'maintenance' | 'accuracy' | 'trail' | 'cameras';
 
-/** Tabs that hold real columns today, and the ones that wait for their tables. */
-const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'accuracy', 'trail'];
-const SOON_TABS: TabKey[] = ['sensors', 'maintenance', 'expenses', 'cameras'];
+/** The tabs the platform shows on its object form, in its order; الصيانة stays visible and switched off. */
+const TABS: TabKey[] = ['main', 'icons', 'advanced', 'maintenance', 'accuracy', 'trail', 'cameras'];
+/** Tabs that hold real columns today. */
+const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'accuracy', 'trail', 'cameras'];
 
 export interface Form {
   name: string; plate: string; speedLimitKmh: string; imei: string; gpsEnabled: boolean;
@@ -19,17 +20,21 @@ export interface Form {
   gpsCheck: boolean; detectMoveBy: string; detectSpeedBy: string; minMoveSpeedKmh: string;
   fuelIncreaseThreshold: string; fuelTheftThreshold: string;
   trailColor: string; trailDistanceKm: string;
+  /** The activation block: on means the tracker is registered (or switched on) from this form. */
+  activate: boolean; manufacturer: string; modelId: string; protocolId: string;
+  apn: string; apnUsername: string; apnPassword: string;
 }
 
 const EMPTY: Form = {
   name: '', plate: '', speedLimitKmh: '100', imei: '', gpsEnabled: true,
-  iconType: 'arrow', iconColorMoving: '#22c55e', iconColorStopped: '#ef4444', iconColorOffline: '#111827',
-  iconColorEngine: '#84cc16', iconColorBlocked: '#111827',
+  iconType: 'arrow', iconColorMoving: '#008000', iconColorStopped: '#ff0000', iconColorOffline: '#333333',
+  iconColorEngine: '#eab308', iconColorBlocked: '#111827',
   groupName: '', phone: '', installDate: '', simActivatedAt: '', simExpiresAt: '',
   registrationNo: '', vin: '', ownerName: '', notes: '', comment: '',
   gpsCheck: true, detectMoveBy: 'gps', detectSpeedBy: 'gps', minMoveSpeedKmh: '6',
   fuelIncreaseThreshold: '10', fuelTheftThreshold: '10',
   trailColor: '#33cc33', trailDistanceKm: '2',
+  activate: true, manufacturer: '', modelId: '', protocolId: '', apn: '', apnUsername: '', apnPassword: '',
 };
 
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : '');
@@ -50,6 +55,7 @@ function fromVehicle(v: Vehicle): Form {
     minMoveSpeedKmh: String(v.minMoveSpeedKmh ?? 6),
     fuelIncreaseThreshold: String(v.fuelIncreaseThreshold ?? 10), fuelTheftThreshold: String(v.fuelTheftThreshold ?? 10),
     trailColor: v.trailColor ?? EMPTY.trailColor, trailDistanceKm: String(v.trailDistanceKm ?? 2),
+    activate: true,
   };
 }
 
@@ -68,29 +74,62 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
   const [tab, setTab] = useState<TabKey>('main');
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
   const editing = !!vehicle;
-  // The tab row scrolls sideways when the dialog is narrow; fade the edge that still holds more tabs.
   const tabRow = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
 
+  // The catalog behind the activation block: the same rows the activation screen registers from.
+  const [manufacturers, setManufacturers] = useState<{ name: string; count: number }[]>([]);
+  const [models, setModels] = useState<CatalogItem[]>([]);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+
   useEffect(() => {
     if (!open) return;
-    setTab('main'); setError(false); setBusy(false);
-    setForm(vehicle ? fromVehicle(vehicle) : EMPTY);
+    setTab('main'); setError(''); setBusy(false);
+    setForm(vehicle ? fromVehicle(vehicle) : { ...EMPTY, activate: !editing });
   }, [open, vehicle]);
+
+  // Manufacturers are the catalog's own facets, so the list is the platform's list, not a copy.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api<CatalogPage>('/device-catalog?limit=1&onlyAvailable=1')
+      .then((page) => { if (alive) setManufacturers(page.facets.manufacturers); })
+      .catch(() => { if (alive) setManufacturers([]); });
+    return () => { alive = false; };
+  }, [open]);
+
+  // A manufacturer's models, so the second select never offers a device that cannot be registered.
+  useEffect(() => {
+    if (!open || !form.manufacturer) { setModels([]); return; }
+    let alive = true;
+    setCatalogBusy(true);
+    api<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&manufacturer=${encodeURIComponent(form.manufacturer)}`)
+      .then((page) => { if (alive) setModels(page.items); })
+      .catch(() => { if (alive) setModels([]); })
+      .finally(() => { if (alive) setCatalogBusy(false); });
+    return () => { alive = false; };
+  }, [open, form.manufacturer]);
 
   const set = <K extends keyof Form>(key: K) => (value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const onText = <K extends keyof Form>(key: K) => (e: { target: { value: string } }) => set(key)(e.target.value as Form[K]);
 
-  const tabs = useMemo(() => [
-    ...LIVE_TABS.map((key) => ({ key, label: t.dialog.tabs[key], soon: false })),
-    ...SOON_TABS.map((key) => ({ key, label: t.dialog.tabs[key], soon: true })),
-  ], [t]);
+  const tabs = useMemo(() => TABS.map((key) => ({
+    key, label: t.dialog.tabs[key],
+    disabled: !LIVE_TABS.includes(key),
+  })), [t]);
 
-  async function submit(e: FormEvent) {
+  const pickedModel = useMemo(() => models.find((m) => m.id === form.modelId) ?? null, [models, form.modelId]);
+
+  const submit = useCallback(async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true); setError(false);
+    setError('');
+    if (form.activate && !editing) {
+      if (!form.imei.trim()) { setError(t.dialog.imeiRequired); setTab('main'); return; }
+      if (!form.modelId) { setError(t.dialog.modelRequired); setTab('main'); return; }
+    }
+    setBusy(true);
     const body = {
       name: form.name.trim(),
       plate: form.plate.trim() || null,
@@ -108,6 +147,9 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       fuelTheftThreshold: Number(form.fuelTheftThreshold) || 0,
       trailColor: form.trailColor, trailDistanceKm: Number(form.trailDistanceKm) || 0,
     };
+    const sim = Object.fromEntries(Object.entries({
+      apn: form.apn.trim(), apnUsername: form.apnUsername.trim(), apnPassword: form.apnPassword,
+    }).filter(([, v]) => v !== ''));
     try {
       let saved: Vehicle;
       if (vehicle) {
@@ -115,27 +157,40 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
         if (device && form.gpsEnabled !== device.enabled) {
           await api(`/devices/${device.id}`, { method: 'PATCH', body: JSON.stringify({ enabled: form.gpsEnabled }) });
         }
+        // The APN travels on the device row, which is where the activation screen writes it too.
+        if (device && Object.keys(sim).length) {
+          await api(`/devices/${device.id}`, { method: 'PATCH', body: JSON.stringify(sim) });
+        }
       } else {
         saved = await api<Vehicle>('/vehicles', {
           method: 'POST',
           body: JSON.stringify({ name: body.name, plate: body.plate ?? undefined, speedLimitKmh: body.speedLimitKmh }),
         });
         saved = await api<Vehicle>(`/vehicles/${saved.id}`, { method: 'PATCH', body: JSON.stringify(body) });
-        if (form.imei.trim()) {
-          await api('/devices', { method: 'POST', body: JSON.stringify({ imei: form.imei.trim(), vehicleId: saved.id, model: 'FMB920' }) });
+        // The activation block: the same registration the activation screen makes, from this form.
+        if (form.activate && form.imei.trim() && pickedModel) {
+          await api('/devices', {
+            method: 'POST',
+            body: JSON.stringify({
+              imei: form.imei.trim(), vehicleId: saved.id,
+              modelId: pickedModel.id, protocol: pickedModel.protocolId ?? undefined,
+              ...sim,
+            }),
+          });
         }
       }
       onSaved(saved);
       onClose();
     } catch {
-      setError(true);
+      setError(t.common.error);
     } finally {
       setBusy(false);
     }
-  }
+  }, [device, editing, form, onClose, onSaved, pickedModel, t, vehicle]);
+
   return {
-    t, tab, setTab, form, busy, error,
+    t, tab, setTab, form, busy, error, setError,
     editing, tabRow, edges, setEdges, set, onText,
-    tabs, submit,
+    tabs, submit, manufacturers, models, catalogBusy, pickedModel,
   };
 }

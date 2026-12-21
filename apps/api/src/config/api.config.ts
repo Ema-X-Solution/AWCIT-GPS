@@ -75,4 +75,14 @@ export const apiConfig = {
   traccarAccountId: Number(process.env.TRACCAR_ACCOUNT_ID ?? '') || null,
   /** A vehicle with no update for this long shows as offline. */
   offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
+  /**
+   * How long a device still counts as connected after its last packet. "Connected" in the table,
+   * the vehicle panel and the filters is device presence, not the age of its last position: a
+   * tracker that stopped calling stays green for this window and then turns red, where the old
+   * rule kept it green for the whole offline window on the strength of its last position.
+   * Fifteen minutes by default: a parked tracker that reports every ten minutes stays connected,
+   * and one that has been silent for half an hour is offline. A device's own socket is the honest
+   * source for this, and it is not something the api can see today.
+   */
+  presenceSeconds: Number(process.env.PRESENCE_SECONDS ?? 900),
 };

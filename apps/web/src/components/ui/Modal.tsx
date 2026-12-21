@@ -11,10 +11,18 @@ interface Props {
   width?: string;
   /** Spoken label of the close button. */
   closeLabel: string;
+  /**
+   * The frame the platform AWCIT compares with draws its object form in: a 56px header with a 16px
+   * title and a 32px close button, no padding of its own around the body (the form supplies it), and
+   * a 16px radius. Everything else keeps the lighter default frame.
+   */
+  frame?: 'default' | 'form';
+  /** The small glyph the form frame shows beside the title. */
+  headerIcon?: React.ReactNode;
 }
 
 /** A light dialog over the whole app: dimmed backdrop, Escape or the backdrop closes it. */
-export function Modal({ open, title, onClose, children, width = 'max-w-md', closeLabel }: Props) {
+export function Modal({ open, title, onClose, children, width = 'max-w-md', closeLabel, frame = 'default', headerIcon }: Props) {
   const titleId = useId();
 
   useEffect(() => {
@@ -27,19 +35,23 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
   }, [open, onClose]);
 
   if (!open) return null;
+  const form = frame === 'form';
   return (
     <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}
         className={`w-full ${width} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-shell shadow-2xl ring-1 ring-line`}>
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 id={titleId} className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{title}</h2>
+        <div className={form
+          ? 'flex h-14 items-center gap-2 px-4'
+          : 'flex items-center gap-2 border-b border-line px-4 py-3'}>
+          <h2 id={titleId} className={`min-w-0 flex-1 truncate ${form ? 'text-[16px] font-semibold' : 'text-[15px] font-bold'} text-ink`}>{title}</h2>
+          {headerIcon && <span className="shrink-0 text-ink">{headerIcon}</span>}
           <button type="button" onClick={onClose} aria-label={closeLabel}
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-            <CloseIcon className="size-4" />
+            className={`grid shrink-0 place-items-center text-ink-dim hover:bg-shell-2 hover:text-ink ${form ? 'size-8 rounded-lg' : 'size-7 rounded-lg'}`}>
+            <CloseIcon className={form ? 'size-[18px]' : 'size-4'} />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className={form ? '' : 'p-4'}>{children}</div>
       </div>
     </div>
   );

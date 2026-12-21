@@ -1,11 +1,14 @@
 'use client';
-import { useVehicleDialog, type Props, type Form } from './useVehicleDialog';
+import { useVehicleDialog, type Form, type Props } from './useVehicleDialog';
 import { useEffect, useRef, useState } from 'react';
 
 import { Modal } from '../ui/Modal';
 
-const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
-const labelCls = 'text-[11.5px] font-semibold text-ink-dim';
+/** The object form's own type: 12px label above a 30px field, as the platform draws it. */
+const labelCls = 'block text-[12px] font-medium text-ink';
+const field = 'h-[30px] w-full rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:ring-brand disabled:opacity-60';
+const hint = 'text-[11.5px] text-ink-dim';
+const required = <span className="ms-0.5 text-danger">*</span>;
 
 /** dd/mm/yyyy on screen in every browser, ISO in the form: the native picker still opens from the calendar button. */
 function DateField({ label, value, onChange }: { label: string; value: string; onChange: (iso: string) => void }) {
@@ -23,7 +26,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 
   return (
     <label className="block space-y-1">
-      <span className={labelCls}>{label}</span>
+      <span className="text-[12px] font-medium text-ink">{label}</span>
       <span className="relative flex items-center">
         <input className={`${field} ps-9`} dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy"
           value={text} onChange={(e) => commit(e.target.value)} />
@@ -43,114 +46,127 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 }
 
 /**
- * The add/edit vehicle dialog, in the tabs the platform AWCIT compares with uses.
- * The five live tabs read and write real columns; the rest say so instead of pretending.
+ * The add/edit vehicle dialog, drawn as the platform AWCIT compares with draws its object form:
+ * a 690px panel, a 56px header, seven equal tabs (الصيانة switched off), fields of 30px, and a
+ * footer of إلغاء and حفظ. The main tab carries the device activation, so a tracker is registered
+ * from here instead of from a second screen.
  */
 export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props) {
   const {
-    t, tab, setTab, form, busy, error,
-    editing, tabRow, edges, setEdges, set, onText,
-    tabs, submit,
+    t, tab, setTab, form, busy, error, editing, set, onText, tabs, submit,
+    manufacturers, models, catalogBusy, pickedModel,
   } = useVehicleDialog({ open, onClose, vehicle, device, onSaved });
 
-  const row = (children: React.ReactNode) => <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">{children}</div>;
-  const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string }) => (
+  const pair = (children: React.ReactNode) => <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">{children}</div>;
+  const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string; star?: boolean; disabled?: boolean }) => (
     <label className="block space-y-1">
-      <span className={labelCls}>{label}</span>
-      {/* A native date input follows the element's lang, so it reads dd/mm/yyyy here instead of mm/dd/yyyy. */}
+      <span className="text-[12px] font-medium text-ink">{label}{extra?.star && required}</span>
       <input className={field} type={extra?.type ?? 'text'} dir={extra?.dir} placeholder={extra?.placeholder}
-        value={String(form[key])} onChange={onText(key)} />
+        disabled={extra?.disabled} value={String(form[key])} onChange={onText(key)} />
     </label>
   );
   const color = (key: keyof Form, label: string) => (
-    <label className="flex items-center justify-between gap-2 rounded-lg bg-shell-2 px-2.5 py-1.5">
-      <span className={labelCls}>{label}</span>
-      <span className="flex items-center gap-1.5">
+    <label className="flex h-[30px] items-center justify-between gap-2 rounded-[10px] bg-shell-2 px-3">
+      <span className="text-[12px] font-medium text-ink">{label}</span>
+      <span className="flex items-center gap-2">
         <span className="font-mono text-[11px] text-ink-dim" dir="ltr">{String(form[key])}</span>
         <input type="color" value={String(form[key])} onChange={onText(key)}
-          className="size-7 cursor-pointer rounded-md border border-line bg-transparent p-0" />
+          className="size-5 cursor-pointer rounded border border-line bg-transparent p-0" />
       </span>
     </label>
   );
 
-  useEffect(() => {
-    const el = tabRow.current;
-    if (!el) return;
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      const pos = Math.abs(el.scrollLeft); // RTL reports negative offsets in Chrome
-      setEdges({ start: pos > 1, end: max - pos > 1 });
-    };
-    measure();
-    el.addEventListener('scroll', measure, { passive: true });
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => { el.removeEventListener('scroll', measure); ro.disconnect(); };
-  }, [open, tab]);
-
   return (
-    <Modal open={open} title={editing ? t.dialog.editTitle(vehicle?.name ?? '') : t.dialog.addTitle}
-      closeLabel={t.common.close} onClose={onClose} width="max-w-[690px]">
+    <Modal open={open} frame="form" width="max-w-[690px]" closeLabel={t.common.close} onClose={onClose}
+      title={editing ? t.dialog.editTitle(vehicle?.name ?? '') : t.dialog.deviceTitle}
+      headerIcon={
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" /><circle cx="12" cy="10" r="2.4" />
+        </svg>
+      }>
       <form onSubmit={submit} className="flex flex-col">
-        {/* Tab strip: two rows, the ones without a table yet stay visible and say so. */}
-        {/* One row that scrolls sideways when it runs out of room, so no tab is ever cut or pushed to a second line. */}
-        <div className="relative border-b border-line">
-          <div ref={tabRow} className="flex items-stretch gap-1.5 overflow-x-auto px-3 py-2 [scrollbar-width:thin]">
+        {/* Seven equal tabs that wrap onto a second line when they run out of room, as the platform's do. */}
+        <div className="flex flex-wrap border-b border-line bg-shell-2" role="tablist">
           {tabs.map((x) => (
-            <button key={x.key} type="button" onClick={() => setTab(x.key)} aria-pressed={tab === x.key}
-              className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 text-[12px] font-semibold transition ${
+            <button key={x.key} type="button" role="tab" disabled={x.disabled}
+              aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
+              className={`relative h-12 basis-[115px] grow px-4 pb-0.5 text-[14px] transition ${
                 tab === x.key
-                  ? 'bg-brand-soft text-brand-ink ring-1 ring-brand/40'
-                  : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
+                  ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
+                  : x.disabled
+                    ? 'cursor-not-allowed bg-shell-3/40 text-ink-dim/60'
+                    : 'text-ink hover:bg-shell/70'}`}>
               {x.label}
-              {x.soon && (
-                <span className="shrink-0 rounded-full bg-shell-3 px-1.5 py-[1px] text-[9px] font-semibold text-ink-dim/80">{t.nav.soon}</span>
-              )}
             </button>
-            ))}
-          </div>
-          {edges.start && (
-            <div aria-hidden className="pointer-events-none absolute inset-y-0 start-0 w-6 bg-gradient-to-r from-shell to-transparent rtl:bg-gradient-to-l" />
-          )}
-          {edges.end && (
-            <div aria-hidden className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l from-shell to-transparent rtl:bg-gradient-to-r" />
-          )}
+          ))}
         </div>
 
-        <div className="min-h-[19rem] space-y-2.5 px-3 py-3">
+        <div className="max-h-[calc(100dvh-15rem)] min-h-[19rem] space-y-3 overflow-y-auto px-5 py-4">
           {tab === 'main' && (
             <>
-              {row(<>
-                {text('name', t.dialog.name)}
-                {text('plate', t.dialog.plate)}
-              </>)}
-              {row(<>
-                {text('speedLimitKmh', t.dialog.speedLimit, { type: 'number' })}
-                {editing
-                  ? <label className="flex items-center justify-between gap-2 rounded-lg bg-shell-2 px-2.5 py-2">
-                      <span className={labelCls}>{t.dialog.gpsOn}</span>
-                      <input type="checkbox" className="size-4 accent-brand" checked={form.gpsEnabled}
-                        onChange={(e) => set('gpsEnabled')(e.target.checked)} />
-                    </label>
-                  : <label className="block space-y-1">
-                      <span className={labelCls}>{t.dialog.imei}</span>
-                      <input className={field} dir="ltr" inputMode="numeric" pattern="\d{15}" value={form.imei}
-                        onChange={onText('imei')} placeholder={t.settings.imeiOptional} />
-                    </label>}
-              </>)}
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.name}{required}</span>
+                <input className={field} value={form.name} onChange={onText('name')} placeholder={t.dialog.namePlaceholder} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.imei}{required}</span>
+                <input className={field} dir="ltr" value={form.imei} onChange={onText('imei')}
+                  disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.activate}</span>
+                <input type="checkbox" className="size-4 accent-brand" checked={form.activate}
+                  onChange={(e) => set('activate')(e.target.checked)} />
+              </label>
+
+              {form.activate && (
+                <div className="space-y-3">
+                  <label className="block space-y-1">
+                    <span className="text-[12px] font-medium text-ink">{t.dialog.manufacturer}</span>
+                    <select className={field} value={form.manufacturer}
+                      onChange={(e) => { set('manufacturer')(e.target.value); set('modelId')(''); }}>
+                      <option value="">{t.dialog.chooseManufacturer}</option>
+                      {manufacturers.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                    </select>
+                    <span className={hint}>{t.dialog.manufacturerHint}</span>
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-[12px] font-medium text-ink">{t.dialog.deviceModel}</span>
+                    <select className={field} value={form.modelId} disabled={!form.manufacturer || catalogBusy}
+                      onChange={(e) => set('modelId')(e.target.value)}>
+                      <option value="">{catalogBusy ? t.dialog.loadingModels : t.dialog.chooseModel}</option>
+                      {models.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-[12px] font-medium text-ink">{t.dialog.apnConfig}</span>
+                    <select className={field} disabled value="">
+                      <option value="">{t.dialog.apnConfigMissing}</option>
+                    </select>
+                  </label>
+                  {text('apn', t.dialog.apn, { dir: 'ltr' })}
+                  {pair(<>
+                    {text('apnUsername', t.dialog.apnUsername, { dir: 'ltr' })}
+                    {text('apnPassword', t.dialog.apnPassword, { type: 'password', dir: 'ltr' })}
+                  </>)}
+                </div>
+              )}
             </>
           )}
 
           {tab === 'icons' && (
             <>
               <label className="block space-y-1">
-                <span className={labelCls}>{t.dialog.iconType}</span>
+                <span className="text-[12px] font-medium text-ink">{t.dialog.iconType}</span>
                 <select className={field} value={form.iconType} onChange={onText('iconType')}>
                   <option value="arrow">{t.dialog.iconArrow}</option>
                   <option value="side">{t.dialog.iconSide}</option>
                 </select>
               </label>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-2">
                 {color('iconColorMoving', t.dialog.colorMoving)}
                 {color('iconColorStopped', t.dialog.colorStopped)}
                 {color('iconColorOffline', t.dialog.colorOffline)}
@@ -162,20 +178,27 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
 
           {tab === 'advanced' && (
             <>
-              {row(<>
+              {pair(<>
                 {text('groupName', t.dialog.group)}
                 {text('phone', t.dialog.phone, { dir: 'ltr' })}
               </>)}
-              {row(<>
-                {<DateField label={t.dialog.installDate} value={String(form.installDate)} onChange={set('installDate')} />}
-                {text('registrationNo', t.dialog.registrationNo)}
+              {pair(<>
+                <DateField label={t.dialog.simActivatedAt} value={String(form.simActivatedAt)} onChange={set('simActivatedAt')} />
+                <DateField label={t.dialog.simExpiresAt} value={String(form.simExpiresAt)} onChange={set('simExpiresAt')} />
               </>)}
-              {row(<>
-                {<DateField label={t.dialog.simActivatedAt} value={String(form.simActivatedAt)} onChange={set('simActivatedAt')} />}
-                {<DateField label={t.dialog.simExpiresAt} value={String(form.simExpiresAt)} onChange={set('simExpiresAt')} />}
-              </>)}
-              {row(<>
+              {pair(<>
                 {text('vin', t.dialog.vin, { dir: 'ltr' })}
+                <label className="block space-y-1">
+                  <span className="text-[12px] font-medium text-ink">{t.dialog.deviceModel}</span>
+                  <input className={field} disabled value={pickedModel?.displayName ?? device?.model ?? ''} placeholder="—" />
+                </label>
+              </>)}
+              {pair(<>
+                <DateField label={t.dialog.installDate} value={String(form.installDate)} onChange={set('installDate')} />
+                {text('plate', t.dialog.plate)}
+              </>)}
+              {pair(<>
+                {text('registrationNo', t.dialog.registrationNo)}
                 {text('ownerName', t.dialog.owner)}
               </>)}
               {text('notes', t.dialog.notes)}
@@ -185,60 +208,60 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
 
           {tab === 'accuracy' && (
             <>
-              <label className="flex items-center justify-between gap-2 rounded-lg bg-shell-2 px-2.5 py-2">
-                <span className={labelCls}>{t.dialog.gpsCheck}</span>
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.gpsCheck}</span>
                 <input type="checkbox" className="size-4 accent-brand" checked={form.gpsCheck}
                   onChange={(e) => set('gpsCheck')(e.target.checked)} />
               </label>
-              {row(<>
-                <label className="block space-y-1">
-                  <span className={labelCls}>{t.dialog.detectMoveBy}</span>
-                  <select className={field} value={form.detectMoveBy} onChange={onText('detectMoveBy')}>
-                    <option value="gps">{t.dialog.byGps}</option>
-                    <option value="ignition">{t.dialog.byIgnition}</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className={labelCls}>{t.dialog.detectSpeedBy}</span>
-                  <select className={field} value={form.detectSpeedBy} onChange={onText('detectSpeedBy')}>
-                    <option value="gps">{t.dialog.byGps}</option>
-                    <option value="obd">{t.dialog.byObd}</option>
-                  </select>
-                </label>
-              </>)}
-              {row(<>
+              {pair(<>
+                {text('speedLimitKmh', t.dialog.speedLimit, { type: 'number' })}
                 {text('minMoveSpeedKmh', t.dialog.minMoveSpeed, { type: 'number' })}
-                {text('fuelIncreaseThreshold', t.dialog.fuelIncrease, { type: 'number' })}
               </>)}
-              {text('fuelTheftThreshold', t.dialog.fuelTheft, { type: 'number' })}
+              {pair(<>
+                {text('fuelIncreaseThreshold', t.dialog.fuelIncrease, { type: 'number' })}
+                {text('fuelTheftThreshold', t.dialog.fuelTheft, { type: 'number' })}
+              </>)}
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.fuelChangeAfterStop}</span>
+                <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
+              </label>
             </>
           )}
 
           {tab === 'trail' && (
-            <div className="grid grid-cols-2 gap-2.5">
+            <>
               {color('trailColor', t.dialog.trailColor)}
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium text-ink">{t.dialog.tailLength}</span>
+                <select className={field} disabled value=""><option value="">{t.dialog.tailLengthMissing}</option></select>
+              </label>
               {text('trailDistanceKm', t.dialog.trailDistance, { type: 'number' })}
-            </div>
+            </>
           )}
 
-          {tabs.some(item => item.key === tab && item.soon) && (
-            <div className="flex h-[17rem] flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[12.5px] font-semibold text-ink">{t.dialog.tabs[tab]}</p>
-              <p className="max-w-[22rem] text-[11.5px] text-ink-dim">{t.dialog.soonHint}</p>
-              <span className="rounded-full bg-shell-3 px-2 py-0.5 text-[10px] font-semibold text-ink-dim">{t.nav.soon}</span>
-            </div>
+          {tab === 'cameras' && (
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-ink">{t.dialog.cameraModel}</span>
+              <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
+              <span className={hint}>{t.dialog.camerasHint}</span>
+            </label>
           )}
 
-          {error && <p className="text-[12px] font-semibold text-danger">{t.common.error}</p>}
+          {error && <p className="text-[12px] font-semibold text-danger">{error}</p>}
         </div>
 
-        <div className="flex gap-2 border-t border-line px-3 py-2.5">
+        <div className="flex items-center gap-2 px-4 pb-4 pt-3">
           <button type="button" onClick={onClose}
-            className="rounded-lg bg-shell-2 px-4 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3">{t.common.cancel}</button>
+            className="h-[34px] rounded-lg border border-brand bg-shell px-[18px] text-[14px] font-medium text-brand transition hover:bg-brand-soft">
+            {t.common.cancel}
+          </button>
           <button disabled={busy}
-            className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">{t.dialog.save}</button>
+            className="h-[34px] rounded-lg bg-brand px-[18px] text-[14px] font-medium text-white transition hover:bg-brand-strong disabled:opacity-60">
+            {t.dialog.save}
+          </button>
         </div>
       </form>
     </Modal>
   );
 }
+

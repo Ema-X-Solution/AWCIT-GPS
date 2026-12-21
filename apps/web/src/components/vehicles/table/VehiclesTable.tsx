@@ -27,7 +27,7 @@ function Skeleton({ columns }: { columns: number }) {
     <>
       {Array.from({ length: 8 }).map((_, r) => (
         <tr key={r} className="border-b border-line">
-          {Array.from({ length: columns + 2 }).map((__, c) => (
+          {Array.from({ length: columns + 1 }).map((__, c) => (
             <td key={c} className="px-3 py-2.5"><span className="block h-3 w-full animate-pulse rounded bg-shell-3" /></td>
           ))}
         </tr>
@@ -42,7 +42,7 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
   return (
     <div className="min-w-0 flex-1 overflow-auto bg-shell">
       <table className="w-full border-collapse text-[12.5px] text-ink">
-        <thead className="sticky top-0 z-10 bg-shell-2 shadow-[0_1px_0_0_var(--color-line)]">
+        <thead className="sticky top-0 z-10 bg-shell-2 shadow-[0_1px_0_0_var(--color-line)] [&_th]:h-[35px]">
           <tr>
             <th scope="col" className="w-[42px]" aria-hidden />
             {columns.map((column) => (
@@ -62,16 +62,10 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
             <tr key={row.id} className="border-b border-line transition hover:bg-shell-2">
               <td className="w-[42px] px-1 text-center">{renderMenu(row)}</td>
               {columns.map((column) => (
-                <td key={column.key} className={`max-w-[22rem] px-3 py-2 align-middle ${column.align === 'end' ? 'text-end' : ''}`}>
+                <td key={column.key} className={`max-w-[22rem] px-3 py-[7px] align-middle ${column.align === 'end' ? 'text-end' : ''}`}>
                   <VehicleCell row={row} columnKey={column.key} kind={column.kind} />
                 </td>
               ))}
-              <td className="w-9 px-1 text-center">
-                <button type="button" onClick={onOpenSettings} aria-label={t.table.settings} title={t.table.settings}
-                  className="grid size-7 place-items-center rounded-lg text-ink-dim hover:bg-shell-3 hover:text-ink">
-                  <GearIcon className="size-3.5" />
-                </button>
-              </td>
             </tr>
           ))}
         </tbody>

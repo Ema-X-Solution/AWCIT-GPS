@@ -43,7 +43,12 @@ export function VehicleCell({ row, columnKey, kind }: { row: VehicleTableRow; co
     if (!mounted) return <span className="inline-block h-3 w-16 animate-pulse rounded bg-shell-3" />;
     // The platform shows an absolute time in the table, never "5 minutes ago"; a column that is
     // only a date keeps just the date, and a row that never called says so only in last contact.
-    if (!value) return <span className="text-ink-dim">{columnKey === 'lastSeen' ? t.common.never : EMPTY}</span>;
+    // The platform writes an expiry that was never set as غير محدود, and only the last contact
+    // says a device never called.
+    if (!value) {
+      const text = columnKey === 'lastSeen' ? t.common.never : columnKey === 'expiresAt' ? t.table.unlimited : EMPTY;
+      return <span className="text-ink-dim">{text}</span>;
+    }
     const text = kind === 'dateOnly' ? formatTableDate(String(value)) : formatTableTime(String(value));
     return <span dir="ltr" className="inline-block whitespace-nowrap tabular-nums">{text}</span>;
   }
