@@ -34,6 +34,7 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface SeenRow { vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null }
 
 const MAX_EVENT_ROWS = 5000;
 const MIN_IDLE_SECONDS = 60;
@@ -106,6 +107,10 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'last_location':
+        return { ...base, ...(await this.lastLocationReport(base, vehicleIds)) };
+      case 'devices_offline':
+        return { ...base, ...(await this.offlineReport(base, vehicleIds, from)) };
       default:
         // Registered, pickable, and honest: the structure is here, the source data is not stored
         // yet, so the file says so instead of printing an empty table that looks like a fault.
@@ -319,6 +324,62 @@ export class ReportsService {
     });
     const total = rows.reduce((acc, r) => acc + Number(r[3] ?? 0), 0);
     return { columns, rows, summary: [{ ar: 'المسافة الإجمالية', en: 'Total distance', value: `${total.toFixed(2)} km` }] };
+  }
+
+  /**
+   * الموقع الأخير: where each device was the last time it reported. No period is asked for, because
+   * the answer is the same whatever the period says, so the report ignores it and the columns say so.
+   */
+  private async lastLocationReport(base: DocBase, vehicleIds: string[]): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const seen = await this.lastSeen(vehicleIds);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'speed', ar: 'السرعة', en: 'Speed', align: 'end' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    const rows: Cell[][] = seen
+      .slice()
+      .sort((a, b) => b.seenAt.getTime() - a.seenAt.getTime())
+      .map((r) => [name.get(r.vehicleId) ?? '', stamp(r.seenAt, base.tz), speed(r.speedKmh ?? 0), mapCell(r.lat, r.lon)]);
+    return { columns, rows, summary: [{ ar: 'عدد الأجهزة', en: 'Devices', value: String(rows.length) }] };
+  }
+
+  /**
+   * كائنات دون اتصال: the devices that did not report once inside the period. A device that never
+   * reported at all is offline too, and says so with a dash rather than a made-up time.
+   */
+  private async offlineReport(base: DocBase, vehicleIds: string[], from: Date): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const seen = await this.lastSeen(vehicleIds);
+    const byVehicle = new Map(seen.map((r) => [r.vehicleId, r]));
+    const silent = base.devices.filter((d) => {
+      const row = byVehicle.get(d.id);
+      return !row || row.seenAt.getTime() < from.getTime();
+    });
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'last', ar: 'آخر اتصال', en: 'Last seen' },
+      { key: 'since', ar: 'منذ', en: 'For', align: 'end' },
+    ];
+    const rows: Cell[][] = silent.map((d) => {
+      const row = byVehicle.get(d.id);
+      if (!row) return [d.name, '—', '—'];
+      return [d.name, stamp(row.seenAt, base.tz), duration((from.getTime() - row.seenAt.getTime()) / 1000, base.lang)];
+    });
+    return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
+  }
+
+  /** The last position each device reported, whatever the period: the two list reports read this. */
+  private async lastSeen(vehicleIds: string[]): Promise<SeenRow[]> {
+    return this.prisma.$queryRaw<SeenRow[]>(Prisma.sql`
+      SELECT DISTINCT ON (p.vehicle_id)
+             p.vehicle_id AS "vehicleId", p.ts AS "seenAt", p.speed_kmh AS "speedKmh",
+             p.lat, p.lon
+      FROM positions p
+      WHERE p.vehicle_id = ANY(${ids(vehicleIds)})
+      ORDER BY p.vehicle_id, p.ts DESC
+    `);
   }
 
   // ---- queries ----------------------------------------------------------------------------
