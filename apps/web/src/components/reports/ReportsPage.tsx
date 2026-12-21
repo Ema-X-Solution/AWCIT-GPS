@@ -430,7 +430,7 @@ export function ReportsPage() {
 
       {error && <p style={{ padding: '8px 12px', fontSize: 12, color: '#C0392B' }}>{error}</p>}
 
-      <div ref={tableRef} style={{ flex: '1 0 auto', marginTop: 12, minWidth: 0 }}>
+      <div ref={tableRef} style={{ flex: '1 0 auto', marginTop: 12, minWidth: 0, paddingBottom: 44 }}>
         {tab === 'saved' ? (
           <table className="rp-table" style={{ width: tableW || '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
@@ -587,7 +587,7 @@ export function ReportsPage() {
 
       {/* The pagination strip: rows per page, then the page itself. It stays at the foot of the
           report area whichever page or row count is showing, so changing page never moves it. */}
-      <div style={{ position: 'sticky', bottom: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, height: 27, paddingBlock: 6, marginTop: 12, paddingInline: 12, fontSize: 12, color: T.ink, background: T.white }}>
+      <div data-pagination-strip style={{ position: 'sticky', bottom: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, height: 27, paddingBlock: 6, marginTop: 12, paddingInline: 12, fontSize: 12, color: T.ink, background: T.white }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{r.rowsPerPage}</span>
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
