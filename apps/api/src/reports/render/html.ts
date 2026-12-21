@@ -51,7 +51,7 @@ function groupedHead(doc: ReportDoc, groupAt: Map<number, ReportHeaderGroup>, ar
   return cells.join('');
 }
 
-const emptyLine = (lang: 'ar' | 'en') => (lang === 'ar' ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.');
+const emptyLine = (lang: 'ar' | 'en') => (lang === 'ar' ? 'لم يتم العثور على أي شيء في طلبك' : 'Nothing was found for your request.');
 
 export function renderReportHtml(doc: ReportDoc): string {
   const ar = doc.lang === 'ar';
