@@ -26,7 +26,11 @@ describe('report segments', () => {
     const second = trip({ startedAt: at('2026-12-21T12:00:00Z'), endedAt: at('2026-12-21T13:00:00Z'), closedAt: at('2026-12-21T13:00:00Z') });
     const first = trip({ nextStart: second.startedAt });
     const segments = segmentsFor([first, second], from, to);
-    expect(segments.map((s) => s.kind)).toEqual(['stopped', 'moving', 'stopped', 'moving']);
+    // The last entry is the stop before the first trip: the vehicle stood from the start of the period
+    // until it left, and the reference prints that stop at the head of its movement sheets.
+    expect(segments.map((s) => s.kind)).toEqual(['stopped', 'moving', 'stopped', 'moving', 'stopped']);
+    expect(segments[4].start.toISOString()).toBe(from.toISOString());
+    expect(segments[4].end.toISOString()).toBe(first.startedAt.toISOString());
     // The last stop ends at the end of the period, not at the moment the file was made.
     expect(segments[0].end.toISOString()).toBe(to.toISOString());
     expect(segments[0].open).toBe(true);
@@ -42,7 +46,11 @@ describe('report segments', () => {
   it('gives a trip that never closed no stop after it', () => {
     const running = trip({ endedAt: null, closedAt: null, lastMovingAt: null } as Partial<TripRow>);
     const segments = segmentsFor([running], from, to);
-    expect(segments.filter((s) => s.kind === 'stopped')).toHaveLength(0);
+    // The only stop is the one before the trip began: an open trip is still moving at the end of the
+    // period, so nothing can follow it.
+    const stopped = segments.filter((s) => s.kind === 'stopped');
+    expect(stopped).toHaveLength(1);
+    expect(stopped[0].end.toISOString()).toBe(running.startedAt.toISOString());
   });
 
   it('counts only the idle time that falls inside a segment', () => {
