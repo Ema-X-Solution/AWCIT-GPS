@@ -233,9 +233,12 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       if (doc.notice) {
         // Nothing to tabulate: the card and the line above are the whole report.
       } else if (doc.rows.length === 0) {
+        // The message sits in the row where the data would have been, in the first cell, the way the
+        // reference prints an empty report; the rest of the row stays empty rather than blank paper.
+        document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
         drawLine(document, ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.',
-          { x: left, y: y + 10, width }, { size: 9, color: DIM, align: 'start' });
-        y += 30;
+          { x: columnX[0], y: y + 5, width: widths[0] }, { size: 7.5, color: DIM, align: edge });
+        y += rowHeight;
       } else {
         doc.rows.forEach((row, index) => {
           if (y + rowHeight > bottom) {

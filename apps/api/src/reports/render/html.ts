@@ -48,9 +48,9 @@ export function renderReportHtml(doc: ReportDoc): string {
   const head = doc.columns.map((c) => `<th>${esc(ar ? c.ar : c.en)}</th>`).join('');
   const body = doc.rows.length
     ? doc.rows.map((row) => `<tr>${row.map((cell) => `<td>${cellHtml(cell)}</td>`).join('')}</tr>`).join('')
-    // One behaviour for every type: the header stays, and the message sits in the table where the
-    // rows would have been, so the reader can see what the report would have shown.
-    : `<tr><td class="empty" colspan="${doc.columns.length}">${emptyLine(doc.lang)}</td></tr>`;
+    // One behaviour for every type: the header stays, and the message sits in the row where the data
+    // would have been, in the first cell, which is where the reference puts it.
+    : `<tr>${doc.columns.map((_, i) => (i === 0 ? `<td class="empty">${emptyLine(doc.lang)}</td>` : '<td></td>')).join('')}</tr>`;
 
   // Two pairs to a row, the label against the reading edge and the value beside it: the shape the
   // reference prints. An odd last pair leaves its second half empty rather than stretching.
@@ -95,7 +95,7 @@ export function renderReportHtml(doc: ReportDoc): string {
   tbody td { padding: 7px 10px; font-size: 11.5px; border-bottom: 1px solid #eef1f5; text-align: ${ar ? 'right' : 'left'}; }
   tbody tr:nth-child(even) { background: #fafbfd; }
   td a { color: #1a73e8; text-decoration: none; }
-  td.empty { text-align: center; color: #6b7485; padding: 18px 10px; }
+  td.empty { color: #6b7485; }
   .notice { margin-top: 16px; border: 1px dashed #dde3e8; border-radius: 10px; padding: 16px; text-align: center; color: #6b7485; font-size: 12px; }
   .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden; }
   table.pairs { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
