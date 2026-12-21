@@ -208,7 +208,7 @@ export function DriversPage() {
             <div className="flex items-center gap-2 border-t border-line px-5 py-3">
               <button type="button" onClick={() => setRemoving(null)}
                 className="h-[34px] rounded-[8px] border border-brand bg-shell px-4 text-[13px] font-semibold text-brand hover:bg-brand/10">
-                {t.drivers.cancel}
+                {t.common.cancel}
               </button>
               <button type="button" data-testid="driver-confirm-delete" onClick={() => void remove()}
                 className="h-[34px] rounded-[8px] bg-brand px-4 text-[13px] font-bold text-white hover:bg-brand-strong">
