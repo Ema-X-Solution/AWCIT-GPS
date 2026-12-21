@@ -11,6 +11,7 @@
  */
 
 import { Cell, ReportColumn, SummaryItem, distanceCell, duration, mapCellLatFirst, speed, stamp } from './report-doc';
+import { isPlausiblePosition, odometerMetres, plausibleStepMetres } from './report-distance';
 
 /** One reading, as the device sent it. */
 export interface GeneralReading {
@@ -45,6 +46,8 @@ export interface GeneralDay {
   engineSeconds: number | null;
   engineOnSeconds: number | null;
   idleSeconds: number | null;
+  /** The first odometer the day carried, which with `odometer` is the distance the device counted. */
+  odometerStart: number | null;
   odometer: number | null;
   geofenceExits: number;
   startLat: number | null;
@@ -91,7 +94,11 @@ export function generalDays(
 
   const out: GeneralDay[] = [];
   for (const [vehicleId, list] of byVehicle) {
-    const sorted = [...list].sort((a, b) => a.ts.getTime() - b.ts.getTime());
+    // A reading at 0,0 is a device without a fix, not a place: it is dropped before it can open a
+    // day, name a start or end point, or draw a leg across the map.
+    const sorted = list
+      .filter((r) => isPlausiblePosition(r.lat, r.lon))
+      .sort((a, b) => a.ts.getTime() - b.ts.getTime());
     const days = new Map<string, GeneralDay>();
     const dayFor = (date: Date): GeneralDay => {
       const key = dayIn(date, opts.tz);
@@ -103,7 +110,7 @@ export function generalDays(
           metres: 0, movingSeconds: 0, stoppedSeconds: 0,
           maxSpeed: null, avgSpeed: null, overspeedCount: 0, stopCount: 0,
           engineSeconds: null, engineOnSeconds: null, idleSeconds: null,
-          odometer: null, geofenceExits: 0,
+          odometerStart: null, odometer: null, geofenceExits: 0,
           startLat: null, startLon: null, endLat: null, endLon: null,
         };
         days.set(key, day);
@@ -125,7 +132,10 @@ export function generalDays(
       day.endLat = r.lat;
       day.endLon = r.lon;
       if (r.speedKmh !== null && (day.maxSpeed === null || r.speedKmh > day.maxSpeed)) day.maxSpeed = r.speedKmh;
-      if (r.odometer !== null) day.odometer = r.odometer;
+      if (r.odometer !== null) {
+        if (day.odometerStart === null) day.odometerStart = r.odometer;
+        day.odometer = r.odometer;
+      }
 
       const next = sorted[i + 1];
       if (!next) break;
@@ -134,7 +144,7 @@ export function generalDays(
       // An interval that belongs to another day is the next day's opening, not this day's tail.
       const sameDay = dayIn(next.ts, opts.tz) === day.day;
       if (!sameDay) continue;
-      day.metres += metresBetween(r.lat, r.lon, next.lat, next.lon);
+      day.metres += plausibleStepMetres(metresBetween(r.lat, r.lon, next.lat, next.lon), gap);
       if (moving) {
         day.movingSeconds += gap;
         if (!day.movingStart) day.movingStart = r.ts;
@@ -162,6 +172,9 @@ export function generalDays(
     }
     for (const day of days.values()) {
       if (runStart && runSeconds >= MIN_STOP_SECONDS) day.stopCount += 1;
+      // The odometer is what the vehicle counted; the positions are the fallback for a device that
+      // sends none. Its distance also sets the average, so a day cannot read 6,349 km/h.
+      day.metres = odometerMetres(day.odometerStart, day.odometer) ?? day.metres;
       day.avgSpeed = day.movingSeconds > 0 ? (day.metres / day.movingSeconds) * 3.6 : null;
     }
     out.push(...days.values());
@@ -207,6 +220,7 @@ export function mergeDays(days: GeneralDay[]): GeneralDay[] {
       engineSeconds: engine ? sorted.reduce((a, d) => a + (d.engineSeconds ?? 0), 0) : null,
       engineOnSeconds: engine ? sorted.reduce((a, d) => a + (d.engineOnSeconds ?? 0), 0) : null,
       idleSeconds: engine ? sorted.reduce((a, d) => a + (d.idleSeconds ?? 0), 0) : null,
+      odometerStart: sorted.find((d) => d.odometerStart !== null)?.odometerStart ?? null,
       odometer: [...sorted].reverse().find((d) => d.odometer !== null)?.odometer ?? null,
       geofenceExits: sorted.reduce((a, d) => a + d.geofenceExits, 0),
       startLat: first.startLat,
@@ -216,6 +230,9 @@ export function mergeDays(days: GeneralDay[]): GeneralDay[] {
     });
   }
   for (const row of out) {
+    // Across several days the two ends of the period's odometer cover the whole distance, which is
+    // the same number the days add up to and does not inherit a day's rounding.
+    row.metres = odometerMetres(row.odometerStart, row.odometer) ?? row.metres;
     row.avgSpeed = row.movingSeconds > 0 ? (row.metres / row.movingSeconds) * 3.6 : null;
   }
   return out.sort((a, b) => a.device.localeCompare(b.device));
