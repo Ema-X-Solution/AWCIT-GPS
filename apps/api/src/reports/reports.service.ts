@@ -1030,7 +1030,8 @@ export class ReportsService {
       { ar: 'أقصى سرعة', en: 'Max speed', value: speed(sum.maxSpeedKmh) },
       { ar: 'متوسط السرعة', en: 'Average speed', value: speed(sum.avgSpeedKmh) },
       { ar: 'المحرك خامل', en: 'Engine idle', value: idleSeconds > 0 ? duration(idleSeconds, lang) : '—' },
-      { ar: 'COUNT', en: 'COUNT', value: String(stopCount) },
+      // The reference prints its own untranslated key here. A reader gets a word, not a key.
+      { ar: 'عدد التوقفات', en: 'Stops', value: String(stopCount) },
     ];
     if (first !== null) items.push({ ar: 'عداد المسافات بداية', en: 'Odometer start', value: first.toFixed(1) });
     if (last !== null) items.push({ ar: 'عداد المسافات نهاية', en: 'Odometer end', value: last.toFixed(1) });
