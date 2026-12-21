@@ -358,9 +358,12 @@ function dayIn(date: Date, tz: string): string {
 export function geofenceDailyTable(
   zones: ZoneShape[],
   readings: ZoneReading[],
+  devices: Array<{ id: string; name: string }>,
   opts: { lang: 'ar' | 'en'; tz: string },
 ): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const deviceName = new Map(devices.map((d) => [d.id, d.name]));
   const columns: ReportColumn[] = [
+    { key: 'device', ar: 'جهاز', en: 'Device' },
     { key: 'date', ar: 'تاريخ', en: 'Date' },
     { key: 'zone', ar: 'حدود جغرافية', en: 'Geofence' },
     { key: 'moving', ar: 'مدة التحرك', en: 'Moving time', align: 'end' },
@@ -372,37 +375,184 @@ export function geofenceDailyTable(
   let totalStopped = 0;
   let totalMetres = 0;
   for (const zone of zones) {
-    const byDay = new Map<string, { moving: number; stopped: number; metres: number }>();
-    const byVehicle = new Map<string, ZoneReading[]>();
+    // One bucket per vehicle per day: a report over several devices must not merge their days.
+    const byVehicle = new Map<string, Map<string, { moving: number; stopped: number; metres: number }>>();
+    const readingsByVehicle = new Map<string, ZoneReading[]>();
     for (const r of readings) {
       if (zone.vehicleIds.length && !zone.vehicleIds.includes(r.vehicleId)) continue;
-      byVehicle.set(r.vehicleId, [...(byVehicle.get(r.vehicleId) ?? []), r]);
+      readingsByVehicle.set(r.vehicleId, [...(readingsByVehicle.get(r.vehicleId) ?? []), r]);
     }
-    for (const list of byVehicle.values()) {
+    for (const [vehicleId, list] of readingsByVehicle) {
       const sorted = [...list].sort((a, b) => a.ts.getTime() - b.ts.getTime());
+      const perDay = new Map<string, { moving: number; stopped: number; metres: number }>();
       for (let i = 1; i < sorted.length; i++) {
         const prev = sorted[i - 1];
         const cur = sorted[i];
         if (!insideZone(zone, prev.lat, prev.lon) || !insideZone(zone, cur.lat, cur.lon)) continue;
         const key = dayIn(prev.ts, opts.tz);
-        const acc = byDay.get(key) ?? { moving: 0, stopped: 0, metres: 0 };
+        const acc = perDay.get(key) ?? { moving: 0, stopped: 0, metres: 0 };
         const gap = (cur.ts.getTime() - prev.ts.getTime()) / 1000;
         if ((prev.speedKmh ?? 0) > 1) acc.moving += gap;
         else acc.stopped += gap;
         acc.metres += metresBetween(prev.lat, prev.lon, cur.lat, cur.lon);
-        byDay.set(key, acc);
+        perDay.set(key, acc);
       }
+      byVehicle.set(vehicleId, perDay);
     }
-    for (const day of [...byDay.keys()].sort()) {
-      const acc = byDay.get(day)!;
-      rows.push([day, zone.name, duration(acc.moving, opts.lang), duration(acc.stopped, opts.lang), distanceCell(acc.metres, opts.lang)]);
-      totalMoving += acc.moving;
-      totalStopped += acc.stopped;
-      totalMetres += acc.metres;
+    for (const [vehicleId, perDay] of byVehicle) {
+      for (const day of [...perDay.keys()].sort()) {
+        const acc = perDay.get(day)!;
+        rows.push([
+          deviceName.get(vehicleId) ?? '',
+          day, zone.name,
+          duration(acc.moving, opts.lang), duration(acc.stopped, opts.lang), distanceCell(acc.metres, opts.lang),
+        ]);
+        totalMoving += acc.moving;
+        totalStopped += acc.stopped;
+        totalMetres += acc.metres;
+      }
     }
   }
   return {
     columns, rows,
-    totals: ['المجموع', '', duration(totalMoving, opts.lang), duration(totalStopped, opts.lang), distanceCell(totalMetres, opts.lang)],
+    totals: ['المجموع', '', '', duration(totalMoving, opts.lang), duration(totalStopped, opts.lang), distanceCell(totalMetres, opts.lang)],
   };
+}
+
+/**
+ * Geofence (لمس كل): every stay inside every zone, with the zone the vehicle came from and the zone it
+ * went to next. The chain is read per vehicle: the stay before this one is where it came from, the one
+ * after is where it went, and a stay at either end of the period has a dash on that side rather than
+ * an invented neighbour.
+ */
+export function geofenceTouchAllTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  // Chronological on purpose: start zone, entered, left, arrival zone. The reference's header puts
+  // خارج المنطقة before منطقة البداية, but its header is scrambled (totals label inside it, no rows),
+  // so that order is not evidence of what it meant; do not "fix" this to match it.
+  const columns: ReportColumn[] = [
+    { key: 'fromZone', ar: 'منطقة البداية', en: 'From zone' },
+    { key: 'inside', ar: 'داخل المنطقة', en: 'Entered' },
+    { key: 'outside', ar: 'خارج المنطقة', en: 'Left' },
+    { key: 'toZone', ar: 'منطقة الوصول', en: 'To zone' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+  ];
+  const byVehicle = new Map<string, Stay[]>();
+  for (const zone of zones) {
+    for (const stay of staysInside(zone, readings)) {
+      byVehicle.set(stay.vehicleId, [...(byVehicle.get(stay.vehicleId) ?? []), stay]);
+    }
+  }
+  const rows: Cell[][] = [];
+  for (const list of byVehicle.values()) {
+    const ordered = [...list].sort((a, b) => a.start.getTime() - b.start.getTime());
+    ordered.forEach((stay, i) => {
+      rows.push([
+        ordered[i - 1]?.zone ?? '—',
+        stampTimeFirst(stay.start, opts.tz),
+        stay.end ? stampTimeFirst(stay.end, opts.tz) : '—',
+        ordered[i + 1]?.zone ?? '—',
+        duration(stay.seconds, opts.lang),
+        distanceCell(stay.metres, opts.lang),
+      ]);
+    });
+  }
+  return { columns, rows };
+}
+
+/** A shift window, in minutes from local midnight. A window whose end is not after its start runs overnight. */
+export type ShiftWindow = {
+  startMinute: number;
+  endMinute: number;
+  /** Grace before an entry counts as late. */
+  lateStartMinutes: number;
+  /** Grace after the shift ends before an exit counts as late. */
+  lateEndMinutes: number;
+};
+
+/**
+ * Geofence (داخل و خارج المناطق الجغرافية Shift): the shift window against what the vehicle actually did
+ * inside each zone. The account has no shift configured, so `shift` is null and the three deviation
+ * columns print a dash: the zone, the device and the window are the report, and the deviations need a
+ * window this account does not set. The columns fill in on their own once the form carries one.
+ */
+export function geofenceShiftTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  devices: Array<{ id: string; name: string }>,
+  opts: { lang: 'ar' | 'en'; tz: string },
+  shift: ShiftWindow | null,
+): { columns: ReportColumn[]; rows: Cell[][]; summary: Array<{ ar: string; en: string; value: string }> } {
+  const columns: ReportColumn[] = [
+    { key: 'device', ar: 'جهاز', en: 'Device' },
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence name' },
+    { key: 'shift', ar: 'وقت التناوب', en: 'Shift time' },
+    { key: 'lateEntry', ar: 'دخول متأخر', en: 'Late entry' },
+    { key: 'lateExit', ar: 'الخروج المتأخر', en: 'Late exit' },
+    { key: 'excessExit', ar: 'خروج مفرط', en: 'Excess exit' },
+  ];
+  const deviceName = new Map(devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = [];
+  const window = shift ? `${clock(shift.startMinute)} - ${clock(shift.endMinute)}` : '—';
+  for (const zone of zones) {
+    for (const device of devices) {
+      if (zone.vehicleIds.length && !zone.vehicleIds.includes(device.id)) continue;
+      const mine = readings
+        .filter((r) => r.vehicleId === device.id && insideZone(zone, r.lat, r.lon))
+        .sort((a, b) => a.ts.getTime() - b.ts.getTime());
+      let lateEntry: Cell = '—';
+      let lateExit: Cell = '—';
+      let excessExit: Cell = '—';
+      if (shift && mine.length) {
+        const perDay = new Map<string, ZoneReading[]>();
+        for (const r of mine) {
+          const key = dayIn(r.ts, opts.tz);
+          perDay.set(key, [...(perDay.get(key) ?? []), r]);
+        }
+        const lateEntries: string[] = [];
+        const lateExits: string[] = [];
+        let excess = 0;
+        for (const [day, list] of perDay) {
+          const first = list[0];
+          const last = list[list.length - 1];
+          const entryMinute = minuteOfDay(first.ts, opts.tz);
+          const exitMinute = minuteOfDay(last.ts, opts.tz);
+          if (entryMinute > shift.startMinute + shift.lateStartMinutes) {
+            lateEntries.push(stampTimeFirst(first.ts, opts.tz));
+          }
+          if (exitMinute > shift.endMinute + shift.lateEndMinutes) {
+            lateExits.push(stampTimeFirst(last.ts, opts.tz));
+          } else if (exitMinute < shift.endMinute - shift.lateEndMinutes) {
+            excess += 1;
+          }
+          void day;
+        }
+        lateEntry = lateEntries.length ? lateEntries.join(' , ') : '0';
+        lateExit = lateExits.length ? lateExits.join(' , ') : '0';
+        excessExit = String(excess);
+      }
+      rows.push([deviceName.get(device.id) ?? '', zone.name, window, lateEntry, lateExit, excessExit]);
+    }
+  }
+  const summary = shift
+    ? []
+    : [{ ar: 'التناوب', en: 'Shift', value: 'لا يوجد تناوب مضبوط لهذا الحساب، لذلك لا يمكن حساب الانحرافات' }];
+  return { columns, rows, summary };
+}
+
+/** `08:00` from a minute of the local day. */
+function clock(minute: number): string {
+  const m = ((minute % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** The minute of the local day a reading falls on, for shift-window comparisons. */
+function minuteOfDay(date: Date, tz: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+  const [h, mi] = parts.split(':').map((n) => Number(n));
+  return h * 60 + mi;
 }

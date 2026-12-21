@@ -8,7 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone, overspeedInZonesTable } from './report-geofence';
+import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -136,6 +136,8 @@ export class ReportsService {
         return { ...base, ...(await this.overspeedInZones(base, vehicleIds, from, to, input)) };
       case 'geofence_stops':
       case 'geofence_stops_transitions':
+      case 'geofence_shift':
+      case 'geofence_touch_all':
       case 'geofence_touch_all_2':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
@@ -412,8 +414,17 @@ export class ReportsService {
       const table = geofenceGroupedTable(shapes, readings, opts);
       return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
     }
+    if (slug === 'geofence_shift') {
+      // The account carries no shift window yet, so the deviations stay dashed and the report says so.
+      const table = geofenceShiftTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts, null);
+      return { columns: table.columns, rows: table.rows, summary: table.summary };
+    }
+    if (slug === 'geofence_touch_all') {
+      const table = geofenceTouchAllTable(shapes, readings, opts);
+      return { columns: table.columns, rows: table.rows, summary: [] };
+    }
     if (slug === 'geofence_touch_all_2') {
-      const table = geofenceDailyTable(shapes, readings, opts);
+      const table = geofenceDailyTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts);
       return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
     }
     if (slug === 'geofence_stops' || slug === 'geofence_stops_transitions') {
