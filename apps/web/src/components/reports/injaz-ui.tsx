@@ -25,6 +25,11 @@ export const T = {
   soft: 'var(--rp-soft)',
   field: 'var(--rp-field)',
   white: 'var(--rp-surface)',
+  hover: 'var(--rp-hover)',
+  menu: 'var(--rp-menu)',
+  menuInk: 'var(--rp-menu-ink)',
+  muted: 'var(--rp-muted)',
+  menuLine: 'var(--rp-menu-line)',
   font: '"SF Pro Text", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
 } as const;
 
@@ -42,6 +47,11 @@ export function paletteVars(theme: 'light' | 'dark'): Record<string, string> {
       '--rp-field': '#131d30',
       '--rp-surface': '#0f1727',
       '--rp-range': 'rgba(47,168,221,0.25)',
+      '--rp-muted': '#55647D',
+      '--rp-hover': '#1a2740',
+      '--rp-menu': '#16223a',
+      '--rp-menu-ink': '#e8eef8',
+      '--rp-menu-line': '#26334b',
     };
   }
   return {
@@ -55,6 +65,11 @@ export function paletteVars(theme: 'light' | 'dark'): Record<string, string> {
     '--rp-field': '#F3F5F7',
     '--rp-surface': '#FFFFFF',
     '--rp-range': '#D8F2F9',
+    '--rp-muted': '#AAB3C0',
+    '--rp-hover': '#F3F5F7',
+    '--rp-menu': '#FFFFFF',
+    '--rp-menu-ink': '#4C4E61',
+    '--rp-menu-line': 'transparent',
   };
 }
 

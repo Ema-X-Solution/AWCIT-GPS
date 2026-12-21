@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { REPORT_TYPES, reportFormat, reportTypeName, reportTypeById, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { Vehicle } from '@/lib/types';
 import { ChevronIcon, GearIcon, PlusIcon, RefreshIcon, SearchIcon, KebabIcon, ReportIcon } from '@/components/ui/icons';
 import {
-  SavedReport, deleteSavedReport, generateReport, reportLogs, savedReports, type ReportLog,
+  SavedReport, deleteReportLog, deleteSavedReport, downloadReportLog, generateReport, reportLogs, savedReports, type ReportLog,
 } from '@/lib/report-api';
 import { ReportFormDialog } from './ReportFormDialog';
 import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
@@ -19,26 +19,93 @@ type PageSize = 10 | 20 | 50 | 100 | 200;
 const SIZES: PageSize[] = [10, 20, 50, 100, 200];
 
 /** The columns of the exported-reports table, in the reference's order (right to left). */
-const COLUMNS: { key: string; sort?: SortKey; width: string }[] = [
-  { key: 'name', sort: 'name', width: '17.8%' },
-  { key: 'type', sort: 'type', width: '34.6%' },
-  { key: 'format', width: '9%' },
-  { key: 'devices', sort: 'devices', width: '13.7%' },
-  { key: 'bounds', sort: 'created', width: '22.6%' },
+/**
+ * The five data columns take the reference's own proportions of the width left after its 36px
+ * settings column: 245, 391, 112, 171 and 261 of 1180, read off its table on 2026-12-21.
+ */
+/**
+ * A fixed table will not take a calculated width on a <col>, so the columns are measured: the table's
+ * own width, less the 36px settings column, split in the reference's proportions. The measurement is
+ * what keeps every column where the reference puts it at any window width.
+ */
+const SETTINGS_COL = 36;
+const spread = (width: number, part: number, base: number) =>
+  `${Math.max(24, Math.round(((width - SETTINGS_COL) * part) / base))}px`;
+
+const COLUMNS: { key: string; sort?: SortKey; part: number }[] = [
+  { key: 'name', sort: 'name', part: 245 },
+  { key: 'type', sort: 'type', part: 391 },
+  { key: 'format', part: 112 },
+  { key: 'devices', sort: 'devices', part: 171 },
+  { key: 'bounds', sort: 'created', part: 261 },
+];
+
+/**
+ * The log table's five columns, in the reference's order and at its own proportions: 740, 126, 90,
+ * 117 and 117 of 1190, with the same 36px settings column after them. Only the name sorts there.
+ */
+const LOG_BASE = 1190;
+
+const LOG_COLUMNS: { key: 'name' | 'type' | 'format' | 'size' | 'sent'; part: number; sort?: boolean }[] = [
+  { key: 'name', part: 740, sort: true },
+  { key: 'type', part: 126 },
+  { key: 'format', part: 90 },
+  { key: 'size', part: 117 },
+  { key: 'sent', part: 117 },
 ];
 
 const stamp = (iso: string) => new Date(iso).toLocaleString('sv-SE').slice(0, 16);
 const bytes = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-/** The sort chevrons the reference draws after a sortable header. */
+/**
+ * The reference's sort affordance: an 18px box holding a light up-and-down pair on every sortable
+ * header, and, once a column is sorted, a dark 18px arrow in the direction it is sorted.
+ * The reference lays that dark arrow on top of the label and makes the header unreadable; here it
+ * sits beside the label instead. That is the one deliberate difference in the header.
+ */
 function SortMark() {
   return (
-    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 1, color: T.line, marginInlineStart: 4 }}>
-      <svg width="8" height="5" viewBox="0 0 8 5" fill="currentColor"><path d="M4 0 8 5H0z" /></svg>
-      <svg width="8" height="5" viewBox="0 0 8 5" fill="currentColor"><path d="M4 5 0 0h8z" /></svg>
-    </span>
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true" style={{ flex: 'none', color: T.line }}>
+      <path d="M9 3.4 12.5 7.5h-7z" />
+      <path d="M9 14.6 5.5 10.5h7z" />
+    </svg>
   );
 }
+
+function SortDir({ dir }: { dir: 'asc' | 'desc' }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true" style={{ flex: 'none', color: T.ink }}>
+      {dir === 'asc' ? <path d="M9 4.8 12.5 9.4h-7z" /> : <path d="M9 13.2 5.5 8.6h7z" />}
+    </svg>
+  );
+}
+
+/** The bar the reference shows in a table cell while the rows are still loading. */
+function Bar({ width }: { width: number }) {
+  return <span style={{ display: 'block', width: `${width}%`, height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.5 }} />;
+}
+
+/** The reference's empty table body: its search glyph over the message, both in its muted grey. */
+function EmptyBody({ text }: { text: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 16, gap: 8, color: 'var(--rp-muted)' }}>
+      <SearchIcon className="size-8" />
+      <span style={{ fontSize: 12 }}>{text}</span>
+    </div>
+  );
+}
+
+const DownloadIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 1.2v6.1M3.4 5 6 7.6 8.6 5M1.6 9.4v1.4h8.8V9.4" />
+  </svg>
+);
+
+const TrashIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M1.8 3.1h8.4M4.4 3.1V1.7h3.2v1.4M2.9 3.1l.5 7.2h5.2l.5-7.2" />
+  </svg>
+);
 
 /**
  * The reports screen, laid out the way the reference platform lays it out: the page title, the two
@@ -71,9 +138,27 @@ export function ReportsPage() {
   const [error, setError] = useState('');
   const [columnMenu, setColumnMenu] = useState(false);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
+  /** A short line shown on one log row, for a file the api no longer holds. */
+  const [rowNote, setRowNote] = useState<{ id: string; text: string } | null>(null);
   // The row menu floats over the table: anchored inside the last cell it is clipped by the table's
   // own scroll box and hidden behind the rows below it.
   const [rowMenuPos, setRowMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const [confirmLog, setConfirmLog] = useState<ReportLog | null>(null);
+  // The log tab has one sortable column, so it carries its own direction and starts unsorted.
+  const [logSort, setLogSort] = useState<'asc' | 'desc' | null>(null);
+  const [logHidden, setLogHidden] = useState<string[]>([]);
+  // The table's own width, measured, so its columns can be laid out in the reference's proportions.
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  const [tableW, setTableW] = useState(0);
+  useEffect(() => {
+    const el = tableRef.current;
+    if (!el) return;
+    const read = () => setTableW(el.clientWidth);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -99,6 +184,7 @@ export function ReportsPage() {
   }, [lang]);
 
   const columns = COLUMNS.filter((c) => !hidden.includes(c.key));
+  const logColumns = LOG_COLUMNS.filter((c) => !logHidden.includes(c.key));
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -119,9 +205,24 @@ export function ReportsPage() {
     });
   }, [rows, query, typeFilter, sort, dir, typeName]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => { setPage(1); }, [query, typeFilter, sort, dir, pageSize, tab]);
+  /** The log rows, filtered the same way and sorted only by the one column the reference sorts there. */
+  const logRows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const list = logs.filter((log) => {
+      if (typeFilter && String(log.typeId) !== typeFilter) return false;
+      if (!needle) return true;
+      return `${log.name} ${typeName(log.typeId)} ${log.format}`.toLowerCase().includes(needle);
+    });
+    if (!logSort) return list;
+    const factor = logSort === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => factor * a.name.localeCompare(b.name));
+  }, [logs, query, typeFilter, logSort, typeName]);
+
+  const visible = tab === 'saved' ? filtered : logRows;
+  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+  const savedPage = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const logPage = logRows.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => { setPage(1); }, [query, typeFilter, sort, dir, pageSize, tab, logSort]);
 
   const onSort = (key?: SortKey) => {
     if (!key) return;
@@ -129,6 +230,74 @@ export function ReportsPage() {
       setDir(current === key ? (dir === 'asc' ? 'desc' : 'asc') : 'asc');
       return key;
     });
+  };
+
+  const onLogSort = () => {
+    setLogSort((current) => (current === 'asc' ? 'desc' : 'asc'));
+  };
+
+  /**
+   * The row menu, anchored the way the reference anchors its own: below the three dots, aligned to
+   * their start edge, floating over the table so no row can clip it.
+   */
+  const openRowMenu = (e: MouseEvent<HTMLElement>, id: string) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const width = 160;
+    const left = lang === 'ar' ? box.left : box.right - width;
+    setRowMenuPos({ left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: box.bottom + 5 });
+    setRowMenu(rowMenu === id ? null : id);
+  };
+
+  /** One row of the row menu: 34px tall, 12px label, its glyph in the reference's grey or danger red. */
+  const menuItem = (key: string, label: string, glyph: ReactNode, run: () => void, danger = false, disabled = false) => (
+    <button key={key} type="button" onClick={run} disabled={disabled} title={disabled ? r.logDownloadGone : undefined}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, paddingInline: 8, borderRadius: 10, background: 'none', border: 'none', fontSize: 12, color: disabled ? T.muted : T.menuInk, opacity: disabled ? 0.6 : 1, cursor: disabled ? 'default' : 'pointer', fontFamily: T.font }}>
+      <span style={{ display: 'inline-flex', color: danger ? '#DC3545' : T.dim }}>{glyph}</span>
+      {label}
+    </button>
+  );
+
+  const menuPanel = (children: ReactNode) => (
+    <div style={{ position: 'fixed', left: rowMenuPos.left, top: rowMenuPos.top, zIndex: 60, width: 160, background: T.menu, border: `1px solid ${T.menuLine}`, borderRadius: 10, boxShadow: '0 15px 35px rgba(60,66,87,0.2), 0 5px 15px rgba(0,0,0,0.08)', padding: 8 }}>
+      {children}
+    </div>
+  );
+
+  /** Download one generated file from the log, exactly as it was produced. */
+  const onDownloadLog = async (log: ReportLog) => {
+    setBusyId(log.id);
+    setError('');
+    setRowMenu(null);
+    setRowNote(null);
+    try {
+      await downloadReportLog(log.id);
+    } catch (e) {
+      const status = (e as Error & { status?: number }).status;
+      if (status === 404 || status === 410) {
+        setRowNote({ id: log.id, text: r.logFileGone });
+        setLogs((current) => current.map((x) => (x.id === log.id ? { ...x, hasFile: false } : x)));
+      } else {
+        setError(e instanceof Error ? e.message : t.common.error);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** Delete one log row, after the confirmation the dialog asks for. */
+  const onDeleteLog = async (log: ReportLog) => {
+    setBusyId(log.id);
+    setError('');
+    try {
+      await deleteReportLog(log.id);
+      setLogs((current) => current.filter((x) => x.id !== log.id));
+    } catch {
+      setError(t.common.error);
+    } finally {
+      setBusyId(null);
+      setConfirmLog(null);
+      setRowMenu(null);
+    }
   };
 
   const onGenerate = async (row: SavedReport) => {
@@ -177,13 +346,46 @@ export function ReportsPage() {
     [lang],
   );
 
-  const cell = { padding: '8px 4px', fontSize: 12, color: T.ink, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'start' as const };
+  // The reference's rows are 31px: 8px of padding, a 15px line and 8px again. The line is pinned so
+  // the row keeps that height whatever font the machine falls back to.
+  const cell = { padding: '8px 4px', fontSize: 12, lineHeight: '15px', color: T.ink, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'start' as const };
   const headCell = { padding: '8px 4px', fontSize: 12, fontWeight: 500, color: T.ink, textAlign: 'start' as const, background: T.white, borderBottom: `1px solid ${T.line}` };
+
+  /** The settings column at the end of both tables: the reference's gear, opening its two-item menu. */
+  const configHeader = (
+    <>
+      <button type="button" onClick={() => setColumnMenu((v) => !v)} aria-label={r.settings}
+        style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none', padding: 0 }}>
+        <GearIcon className="size-3" />
+      </button>
+      {columnMenu && (
+        <div style={{ position: 'absolute', top: 30, insetInlineStart: 0, zIndex: 40, width: 160, background: T.white, borderRadius: 10, boxShadow: '0 15px 35px rgba(60,66,87,0.2), 0 5px 15px rgba(0,0,0,0.08)', padding: 8 }}>
+          {[{ label: r.settings, run: () => setSettingsOpen(true) }, { label: r.refresh, run: () => void load() }].map((item) => (
+            <button key={item.label} type="button"
+              onClick={() => { setColumnMenu(false); item.run(); }}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, paddingInline: 8, borderRadius: 10, background: 'none', border: 'none', fontSize: 12, color: T.menuInk, fontFamily: T.font }}>
+              {item.label === r.refresh
+                ? <span style={{ display: 'inline-flex', color: T.dim }}><RefreshIcon className="size-3" /></span>
+                : <span style={{ display: 'inline-flex', color: T.dim }}><GearIcon className="size-3" /></span>}
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 
   return (
     // One scroll for the whole screen: the page itself moves, the list does not scroll inside it.
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      style={{ ...paletteVars(theme), display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', overflowY: 'auto', paddingBottom: 16, background: T.white, fontFamily: T.font }}>
+      style={{ ...paletteVars(theme), display: 'flex', height: '100%', minHeight: 0, minWidth: 0, flexDirection: 'column', overflowY: 'auto', overflowX: 'hidden', paddingBottom: 16, background: T.white, fontFamily: T.font }}>
+      {/* Two states the reference draws in CSS, not inline: the row that lifts under the pointer, and
+          the hide-column cross that only appears while its header is under it. */}
+      <style>{`
+        .rp-table tbody tr:hover td { background: var(--rp-hover); }
+        .rp-th .rp-hide { opacity: 0; }
+        .rp-th:hover .rp-hide, .rp-th:focus-within .rp-hide { opacity: 1; }
+      `}</style>
       {/* The page title, over its own hairline. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 49, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
         <span style={{ display: 'inline-flex', color: T.accent }}><ReportIcon className="size-4" /></span>
@@ -197,7 +399,7 @@ export function ReportsPage() {
           return (
             <button key={key} type="button" onClick={() => setTab(key)}
               style={{
-                display: 'grid', placeItems: 'center', width: 192, height: 48, padding: '16px 2px',
+                display: 'grid', placeItems: 'center', width: 192, height: 48, padding: '16px 2px', whiteSpace: 'nowrap',
                 border: `1px solid ${T.line}`, borderInlineStart: 'none',
                 background: active ? T.white : T.soft, color: active ? T.accentText : T.dim,
                 fontSize: 12, fontWeight: 500, fontFamily: T.font,
@@ -228,61 +430,55 @@ export function ReportsPage() {
 
       {error && <p style={{ padding: '8px 12px', fontSize: 12, color: '#C0392B' }}>{error}</p>}
 
-      <div style={{ flex: '1 0 auto', marginTop: 12 }}>
+      <div ref={tableRef} style={{ flex: '1 0 auto', marginTop: 12, minWidth: 0 }}>
         {tab === 'saved' ? (
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <table className="rp-table" style={{ width: tableW || '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
-              {columns.map((column) => <col key={column.key} style={{ width: column.width }} />)}
-              <col style={{ width: 36 }} />
+              {columns.map((column) => <col key={column.key} style={{ width: tableW ? spread(tableW, column.part, 1180) : undefined }} />)}
+              <col style={{ width: SETTINGS_COL }} />
             </colgroup>
             <thead>
               <tr>
-                {columns.map((column) => (
-                  <th key={column.key} scope="col" style={headCell}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingInlineStart: column.key === 'name' ? 12 : 0 }}>
-                      <button type="button" onClick={() => onSort(column.sort)}
-                        style={{ fontSize: 12, fontWeight: 500, color: T.ink, background: 'none', border: 'none', padding: 0, fontFamily: T.font }}>
-                        {r.columns[column.key as keyof typeof r.columns]}
-                      </button>
-                      {column.sort && <SortMark />}
-                      <button type="button" onClick={() => setHidden((h) => [...h, column.key])}
-                        aria-label={r.hideColumn} title={r.hideColumn}
-                        style={{ marginInlineStart: 'auto', display: 'inline-flex', color: T.dim, background: 'none', border: 'none', padding: 0 }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none"><path d="m6 6 12 12M18 6 6 18" /></svg>
-                      </button>
-                    </div>
-                  </th>
-                ))}
-                <th scope="col" style={{ ...headCell, padding: '8px 12px', position: 'relative' }}>
-                  <button type="button" onClick={() => setColumnMenu((v) => !v)} aria-label={r.settings}
-                    style={{ display: 'inline-flex', color: T.dim, background: 'none', border: 'none', padding: 0 }}>
-                    <GearIcon className="size-3" />
-                  </button>
-                  {columnMenu && (
-                    <div style={{ position: 'absolute', top: 30, insetInlineStart: 0, zIndex: 40, width: 160, background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 4 }}>
-                      {[{ label: r.settings, run: () => setSettingsOpen(true) }, { label: r.refresh, run: () => void load() }].map((item) => (
-                        <button key={item.label} type="button"
-                          onClick={() => { setColumnMenu(false); item.run(); }}
-                          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, paddingInline: 8, borderRadius: 8, background: 'none', border: 'none', fontSize: 12, color: T.ink, fontFamily: T.font }}>
-                          {item.label === r.refresh
-                            ? <span style={{ display: 'inline-flex', color: T.dim }}><RefreshIcon className="size-3" /></span>
-                            : <span style={{ display: 'inline-flex', color: T.dim }}><GearIcon className="size-3" /></span>}
-                          {item.label}
+                {columns.map((column, index) => {
+                  const sorted = !!column.sort && sort === column.sort;
+                  return (
+                    <th key={column.key} scope="col" className="rp-th"
+                      style={{ ...headCell, paddingInlineStart: index === 0 ? 16 : column.sort ? 0 : 4, position: 'relative' }}>
+                      <div onClick={column.sort ? () => onSort(column.sort) : undefined}
+                        style={{ display: 'flex', alignItems: 'center', height: 18, gap: 4, cursor: column.sort ? 'pointer' : 'default' }}>
+                        {column.sort && <SortMark />}
+                        {sorted && <SortDir dir={dir} />}
+                        <span style={{ fontSize: 12, fontWeight: 500, color: T.ink }}>{r.columns[column.key as keyof typeof r.columns]}</span>
+                        <button type="button" className="rp-hide"
+                          onClick={(e) => { e.stopPropagation(); setHidden((h) => [...h, column.key]); }}
+                          aria-label={r.hideColumn} title={r.hideColumn}
+                          style={{ marginInlineStart: 'auto', display: 'inline-flex', color: T.dim, background: 'none', border: 'none', padding: 0 }}>
+                          <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none"><path d="m6 6 12 12M18 6 6 18" /></svg>
                         </button>
-                      ))}
-                    </div>
-                  )}
+                      </div>
+                    </th>
+                  );
+                })}
+                <th scope="col" style={{ ...headCell, padding: '8px 12px', position: 'relative' }}>
+                  {configHeader}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {loading && pageRows.length === 0 && (
-                <tr><td colSpan={columns.length + 1} style={{ ...cell, textAlign: 'center', padding: 40, color: T.dim }}>{t.common.loading}</td></tr>
+              {loading && savedPage.length === 0 && Array.from({ length: 5 }).map((_, i) => (
+                <tr key={`skeleton-${i}`}>
+                  {columns.map((column) => (
+                    <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4, color: T.ink }}>
+                      <Bar width={column.key === 'name' ? 72 : 40} />
+                    </td>
+                  ))}
+                  <td style={{ ...cell, padding: '8px 12px' }} />
+                </tr>
+              ))}
+              {!loading && savedPage.length === 0 && (
+                <tr><td colSpan={columns.length + 1} style={{ padding: 0 }}><EmptyBody text={r.empty} /></td></tr>
               )}
-              {!loading && pageRows.length === 0 && (
-                <tr><td colSpan={columns.length + 1} style={{ ...cell, textAlign: 'center', padding: 64, color: T.dim }}>{r.empty}</td></tr>
-              )}
-              {pageRows.map((row) => (
+              {savedPage.map((row) => (
                 <tr key={row.id}>
                   {columns.map((column) => (
                     <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
@@ -293,25 +489,13 @@ export function ReportsPage() {
                       {column.key === 'bounds' && '0'}
                     </td>
                   ))}
-                  <td style={{ ...cell, padding: '8px 12px', position: 'relative' }}>
-                    <button type="button" onClick={(e) => {
-                      const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                      const width = 160;
-                      const left = lang === 'ar' ? box.left : box.right - width;
-                      setRowMenuPos({ left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: box.bottom + 2 });
-                      setRowMenu(rowMenu === row.id ? null : row.id);
-                    }} aria-label={r.rowMenu}
-                      style={{ display: 'inline-flex', color: T.ink, background: 'none', border: 'none', padding: 0 }}>
+                  <td style={{ ...cell, padding: '8px 12px' }}>
+                    <button type="button" onClick={(e) => openRowMenu(e, row.id)} aria-label={r.rowMenu}
+                      style={{ display: 'inline-flex', verticalAlign: 'middle', color: T.ink, background: 'none', border: 'none', padding: 0 }}>
                       <KebabIcon className="size-3" />
                     </button>
-                    {rowMenu === row.id && (
-                      <div style={{ position: 'fixed', left: rowMenuPos.left, top: rowMenuPos.top, zIndex: 60, width: 160, background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 4 }}>
-                        <button type="button" onClick={() => { setEditing(row); setFormOpen(true); setRowMenu(null); }}
-                          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, paddingInline: 8, borderRadius: 8, background: 'none', border: 'none', fontSize: 12, color: T.ink, fontFamily: T.font }}>
-                          <span style={{ display: 'inline-flex', color: T.dim }}><ReportIcon className="size-3" /></span>
-                          {r.edit}
-                        </button>
-                      </div>
+                    {rowMenu === row.id && menuPanel(
+                      menuItem('edit', r.edit, <ReportIcon className="size-3" />, () => { setEditing(row); setFormOpen(true); setRowMenu(null); }),
                     )}
                   </td>
                 </tr>
@@ -319,35 +503,81 @@ export function ReportsPage() {
             </tbody>
           </table>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <table className="rp-table" style={{ width: tableW || '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
-              <col style={{ width: '30%' }} /><col style={{ width: '30%' }} /><col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col style={{ width: 36 }} />
+              {logColumns.map((column) => <col key={column.key} style={{ width: tableW ? spread(tableW, column.part, LOG_BASE) : undefined }} />)}
+              <col style={{ width: SETTINGS_COL }} />
             </colgroup>
             <thead>
               <tr>
-                {[r.logColumns.name, r.logColumns.type, r.logColumns.format, r.logColumns.size, r.logColumns.sent].map((label, index) => (
-                  <th key={label} scope="col" style={headCell}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingInlineStart: index === 0 ? 12 : 0 }}>
-                      {label}{index === 0 && <SortMark />}
+                {logColumns.map((column, index) => (
+                  <th key={column.key} scope="col" className="rp-th"
+                    style={{ ...headCell, paddingInlineStart: index === 0 ? 16 : column.sort ? 0 : 4, position: 'relative' }}>
+                    <div onClick={column.sort ? onLogSort : undefined}
+                      style={{ display: 'flex', alignItems: 'center', height: 18, gap: 4, cursor: column.sort ? 'pointer' : 'default' }}>
+                      {column.sort && <SortMark />}
+                      {column.sort && logSort && <SortDir dir={logSort} />}
+                      <span style={{ fontSize: 12, fontWeight: 500, color: T.ink }}>{r.logColumns[column.key]}</span>
+                      <button type="button" className="rp-hide"
+                        onClick={(e) => { e.stopPropagation(); setLogHidden((h) => [...h, column.key]); }}
+                        aria-label={r.hideColumn} title={r.hideColumn}
+                        style={{ marginInlineStart: 'auto', display: 'inline-flex', color: T.dim, background: 'none', border: 'none', padding: 0 }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                      </button>
                     </div>
                   </th>
                 ))}
-                <th scope="col" style={{ ...headCell, padding: '8px 12px' }} />
+                <th scope="col" style={{ ...headCell, padding: '8px 12px', position: 'relative' }}>
+                  {configHeader}
+                </th>
               </tr>
             </thead>
             <tbody>
-              {!loading && logs.length === 0 && (
-                <tr><td colSpan={6} style={{ ...cell, textAlign: 'center', padding: 64, color: T.dim }}>{r.empty}</td></tr>
-              )}
-              {logs.map((log) => (
-                <tr key={log.id}>
-                  <td style={{ ...cell, paddingInlineStart: 16 }}>{log.name}</td>
-                  <td style={cell}>{typeName(log.typeId)}</td>
-                  <td style={cell}>{reportFormat(log.format)?.ar ?? log.format}</td>
-                  <td style={cell}>{bytes(log.sizeBytes)}</td>
-                  <td style={cell}>{log.sent ? r.yes : r.no}</td>
+              {loading && logPage.length === 0 && Array.from({ length: 5 }).map((_, i) => (
+                <tr key={`log-skeleton-${i}`}>
+                  {logColumns.map((column) => (
+                    <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4, color: T.ink }}>
+                      <Bar width={column.key === 'name' ? 72 : 40} />
+                    </td>
+                  ))}
                   <td style={{ ...cell, padding: '8px 12px' }} />
+                </tr>
+              ))}
+              {!loading && logPage.length === 0 && (
+                <tr><td colSpan={logColumns.length + 1} style={{ padding: 0 }}><EmptyBody text={r.empty} /></td></tr>
+              )}
+              {logPage.map((log) => (
+                <tr key={log.id}>
+                  {logColumns.map((column) => (
+                    <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
+                      {column.key === 'name' && (<>
+                        {log.name}
+                        {(rowNote?.id === log.id || log.hasFile === false) && (
+                          <span style={{ marginInlineStart: 6, fontSize: 10, color: T.dim }}>
+                            {rowNote?.id === log.id ? rowNote.text : r.logFileGone}
+                          </span>
+                        )}
+                      </>)}
+                      {column.key === 'type' && typeName(log.typeId)}
+                      {column.key === 'format' && (reportFormat(log.format)?.ar ?? log.format)}
+                      {column.key === 'size' && bytes(log.sizeBytes)}
+                      {column.key === 'sent' && (
+                        <span style={{ display: 'inline-flex', verticalAlign: 'middle', alignItems: 'center', justifyContent: 'center', height: 18, paddingInline: 6.5, borderRadius: 4, background: log.sent ? '#00AD5C' : '#C83131', color: '#FFFFFF', fontSize: 10, lineHeight: 1 }}>
+                          {log.sent ? r.yes : r.no}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                  <td style={{ ...cell, padding: '8px 12px' }}>
+                    <button type="button" onClick={(e) => openRowMenu(e, log.id)} aria-label={r.rowMenu}
+                      style={{ display: 'inline-flex', verticalAlign: 'middle', color: T.ink, background: 'none', border: 'none', padding: 0 }}>
+                      <KebabIcon className="size-3" />
+                    </button>
+                    {rowMenu === log.id && menuPanel(<>
+                      {menuItem('download', r.logDownload, <DownloadIcon />, () => void onDownloadLog(log), false, log.hasFile === false)}
+                      {menuItem('delete', r.delete, <TrashIcon />, () => { setRowMenu(null); setConfirmLog(log); }, true)}
+                    </>)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -363,7 +593,7 @@ export function ReportsPage() {
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
             onChange={(key) => setPageSize(Number(key) as PageSize)} placeholder="20" width={66} />
           <span>{r.ofLabel}</span>
-          <span>{filtered.length}</span>
+          <span>{visible.length}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} aria-label={t.common.previous}
@@ -393,6 +623,23 @@ export function ReportsPage() {
           });
           setFormOpen(false);
         }} />
+
+      {/* حذف asks first: the log entry is the only record that the file was produced, so a misclick
+          must not be able to remove it. */}
+      <ModalShell open={!!confirmLog} title={r.confirmDeleteTitle} width={420}
+        onClose={() => setConfirmLog(null)}
+        footer={<>
+          <button type="button" onClick={() => setConfirmLog(null)}
+            style={{ height: 34, paddingInline: 18, borderRadius: 8, border: `1px solid ${T.accent}`, background: T.white, color: T.accentText, fontSize: 12, fontWeight: 500, fontFamily: T.font }}>
+            {r.cancel}
+          </button>
+          <button type="button" onClick={() => { if (confirmLog) void onDeleteLog(confirmLog); }}
+            style={{ height: 34, paddingInline: 18, borderRadius: 8, border: '1px solid #C83131', background: '#C83131', color: '#FFFFFF', fontSize: 12, fontWeight: 500, fontFamily: T.font }}>
+            {r.confirmDelete}
+          </button>
+        </>}>
+        <p style={{ padding: 16, fontSize: 12, lineHeight: 1.7, color: T.ink }}>{r.confirmDeleteBody(confirmLog?.name ?? '')}</p>
+      </ModalShell>
     </div>
   );
 }
