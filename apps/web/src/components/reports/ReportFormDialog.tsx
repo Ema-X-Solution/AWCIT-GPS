@@ -375,7 +375,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
             </div>
           </Field>
           <Field label={r.stops}>
-            <Select value={stops} onChange={setStops} placeholder="يختار توقف..."
+            <Select value={stops} onChange={setStops} placeholder={r.stopsPlaceholder}
               options={STOPS.map((s) => ({ key: s, label: Number(s) >= 60 ? `${Number(s) / 60} ساعه` : `${s} دقيقة` }))} />
           </Field>
         </div>
@@ -385,7 +385,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
             <div style={{ ...box, height: 34, display: 'flex', alignItems: 'center', gap: 6, paddingInline: 12, cursor: 'pointer' }}
               onClick={() => setMetasOpen((v) => !v)}>
               <span style={{ flex: 1, fontSize: 12, color: metas.length ? T.ink : T.placeholder, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {metas.length ? metas.join('، ') : 'يختار ميتاس...'}
+                {metas.length ? metas.join(lang === 'ar' ? '، ' : ', ') : r.metaPlaceholder}
               </span>
               <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
             </div>
@@ -431,7 +431,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {emails.map((email, index) => (
                 <div key={index} style={{ ...box, height: 32, display: 'flex', alignItems: 'center', paddingInline: 12 }}>
-                  <input value={email} placeholder="البريد الإلكترونى..." onChange={(e) => setEmails((cur) => cur.map((x, i) => (i === index ? e.target.value : x)))}
+                  <input value={email} placeholder={r.emailPlaceholder} onChange={(e) => setEmails((cur) => cur.map((x, i) => (i === index ? e.target.value : x)))}
                     style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
                   {index === 0
                     ? <button type="button" onClick={() => setEmails((cur) => [...cur, ''])} aria-label="إضافة بريد" style={{ display: 'inline-flex', color: T.accent, background: 'none', border: 'none' }}><PlusIcon className="size-3" /></button>
@@ -443,22 +443,22 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 26 }}>
             {[
-              { on: daily, set: setDaily, time: dailyTime, setTime: setDailyTime, label: 'يوميا' },
-              { on: weekly, set: setWeekly, time: weeklyTime, setTime: setWeeklyTime, label: 'أسبوعيا' },
-              { on: monthly, set: setMonthly, time: monthlyTime, setTime: setMonthlyTime, label: 'شهريا' },
+              { key: 'daily', on: daily, set: setDaily, time: dailyTime, setTime: setDailyTime, label: r.daily },
+              { key: 'weekly', on: weekly, set: setWeekly, time: weeklyTime, setTime: setWeeklyTime, label: r.weekly },
+              { key: 'monthly', on: monthly, set: setMonthly, time: monthlyTime, setTime: setMonthlyTime, label: r.monthly },
             ].map((row) => (
-              <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ ...box, height: 32, width: 184, display: 'flex', alignItems: 'center', paddingInline: 12, background: row.on ? T.white : T.field }}>
                   <input value={row.time} onChange={(e) => row.setTime(e.target.value)} placeholder="00:00" disabled={!row.on}
                     style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: 12, color: T.ink, background: 'transparent', fontFamily: T.font }} />
                 </div>
                 <Check checked={row.on} onChange={row.set} label={row.label} />
-                {row.label === 'أسبوعيا' && (
-                  <Select value={weeklyDay} onChange={setWeeklyDay} disabled={!weekly} placeholder="يختار يوم من أيام الأسبوع..." width={184}
+                {row.key === 'weekly' && (
+                  <Select value={weeklyDay} onChange={setWeeklyDay} disabled={!weekly} placeholder={r.weekdayPlaceholder} width={184}
                     options={dayNames.map((name, index) => ({ key: String(index), label: name }))} />
                 )}
-                {row.label === 'شهريا' && (
-                  <Select value={monthlyDay} onChange={setMonthlyDay} disabled={!monthly} placeholder="يختار يوم الشهر..." width={184}
+                {row.key === 'monthly' && (
+                  <Select value={monthlyDay} onChange={setMonthlyDay} disabled={!monthly} placeholder={r.monthDayPlaceholder} width={184}
                     options={Array.from({ length: 31 }, (_, i) => ({ key: String(i + 1), label: String(i + 1) }))} />
                 )}
               </div>

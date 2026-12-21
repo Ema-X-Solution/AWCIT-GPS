@@ -71,6 +71,9 @@ export function ReportsPage() {
   const [error, setError] = useState('');
   const [columnMenu, setColumnMenu] = useState(false);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
+  // The row menu floats over the table: anchored inside the last cell it is clipped by the table's
+  // own scroll box and hidden behind the rows below it.
+  const [rowMenuPos, setRowMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -290,12 +293,18 @@ export function ReportsPage() {
                     </td>
                   ))}
                   <td style={{ ...cell, padding: '8px 12px', position: 'relative' }}>
-                    <button type="button" onClick={() => setRowMenu(rowMenu === row.id ? null : row.id)} aria-label={r.rowMenu}
+                    <button type="button" onClick={(e) => {
+                      const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      const width = 160;
+                      const left = lang === 'ar' ? box.left : box.right - width;
+                      setRowMenuPos({ left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: box.bottom + 2 });
+                      setRowMenu(rowMenu === row.id ? null : row.id);
+                    }} aria-label={r.rowMenu}
                       style={{ display: 'inline-flex', color: T.ink, background: 'none', border: 'none', padding: 0 }}>
                       <KebabIcon className="size-3" />
                     </button>
                     {rowMenu === row.id && (
-                      <div style={{ position: 'absolute', top: 22, insetInlineStart: 0, zIndex: 40, width: 160, background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 4 }}>
+                      <div style={{ position: 'fixed', left: rowMenuPos.left, top: rowMenuPos.top, zIndex: 60, width: 160, background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 4 }}>
                         <button type="button" onClick={() => { setEditing(row); setFormOpen(true); setRowMenu(null); }}
                           style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, paddingInline: 8, borderRadius: 8, background: 'none', border: 'none', fontSize: 12, color: T.ink, fontFamily: T.font }}>
                           <span style={{ display: 'inline-flex', color: T.dim }}><ReportIcon className="size-3" /></span>
@@ -351,7 +360,7 @@ export function ReportsPage() {
           <span>{r.rowsPerPage}</span>
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
             onChange={(key) => setPageSize(Number(key) as PageSize)} placeholder="20" width={51} />
-          <span>{'ل'}</span>
+          <span>{r.ofLabel}</span>
           <span>{filtered.length}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
