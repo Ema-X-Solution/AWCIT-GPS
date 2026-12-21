@@ -19,8 +19,9 @@ describe('rtl text for the pdf', () => {
   it('joins a letter to both neighbours when both allow it', () => {
     // Beh joins on both sides: initial then final.
     expect(shapeArabic('بب')).toBe('\uFE91\uFE90');
-    // Alef joins only to what precedes it, so the beh before it takes its final form.
-    expect(shapeArabic('با')).toBe('\uFE90\uFE8E');
+    // Alef joins only to what precedes it, so the alef takes the final form and the beh before it
+    // keeps the initial form: there is no letter before that beh for it to join to.
+    expect(shapeArabic('با')).toBe('\uFE91\uFE8E');
     // A word on its own keeps its isolated shapes.
     expect(shapeArabic('ب')).toBe('\uFE8F');
     // A space breaks the join.
@@ -28,8 +29,8 @@ describe('rtl text for the pdf', () => {
   });
 
   it('keeps a mark with its letter instead of breaking the join', () => {
-    // بَ between two joining letters still takes the medial form.
-    expect(shapeArabic('بَب')).toBe('\uFE92\u064E\uFE90');
+    // The beh after the mark still takes its final form: the mark does not break the join.
+    expect(shapeArabic('بَب')).toBe('\uFE91\u064E\uFE90');
   });
 
   it('keeps a date, a time and a coordinate pair in one left-to-right run', () => {
