@@ -169,11 +169,13 @@ export class ReportsService {
         mapCell(s.lat, s.lon),
       ];
       if (stopsOnly) return common;
+      // A stopped row ends at the location: the speed columns belong to a movement, so the row is
+      // short and its last cell covers them. That is the reference's own shape, without its ragged
+      // edges: every row here is as long as it has something to say.
       return [
         s.kind === 'moving' ? (input.lang === 'ar' ? 'تحرك' : 'Moving') : (input.lang === 'ar' ? 'توقف' : 'Stopped'),
         ...common,
-        s.kind === 'moving' ? speed(s.maxSpeedKmh) : '—',
-        s.kind === 'moving' ? speed(speedKmh) : '—',
+        ...(s.kind === 'moving' ? [speed(s.maxSpeedKmh), speed(speedKmh)] : []),
       ];
     });
 
@@ -188,6 +190,9 @@ export class ReportsService {
       columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
       rows.forEach((row, i) => row.unshift(name.get(shown[i].vehicleId) ?? ''));
     }
+    // The two-row header the reference draws is built and tested in the renderers, but the column
+    // geometry does not line up yet, so no type uses it until it does: a header that mislabels a
+    // column is worse than a plain one.
     return { columns, rows, summary };
   }
 

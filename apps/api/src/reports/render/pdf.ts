@@ -209,13 +209,38 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         ? right - widths.slice(0, i + 1).reduce((a, b) => a + b, 0)
         : left + widths.slice(0, i).reduce((a, b) => a + b, 0)));
       const rowHeight = 17;
-      const headerHeight = 20;
+      const groups = doc.headerGroups ?? [];
+      const groupAt = new Map<number, (typeof groups)[number]>();
+      groups.forEach((g) => g.columns.forEach((c) => groupAt.set(c, g)));
+      const headerHeight = groups.length === 0 ? 20 : 32;
 
       const drawHeader = (top: number) => {
         document.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
-        columns.forEach((column, i) => {
-          drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
-        });
+        if (groups.length === 0) {
+          columns.forEach((column, i) => {
+            drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
+          });
+        } else {
+          // The group's label once, over the union of its columns, and each of its columns named
+          // again below it; the columns outside a group keep one label across the whole band.
+          const drawn = new Set<number>();
+          columns.forEach((column, i) => {
+            const group = groupAt.get(i);
+            if (!group) {
+              drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 11, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
+              return;
+            }
+            if (drawn.has(i)) return;
+            group.columns.forEach((c) => drawn.add(c));
+            const xs = group.columns.map((c) => columnX[c]);
+            const groupX = Math.min(...xs);
+            const groupWidth = group.columns.reduce((acc, c) => acc + widths[c], 0);
+            drawLine(document, ar ? group.ar : group.en, { x: groupX, y: top + 3, width: groupWidth }, { size: 7.5, color: INK, bold: true, align: ar ? 'end' : 'start' });
+            group.columns.forEach((c) => {
+              drawLine(document, ar ? columns[c].ar : columns[c].en, { x: columnX[c], y: top + 17, width: widths[c] }, { size: 7, color: INK, bold: true, align: edge });
+            });
+          });
+        }
         document.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
         return top + headerHeight;
       };
@@ -249,7 +274,14 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           if (index % 2 === 1) document.rect(left, y, width, rowHeight).fillColor(ZEBRA).fill();
           row.forEach((cell, i) => {
             const isLink = typeof cell === 'object' && !!cell.href;
-            drawLine(document, cellText(cell), { x: columnX[i], y: y + 5, width: widths[i] }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
+            // A short row's last cell covers the columns it has nothing to say about. The box starts
+            // at the far column of the span, which in Arabic is the leftmost one, and runs back to
+            // the reading edge; starting it at the cell's own column would push it over its
+            // neighbours.
+            const span = i === row.length - 1 ? columns.length - i : 1;
+            const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
+            const cellX = ar ? columnX[i + span - 1] : columnX[i];
+            drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
           });
           document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
           y += rowHeight;

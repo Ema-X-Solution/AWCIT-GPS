@@ -22,6 +22,18 @@ export interface SummaryItem {
   value: string;
 }
 
+/**
+ * A second header row: the columns a moving row fills and a stopped row does not are gathered under
+ * one label above them, the way the reference draws the movement report. The group's own label sits
+ * on the first row and its columns are named again on the second.
+ */
+export interface ReportHeaderGroup {
+  ar: string;
+  en: string;
+  /** The indices of the columns the group covers, in `columns`. */
+  columns: number[];
+}
+
 export interface ReportDevice {
   id: string;
   name: string;
@@ -42,6 +54,9 @@ export interface ReportDoc {
   tz: string;
   devices: ReportDevice[];
   columns: ReportColumn[];
+  /** Set when the header needs two rows; see ReportHeaderGroup. */
+  headerGroups?: ReportHeaderGroup[];
+  /** A row may be shorter than the columns: its last cell then covers the columns left over. */
   rows: Cell[][];
   summary: SummaryItem[];
   /**

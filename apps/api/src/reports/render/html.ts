@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasArabic } from '@awcit/core';
-import { Cell, ReportDoc, offsetLabel, stamp } from '../report-doc';
+import { Cell, ReportDoc, ReportHeaderGroup, offsetLabel, stamp } from '../report-doc';
 
 /**
  * The report as a standalone page, the way the reference ships one: a document of its own, right to
@@ -34,6 +34,23 @@ function cellHtml(cell: Cell): string {
   return hasArabic(text) ? esc(text) : `<span dir="ltr">${esc(text)}</span>`;
 }
 
+/** The first header row when columns are grouped: the group's label once, over all its columns. */
+function groupedHead(doc: ReportDoc, groupAt: Map<number, ReportHeaderGroup>, ar: boolean): string {
+  const drawn = new Set<number>();
+  const cells: string[] = [];
+  doc.columns.forEach((column, i) => {
+    const group = groupAt.get(i);
+    if (!group) {
+      cells.push(`<th>${esc(ar ? column.ar : column.en)}</th>`);
+      return;
+    }
+    if (drawn.has(i)) return;
+    group.columns.forEach((c) => drawn.add(c));
+    cells.push(`<th class="group" colspan="${group.columns.length}">${esc(ar ? group.ar : group.en)}</th>`);
+  });
+  return cells.join('');
+}
+
 const emptyLine = (lang: 'ar' | 'en') => (lang === 'ar' ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.');
 
 export function renderReportHtml(doc: ReportDoc): string {
@@ -45,9 +62,23 @@ export function renderReportHtml(doc: ReportDoc): string {
   const devices = doc.devices.map((d) => d.name).join(' | ');
   const title = esc(doc.title);
 
-  const head = doc.columns.map((c) => `<th>${esc(ar ? c.ar : c.en)}</th>`).join('');
+  // A header is one row, unless the document groups columns under a label of their own, in which
+  // case the group takes the first row and its columns are named on the second.
+  const groups = doc.headerGroups ?? [];
+  const groupAt = new Map<number, ReportHeaderGroup>();
+  groups.forEach((g) => g.columns.forEach((c) => groupAt.set(c, g)));
+  const head = groups.length === 0
+    ? `<tr>${doc.columns.map((c) => `<th>${esc(ar ? c.ar : c.en)}</th>`).join('')}</tr>`
+    : `<tr>${groupedHead(doc, groupAt, ar)}</tr><tr>${doc.columns
+        .map((c, i) => (groupAt.has(i) ? `<th class="sub">${esc(ar ? c.ar : c.en)}</th>` : '<th></th>'))
+        .join('')}</tr>`;
   const body = doc.rows.length
-    ? doc.rows.map((row) => `<tr>${row.map((cell) => `<td>${cellHtml(cell)}</td>`).join('')}</tr>`).join('')
+    ? doc.rows.map((row) => `<tr>${row.map((cell, i) => {
+        // A row that ends early lets its last cell cover the columns it has nothing to say about,
+        // which is how a stopped row keeps its place beside a moving one.
+        const span = i === row.length - 1 ? doc.columns.length - i : 1;
+        return `<td${span > 1 ? ` colspan="${span}"` : ''}>${cellHtml(cell)}</td>`;
+      }).join('')}</tr>`).join('')
     // One behaviour for every type: the header stays, and the message sits in the row where the data
     // would have been, in the first cell, which is where the reference puts it.
     : `<tr>${doc.columns.map((_, i) => (i === 0 ? `<td class="empty">${emptyLine(doc.lang)}</td>` : '<td></td>')).join('')}</tr>`;
@@ -96,6 +127,8 @@ export function renderReportHtml(doc: ReportDoc): string {
   tbody tr:nth-child(even) { background: #fafbfd; }
   td a { color: #1a73e8; text-decoration: none; }
   td.empty { color: #6b7485; }
+  thead th.group { text-align: center; }
+  thead th.sub { font-weight: 600; }
   .notice { margin-top: 16px; border: 1px dashed #dde3e8; border-radius: 10px; padding: 16px; text-align: center; color: #6b7485; font-size: 12px; }
   .summary { margin-top: 16px; border: 1px solid #dde3e8; border-radius: 10px; overflow: hidden; }
   table.pairs { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
