@@ -487,6 +487,10 @@ export function geofenceShiftTable(
   opts: { lang: 'ar' | 'en'; tz: string },
   shift: ShiftWindow | null,
 ): { columns: ReportColumn[]; rows: Cell[][]; summary: Array<{ ar: string; en: string; value: string }> } {
+  // Why these three columns are dashed on every account today, so nobody later reads it as a bug or
+  // fills it with a zero: the reference's own file (injaz-type-28, generated 21-12-2026) prints a
+  // shift of 17:00 - 08:00 and a دخول متأخر of `00:04:51 21-12-2026`, which is four minutes into that
+  // shift, not late, with both tolerances at 0. A number there would have to be invented to match it.
   const columns: ReportColumn[] = [
     { key: 'device', ar: 'جهاز', en: 'Device' },
     { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence name' },
