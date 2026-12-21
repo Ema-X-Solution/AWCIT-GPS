@@ -66,7 +66,6 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
-  const fitted = useRef(false);
   const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
   /** The same markers with no clustering: what the cluster switch shows when it is off. */
@@ -101,7 +100,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   onOpenRef.current = onOpen;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
-  /** Fits the map to the vehicles, but only once the container has a real size. */
+  /** Fits the map to the vehicles when the operator asks for it, never on its own. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
   const t = useT();
@@ -170,7 +169,6 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       // is corrected after it, for the layouts where the frame insets itself instead of narrowing.
       m.invalidateSize({ pan: true, animate: false });
       if (dx || dy) m.panBy([dx, dy], { animate: false });
-      if (!fitted.current) fitted.current = fitToMarkers.current();
     });
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; plain.current = undefined; };
@@ -444,10 +442,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     if (popupId.current && !live.has(popupId.current)) closePopup.current();
     if (popupId.current) drawPopup.current();
 
-    if (!fitted.current && live.size > 0) {
-      // The panel and rail take part of the map, and the container may still be settling on first paint.
-      requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
-    }
+    // The map keeps the Saudi zone it opens on, as the platform does, until the operator asks for a
+    // fit: a fleet arriving must not pull the view into itself on login.
   }, [vehicles, selectedId, bubbleId, unit, tools.names, tools.cluster]);
 
   /**
