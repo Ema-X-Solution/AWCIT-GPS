@@ -10,7 +10,7 @@ const views = new Set(['sharing/SharingPage', 'maplayers/MapLayersPage', 'vehicl
 // `protocols` is the registry of protocols, routes and ports: a pure package with no database or
 // network access. The API takes a new device's default route from it, so it is allowed there as it
 // already is in ingest.
-const allowed = { 'apps/web': ['core'], 'apps/api': ['core', 'db', 'protocols'], 'apps/ingest': ['core', 'db', 'protocols'],
+const allowed = { 'apps/web': ['core', 'core/browser'], 'apps/api': ['core', 'db', 'protocols'], 'apps/ingest': ['core', 'db', 'protocols'],
   'packages/core': [], 'packages/db': ['core'] };
 let count = 0;
 for (const [root, deps] of Object.entries(allowed)) {
