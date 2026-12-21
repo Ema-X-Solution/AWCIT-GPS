@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatTableTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Vehicle, VehicleStatus } from '@/lib/types';
-import { STATUS_COLOR } from '@/components/ui/StatusBadge';
+import type { Vehicle } from '@/lib/types';
+import { StatusDot } from '@/components/ui/StatusBadge';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { RowMenu } from '@/components/ui/RowMenu';
 
@@ -15,17 +15,6 @@ interface Props {
   visible: boolean;
   onToggleVisible: () => void;
   menu: MenuAction[];
-}
-
-/**
- * The platform's connection light. Its colour is the vehicle's status colour, the same one the map
- * arrow and the status badge paint, so a vehicle reads alike in the list, on the map and in the
- * cluster card: green moving, amber standing with the engine on, red standing with it off, grey once
- * it stops reporting. The chip's word keeps the list's own vocabulary (online / ACK / offline).
- */
-export function link(status: VehicleStatus, online: boolean, speedKmh: number | null): { color: string; key: 'online' | 'ack' | 'offline' } {
-  const key = !online ? 'offline' : (speedKmh ?? 0) > 0 ? 'online' : 'ack';
-  return { color: STATUS_COLOR[status], key };
 }
 
 /**
@@ -49,7 +38,6 @@ export function VehicleRow({ vehicle: v, selected, onSelect, visible, onToggleVi
   // brings up its cards. The checkbox is the vehicle's map switch and stops its own click, so the two
   // never fight: one picks the vehicle, the other decides whether it is drawn.
   const onKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } };
-  const light = link(v.status, v.online === true, v.speedKmh);
   const statusLabel = t.status[v.status];
 
   return (
@@ -75,7 +63,7 @@ export function VehicleRow({ vehicle: v, selected, onSelect, visible, onToggleVi
         {/* The light names its colour in a 34px chip that appears above it on hover, in the same
             words the badge and the vehicle card use, and never moves the row it sits in. */}
         <span className="group/dot relative grid shrink-0 place-items-center">
-          <span className="size-2 rounded-full" style={{ backgroundColor: light.color }} aria-label={statusLabel} role="img" />
+          <StatusDot status={v.status} />
           <span className="pointer-events-none absolute bottom-[14px] start-1/2 z-10 hidden h-[34px] min-w-[52px] -translate-x-[calc(50%-12px)] place-items-center whitespace-nowrap rounded-[6px] bg-shell px-2 text-center text-[10px] leading-[34px] text-ink shadow-lg ring-1 ring-line group-hover/dot:grid rtl:translate-x-[calc(50%+12px)]">{statusLabel}</span>
         </span>
 

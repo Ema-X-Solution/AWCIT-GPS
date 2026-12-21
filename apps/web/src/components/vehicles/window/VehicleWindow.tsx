@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/format';
 import { Vehicle } from '@/lib/types';
+import { StatusDot } from '../../ui/StatusBadge';
 import { tripsHref } from '../menu/vehicleMenuItems';
 import { SensorsTab } from './SensorsTab';
 import { MaintenanceTab } from './MaintenanceTab';
@@ -53,6 +54,9 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
         className="mx-auto mt-6 flex max-h-[calc(100dvh-3rem)] w-[1100px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
           <h2 className="min-w-0 truncate text-[15px] font-bold text-ink">{vehicle.name}</h2>
+          {/* The same dot the list row and the map paint, in the same colour and with the same word:
+              a vehicle reads identically outside in the list and inside this window. */}
+          <span className="shrink-0 text-[12px] text-ink-dim"><StatusDot status={vehicle.status} withLabel /></span>
           {vehicle.plate && <span className="shrink-0 rounded-md bg-shell-2 px-2 py-0.5 text-[11.5px] text-ink-dim">{vehicle.plate}</span>}
           {onLocate && (
             <button type="button" onClick={onLocate} title={t.widgets.showOnMap} aria-label={t.widgets.showOnMap}
@@ -90,7 +94,7 @@ export function VehicleWindow({ vehicle, onClose, onLocate, initialTab = 'main' 
                 <Row label={t.list.vehicleCol} value={vehicle.name} />
                 <Row label={t.window.plate} value={vehicle.plate ?? dash} />
                 <Row label={t.window.group} value={vehicle.groupName ?? dash} />
-                <Row label={t.widgets.state} value={t.status[vehicle.status]} />
+                <Row label={t.widgets.state} value={<StatusDot status={vehicle.status} withLabel />} />
               </Panel>
               <Panel title={t.window.position}>
                 <Row label={t.vehicle.address} value={vehicle.address ?? dash} />

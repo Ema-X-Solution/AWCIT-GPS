@@ -7,6 +7,7 @@ import { dayRange, km } from '@/lib/trip-format';
 import { Alert, Trip, Vehicle } from '@/lib/types';
 import { DEFAULT_WIDGETS } from './WidgetsDialog';
 import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, GearIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
+import { StatusDot } from '../ui/StatusBadge';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null; movingMs: number; maxSpeedKmh: number; trips: number }
@@ -268,7 +269,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </div>
         <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory md:h-[198px]">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}>
-          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={<StatusDot status={vehicle.status} withLabel />} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
               <button type="button" onClick={onLocate} title={t.widgets.showOnMap} aria-label={t.widgets.showOnMap}

@@ -84,7 +84,7 @@ export const ar = {
     showOnMap: 'يعرض', hiddenOnMap: 'يتم إخفاء نقاط الاهتمام على الخريطة.',
   },
   account: { title: 'الحساب', admin: 'مدير', viewer: 'مشاهد' },
-  status: { moving: 'متحركة', idle: 'متوقفة والمحرك يعمل', stopped: 'متوقفة والمحرك متوقف', offline: 'غير متصلة', disabled: 'غير نشطة', expired: 'منتهية' },
+  status: { moving: 'متحرك', idle: 'شغال', stopped: 'متوقف', offline: 'مفصول', disabled: 'غير نشط', expired: 'منتهي' },
   filter: {
     title: 'منقي', open: 'عوامل التصفية',
     inList: 'تصفية في القائمة', onMap: 'تصفية على الخريطة',
