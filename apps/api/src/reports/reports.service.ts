@@ -34,6 +34,10 @@ interface OverspeedRow {
   lat: number | null; lon: number | null;
 }
 interface EventRow { vehicleId: string; type: string; occurredAt: Date; lat: number | null; lon: number | null }
+interface LogRow {
+  vehicleId: string; ts: Date; lat: number; lon: number; speedKmh: number;
+  heading: number | null; altitude: number | null; satellites: number | null; odometer: number | null;
+}
 interface SeenRow {
   vehicleId: string; seenAt: Date; speedKmh: number | null; lat: number | null; lon: number | null;
   altitude: number | null; heading: number | null; odometer: number | null;
@@ -110,6 +114,8 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'vehicle_log':
+        return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
       case 'last_location':
         return { ...base, ...(await this.lastLocationReport(base, vehicleIds)) };
       case 'devices_offline':
@@ -330,6 +336,45 @@ export class ReportsService {
   }
 
   /**
+   * سجل السيارة: every position the device recorded in the period, oldest first, in the same
+   * vocabulary the offline list uses. It is a log, so it can be long: it stops at the same ceiling
+   * the events report uses and says so, rather than printing a file that quietly ends early.
+   */
+  private async vehicleLogReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const log = await this.positionLog(vehicleIds, from, to, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'time', ar: 'وقت', en: 'Time' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+      { key: 'speed', ar: 'السرعة', en: 'Speed', align: 'end' },
+      { key: 'altitude', ar: 'الارتفاع', en: 'Altitude', align: 'end' },
+      { key: 'heading', ar: 'زاوية', en: 'Heading', align: 'end' },
+      { key: 'satellites', ar: 'الأقمار', en: 'Satellites', align: 'end' },
+      { key: 'odometer', ar: 'عداد المسافات', en: 'Odometer', align: 'end' },
+    ];
+    const rows: Cell[][] = log.map((r) => [
+      name.get(r.vehicleId) ?? '',
+      stamp(r.ts, base.tz),
+      mapCell(r.lat, r.lon),
+      speed(r.speedKmh),
+      r.altitude == null ? '—' : `${Math.round(r.altitude)} m`,
+      r.heading == null ? '—' : `${Math.round(r.heading)}°`,
+      // A protocol that does not report a satellite count leaves this empty, which is not zero.
+      r.satellites == null ? '—' : String(r.satellites),
+      r.odometer == null ? '—' : r.odometer.toFixed(2),
+    ]);
+    const summary: SummaryItem[] = [
+      { ar: 'عدد النقاط', en: 'Points', value: String(rows.length) },
+      { ar: 'أقصى سرعة', en: 'Max speed', value: speed(log.reduce((a, r) => Math.max(a, r.speedKmh), 0)) },
+    ];
+    if (rows.length >= MAX_EVENT_ROWS) {
+      summary.push({ ar: 'ملاحظة', en: 'Note', value: base.lang === 'ar' ? `أول ${MAX_EVENT_ROWS} نقطة` : `first ${MAX_EVENT_ROWS} points` });
+    }
+    return { columns, rows, summary };
+  }
+
+  /**
    * الموقع الأخير: where each device was the last time it reported. Three columns, the way the
    * reference draws it: the device, when it was last heard from, and the pair it sent. The type asks
    * for no period, and the report prints none rather than a range it does not honour.
@@ -394,6 +439,20 @@ export class ReportsService {
       ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
+  }
+
+  /** Every position in the period, oldest first, for the vehicle log. */
+  private async positionLog(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<LogRow[]> {
+    return this.prisma.$queryRaw<LogRow[]>(Prisma.sql`
+      SELECT p.vehicle_id AS "vehicleId", p.ts, p.lat, p.lon, p.speed_kmh AS "speedKmh",
+             p.heading, p.altitude, p.satellites,
+             NULLIF(p.attributes->>'odometer', '')::float8 AS "odometer"
+      FROM positions p
+      WHERE p.ts >= ${from} AND p.ts <= ${to}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+      ORDER BY p.vehicle_id, p.ts
+      LIMIT ${MAX_EVENT_ROWS}
+    `);
   }
 
   /** The last position each device reported, whatever the period: the two list reports read this. */

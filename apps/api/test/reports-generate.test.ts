@@ -9,7 +9,7 @@ process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 /**
- * The two list reports, generated through the api against a real database.
+ * The list reports, generated through the api against a real database.
  *
  * The last location and the devices offline are built from one query over the newest position per
  * device, and a query that has only ever been read is a query nobody has run. This exercises the
@@ -89,6 +89,17 @@ run('reports generate: the list types', () => {
     expect(body).toContain('26.36995,50.23943');
     // The type asks for no period, so the report must not print one it does not apply.
     expect(body).not.toContain('الفترة');
+  });
+
+  it('logs every position the device recorded, oldest first, with the columns the log has', async () => {
+    const body = (await generate(25, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
+    // The log names its own columns, and it carries the reading the moving device sent.
+    expect(body).toContain('سجل السيارة');
+    expect(body).toContain('عداد المسافات');
+    expect(body).toContain('01-12-2026 08:00:00');
+    expect(body).toContain('69 kph');
+    // A device that did not report inside the period has no line in a log of what was recorded.
+    expect(body).not.toContain('reports-silent');
   });
 
   it('names the device that went quiet and leaves out the one that reported', async () => {
