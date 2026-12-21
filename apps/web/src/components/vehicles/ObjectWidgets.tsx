@@ -279,7 +279,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             } />
           <Line icon={<ClockIcon className="size-3.5" />} label={t.vehicle.lastUpdate} value={timeAgo(vehicle.lastPositionAt, t)} />
           <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
-          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
+          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={vehicle.driver?.name ?? dash} />
         </Column>
 
         {show('sensors') && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width={width("md:basis-[395px]")} order={orderOf('sensors')}>
@@ -375,10 +375,10 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>}
 
         {show('driver') && <Column icon={<DriversIcon className="size-4" />} title={t.widgets.driver} width={width("md:basis-[280px]")} order={orderOf('driver')}>
-          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driverName} value={dash} />
-          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.rfid} value={dash} />
-          <Line icon={<DeviceIcon className="size-3.5" />} label={t.widgets.phone} value={vehicle.phone ?? dash} />
-          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.email} value={dash} />
+          <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driverName} value={vehicle.driver?.name ?? dash} />
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.rfid} value={vehicle.driver?.rfid ?? dash} />
+          <Line icon={<DeviceIcon className="size-3.5" />} label={t.widgets.phone} value={vehicle.driver?.phone ?? vehicle.phone ?? dash} />
+          <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.email} value={vehicle.driver?.email ?? dash} />
         </Column>}
 
         {show('dailyStats') && <Column icon={<ClockIcon className="size-4" />} title={t.widgets.dailyStats} width={width("md:basis-[280px]")} order={orderOf('dailyStats')}>

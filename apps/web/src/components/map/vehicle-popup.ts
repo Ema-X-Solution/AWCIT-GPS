@@ -114,7 +114,7 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     row(s.location, escapeHtml(coordinates(vehicle))),
     row(s.altitude, altitudeOf === null || altitudeOf === undefined ? DASH : `${Math.round(altitudeOf)} ${s.metre}`),
     row(s.course, escapeHtml(course)),
-    row(s.driver, DASH),
+    row(s.driver, vehicle.driver?.name ? escapeHtml(vehicle.driver.name) : DASH),
     row(s.model, model),
     row(s.plate, plate),
     row(s.protocol, protocol),
