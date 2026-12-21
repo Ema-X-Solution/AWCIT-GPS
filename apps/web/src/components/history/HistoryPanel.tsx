@@ -176,10 +176,14 @@ export function HistoryPanel(props: Props) {
         <div ref={box}>
           <button ref={rangeBtn} type="button" onClick={() => setDateOpen((o) => !o)} data-history-range
             className="flex h-[30px] w-full items-center justify-between rounded-[10px] border border-field-line bg-shell px-2 text-[12px] font-medium text-ink-dim outline-none focus:outline-none focus-visible:outline-none">
+            {/*
+              The platform's own field: the start on the right, a dash, the end on the left, each side written
+              date-then-time in the markup, which the right-to-left flow draws time-first.
+            */}
             <span className="flex items-center gap-1 truncate">
-              <span>{`${timeText(from)} ${dateText(from)}`}</span>
+              <span>{`${dateText(from)} ${timeText(from)}`}</span>
               <span>–</span>
-              <span>{`${timeText(to)} ${dateText(to)}`}</span>
+              <span>{`${dateText(to)} ${timeText(to)}`}</span>
             </span>
             <span aria-hidden className="text-[12px] leading-none">×</span>
           </button>
