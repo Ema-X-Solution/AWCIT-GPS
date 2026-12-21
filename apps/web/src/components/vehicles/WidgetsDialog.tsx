@@ -130,7 +130,10 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
             </label>
           </div>
 
-          <div className="mt-[26px] grid grid-cols-3 gap-2">
+          {/* The reference fades the whole grid while افتراضي is ticked, at half opacity, and the boxes
+              stay usable underneath it; untick it and the grid comes back to full strength. */}
+          <div className={`mt-[26px] transition-opacity ${draft.isDefault ? 'opacity-50' : 'opacity-100'}`}>
+          <div className="grid grid-cols-3 gap-2">
             {order.map((key) => {
               const on = draft.picked.includes(key);
               return (
@@ -150,6 +153,7 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
                 </div>
               );
             })}
+          </div>
           </div>
         </div>
 

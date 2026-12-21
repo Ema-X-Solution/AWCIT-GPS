@@ -243,6 +243,10 @@ export function LiveMap() {
                   style={{ top: menuPos.top, left: menuPos.left }}>
                   <Link href="/vehicles/groups" onClick={() => setMenuOpen(false)}
                     className="flex h-[34px] items-center rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.list.groupsItem}</Link>
+                  {/* The way back in: with the widget apps switched off nothing widget-shaped is drawn on
+                      the map, so the dialog has to be reachable from the menu, as the reference's route is. */}
+                  <button type="button" onClick={() => { setMenuOpen(false); setWidgetsOpen(true); }}
+                    className="flex h-[34px] items-center rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.widgets.apps}</button>
                 </div>
               )}
             </div>
@@ -303,7 +307,10 @@ export function LiveMap() {
         onSave={(next) => {
           setWidgets(next);
           try { window.localStorage.setItem(WIDGETS_KEY, JSON.stringify(next)); } catch { /* nothing to do */ }
-          api('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) }).catch(() => {});
+          // What the server stores is what the strip draws, so the screen takes its answer, not the draft.
+          api<WidgetsState>('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) })
+            .then((saved) => setWidgets({ ...WIDGETS_INITIAL, ...saved }))
+            .catch(() => {});
           setWidgetsOpen(false);
         }}
         onClose={() => setWidgetsOpen(false)} />

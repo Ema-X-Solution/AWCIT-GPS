@@ -193,6 +193,9 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
   }, []);
 
   /** The dialog's grid order, the same one the strip draws in: the default four, or his own picks. */
+  /** Past four cards the strip scrolls instead of squeezing them, as the reference does. */
+  const many = (isDefault ? DEFAULT_WIDGETS : picked).length > 4;
+  const width = (basis: string) => (many ? `${basis} md:shrink-0` : `${basis} md:grow md:shrink`);
   const orderOf = (key: string) => {
     const list: string[] = isDefault ? DEFAULT_WIDGETS : picked;
     const i = list.indexOf(key);
@@ -228,7 +231,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </div>
         <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory">
-        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width="md:basis-[280px] md:grow md:shrink" order={orderOf('vehicle')}>
+        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
@@ -242,7 +245,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={dash} />
         </Column>
 
-        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px] md:grow md:shrink" order={orderOf('sensors')}>
+        {(isDefault || picked.includes('sensors')) && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width={width("md:basis-[395px]")} order={orderOf('sensors')}>
           {/* Two columns of icon-led rows, as the reference lays this card out. */}
           <div className="grid grid-cols-2 content-start gap-x-4">
             <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
@@ -257,7 +260,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </Column>}
 
-        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width="md:basis-[280px] md:grow md:shrink" order={orderOf('maintenance')}>
+        {(isDefault || picked.includes('maintenance')) && <Column icon={<WrenchIcon className="size-4" />} title={t.widgets.maintenance} width={width("md:basis-[280px]")} order={orderOf('maintenance')}>
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyMaintenance}</p>
             <button type="button" disabled
@@ -269,7 +272,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>}
 
         {/* The reference's fourth card: cameras, with its own empty line until a camera is linked. */}
-        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width="md:basis-[280px] md:grow md:shrink" order={orderOf('cameras')}>
+        {(isDefault || picked.includes('cameras')) && <Column icon={<CameraIcon className="size-4" />} title={t.widgets.cameras} width={width("md:basis-[280px]")} order={orderOf('cameras')}>
           <div className="flex h-full items-center justify-center">
             <p className="text-[11.5px] text-ink-dim">{t.widgets.emptyCameras}</p>
           </div>
