@@ -7,6 +7,8 @@
  * moment the file was generated. Pure functions: the database work is next door.
  */
 
+import { Cell, ReportColumn, distanceCell, duration, mapCell, speed, stamp } from './report-doc';
+
 export interface TripRow {
   vehicleId: string;
   startedAt: Date;
@@ -108,4 +110,79 @@ export function totals(segments: Segment[]): { movingSeconds: number; stoppedSec
   }
   const avgSpeedKmh = movingSeconds > 0 ? distanceM / 1000 / (movingSeconds / 3600) : 0;
   return { movingSeconds, stoppedSeconds, distanceM, maxSpeedKmh, avgSpeedKmh };
+}
+
+/** The idle time worth printing: below a minute the engine was idling at a light, not working. */
+const IDLE_SHOWN_SECONDS = 60;
+
+/**
+ * تم الدمج and التقرير المبسط: the same segments as the movement report, each sheet with its own
+ * columns.
+ *
+ * The merged sheet names the device and carries the route length and the driver; the simplified one
+ * keeps only what a glance needs. Their own files settle both column lists. A stopped segment has no
+ * speed and no route length, so those cells print a dash rather than an empty gap, and the driver
+ * column is a dash everywhere because we have nobody to name.
+ */
+export function movementMergedTable(
+  segments: Segment[],
+  idle: IdleInterval[],
+  opts: { devices: Array<{ id: string; name: string }>; tz: string; lang: 'ar' | 'en'; simple: boolean },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const columns: ReportColumn[] = opts.simple
+    ? [
+        { key: 'status', ar: 'الحالة', en: 'Status' },
+        { key: 'start', ar: 'بداية', en: 'Start' },
+        { key: 'end', ar: 'النهاية', en: 'End' },
+        { key: 'duration', ar: 'مدة', en: 'Duration' },
+        { key: 'maxSpeed', ar: 'اقصى سرعة', en: 'Max speed', align: 'end' },
+        { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+        { key: 'driver', ar: 'سائق', en: 'Driver' },
+      ]
+    : [
+        { key: 'device', ar: 'جهاز', en: 'Device' },
+        { key: 'status', ar: 'الحالة', en: 'Status' },
+        { key: 'start', ar: 'بداية', en: 'Start' },
+        { key: 'end', ar: 'النهاية', en: 'End' },
+        { key: 'duration', ar: 'مدة', en: 'Duration' },
+        { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+        { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+        { key: 'driver', ar: 'سائق', en: 'Driver' },
+        { key: 'distance', ar: 'طول الطريق', en: 'Route length', align: 'end' },
+        { key: 'maxSpeed', ar: 'اقصى سرعة', en: 'Max speed', align: 'end' },
+        { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+      ];
+  const name = new Map(opts.devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = segments.map((seg) => {
+    const seconds = (seg.end.getTime() - seg.start.getTime()) / 1000;
+    const idleSeconds = idleSecondsIn(seg, idle);
+    const moving = seg.kind === 'moving';
+    const avg = moving && seconds > 0 ? (seg.distanceM / 1000) / (seconds / 3600) : null;
+    const status = moving ? (opts.lang === 'ar' ? 'تحرك' : 'Moving') : (opts.lang === 'ar' ? 'توقف' : 'Stopped');
+    if (opts.simple) {
+      return [
+        status,
+        stamp(seg.start, opts.tz),
+        stamp(seg.end, opts.tz),
+        duration(seconds, opts.lang),
+        moving ? speed(seg.maxSpeedKmh) : '—',
+        mapCell(seg.lat, seg.lon),
+        '—',
+      ];
+    }
+    return [
+      name.get(seg.vehicleId) ?? '',
+      status,
+      stamp(seg.start, opts.tz),
+      stamp(seg.end, opts.tz),
+      duration(seconds, opts.lang),
+      mapCell(seg.lat, seg.lon),
+      idleSeconds >= IDLE_SHOWN_SECONDS ? duration(idleSeconds, opts.lang) : duration(0, opts.lang),
+      '—',
+      moving ? distanceCell(seg.distanceM, opts.lang) : '—',
+      moving ? speed(seg.maxSpeedKmh) : '—',
+      avg !== null ? speed(avg) : '—',
+    ];
+  });
+  return { columns, rows };
 }

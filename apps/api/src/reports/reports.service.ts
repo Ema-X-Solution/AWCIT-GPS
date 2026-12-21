@@ -7,7 +7,7 @@ import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst, stampTimeFirst,
 } from './report-doc';
-import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
+import { IdleInterval, TripRow, idleSecondsIn, movementMergedTable, segmentsFor, totals } from './report-segments';
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
@@ -127,6 +127,8 @@ export class ReportsService {
 
     switch (type.slug) {
       case 'drives_stops':
+      case 'drives_stops_merged':
+      case 'drives_stops_simple':
       case 'stops':
       case 'stops_filtered':
         return { ...base, ...(await this.movementReport(type, base, vehicleIds, from, to, input)) };
@@ -282,6 +284,16 @@ export class ReportsService {
       ? segments.filter((s) => s.kind === 'stopped' && (s.end.getTime() - s.start.getTime()) / 1000 >= FILTERED_STOP_SECONDS)
       : stopsOnly ? segments.filter((s) => s.kind === 'stopped') : segments;
     const name = new Map(base.devices.map((d) => [d.id, d.name]));
+
+    // 87 تم الدمج and 41 المبسط are the same segments with their own column sets; the tables live in
+    // report-segments.ts so a render draws the same rows a request serves.
+    if (type.slug === 'drives_stops_merged' || type.slug === 'drives_stops_simple') {
+      const table = movementMergedTable(shown, idle, {
+        devices: base.devices, tz: input.tz, lang: input.lang, simple: type.slug === 'drives_stops_simple',
+      });
+      // Their sheets print no block under these two, so neither does this.
+      return { columns: table.columns, rows: table.rows, summary: [] };
+    }
 
     const columns: ReportColumn[] = stopsOnly
       ? [
