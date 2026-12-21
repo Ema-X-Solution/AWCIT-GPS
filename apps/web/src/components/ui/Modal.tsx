@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { CloseIcon } from './icons';
 
 interface Props {
@@ -34,10 +35,12 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = before; };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
   const form = frame === 'form';
-  return (
-    <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+  // Through the body, on the app's highest layer: an ancestor that makes its own stacking context
+  // (the map screen does) can no longer keep a dialog behind the header, a menu or a map control.
+  const dialog = (
+    <div className="fixed inset-0 z-[20000] grid place-items-center bg-navy-950/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}
         className={`w-full ${width} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-shell shadow-2xl ring-1 ring-line`}>
@@ -55,4 +58,5 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
       </div>
     </div>
   );
+  return createPortal(dialog, document.body);
 }

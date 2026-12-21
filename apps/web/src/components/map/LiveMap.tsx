@@ -16,7 +16,6 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { WidgetsDialog, WIDGETS_INITIAL, WidgetsState } from '../vehicles/WidgetsDialog';
-import { VehicleWindow } from '../vehicles/window/VehicleWindow';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
 import { vehicleMenuItems } from '../vehicles/menu/vehicleMenuItems';
 import { MENU_ICONS } from '../ui/menu-icons';
@@ -102,7 +101,6 @@ export function LiveMap() {
   const [stripPinned, setStripPinned] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The vehicle whose device window is open, from a marker double-click. */
-  const [windowId, setWindowId] = useState<string | null>(null);
   /** The map bubble's three-dot menu: which vehicle, and where its button sits. */
   const [bubbleMenu, setBubbleMenu] = useState<{ id: string; top: number; right: number; bottom: number; left: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -130,7 +128,6 @@ export function LiveMap() {
   // cannot leave it behind on the one it was raised for.
   const bubble = bubbleId === selectedId ? bubbleId : null;
   const following = vehicles.find((v) => v.id === followId) ?? null;
-  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
   const trail = useTrail(selected);
 
   useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
@@ -191,7 +188,7 @@ export function LiveMap() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId}
+      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select}
         onMenu={(id, rect) => setBubbleMenu({ id, ...rect })}
         onMapClick={() => { setBubbleId(null); setSelectedId(null); }} layer={layer}
         onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
@@ -262,7 +259,6 @@ export function LiveMap() {
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
               onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
               onEdit={(id) => setEditingId(id)}
-              onDetails={(id) => setWindowId(id)}
               onToggleGroupMap={(ids, visible) => setHiddenVehicles((h) => (visible
                 ? h.filter((x) => !ids.includes(x))
                 : [...new Set([...h, ...ids])]))}
@@ -302,7 +298,6 @@ export function LiveMap() {
         const width = 196;
         const left = Math.max(8, Math.min(bubbleMenu.right - width, window.innerWidth - width - 8));
         const items = vehicleMenuItems(menuVehicle, t, {
-          onDetails: (id) => { setBubbleMenu(null); setWindowId(id); },
           onEdit: (id) => { setBubbleMenu(null); setEditingId(id); },
           onFollow: (id) => { setBubbleMenu(null); setSelectedId(id); setFollowId(id); },
         });
@@ -333,17 +328,12 @@ export function LiveMap() {
         );
       })()}
 
-      {windowVehicle && (
-        <VehicleWindow vehicle={windowVehicle} onClose={() => setWindowId(null)}
-          onLocate={() => { setSelectedId(windowVehicle.id); setFollowId(windowVehicle.id); }} />
-      )}
 
       {selected && stripOpen && widgets.enabled && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}
           onTogglePin={() => setStripPinned((p) => !p)}
           onCollapse={() => setStripOpen(false)}
           onLocate={() => setFollowId(selected.id)}
-          onDetails={() => setWindowId(selected.id)}
           onOpenWidgets={() => setWidgetsOpen(true)}
           isDefault={widgets.isDefault} picked={widgets.picked} />
       )}

@@ -120,7 +120,7 @@ export const zh: Strings = {
     address: '地址', time: '时间', stop: '停止时长', engine: '发动机状态', engineHours: '发动机小时',
     weight: '载重', satellites: '卫星', count: 'COUNT', location: '位置', altitude: '海拔',
     course: '航向', driver: '驾驶员', model: '型号', plate: '车牌', protocol: '协议',
-    running: '运行', stopped: '停止', close: '关闭', details: '详情',
+    running: '运行', stopped: '停止', close: '关闭',
     expand: '显示更多', collapse: '收起', showOnMap: '在地图上显示', countUnit: 'km', metre: '米',
     duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
   },

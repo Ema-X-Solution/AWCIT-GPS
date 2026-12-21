@@ -23,8 +23,6 @@ export const tripsHref = (id: string, template: 'hour' | 'today' | 'yesterday', 
   `/history?device=${encodeURIComponent(id)}&template=${template}${tab ? `&tab=${tab}` : ''}`;
 
 export interface VehicleMenuHandlers {
-  /** Opens the vehicle's own window; every screen that can draw it passes it. */
-  onDetails?: (id: string) => void;
   /** Opens the edit dialog; only the screens that have one pass it. */
   onEdit?: (id: string) => void;
   /** Keeps the map on this vehicle; only the map screen passes it. */
@@ -40,9 +38,6 @@ export interface VehicleMenuHandlers {
 export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHandlers = {}): MenuAction[] {
   // Order and glyphs follow the platform's row menu: the three history shortcuts first.
   const items: MenuAction[] = [
-    // «تفاصيل» first: the window was reachable only by a double click on the map marker, which is
-    // not something a row menu should make anyone guess.
-    ...(handlers.onDetails ? [{ key: 'details', label: t.menu.details, icon: 'details' as const, onSelect: () => handlers.onDetails?.(v.id) }] : []),
     { key: 'hour', label: t.menu.lastHour, href: tripsHref(v.id, 'hour'), icon: 'historyHour' },
     { key: 'today', label: t.menu.today, href: tripsHref(v.id, 'today'), icon: 'historyToday' },
     { key: 'yesterday', label: t.menu.yesterday, href: tripsHref(v.id, 'yesterday'), icon: 'historyYesterday' },

@@ -120,7 +120,7 @@ export const hi: Strings = {
     address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
     weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
     course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',
-    running: 'चालू', stopped: 'बंद', close: 'बंद करें', details: 'विवरण',
+    running: 'चालू', stopped: 'बंद', close: 'बंद करें',
     expand: 'और दिखाएँ', collapse: 'कम दिखाएँ', showOnMap: 'मैप पर दिखाएँ', countUnit: 'km', metre: 'मी',
     duration: (h: number, m: number, s: number) => `${h}घं ${m}मि ${s}से`,
   },

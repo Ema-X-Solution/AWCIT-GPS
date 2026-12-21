@@ -4,12 +4,13 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 
-type TabKey = 'main' | 'icons' | 'advanced' | 'maintenance' | 'accuracy' | 'trail' | 'cameras';
+type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accuracy' | 'trail' | 'expenses' | 'cameras';
 
-/** The tabs the platform shows on its object form, in its order; الصيانة stays visible and switched off. */
-const TABS: TabKey[] = ['main', 'icons', 'advanced', 'maintenance', 'accuracy', 'trail'];
+/** The platform's nine tabs, in its own order: the object form is the only place they live now that
+ *  the read-only window is gone. الصيانة stays visible and switched off. */
+const TABS: TabKey[] = ['main', 'icons', 'advanced', 'sensors', 'maintenance', 'accuracy', 'trail', 'expenses', 'cameras'];
 /** Tabs that hold real columns today. */
-const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'accuracy', 'trail'];
+const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'sensors', 'accuracy', 'trail', 'expenses', 'cameras'];
 
 export interface Form {
   name: string; plate: string; speedLimitKmh: string; imei: string; gpsEnabled: boolean;
@@ -149,7 +150,8 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
 
   const tabs = useMemo(() => TABS.map((key) => ({
     key, label: t.dialog.tabs[key],
-    disabled: !LIVE_TABS.includes(key),
+    // The three tabs that read a saved object stay switched off until the vehicle exists.
+    disabled: !LIVE_TABS.includes(key) || (!vehicle && (key === 'sensors' || key === 'expenses')),
   })), [t]);
 
   const pickedModel = useMemo(() => models.find((m) => m.id === form.modelId) ?? null, [models, form.modelId]);

@@ -5,7 +5,6 @@ import { useLang, useT } from '@/lib/i18n';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { CarIcon } from '@/components/ui/icons';
 import { useVehicles } from '@/lib/use-vehicles';
-import { VehicleWindow } from '../window/VehicleWindow';
 import { VehicleDialog } from '../VehicleDialog';
 import { FollowWindow } from './FollowWindow';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
@@ -43,8 +42,6 @@ export function VehiclesTablePage() {
   const router = useRouter();
   const { vehicles } = useVehicles();
   /** The vehicle whose device window is open. */
-  const [windowId, setWindowId] = useState<string | null>(null);
-  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
   const followVehicle = followId ? vehicles.find((v) => v.id === followId) ?? null : null;
 
   // A choice made on this screen wins; otherwise the saved preference decides.
@@ -124,8 +121,6 @@ export function VehiclesTablePage() {
               triggerClassName="grid h-3 w-3 place-items-center text-[#30313d] hover:text-[#0aa5ca]"
               iconClassName="size-3"
               items={[
-                // «تفاصيل» first: the window had no visible way in from this screen.
-                { key: 'details', label: t.menu.details, icon: 'details', onSelect: () => setWindowId(vehicle.id) },
                 { key: 'edit', label: t.menu.edit, icon: 'edit', onSelect: () => setEditId(vehicle.id) },
                 { key: 'follow', label: t.menu.followShort, icon: 'follow', onSelect: () => setFollowId(vehicle.id) },
               ]} />
@@ -141,10 +136,6 @@ export function VehiclesTablePage() {
         onClose={() => { setAddOpen(false); setEditId(null); }}
         onSaved={() => { setAddOpen(false); setEditId(null); void refresh(); }} />
 
-      {windowVehicle && (
-        <VehicleWindow vehicle={windowVehicle} initialTab="main" onClose={() => setWindowId(null)}
-          onLocate={() => router.push(`/?follow=${windowVehicle.id}`)} />
-      )}
 
       <TableSettingsDialog open={columnsOpen} prefs={prefs} onClose={() => setColumnsOpen(false)}
         onSave={(next) => { save(next); setSort(next.sort); setDir(next.dir); setPageSize(next.pageSize); setColumnsOpen(false); }} />

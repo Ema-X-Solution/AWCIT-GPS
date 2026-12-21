@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Modal } from '../ui/Modal';
 import { ObjectArrowIcon } from '../ui/icons';
+import { SensorsTab } from './window/SensorsTab';
+import { ExpensesTab } from './window/ExpensesTab';
 
 /** The object form's own type: 12px label above a 30px field, as the platform draws it. */
 const labelCls = 'block text-[12px] font-medium text-ink';
@@ -83,14 +85,13 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
       <form onSubmit={submit} className="flex flex-col">
-        {/* The tabs on one row at every width. They share the width equally instead of a fixed 115px
-            each, which added up to more than the modal and pushed the last one past its edge, and the
-            row never scrolls sideways: no tab is ever outside the strip. */}
-        <div className="flex flex-nowrap border-b border-line bg-shell-2" role="tablist">
+        {/* The platform's strip: six tabs to a row, the last three wrapped onto a second row that
+            starts on the inline-start edge. No tab is ever outside the strip and it never scrolls. */}
+        <div className="grid grid-cols-6 border-b border-line bg-shell-2" role="tablist">
           {tabs.map((x) => (
             <button key={x.key} type="button" role="tab" disabled={x.disabled}
               aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
-              className={`relative h-12 min-w-0 flex-1 basis-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
+              className={`relative h-11 min-w-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
                 tab === x.key
                   ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
                   : x.disabled
@@ -99,19 +100,6 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               {x.label}
             </button>
           ))}
-        </div>
-        {/* «كاميرات» takes a row of its own inside the same strip, under «رئيسي», as the platform's
-            form has it: a seventh tab in the one row would either squeeze every tab or scroll. */}
-        <div className="flex border-b border-line bg-shell-2" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'cameras'} onClick={() => setTab('cameras')}
-            className={`relative h-11 min-w-0 flex-1 basis-0 truncate px-1 pb-0.5 text-[11px] transition sm:px-2 sm:text-[13px] ${
-              tab === 'cameras'
-                ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
-                : 'text-ink hover:bg-shell/70'}`}>
-            {t.dialog.tabs.cameras}
-          </button>
-          {/* The five empty slots keep the tab exactly one tab wide, so it lines up under «رئيسي». */}
-          {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden className="min-w-0 flex-1 basis-0" />)}
         </div>
 
         <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
@@ -169,6 +157,10 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               )}
             </>
           )}
+
+          {tab === 'sensors' && vehicle && <SensorsTab vehicleId={vehicle.id} />}
+
+          {tab === 'expenses' && vehicle && <ExpensesTab vehicleId={vehicle.id} />}
 
           {tab === 'cameras' && (
             <label className="block space-y-1">
