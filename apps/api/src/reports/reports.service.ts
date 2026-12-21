@@ -7,7 +7,7 @@ import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst, stampTimeFirst,
 } from './report-doc';
-import { IdleInterval, TripRow, idleSecondsIn, movementMergedTable, movementTable, segmentsFor, totals } from './report-segments';
+import { IdleInterval, TripRow, idleSecondsIn, movementMergedTable, movementTable, movementVariantTable, segmentsFor, totals } from './report-segments';
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
@@ -129,6 +129,10 @@ export class ReportsService {
       case 'drives_stops':
       case 'drives_stops_merged':
       case 'drives_stops_simple':
+      case 'drives_stops_geofence':
+      case 'drives_stops_drivers':
+      case 'drives_stops_drivers_business':
+      case 'drives_stops_drivers_private':
       case 'stops':
       case 'stops_filtered':
         return { ...base, ...(await this.movementReport(type, base, vehicleIds, from, to, input)) };
@@ -292,6 +296,19 @@ export class ReportsService {
       });
       // Their sheets print no block under these two, so neither does this.
       return { columns: table.columns, rows: table.rows, summary: [] };
+    }
+
+    // 18, 19, 21 and 22 are the same segments again, each in the column set their own file prints.
+    if (['drives_stops_geofence', 'drives_stops_drivers', 'drives_stops_drivers_business', 'drives_stops_drivers_private'].includes(type.slug)) {
+      const variant = type.slug === 'drives_stops_geofence' ? 'geofence' : 'drivers';
+      const table = movementVariantTable(shown, idle, { devices: base.devices, tz: input.tz, lang: input.lang, variant });
+      const sum = totals(segments);
+      const idleTotal = idle.reduce((acc, i) => acc + (i.end.getTime() - i.start.getTime()) / 1000, 0);
+      const summary = this.summaryFor(base, sum, segments.filter((sg) => sg.kind === 'stopped').length, idleTotal, odo);
+      // Their card carries a سائق line rather than a column, and we have nobody to name: the line is
+      // printed with a dash so the filter is visible and honest about what it holds.
+      if (variant === 'drivers') summary.unshift({ ar: 'سائق', en: 'Driver', value: '—' });
+      return { columns: table.columns, rows: table.rows, summary };
     }
 
     const withDevice = base.devices.length > 1;

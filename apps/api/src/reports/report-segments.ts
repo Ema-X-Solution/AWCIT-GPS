@@ -254,3 +254,75 @@ export function movementTable(
   if (opts.withDevice) columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
   return { columns, rows };
 }
+
+/**
+ * الحركة و التوقف / حدود جغرافية: the merged list with the fuel column and the location at the end,
+ * and الحركة و التوقف / السائقين: the same segments with the device named and only the route length
+ * and the fuel beside them.
+ *
+ * Their own files settle both column lists. Neither has a driver to name, and nothing in our storage
+ * carries fuel used, so those cells print a dash: an empty column that says why is better than a
+ * zero that reads as a measurement.
+ */
+export function movementVariantTable(
+  shown: Segment[],
+  idle: IdleInterval[],
+  opts: { devices: Array<{ id: string; name: string }>; tz: string; lang: 'ar' | 'en'; variant: 'geofence' | 'drivers' },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const name = new Map(opts.devices.map((d) => [d.id, d.name]));
+  const status = (seg: Segment) => (seg.kind === 'moving' ? (opts.lang === 'ar' ? 'تحرك' : 'Moving') : (opts.lang === 'ar' ? 'توقف' : 'Stopped'));
+  const common = (seg: Segment): Cell[] => {
+    const seconds = (seg.end.getTime() - seg.start.getTime()) / 1000;
+    return [status(seg), stamp(seg.start, opts.tz), stamp(seg.end, opts.tz), duration(seconds, opts.lang)];
+  };
+  if (opts.variant === 'drivers') {
+    const columns: ReportColumn[] = [
+      { key: 'device', ar: 'جهاز', en: 'Device' },
+      { key: 'status', ar: 'الحالة', en: 'Status' },
+      { key: 'start', ar: 'بداية', en: 'Start' },
+      { key: 'end', ar: 'النهاية', en: 'End' },
+      { key: 'duration', ar: 'مدة', en: 'Duration' },
+      { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+      { key: 'distance', ar: 'طول الطريق', en: 'Route length', align: 'end' },
+      { key: 'fuel', ar: 'استهلاك الوقود', en: 'Fuel used', align: 'end' },
+    ];
+    const rows: Cell[][] = shown.map((seg) => [
+      name.get(seg.vehicleId) ?? '',
+      ...common(seg),
+      mapCell(seg.lat, seg.lon),
+      seg.kind === 'moving' ? distanceCell(seg.distanceM, opts.lang) : '—',
+      '—',
+    ]);
+    return { columns, rows };
+  }
+  const columns: ReportColumn[] = [
+    { key: 'status', ar: 'الحالة', en: 'Status' },
+    { key: 'start', ar: 'بداية', en: 'Start' },
+    { key: 'end', ar: 'النهاية', en: 'End' },
+    { key: 'duration', ar: 'مدة', en: 'Duration' },
+    { key: 'idle', ar: 'المحرك خامل', en: 'Engine idle' },
+    { key: 'driver', ar: 'سائق', en: 'Driver' },
+    { key: 'distance', ar: 'طول الطريق', en: 'Route length', align: 'end' },
+    { key: 'maxSpeed', ar: 'اقصى سرعة', en: 'Max speed', align: 'end' },
+    { key: 'avgSpeed', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
+    { key: 'fuel', ar: 'استهلاك الوقود', en: 'Fuel used', align: 'end' },
+    { key: 'location', ar: 'موقع التوقف', en: 'Stop location' },
+  ];
+  const rows: Cell[][] = shown.map((seg) => {
+    const seconds = (seg.end.getTime() - seg.start.getTime()) / 1000;
+    const idleSeconds = idleSecondsIn(seg, idle);
+    const moving = seg.kind === 'moving';
+    const avg = moving && seconds > 0 ? (seg.distanceM / 1000) / (seconds / 3600) : null;
+    return [
+      ...common(seg),
+      idleSeconds >= IDLE_SHOWN_SECONDS ? duration(idleSeconds, opts.lang) : duration(0, opts.lang),
+      '—',
+      moving ? distanceCell(seg.distanceM, opts.lang) : '—',
+      moving ? speed(seg.maxSpeedKmh) : '—',
+      avg !== null ? speed(avg) : '—',
+      '—',
+      mapCell(seg.lat, seg.lon),
+    ];
+  });
+  return { columns, rows };
+}

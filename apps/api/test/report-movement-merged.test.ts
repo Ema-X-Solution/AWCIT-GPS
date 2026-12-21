@@ -1,4 +1,4 @@
-import { TripRow, movementMergedTable, segmentsFor } from '../src/reports/report-segments';
+import { TripRow, movementMergedTable, movementVariantTable, segmentsFor } from '../src/reports/report-segments';
 
 /**
  * The merged and simplified movement sheets: their own columns over the same segments.
@@ -52,5 +52,28 @@ describe('the simplified sheet', () => {
 
   it('leaves the driver a dash, because there is nobody to name', () => {
     expect(table.rows.every((r) => r[6] === '—')).toBe(true);
+  });
+});
+
+describe('the geofence and driver variants', () => {
+  const geofence = movementVariantTable(segments, [], { devices, tz: 'Asia/Riyadh', lang: 'ar', variant: 'geofence' });
+  const drivers = movementVariantTable(segments, [], { devices, tz: 'Asia/Riyadh', lang: 'ar', variant: 'drivers' });
+
+  it('puts the location last and the fuel column before it, as their geofence sheet does', () => {
+    expect(geofence.columns.map((c) => c.ar)).toEqual([
+      'الحالة', 'بداية', 'النهاية', 'مدة', 'المحرك خامل', 'سائق', 'طول الطريق', 'اقصى سرعة', 'متوسط السرعة', 'استهلاك الوقود', 'موقع التوقف',
+    ]);
+  });
+
+  it('names the device and keeps only the route length and the fuel beside it, as their driver sheet does', () => {
+    expect(drivers.columns.map((c) => c.ar)).toEqual([
+      'جهاز', 'الحالة', 'بداية', 'النهاية', 'مدة', 'موقع التوقف', 'طول الطريق', 'استهلاك الوقود',
+    ]);
+    expect(drivers.rows[0][0]).toBe('ALBASET 1027');
+  });
+
+  it('dashes the fuel in both, because nothing in our storage measures it', () => {
+    expect(geofence.rows.every((r) => r[9] === '—')).toBe(true);
+    expect(drivers.rows.every((r) => r[7] === '—')).toBe(true);
   });
 });
