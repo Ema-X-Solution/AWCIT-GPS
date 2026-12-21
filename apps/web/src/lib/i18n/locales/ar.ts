@@ -92,7 +92,7 @@ export const ar = {
     weight: 'الوزن', satellites: 'الأقمار', odometer: 'عداد المسافات', showOnMap: 'إظهار على الخريطة',
     emptyMaintenance: 'لا توجد أعمال صيانة مسجّلة', emptyCameras: 'لا توجد كاميرات مسجّلة',
     addService: 'إضافة عمل صيانة', addCamera: 'إضافة كاميرا',
-    pin: 'تثبيت الشريط بعرض الصفحة', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
+    pin: 'تثبيت الشريط بعرض الصفحة', apps: 'تطبيقات الودجيت', unpin: 'إلغاء تثبيت الشريط', collapse: 'طيّ الشريط', show: 'إظهار شريط الكروت',
     duration: (h: number, m: number, s: number) => `${h} س ${m} د ${s} ث`,
   },
    /* The vehicle popup's own words. The platform's Arabic is kept exactly as it reads there, including

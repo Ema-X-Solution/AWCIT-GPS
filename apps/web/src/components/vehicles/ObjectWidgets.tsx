@@ -5,7 +5,7 @@ import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, km } from '@/lib/trip-format';
 import { Trip, Vehicle } from '@/lib/types';
-import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
+import { BellIcon, CameraIcon, CarIcon, ChevronIcon, ClockIcon, DeviceIcon, DriversIcon, EyeIcon, GaugeIcon, GearIcon, InfoIcon, LayersIcon, PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon } from '../ui/icons';
 
 /** Today's trips for one vehicle, from the endpoint the trips screen already uses. */
 interface DayStats { distanceM: number; stoppedSince: string | null }
@@ -190,21 +190,28 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           so no box is ever cut and none is left as a thin empty column. One control folds the whole
           strip, and it sits at the strip's far left as the reference has it. */}
       <div className="relative flex w-full min-w-0">
-        <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
-          className="absolute left-0 top-0 z-10 grid size-9 place-items-center rounded-[10px] border border-[#DDE3E8] bg-shell text-ink-dim shadow-sm transition hover:bg-shell-2 hover:text-ink">
-          <ChevronIcon className="size-4 rotate-90" />
-        </button>
+        {/* The strip's own column at its far left, as the reference lays it out: the fold arrow at
+            the top, and at the bottom the pin and, under it, the gear that opens the widget apps. */}
+        <div className="absolute bottom-0 left-0 top-0 z-10 flex w-9 flex-col items-center justify-between py-1">
+          <button type="button" onClick={onCollapse} title={t.widgets.collapse} aria-label={t.widgets.collapse}
+            className="grid size-8 place-items-center rounded-[8px] border border-[#DDE3E8] bg-shell text-ink-dim shadow-sm transition hover:bg-shell-2 hover:text-ink">
+            <ChevronIcon className="size-4 rotate-90" />
+          </button>
+          <div className="flex flex-col items-center gap-1">
+            <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
+              aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
+              className={`grid size-8 place-items-center rounded-[8px] border border-[#DDE3E8] shadow-sm transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'bg-shell text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
+              <PinIcon className="size-4" />
+            </button>
+            <button type="button" disabled title={`${t.widgets.apps} · ${soon}`} aria-label={t.widgets.apps}
+              className="grid size-8 cursor-not-allowed place-items-center rounded-[8px] border border-[#DDE3E8] bg-shell text-ink-dim/60 shadow-sm">
+              <GearIcon className="size-4" />
+            </button>
+          </div>
+        </div>
         <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-12 max-md:snap-x max-md:snap-mandatory">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width="md:basis-[280px] md:grow md:shrink"
-          actions={
-            <>
-              <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
-                aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
-                className={`grid size-6 shrink-0 place-items-center rounded-md transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
-                <PinIcon className="size-3.5" />
-              </button>
-            </>
-          }>
+>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={t.status[vehicle.status]} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
@@ -253,14 +260,6 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </div>
       </div>
 
-        {/* Phones: the pin floats above the strip, so it never takes width from a card. */}
-        <div className="absolute bottom-full end-0 mb-1.5 flex gap-1 rounded-xl bg-shell p-1 shadow-xl ring-1 ring-line md:hidden">
-          <button type="button" onClick={onTogglePin} aria-pressed={pinned} title={pinned ? t.widgets.unpin : t.widgets.pin}
-            aria-label={pinned ? t.widgets.unpin : t.widgets.pin}
-            className={`grid size-8 place-items-center rounded-lg transition ${pinned ? 'bg-brand-soft text-brand-ink' : 'text-ink-dim hover:bg-shell-2 hover:text-ink'}`}>
-            <PinIcon className="size-4" />
-          </button>
-        </div>
     </div>
   );
 }

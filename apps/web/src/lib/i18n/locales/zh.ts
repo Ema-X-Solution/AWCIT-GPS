@@ -88,7 +88,7 @@ export const zh: Strings = {
     weight: '载重', satellites: '卫星', odometer: '里程表', showOnMap: '在地图上显示',
     emptyMaintenance: '暂无保养记录', emptyCameras: '暂无摄像头记录',
     addService: '添加保养', addCamera: '添加摄像头',
-    pin: '将卡片栏固定为整页宽度', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
+    pin: '将卡片栏固定为整页宽度', apps: '小组件应用', unpin: '取消固定卡片栏', collapse: '收起卡片栏', show: '显示卡片栏',
     duration: (h: number, m: number, s: number) => `${h}小时${m}分${s}秒`,
   },
    /* The vehicle popup's own words. */
