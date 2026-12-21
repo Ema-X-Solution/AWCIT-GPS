@@ -792,7 +792,7 @@ model SavedReport {
   format       String
   fromAt       DateTime? @map("from_at") @db.Timestamptz(3)
   toAt         DateTime? @map("to_at") @db.Timestamptz(3)
-  vehicleIds   String[]  @map("vehicle_ids") @db.Uuid
+  vehicleIds   String[]  @default([]) @map("vehicle_ids") @db.Uuid
   speedLimit   Int?      @map("speed_limit")
   skipEmpty    Boolean   @default(false) @map("skip_empty")
   addresses    Boolean   @default(true)

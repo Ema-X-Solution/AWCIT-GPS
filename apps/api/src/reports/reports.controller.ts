@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
-import { Response } from 'express';
 import { REPORT_TYPES, reportFileName, reportFormat, reportTypeById } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
@@ -12,6 +11,15 @@ import { renderJson, renderXls, renderXlsx } from './render/spreadsheet';
 
 /** The signed-in account, set by the auth guard. */
 type Authed = { user: Actor };
+
+/**
+ * The parts of the response this route uses, declared here so the api needs no express types: a
+ * report is written straight to the socket, and nothing else about the response is touched.
+ */
+interface FileResponse {
+  setHeader(name: string, value: string): void;
+  end(body: Buffer): void;
+}
 
 function isoDate(value: string | undefined, name: string): Date {
   if (!value) throw new BadRequestException(`${name} is required`);
@@ -142,13 +150,10 @@ export class ReportsController {
 
   /** Generates one report and answers with the file itself. */
   @Post('generate')
-  async generate(@Req() req: Authed, @Body() dto: GenerateReportDto, @Res() res: Response): Promise<void> {
+  async generate(@Req() req: Authed, @Body() dto: GenerateReportDto, @Res() res: FileResponse): Promise<void> {
     const type = reportTypeById(dto.typeId);
     const format = reportFormat(dto.format);
-    if (!type || !format) {
-      res.status(400).json({ message: 'unknown report type or format' });
-      return;
-    }
+    if (!type || !format) throw new BadRequestException('unknown report type or format');
     const doc = await this.service.build({
       typeId: dto.typeId,
       from: dto.from ? new Date(dto.from) : null,

@@ -130,5 +130,12 @@ export function shapeArabic(text: string): string {
     .join('');
 }
 
-/** A whole cell as the PDF draws it: shaped, then in reading order. */
-export const pdfText = (text: string): string => (hasArabic(text) ? visualOrder(shapeArabic(text)) : text);
+/**
+ * A whole cell as the PDF draws it: shaped, and left in logical order.
+ *
+ * The PDF engine we use (pdfkit) already reorders an Arabic run for display, so reversing it here
+ * as well printed every word mirrored: "الحركة" came out as "ةكرحلا". Shaping is the part it does
+ * not do, so shaping is all this adds. `visualOrder` stays for any renderer that draws strings
+ * exactly as given.
+ */
+export const pdfText = (text: string): string => (hasArabic(text) ? shapeArabic(text) : text);

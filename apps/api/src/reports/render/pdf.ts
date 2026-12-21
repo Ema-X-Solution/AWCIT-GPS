@@ -27,6 +27,18 @@ const FONTS = {
 };
 const LOGO = join(__dirname, '../../../assets/brand/awcit-icon-48.png');
 
+/**
+ * Text cut to the width it is given. A PDF cell has no clipping of its own: without this, a long
+ * date runs over its neighbour, which is exactly what the first draft printed.
+ */
+function fit(pdf: PDFKit.PDFDocument, text: string, width: number, size: number, bold = false): string {
+  pdf.font(bold ? 'bold' : 'body').fontSize(size);
+  if (pdf.widthOfString(text) <= width) return text;
+  const chars = [...text];
+  while (chars.length > 1 && pdf.widthOfString(`${chars.join('')}…`) > width) chars.pop();
+  return `${chars.join('')}…`;
+}
+
 /** Every cell as one line, and the map link under it kept as text: a printed page has no pointer. */
 function cellText(cell: Cell): string {
   if (typeof cell === 'object') return cell.text;
@@ -91,7 +103,14 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
 
       // ---- the table: columns laid out from the right edge
       const columns = doc.columns;
-      const weights = columns.map((c) => (c.key === 'location' || c.key === 'from' || c.key === 'to' ? 1.5 : c.key === 'device' ? 1.2 : 1));
+      const weights = columns.map((c) => {
+        if (c.key === 'start' || c.key === 'end' || c.key === 'time') return 1.5;
+        if (c.key === 'duration') return 1.5;
+        if (c.key === 'idle') return 1.3;
+        if (c.key === 'status') return 0.85;
+        if (c.key === 'location' || c.key === 'from' || c.key === 'to') return 1.5;
+        return c.key === 'device' ? 1.2 : 1;
+      });
       const totalWeight = weights.reduce((a, b) => a + b, 0);
       const widths = weights.map((w) => (width * w) / totalWeight);
       const rowHeight = 16;
@@ -102,8 +121,9 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         let x = right;
         columns.forEach((column, i) => {
           x -= widths[i];
+          const head = fit(pdf, pdfText(ar ? column.ar : column.en), widths[i] - 6, 7.5, true);
           pdf.font('bold').fontSize(7.5).fillColor(INK)
-            .text(pdfText(ar ? column.ar : column.en), x + 3, top + 6, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false, ellipsis: true });
+            .text(head, x + 3, top + 6, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false });
         });
         pdf.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
         return top + headerHeight;
@@ -128,8 +148,9 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           row.forEach((cell, i) => {
             const text = cellText(cell);
             const isLink = typeof cell === 'object' && !!cell.href;
+            const shown = fit(pdf, pdfText(text), widths[i] - 6, 7.5);
             pdf.font('body').fontSize(7.5).fillColor(isLink ? LINK : INK)
-              .text(pdfText(text), x + 3, y + 4.5, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false, ellipsis: true });
+              .text(shown, x + 3, y + 4.5, { width: widths[i] - 6, align: ar ? 'right' : 'left', lineBreak: false });
             x -= widths[i];
           });
           pdf.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
@@ -156,11 +177,15 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           if (i % 4 === 0 || i % 4 === 1) {
             pdf.rect(ar ? cellX - columnWidth : cellX, cellY - 1, columnWidth, 16).fillColor(ZEBRA).fill();
           }
-          const label = `${ar ? pair.ar : pair.en}:`;
+          const label = ar ? pair.ar : pair.en;
+          // The pair is two halves: the label against the reading edge, the value against the other,
+          // so a long value can never run over its own label.
+          const half = (columnWidth - 16) / 2;
+          const start = cellX - columnWidth + 8;
           pdf.font('bold').fontSize(7.5).fillColor(INK)
-            .text(pdfText(label), cellX - columnWidth + 8, cellY + 3, { width: columnWidth - 16, align: ar ? 'right' : 'left', lineBreak: false, ellipsis: true });
+            .text(fit(pdf, pdfText(label), half, 7.5, true), ar ? start + half : start, cellY + 3, { width: half, align: ar ? 'right' : 'left', lineBreak: false });
           pdf.font('body').fontSize(7.5).fillColor(DIM)
-            .text(pdfText(pair.value), cellX - columnWidth + 8, cellY + 3, { width: columnWidth - 16, align: ar ? 'left' : 'right', lineBreak: false, ellipsis: true });
+            .text(fit(pdf, pdfText(pair.value), half, 7.5), ar ? start : start + half, cellY + 3, { width: half, align: ar ? 'left' : 'right', lineBreak: false });
         });
         y += blockHeight;
       }

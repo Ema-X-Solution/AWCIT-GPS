@@ -103,7 +103,7 @@ export function renderReportHtml(doc: ReportDoc): string {
   <tbody>${body}</tbody>
 </table>
 ${summary}
-<footer><span>AWCIT GPS</span><span>${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
+<footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
 </body>
 </html>`;
 }

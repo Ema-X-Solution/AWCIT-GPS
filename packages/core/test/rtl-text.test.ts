@@ -32,6 +32,12 @@ describe('rtl text for the pdf', () => {
     expect(shapeArabic('بَب')).toBe('\uFE92\u064E\uFE90');
   });
 
+  it('shapes for the pdf without reordering, because the engine reorders', () => {
+    // Reversing here as well printed every word mirrored: "الحركة" came out as "ةكرحلا".
+    expect(pdfText('الحركة')).toBe(shapeArabic('الحركة'));
+    expect(pdfText('الحركة')).not.toBe(visualOrder(shapeArabic('الحركة')));
+  });
+
   it('leaves latin and numbers alone and shapes only what is Arabic', () => {
     expect(pdfText('21-12-2026')).toBe('21-12-2026');
     const shaped = pdfText('جهاز: ALBASET 1027');
