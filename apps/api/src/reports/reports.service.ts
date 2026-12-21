@@ -508,46 +508,59 @@ export class ReportsService {
   }
 
   /**
-   * أكثر من مسرعة - ملخص: the overspeed runs of each device counted into one line, which is what a
-   * fleet manager reads before opening the full report. A device that never went over the limit keeps
-   * its line with a zero, because "no runs" is a fact about that device and not a missing row.
+   * أكثر من مسرعة - ملخص: the reference's own shape, one line per violation. The columns it draws
+   * come from driving-behaviour events: tampering marks, seat-belt use and a violation count. We do
+   * not record those yet, so the columns are here and print a dash, and the summary says why. The
+   * violations we can prove from what we do store are the runs above the limit, which is what fills
+   * the rows.
    */
   private async overspeedSummary(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
     if (!limit || limit <= 0) throw new BadRequestException('speed limit');
     const runs = await this.overspeedRuns(vehicleIds, from, to, limit, input);
-    const byVehicle = new Map<string, { runs: number; seconds: number; max: number }>();
-    for (const r of runs) {
-      const acc = byVehicle.get(r.vehicleId) ?? { runs: 0, seconds: 0, max: 0 };
-      acc.runs += 1;
-      acc.seconds += (r.end.getTime() - r.start.getTime()) / 1000;
-      acc.max = Math.max(acc.max, r.maxSpeed);
-      byVehicle.set(r.vehicleId, acc);
-    }
+    const plate = new Map(base.devices.map((d) => [d.id, d.plate ?? '—']));
     const columns: ReportColumn[] = [
-      { key: 'device', ar: 'جهاز', en: 'Device' },
-      { key: 'count', ar: 'عدد مرات الزيادة', en: 'Overspeed count', align: 'end' },
-      { key: 'duration', ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', align: 'end' },
-      { key: 'maxSpeed', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
+      { key: 'index', ar: 'رقم', en: '#', align: 'end' },
+      { key: 'date', ar: 'تاريخ', en: 'Date' },
+      { key: 'plate', ar: 'لوحة', en: 'Plate' },
+      { key: 'limit', ar: 'الحد الأقصى المسموح به للسرعة', en: 'Speed limit', align: 'end' },
+      { key: 'duration', ar: 'المدة', en: 'Duration', align: 'end' },
+      { key: 'overspeed', ar: 'O/S', en: 'O/S' },
+      { key: 'overspeedFor', ar: 'مدة O/S', en: 'O/S duration', align: 'end' },
+      { key: 'tamper', ar: 'علامات العبث', en: 'Tamper marks' },
+      { key: 'violations', ar: 'عدد الانتهاكات', en: 'Violations', align: 'end' },
+      { key: 'seatbelt', ar: 'استخدام حزام المقعد', en: 'Seat belt' },
+      { key: 'comment', ar: 'تعليق', en: 'Comment' },
     ];
-    const rows: Cell[][] = base.devices.map((d) => {
-      const acc = byVehicle.get(d.id);
+    const rows: Cell[][] = runs.map((r, i) => {
+      const seconds = (r.end.getTime() - r.start.getTime()) / 1000;
       return [
-        d.name,
-        String(acc?.runs ?? 0),
-        duration(acc?.seconds ?? 0, input.lang),
-        acc && acc.runs > 0 ? speed(acc.max) : '—',
+        String(i + 1),
+        // Their column carries the date alone; the clock sits in the row above it in their file, and
+        // a date with a time in this column is too wide to print at this page width.
+        stamp(r.start, base.tz).slice(0, 10),
+        plate.get(r.vehicleId) ?? '—',
+        String(limit),
+        duration(seconds, input.lang),
+        // A word, not the reference's own true/false: every line here is a run above the limit.
+        input.lang === 'ar' ? 'نعم' : 'Yes',
+        duration(seconds, input.lang),
+        // Tampering, seat belt and the violation count come from behaviour events we do not record.
+        '—',
+        '—',
+        '—',
+        '—',
       ];
     });
-    const totalRuns = runs.length;
     const totalSeconds = runs.reduce((a, r) => a + (r.end.getTime() - r.start.getTime()) / 1000, 0);
     return {
       columns, rows,
       summary: [
         { ar: 'حد السرعة', en: 'Speed limit', value: speed(limit) },
-        { ar: 'عدد مرات الزيادة', en: 'Overspeed count', value: String(totalRuns) },
+        { ar: 'عدد الانتهاكات', en: 'Violations', value: String(runs.length) },
         { ar: 'مدة السرعة الزائدة', en: 'Overspeed duration', value: duration(totalSeconds, input.lang) },
-        { ar: 'أقصى سرعة', en: 'Max speed', value: speed(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
+        // The three empty columns are a gap in what we store, and the report says so.
+        { ar: 'ملاحظة', en: 'Note', value: input.lang === 'ar' ? 'علامات العبث وحزام المقعد غير مخزّنة بعد' : 'tampering and seat belt are not stored yet' },
       ],
     };
   }
