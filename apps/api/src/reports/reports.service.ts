@@ -172,6 +172,9 @@ export class ReportsService {
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
         return { ...base, ...(await this.odometerReport(base, vehicleIds, from, to, input)) };
+      case 'geofence_in_out':
+      case 'geofence_24h':
+        return { ...base, ...(await this.geofenceInOutReport(base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
       case 'speed_report':
@@ -416,6 +419,98 @@ export class ReportsService {
   }
 
   /**
+   * داخل و خارج المناطق الجغرافية: one line per stay inside a zone, with when it began, when it
+   * ended, how long it lasted and how far the vehicle went while it was in there. The stays are read
+   * from the readings themselves, so a stay that began before the period is counted from the start of
+   * the period, and one still open at its end is counted up to the end and left without an exit time.
+   */
+  private async geofenceInOutReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
+    const [zones, log] = await Promise.all([
+      this.prisma.geofence.findMany({
+        where: { visible: true },
+        select: {
+          id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
+          vehicles: { select: { vehicleId: true } },
+        },
+      }),
+      this.positionLog(vehicleIds, from, to, input),
+    ]);
+    const columns: ReportColumn[] = [
+      { key: 'inside', ar: 'داخل المنطقة', en: 'Entered' },
+      { key: 'outside', ar: 'خارج المنطقة', en: 'Left' },
+      { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+      { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+      { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+      { key: 'location', ar: 'الموقع', en: 'Location' },
+    ];
+    const rows: Cell[][] = [];
+    let totalSeconds = 0;
+    let totalMetres = 0;
+    for (const zone of zones as GeofenceRow[]) {
+      const byVehicle = new Map<string, LogRow[]>();
+      for (const r of log) {
+        const listed = zone.vehicles.length === 0 || zone.vehicles.some((v) => v.vehicleId === r.vehicleId);
+        if (!listed) continue;
+        byVehicle.set(r.vehicleId, [...(byVehicle.get(r.vehicleId) ?? []), r]);
+      }
+      for (const readings of byVehicle.values()) {
+        let started: Date | null = null;
+        let startLat: number | null = null;
+        let startLon: number | null = null;
+        let seconds = 0;
+        let metres = 0;
+        let previous: LogRow | null = null;
+        for (const r of readings) {
+          const inside = insideZone(zone, r.lat, r.lon);
+          if (inside && started === null) {
+            started = r.ts;
+            startLat = r.lat;
+            startLon = r.lon;
+            seconds = 0;
+            metres = 0;
+          }
+          if (inside && previous && insideZone(zone, previous.lat, previous.lon)) {
+            seconds += (r.ts.getTime() - previous.ts.getTime()) / 1000;
+            metres += metresBetween(previous.lat, previous.lon, r.lat, r.lon);
+          }
+          if (!inside && started !== null) {
+            rows.push([
+              stamp(started, base.tz),
+              stamp(r.ts, base.tz),
+              duration(seconds, input.lang),
+              distanceCell(metres, input.lang),
+              zone.name,
+              mapCell(startLat, startLon),
+            ]);
+            totalSeconds += seconds;
+            totalMetres += metres;
+            started = null;
+            startLat = null;
+            startLon = null;
+          }
+          previous = r;
+        }
+        // Still inside when the period ends: the stay is counted up to the end and has no exit time.
+        if (started !== null) {
+          rows.push([
+            stamp(started, base.tz),
+            '—',
+            duration(seconds, input.lang),
+            distanceCell(metres, input.lang),
+            zone.name,
+            mapCell(startLat, startLon),
+          ]);
+          totalSeconds += seconds;
+          totalMetres += metres;
+        }
+      }
+    }
+    rows.sort((a, b) => String(a[4]).localeCompare(String(b[4])));
+    const totals: Cell[] = ['المجموع', '', duration(totalSeconds, input.lang), distanceCell(totalMetres, input.lang), '', ''];
+    return { columns, rows, totals, summary: [] };
+  }
+
+  /**
    * الأجهزة في السياج الجغرافي: which devices are inside a zone right now, one line per device and
    * zone. A zone is a polygon or a circle, and the test is done on the last position each device sent
    * rather than on the zone's own last known state, so the answer is where the device is now.
@@ -583,13 +678,9 @@ export class ReportsService {
       if (last.get(r.vehicleId) !== r.on) changes.push(r);
       last.set(r.vehicleId, r.on);
     }
-    // The next change of the same vehicle, so each line can say how long its state lasted.
-    const nextAt = new Map<string, Date>();
+    // Each vehicle's changes in order, so a line can measure back to the one before it.
     const byVehicle = new Map<string, IgnitionRow[]>();
     for (const c of changes) byVehicle.set(c.vehicleId, [...(byVehicle.get(c.vehicleId) ?? []), c]);
-    for (const list of byVehicle.values()) {
-      list.forEach((c, i) => { if (i + 1 < list.length) nextAt.set(`${c.vehicleId}|${c.ts.toISOString()}`, list[i + 1].ts); });
-    }
 
     const columns: ReportColumn[] = [
       { key: 'state', ar: 'الاشتعال داخل المحرك ايقاف / تشغيل', en: 'Ignition on/off' },
@@ -606,19 +697,20 @@ export class ReportsService {
       .sort((a, b) => b.ts.getTime() - a.ts.getTime())
       .map((c) => {
         const trip = trips.find((t) => t.vehicleId === c.vehicleId && t.startedAt <= c.ts && (t.endedAt ?? to) >= c.ts);
-        const next = nextAt.get(`${c.vehicleId}|${c.ts.toISOString()}`);
-        // How long this state lasted, up to the next change or the end of the period.
-        const lasted = next ? (next.getTime() - c.ts.getTime()) / 1000 : (to.getTime() - c.ts.getTime()) / 1000;
-        // For a line where the engine came on, the row above it is the stop that ended.
-        const previous = byVehicle.get(c.vehicleId)!.filter((x) => x.ts < c.ts).pop();
-        const stoppedFor = c.on && previous ? (c.ts.getTime() - previous.ts.getTime()) / 1000 : null;
+        const list = byVehicle.get(c.vehicleId)!;
+        const previous = list.filter((x) => x.ts < c.ts).pop();
+        // Both durations measure the same gap, from the previous change to this one. On a line where
+        // the engine went off, that gap is the run that just ended; on a line where it came on, it is
+        // the stop that just ended. The other column is a dash on each, because the other interval is
+        // not this line's to report.
+        const gap = previous ? (c.ts.getTime() - previous.ts.getTime()) / 1000 : null;
         return [
           c.on ? (input.lang === 'ar' ? 'تشغيل' : 'On') : (input.lang === 'ar' ? 'ايقاف' : 'Off'),
           stamp(c.ts, base.tz),
           speed(c.speedKmh),
           trip ? distanceCell(trip.distanceM, input.lang) : '—',
-          c.on ? duration(lasted, input.lang) : '—',
-          stoppedFor === null ? '—' : duration(stoppedFor, input.lang),
+          !c.on && gap !== null ? duration(gap, input.lang) : '—',
+          c.on && gap !== null ? duration(gap, input.lang) : '—',
           // No drivers are stored yet.
           '—',
           mapCell(c.lat, c.lon),

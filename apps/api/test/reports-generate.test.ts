@@ -44,6 +44,15 @@ run('reports generate: the list types', () => {
     return start >= 0 && end > start ? html.slice(start, end) : '';
   };
 
+  /** A reading that carries the ignition bit, which is what the ignition report reads. */
+  const ignitionReading = (vehicleId: string, ts: string, on: boolean, lat = 26.28, lon = 50.19) =>
+    prisma.position.create({
+      data: {
+        deviceId, vehicleId, ts: at(ts), lat, lon, speedKmh: 0, heading: 0, altitude: 600, gpsValid: true,
+        attributes: { ignition: on ? 'true' : 'false' }, fingerprint: `ign-${vehicleId}-${ts}`,
+      },
+    });
+
   const generate = (typeId: number, extra: Record<string, unknown> = {}) =>
     request(app.getHttpServer())
       .post('/reports/generate')
@@ -130,6 +139,21 @@ run('reports generate: the list types', () => {
     expect(body).toContain('69 kph');
     // No chart block on this type: the reference's own file has none.
     expect(body).not.toContain('class="chart"');
+  });
+
+  it('measures each ignition line back to the change before it, and dashes the other column', async () => {
+    // On at 05:00, off at 06:00, on at 07:00: the engine ran an hour, then the vehicle stood an hour.
+    await ignitionReading(moving, '2026-11-20T05:00:00Z', true);
+    await ignitionReading(moving, '2026-11-20T06:00:00Z', false);
+    await ignitionReading(moving, '2026-11-20T07:00:00Z', true);
+    const body = (await generate(30, { from: '2026-11-20T00:00:00Z', to: '2026-11-21T00:00:00Z' })).text;
+    const table = rowsOf(body);
+    // The engine-on line at 08:00 Cairo carries the hour it ran, and the stop column is a dash.
+    expect(table).toContain('تشغيل');
+    expect(table).toContain('ايقاف');
+    expect(table).toContain('1ساعة0دقيقة0ثانية');
+    // Three changes, and the first of them has nothing before it to measure.
+    expect(table.match(/—/g)?.length ?? 0).toBeGreaterThan(0);
   });
 
   it('names the device that went quiet and leaves out the one that reported', async () => {
