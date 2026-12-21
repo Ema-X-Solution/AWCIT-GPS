@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
-import { REPORT_TYPES, reportTypeById, type ReportType } from '@awcit/core';
+import { REPORT_TYPES, reportFormat, reportTypeById, type ReportType } from '@awcit/core';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import {
@@ -129,6 +129,24 @@ function dayFilter(column: Prisma.Sql, tz: string, days?: number[]): Prisma.Sql 
 function localDay(date: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
+
+/** One line of the log as the screen reads it: the row, and whether its file is still there. */
+export interface ReportLogRow {
+  id: string; savedReportId: string | null; name: string; typeId: number; format: string;
+  sizeBytes: number; sent: boolean; generatedBy: string | null; createdAt: Date; hasFile: boolean;
+}
+
+/**
+ * What the log keeps of each file it records.
+ *
+ * A line in the log exists because a file was generated, so the bytes are written with the line and
+ * the download hands back that file rather than rendering the report a second time. Two limits stop
+ * the table turning into a file store: a file over 25 MB is logged but not kept, and a file older
+ * than 30 days is cleared on the next generation. A line that has lost its file keeps its name, its
+ * size and its time, and its download answers 410 instead of pretending to have it.
+ */
+const LOG_FILE_MAX_BYTES = 25 * 1024 * 1024;
+const LOG_FILE_DAYS = 30;
 
 /**
  * Report generation and the saved rows behind the reports screen.
@@ -1659,21 +1677,88 @@ export class ReportsService {
     await this.prisma.savedReport.delete({ where: { id } });
   }
 
-  async listLogs() {
-    return this.prisma.reportLog.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
+  async listLogs(actor: Actor | undefined): Promise<ReportLogRow[]> {
+    // The file is not selected: a list of 200 lines must not carry 200 files. `hasFile` is answered
+    // from the column without detoasting it, so the screen can grey out a download it cannot make.
+    const scope = actor && actor.role === 'admin'
+      ? Prisma.empty
+      : Prisma.sql`WHERE generated_by = ${actor?.sub ?? null}::uuid`;
+    return this.prisma.$queryRaw<ReportLogRow[]>(Prisma.sql`
+      SELECT id::text AS "id",
+             saved_report_id::text AS "savedReportId",
+             name,
+             type_id AS "typeId",
+             format,
+             size_bytes AS "sizeBytes",
+             sent,
+             generated_by::text AS "generatedBy",
+             created_at AS "createdAt",
+             (file_bytes IS NOT NULL) AS "hasFile"
+      FROM report_logs
+      ${scope}
+      ORDER BY created_at DESC
+      LIMIT 200
+    `);
   }
 
-  async logGeneration(entry: { name: string; typeId: number; format: string; sizeBytes: number; savedReportId?: string | null }, actor: Actor | undefined) {
+  async logGeneration(
+    entry: {
+      name: string; typeId: number; format: string; sizeBytes: number; savedReportId?: string | null;
+      contentType?: string | null; bytes?: Buffer | null;
+    },
+    actor: Actor | undefined,
+  ) {
+    const keep = !!entry.bytes && entry.bytes.length > 0 && entry.bytes.length <= LOG_FILE_MAX_BYTES;
     await this.prisma.reportLog.create({
       data: {
         name: entry.name,
         typeId: entry.typeId,
         format: entry.format,
         sizeBytes: entry.sizeBytes,
+        contentType: entry.contentType ?? null,
+        // Copied out of the Buffer: Prisma's Bytes is a plain Uint8Array over its own ArrayBuffer, and
+        // a Node Buffer can be a window onto a shared pool.
+        fileBytes: keep && entry.bytes ? new Uint8Array(entry.bytes) : null,
         savedReportId: entry.savedReportId ?? null,
         generatedBy: actor?.sub ?? null,
       },
     });
+    // The retention window is applied on a write we were making anyway, so it needs no timer. Only
+    // rows that still hold a file are touched, and the created_at index bounds the scan.
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE report_logs SET file_bytes = NULL
+      WHERE file_bytes IS NOT NULL AND created_at < now() - make_interval(days => ${LOG_FILE_DAYS})
+    `);
+  }
+
+  /**
+   * One logged file, exactly as it was generated. A line the account cannot see is answered as
+   * missing, the way a vehicle outside its scope is, and a line whose file was never kept or has
+   * aged out answers 410: the line exists, the file does not.
+   */
+  async logFile(id: string, actor: Actor | undefined): Promise<{ name: string; contentType: string; bytes: Buffer }> {
+    const row = await this.prisma.reportLog.findUnique({
+      where: { id },
+      select: { name: true, format: true, contentType: true, fileBytes: true, generatedBy: true },
+    });
+    if (!row) throw new NotFoundException();
+    if (actor && actor.role !== 'admin' && row.generatedBy !== actor.sub) throw new NotFoundException();
+    if (!row.fileBytes || row.fileBytes.length === 0) {
+      throw new GoneException('the file for this log line was not kept');
+    }
+    return {
+      name: row.name,
+      contentType: row.contentType ?? reportFormat(row.format)?.mime ?? 'application/octet-stream',
+      bytes: Buffer.from(row.fileBytes),
+    };
+  }
+
+  /** Removes one line of the log, and with it the file that line holds. */
+  async deleteLog(id: string, actor: Actor | undefined): Promise<void> {
+    const row = await this.prisma.reportLog.findUnique({ where: { id }, select: { generatedBy: true } });
+    if (!row) throw new NotFoundException();
+    if (actor && actor.role !== 'admin' && row.generatedBy !== actor.sub) throw new NotFoundException();
+    await this.prisma.reportLog.delete({ where: { id } });
   }
 
   private assertSaved(dto: SavedReportInput): void {

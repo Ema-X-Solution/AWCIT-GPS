@@ -34,6 +34,8 @@ export interface ReportLog {
   sizeBytes: number;
   sent: boolean;
   createdAt: string;
+  /** The api says whether it still holds the bytes, so a line whose file is gone is known before the click. */
+  hasFile?: boolean;
 }
 
 /** What the form sends to the generator. */
@@ -61,6 +63,34 @@ export type SavedReportInput = Omit<SavedReport, 'id' | 'createdAt' | 'updatedAt
 
 export const savedReports = () => api<SavedReport[]>('/reports/saved');
 export const reportLogs = () => api<ReportLog[]>('/reports/logs');
+
+/**
+ * Hands one generated file from the log to the browser, exactly as it was produced. The api keeps
+ * the bytes it wrote for that row, so this is a plain fetch of its own file endpoint.
+ */
+export async function downloadReportLog(id: string): Promise<string> {
+  const res = await fetch(`/api/reports/logs/${id}/file`);
+  if (!res.ok) {
+    const text = await res.text();
+    let message = text;
+    try { message = (JSON.parse(text) as { message?: string }).message ?? text; } catch { /* plain text */ }
+    const error = new Error(message || 'download failed') as Error & { status?: number };
+    error.status = res.status;
+    throw error;
+  }
+  const blob = await res.blob();
+  const name = fileNameFrom(res.headers.get('Content-Disposition'), 'report');
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+  return name;
+}
+
+/** Removes one row from the log of generated reports. */
+export const deleteReportLog = (id: string) => api<void>(`/reports/logs/${id}`, { method: 'DELETE' });
 export const createSavedReport = (body: SavedReportInput) =>
   api<SavedReport>('/reports/saved', { method: 'POST', body: JSON.stringify(body) });
 export const updateSavedReport = (id: string, body: SavedReportInput) =>
