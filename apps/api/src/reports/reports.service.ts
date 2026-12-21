@@ -5,7 +5,7 @@ import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
-  mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
+  mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst, stampTimeFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
@@ -449,8 +449,10 @@ export class ReportsService {
     if (base.devices.length > 1) columns.unshift({ key: 'device', ar: 'جهاز', en: 'Device' });
     const rows: Cell[][] = runs.map((r) => {
       const row: Cell[] = [
-        stamp(r.start, input.tz),
-        stamp(r.end, input.tz),
+        // Clock before the day, as its mirror أقل من السرعة المسموح بها prints them and as 47 already
+        // does: two reports about the same runs should not stamp them differently.
+        stampTimeFirst(r.start, input.tz),
+        stampTimeFirst(r.end, input.tz),
         duration((r.end.getTime() - r.start.getTime()) / 1000, input.lang),
         speed(r.maxSpeed),
         speed(r.avgSpeed),
