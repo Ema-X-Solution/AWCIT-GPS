@@ -45,7 +45,8 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
   const t = useT();
   return (
     <div className="min-w-0 flex-1 overflow-auto bg-shell">
-      <table className="w-full border-collapse border-b border-line bg-shell text-[12px] text-[#30313d]">
+      {/* Narrow screens scroll the table sideways instead of clipping its last column, as the platform does. */}
+      <table className="w-full min-w-max border-collapse border-b border-line bg-shell text-[12px] text-[#30313d]">
         <thead className="sticky top-0 z-10">
           <tr>
             {columns.map((column) => (
