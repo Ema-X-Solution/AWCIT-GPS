@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -35,17 +36,16 @@ interface Props {
   onAddGroup?: () => void;
   onFollow?: (id: string) => void;
   onEdit?: (id: string) => void;
-  /** Opens the vehicle's own window; the panel passes it so the row menu can carry «تفاصيل». */
-  onDetails?: (id: string) => void;
   loading: boolean;
 }
 
 /** The floating panel: the tools, the applied conditions, the counter and the list grouped by group. */
 export function VehicleListPanel({
-  vehicles, total, groups, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, onDetails, loading,
+  vehicles, total, groups, filter, onFilter, query, onQuery, selectedId, onSelect, onAdd, onFollow, onEdit, loading,
   onToggleGroupMap, hiddenVehicles, onToggleVehicle, onAddGroup,
 }: Props) {
   const t = useT();
+  const router = useRouter();
   const { collapsed, toggle } = useCollapsedGroups();
   // The folder chip groups the list or flattens it; the platform keeps it on by default.
   const [grouped, setGrouped] = useState(true);
@@ -55,7 +55,7 @@ export function VehicleListPanel({
     // for the rows until the search box narrows the list further.
     useServerCounts: query.trim() === '' && (filter.states.length > 0 || filter.online !== null || filter.offline !== null),
   }), [vehicles, groups, filter, query]);
-  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow, onDetails });
+  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow, onAlerts: () => router.push('/alerts') });
   const clear = () => {
     onFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' });
     onQuery('');

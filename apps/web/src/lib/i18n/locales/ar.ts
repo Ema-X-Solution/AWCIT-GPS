@@ -124,8 +124,8 @@ export const ar = {
   popup: {
     address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك',
     weight: 'weight', satellites: 'الاقمار', count: 'COUNT', location: 'الموقع', altitude: 'الارتفاع',
-    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول',
-    running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق', details: 'التفاصيل',
+    course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول', options: 'خيارات السيارة', details: 'تفاصيل',
+    running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق',
     expand: 'عرض المزيد', collapse: 'عرض أقل', showOnMap: 'إظهار على الخريطة', countUnit: 'km', metre: 'م',
     duration: (h: number, m: number, s: number) => `${h}ساعه ${m}دقيقة ${s}ثانيه`,
   },
@@ -166,7 +166,7 @@ export const ar = {
     },
   },
 
-  menu: { edit: 'تعديل السيارة', details: 'تفاصيل', label: 'خيارات السيارة', lastHour: 'عرض سجل الساعة الأخيرة', today: 'عرض سجل اليوم', yesterday: 'عرض سجل الأمس', commands: 'إرسال الأوامر', follow: 'المتابعة', followShort: 'إتبع', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
+  menu: { edit: 'تعديل', details: 'تفاصيل', label: 'خيارات السيارة', lastHour: 'عرض السجل الساعة الأخيرة', today: 'عرض السجل اليوم', yesterday: 'عرض السجل أمس', commands: 'ارسال الاوامر', follow: 'المتابعة', followShort: 'إتبع', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',

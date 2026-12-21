@@ -5,7 +5,7 @@ import { Alert } from '@/lib/types';
 export function AlertToaster({ toasts, dismiss }: { toasts: Alert[]; dismiss: (id: string) => void }) {
   const t = useT();
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-[2000] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-[30000] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((a) => (
         <div key={a.id} className="pointer-events-auto relative overflow-hidden rounded-xl bg-shell p-3 ps-4 shadow-2xl ring-1 ring-line">
           <span className="pointer-events-none absolute inset-y-0 start-0 w-1 bg-gold" />

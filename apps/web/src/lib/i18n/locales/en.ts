@@ -118,10 +118,11 @@ export const en: Strings = {
    /* The vehicle popup's own words; the Arabic file is the reference, and COUNT and weight stay Latin
      there, so they stay as the platform writes them here too. */
   popup: {
+    options: 'Vehicle options', details: 'Details',
     address: 'Address', time: 'Time', stop: 'Stopped for', engine: 'Engine state', engineHours: 'Engine hours',
     weight: 'weight', satellites: 'Satellites', count: 'COUNT', location: 'Location', altitude: 'Altitude',
     course: 'Course', driver: 'Driver', model: 'Model', plate: 'Plate', protocol: 'Protocol',
-    running: 'Running', stopped: 'Stopped', close: 'Close', details: 'Details',
+    running: 'Running', stopped: 'Stopped', close: 'Close',
     expand: 'Show more', collapse: 'Show less', showOnMap: 'Show on map', countUnit: 'km', metre: 'm',
     duration: (h: number, m: number, s: number) => `${h}h ${m}m ${s}s`,
   },
@@ -162,7 +163,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit vehicle', details: 'Details', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', followShort: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
+  menu: { edit: 'Edit', details: 'Details', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', followShort: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',

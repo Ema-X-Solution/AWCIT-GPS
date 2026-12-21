@@ -36,7 +36,7 @@ export function VehiclesPage() {
   const apply = (next: VehicleStatus[]) =>
     router.push(next.length ? `/vehicles?status=${next.join(',')}` : '/vehicles');
 
-  const menuItems = (v: Vehicle): MenuAction[] => vehicleMenuItems(v, t);
+  const menuItems = (v: Vehicle): MenuAction[] => vehicleMenuItems(v, t, { onAlerts: () => router.push('/alerts') });
 
   return (
     <div className="mx-auto h-full max-w-6xl overflow-y-auto p-4">

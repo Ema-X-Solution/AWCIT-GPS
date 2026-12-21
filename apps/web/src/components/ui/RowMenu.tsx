@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { KebabIcon } from './icons';
 import { MENU_ICONS, type MenuIconKey } from './menu-icons';
@@ -32,6 +33,8 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  /** The menu itself, which lives on the body rather than inside the row. */
+  const menu = useRef<HTMLDivElement>(null);
 
   const place = () => {
     const r = button.current?.getBoundingClientRect();
@@ -48,7 +51,10 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !menu.current?.contains(t)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -76,10 +82,11 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
         className={triggerClassName ?? `grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
         <KebabIcon className={iconClassName ?? 'size-3.5'} />
       </button>
-      {open && pos && (
-        <div role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
+      {/* On the body, so the card, the panel and the map around the row can never clip it or stack over it. */}
+      {open && pos && typeof document !== 'undefined' && createPortal((
+        <div ref={menu} role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
           style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
-          className="fixed z-[2500] flex flex-col rounded-lg bg-shell p-1 shadow-lg ring-1 ring-line">
+          className="fixed z-[22000] flex flex-col rounded-lg bg-shell p-1 shadow-lg ring-1 ring-line">
           {items.map((item) => item.soon ? (
             <span key={item.key} role="menuitem" aria-disabled="true"
               className="flex h-[34px] w-full cursor-not-allowed items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink-dim/60">
@@ -95,7 +102,7 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
             </button>
           ))}
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }
