@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
 import { RowMenu } from '@/components/ui/RowMenu';
+import { CarIcon } from '@/components/ui/icons';
 import { useVehicles } from '@/lib/use-vehicles';
 import { VehicleWindow } from '../window/VehicleWindow';
 import { VehicleDialog } from '../VehicleDialog';
@@ -102,6 +103,14 @@ export function VehiclesTablePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
+      {/* The screen's own head, the same 48px strip the drivers screen wears: the icon and the name
+          the sidebar gives it, closed by the platform's hairline, so the toolbar starts where it does
+          on every other table. */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
+        <CarIcon className="size-3.5 shrink-0 text-brand" />
+        <h1 className="text-[14px] font-semibold text-ink">{t.nav.vehicles}</h1>
+      </div>
+
       <VehiclesTableToolbar filter={filter} onFilter={setFilter} groups={groups} query={search} onQuery={setSearch}
         onAdd={() => setAddOpen(true)} />
 
