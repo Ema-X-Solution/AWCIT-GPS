@@ -257,6 +257,7 @@ export function LiveMap() {
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
               onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
               onEdit={(id) => setEditingId(id)}
+              onDetails={(id) => setWindowId(id)}
               onToggleGroupMap={(ids, visible) => setHiddenVehicles((h) => (visible
                 ? h.filter((x) => !ids.includes(x))
                 : [...new Set([...h, ...ids])]))}
@@ -300,6 +301,7 @@ export function LiveMap() {
           onTogglePin={() => setStripPinned((p) => !p)}
           onCollapse={() => setStripOpen(false)}
           onLocate={() => setFollowId(selected.id)}
+          onDetails={() => setWindowId(selected.id)}
           onOpenWidgets={() => setWidgetsOpen(true)}
           isDefault={widgets.isDefault} picked={widgets.picked} />
       )}

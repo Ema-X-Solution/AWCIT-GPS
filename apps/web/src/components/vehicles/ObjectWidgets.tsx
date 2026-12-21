@@ -121,6 +121,8 @@ interface Props {
   onCollapse: () => void;
   /** Centre the map on this vehicle (the eye beside the address). */
   onLocate: () => void;
+  /** Opens the vehicle's own window; the row menu carries the same «تفاصيل» entry. */
+  onDetails: () => void;
   /** The widget apps dialog: the gear in the strip's column opens it. */
   onOpenWidgets: () => void;
   /** The operator's widget choices: the default four, or the ones he ticked himself. */
@@ -134,7 +136,7 @@ interface Props {
  * its own scroll, an edge rail that folds the strip away or pins it to the page width.
  * Values that nothing stores yet show a dash, never a guess.
  */
-export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onCollapse, onLocate, onOpenWidgets, isDefault, picked }: Props) {
+export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onCollapse, onLocate, onDetails, onOpenWidgets, isDefault, picked }: Props) {
   const t = useT();
   // Where the strip must stop: the sidebar's own inner edge, measured from the element rather than
   // read off a custom property, so a folded rail, a narrow window or a different theme all agree.
@@ -268,7 +270,13 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
           </div>
         </div>
         <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory md:h-[198px]">
-        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}>
+        <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}
+          actions={
+            <button type="button" onClick={onDetails} title={t.menu.details} aria-label={t.menu.details}
+              className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-[#DDE3E8] bg-shell px-2 text-[11px] font-semibold text-brand transition hover:bg-shell-2">
+              <EyeIcon className="size-3" />{t.menu.details}
+            </button>
+          }>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={<StatusDot status={vehicle.status} withLabel />} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
             action={
