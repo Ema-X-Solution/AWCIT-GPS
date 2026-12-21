@@ -8,8 +8,9 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable } from './report-general';
+import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
+import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -164,6 +165,8 @@ export class ReportsService {
       case 'general_info_custom_4':
       case 'general_info_custom_5':
         return { ...base, ...(await this.generalInfoReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'overspeed_selected':
+        return { ...base, ...(await this.overspeedSelectedReport(base, vehicleIds, from, to, input)) };
       case 'travel_sheet':
       case 'trip_statement_business':
         return { ...base, ...(await this.tripSheetReport(type.slug, base, vehicleIds, from, to, input)) };
@@ -314,6 +317,35 @@ export class ReportsService {
     // 61 بيان الحركة للرحلة sets headerGroups: one عداد المسافات label over its two odometer
     // columns, with A and B named again below it, which is the two-row header the reference draws.
     return { columns, rows, summary };
+  }
+
+  /**
+   * السرعة الزائدة - سجلات مركبة محددة: one vehicle's overspeed runs with the block above them.
+   *
+   * The runs are the same ones the overspeed report computes; the block adds what the period as a
+   * whole says, from the same readings the general-information family reads.
+   */
+  private async overspeedSelectedReport(
+    base: DocBase,
+    vehicleIds: string[],
+    from: Date,
+    to: Date,
+    input: GenerateInput,
+  ): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'summaryColumns' | 'summaryFirst'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds)) ?? 120;
+    const [runs, log] = await Promise.all([
+      this.overspeedRuns(vehicleIds, from, to, limit, input),
+      this.positionLog(vehicleIds, from, to, input),
+    ]);
+    const days = generalDays(
+      log.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, speedKmh: r.speedKmh, odometer: r.odometer, ignition: r.ignition })),
+      { tz: base.tz, devices: base.devices.map((d) => ({ id: d.id, name: d.name })) },
+    );
+    const merged = mergeDays(days)[0] ?? null;
+    const table = overspeedSelectedTable(runs, limit, { lang: input.lang, tz: input.tz });
+    const summary = overspeedSelectedSummary(merged, runs, limit, { lang: input.lang });
+    // Their sheet puts the block above the rows, so this type draws it there.
+    return { columns: table.columns, rows: table.rows, summary, summaryColumns: 6, summaryFirst: true };
   }
 
   /**

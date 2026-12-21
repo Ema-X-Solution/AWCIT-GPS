@@ -188,6 +188,7 @@ export function renderReportHtml(doc: ReportDoc): string {
   <div class="row"><span class="name">${period}</span><span>${ar ? 'نوع التقرير' : 'Report type'}: <strong>${esc(ar ? doc.typeAr : doc.typeEn)}</strong></span></div>
   <div class="row"><span>${ar ? 'جهاز' : 'Device'}: ${esc(devices)}</span></div>
 </div>
+${doc.summaryFirst ? summary : ''}
 ${doc.notice
   ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
   : doc.columns.length === 0
@@ -196,7 +197,7 @@ ${doc.notice
   <thead><tr>${head}</tr></thead>
   <tbody>${body}${totalsRow}</tbody>
 </table>`}
-${summary}
+${doc.summaryFirst ? '' : summary}
 ${chart}
 <footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
 </body>

@@ -320,6 +320,8 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         y += boxHeight + 8;
       }
 
+      // The reference's overspeed sheet puts its block above the rows; every other type below them.
+      if (doc.summaryFirst) y = drawSummary(y);
       y = doc.notice || doc.columns.length === 0 ? y : drawHeader(y);
 
       if (doc.notice) {
@@ -381,8 +383,11 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       }
 
       // ---- the summary block: two pairs to a row, the reference's own shape
-      if (!doc.notice && doc.summary.length > 0) {
-        y += 12;
+      // A function declaration, not an arrow: it is called before its own line when the type draws
+      // its summary above the table.
+      function drawSummary(top: number): number {
+        if (doc.notice || doc.summary.length === 0) return top;
+        y = top + 12;
         const pairs = doc.summary;
         const split = doc.summaryColumns ?? Math.ceil(pairs.length / 2);
         const lineCount = Math.max(split, pairs.length - split);
@@ -408,8 +413,10 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
             drawLine(document, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
           });
         }
-        y += blockHeight;
+        return y + blockHeight;
       }
+
+      if (!doc.summaryFirst) y = drawSummary(y);
 
       // ---- the chart: one bar per label, drawn from the reading edge towards the other
       if (doc.chart && doc.chart.bars.length) {

@@ -90,6 +90,11 @@ export interface ReportDoc {
   summary: SummaryItem[];
   /** Items in the summary's leading column; absent means two pairs to a row, in order. */
   summaryColumns?: SummarySplit;
+  /**
+   * Draw the summary above the table instead of below it. The reference's overspeed sheet puts its
+   * block above the rows, and every other type keeps it below.
+   */
+  summaryFirst?: boolean;
   /** A chart drawn under the table and the summary, when the type has one to show. */
   chart?: ReportChart;
   /**
