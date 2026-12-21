@@ -20,25 +20,23 @@ const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFE
 /** A number, a date or a Latin word: everything that must keep its own left-to-right order. */
 const LTR_RUN = /[A-Za-z0-9\u0660-\u0669\u06F0-\u06F9][A-Za-z0-9\u0660-\u0669\u06F0-\u06F9.,:/_%+\-]*/g;
 
+/** A run of nothing but neutrals: a bracket, a dash or a space, with no letter or digit of its own. */
+const NEUTRAL_ONLY = /^[\s.,:/·()+\-]+$/;
+
 export const hasArabic = (text: string): boolean => ARABIC.test(text);
 
 /**
  * The string in reading order for a page drawn left to right: runs of Arabic reversed letter by
  * letter, numbers and Latin words kept whole, and the runs themselves laid out right to left.
+ *
+ * The runs come from `layoutRuns`, the one place that decides what reads left to right, so a Latin
+ * word and the number beside it are one run here too. Reversing the parts one by one instead put
+ * "ALBASET 1027" on the page as "1027 ALBASET".
  */
 export function visualOrder(logical: string): string {
-  const parts: { text: string; ltr: boolean }[] = [];
-  let at = 0;
-  LTR_RUN.lastIndex = 0;
-  for (let m = LTR_RUN.exec(logical); m; m = LTR_RUN.exec(logical)) {
-    if (m.index > at) parts.push({ text: logical.slice(at, m.index), ltr: false });
-    parts.push({ text: m[0], ltr: true });
-    at = m.index + m[0].length;
-  }
-  if (at < logical.length) parts.push({ text: logical.slice(at), ltr: false });
-  return parts
+  return layoutRuns(logical)
     .reverse()
-    .map((p) => (p.ltr ? p.text : [...p.text].reverse().join('')))
+    .map((run) => (run.rtl ? [...run.text].reverse().join('') : run.text))
     .join('');
 }
 
@@ -55,7 +53,8 @@ export interface TextRun {
  *
  * Adjacent left-to-right pieces separated by a single space stay together, so "21-12-2026 12:16:30"
  * and "50.27000 , 26.41000" each arrive as one run instead of two that a renderer would then place
- * in the wrong order.
+ * in the wrong order. A bracket or a dash at the edge of the cell goes with the text beside it, so
+ * "(UTC +3)" is one run and not a bracket the renderer puts on the far side of the number.
  */
 export function layoutRuns(text: string): TextRun[] {
   const parts: TextRun[] = [];
@@ -86,6 +85,18 @@ export function layoutRuns(text: string): TextRun[] {
       continue;
     }
     merged.push(part);
+  }
+
+  // A bracket or a dash that touches the edge of the cell has no direction of its own, so it reads
+  // with the left-to-right text beside it. Left as a run of its own it was placed on the wrong side
+  // of that text: "(UTC +3)" arrived as "(" then "UTC +3)".
+  if (merged.length > 1 && merged[0].rtl && !merged[1].rtl && NEUTRAL_ONLY.test(merged[0].text)) {
+    merged.splice(0, 2, { text: merged[0].text + merged[1].text, rtl: false });
+  }
+  const tail = merged[merged.length - 1];
+  const beside = merged[merged.length - 2];
+  if (tail && beside && tail.rtl && !beside.rtl && NEUTRAL_ONLY.test(tail.text)) {
+    merged.splice(merged.length - 2, 2, { text: beside.text + tail.text, rtl: false });
   }
   return merged;
 }
