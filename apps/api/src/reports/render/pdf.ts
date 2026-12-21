@@ -195,10 +195,17 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       // ---- the table: columns sized to the page, drawn from the reading edge
       const columns = doc.columns;
       const weights = columns.map((c) => {
-        if (c.key === 'start' || c.key === 'end' || c.key === 'time' || c.key === 'duration') return 1.5;
+        // A timestamp needs room for `21-12-2026 05:50:21`; a duration for `6ساعة 50دقيقة 34ثانية`.
+        if (['tripStart', 'tripEnd', 'movingStart', 'movingEnd', 'startDate', 'endDate'].includes(c.key)) return 1.75;
+        if (['moving', 'stopped', 'idle', 'engineOn', 'engineHours', 'tripTime', 'tripLength', 'distance'].includes(c.key)) return 1.5;
+        if (['tripStartPlace', 'startPlace', 'endPlace'].includes(c.key)) return 1.6;
+        if (['odometer', 'geofenceExits'].includes(c.key)) return 1.5;
+        if (['maxSpeed', 'avgSpeed', 'overspeed', 'overspeedRun'].includes(c.key)) return 1.35;
+        if (['stops'].includes(c.key)) return 1.15;
+        if (c.key === 'date' || c.key === 'start' || c.key === 'end' || c.key === 'time' || c.key === 'duration') return 1.5;
         if (c.key === 'location' || c.key === 'from' || c.key === 'to') return 1.45;
         if (c.key === 'idle') return 1.25;
-        if (c.key === 'device') return 1.15;
+        if (c.key === 'device') return 1.45;
         // A zone's name is a long identifier, not a word: it needs the room to print without being cut.
         if (c.key === 'zone') return 1.7;
         if (c.key === 'status') return 0.9;
@@ -210,6 +217,9 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       const columnX = widths.map((_, i) => (ar
         ? right - widths.slice(0, i + 1).reduce((a, b) => a + b, 0)
         : left + widths.slice(0, i).reduce((a, b) => a + b, 0)));
+      // A wide table gets smaller type: eleven columns at the default size print cut in half, and a
+      // report a reader has to guess at is worse than one set a point smaller.
+      const cellSize = columns.length > 12 ? 5.8 : columns.length > 10 ? 6.2 : columns.length > 8 ? 6.8 : 7.5;
       const rowHeight = 17;
       const groups = doc.headerGroups ?? [];
       const groupAt = new Map<number, (typeof groups)[number]>();
@@ -220,7 +230,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         document.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
         if (groups.length === 0) {
           columns.forEach((column, i) => {
-            drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
+            drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
           });
         } else {
           // The group's label once, over the union of its columns, and each of its columns named
@@ -229,7 +239,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           columns.forEach((column, i) => {
             const group = groupAt.get(i);
             if (!group) {
-              drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 11, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
+              drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 11, width: widths[i] }, { size: cellSize, color: INK, bold: true, align: edge });
               return;
             }
             if (drawn.has(i)) return;
@@ -255,16 +265,18 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         y += boxHeight + 8;
       }
 
-      y = doc.notice ? y : drawHeader(y);
+      y = doc.notice || doc.columns.length === 0 ? y : drawHeader(y);
 
       if (doc.notice) {
         // Nothing to tabulate: the card and the line above are the whole report.
+      } else if (doc.columns.length === 0) {
+        // A report that is the panel alone: no table to draw, so no empty line either.
       } else if (doc.rows.length === 0) {
         // The message sits in the row where the data would have been, in the first cell, the way the
         // reference prints an empty report; the rest of the row stays empty rather than blank paper.
         document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
         drawLine(document, ar ? 'لم يتم العثور على أي شيء في طلبك' : 'Nothing was found for your request.',
-          { x: columnX[0], y: y + 5, width: widths[0] }, { size: 7.5, color: DIM, align: edge });
+          { x: columnX[0], y: y + 5, width: widths[0] }, { size: cellSize, color: DIM, align: edge });
         y += rowHeight;
       } else {
         doc.rows.forEach((row, index) => {
@@ -283,7 +295,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
             const span = i === row.length - 1 ? columns.length - i : 1;
             const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
             const cellX = ar ? columnX[i + span - 1] : columnX[i];
-            drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
+            drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: cellSize, color: isLink ? LINK : INK, align: edge });
           });
           document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
           y += rowHeight;
@@ -302,34 +314,40 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
           const span = i === doc.totals!.length - 1 ? columns.length - i : 1;
           const cellWidth = widths.slice(i, i + span).reduce((a, b) => a + b, 0);
           const cellX = ar ? columnX[i + span - 1] : columnX[i];
-          drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: 7.5, color: INK, bold: true, align: edge });
+          drawLine(document, cellText(cell), { x: cellX, y: y + 5, width: cellWidth }, { size: cellSize, color: INK, bold: true, align: edge });
         });
         document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
         y += rowHeight;
       }
 
       // ---- the summary block: two pairs to a row, the reference's own shape
-      if (!doc.notice && doc.rows.length > 0 && doc.summary.length > 0) {
+      if (!doc.notice && doc.summary.length > 0) {
         y += 12;
         const pairs = doc.summary;
-        const blockHeight = Math.ceil(pairs.length / 2) * 17 + 8;
+        const split = doc.summaryColumns ?? Math.ceil(pairs.length / 2);
+        const lineCount = Math.max(split, pairs.length - split);
+        const blockHeight = lineCount * 17 + 8;
         if (y + blockHeight > bottom) {
           document.addPage();
           y = document.page.margins.top;
         }
         document.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
         const pairWidth = width / 2;
-        pairs.forEach((pair, i) => {
-          const column = i % 2;
-          const rowIndex = Math.floor(i / 2);
-          const cellX = ar ? right - (column + 1) * pairWidth : left + column * pairWidth;
-          const cellY = y + 5 + rowIndex * 17;
-          if (rowIndex % 2 === 0) document.rect(cellX, cellY - 1, pairWidth, 17).fillColor(ZEBRA).fill();
-          const half = pairWidth / 2;
-          // The label against the reading edge, the value against the other, each in its own half.
-          drawLine(document, ar ? pair.ar : pair.en, { x: ar ? cellX + half : cellX, y: cellY + 4, width: half }, { size: 7.5, color: INK, bold: true, align: edge });
-          drawLine(document, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
-        });
+        // A panel with a split reads down its leading column first; without one it fills two to a row.
+        for (let i = 0; i < lineCount; i++) {
+          const indexes = [i < split ? i : -1, split + i < pairs.length ? split + i : -1];
+          indexes.forEach((index, column) => {
+            if (index < 0) return;
+            const pair = pairs[index];
+            const cellX = ar ? right - (column + 1) * pairWidth : left + column * pairWidth;
+            const cellY = y + 5 + i * 17;
+            if (i % 2 === 0) document.rect(cellX, cellY - 1, pairWidth, 17).fillColor(ZEBRA).fill();
+            const half = pairWidth / 2;
+            // The label against the reading edge, the value against the other, each in its own half.
+            drawLine(document, ar ? pair.ar : pair.en, { x: ar ? cellX + half : cellX, y: cellY + 4, width: half }, { size: 7.5, color: INK, bold: true, align: edge });
+            drawLine(document, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
+          });
+        }
         y += blockHeight;
       }
 

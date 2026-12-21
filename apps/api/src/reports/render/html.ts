@@ -100,12 +100,17 @@ export function renderReportHtml(doc: ReportDoc): string {
   // "14.27 km". Pinning it is what makes the two files agree, and the value read as written.
   const pairValue = (i: number) => cellHtml(doc.summary[i].value);
   const rows: string[] = [];
-  for (let i = 0; i < doc.summary.length; i += 2) {
-    rows.push(`<tr><td class="label">${pairLabel(i)}</td><td class="value">${pairValue(i)}</td>` +
-      `<td class="label">${i + 1 < doc.summary.length ? pairLabel(i + 1) : ''}</td>` +
-      `<td class="value">${i + 1 < doc.summary.length ? pairValue(i + 1) : ''}</td></tr>`);
+  // A panel with a split reads down its leading column first; without one it fills two to a row.
+  const split = doc.summaryColumns ?? Math.ceil(doc.summary.length / 2);
+  const lineCount = Math.max(split, doc.summary.length - split);
+  for (let i = 0; i < lineCount; i++) {
+    const first = i < split ? i : -1;
+    const second = split + i < doc.summary.length ? split + i : -1;
+    rows.push(`<tr><td class="label">${first >= 0 ? pairLabel(first) : ''}</td><td class="value">${first >= 0 ? pairValue(first) : ''}</td>` +
+      `<td class="label">${second >= 0 ? pairLabel(second) : ''}</td><td class="value">${second >= 0 ? pairValue(second) : ''}</td></tr>`);
   }
-  const summary = doc.rows.length && doc.summary.length
+  // A report can be the panel alone (معلومات عامة): the summary does not need a table above it.
+  const summary = doc.summary.length
     ? `<div class="summary"><table class="pairs"><tbody>${rows.join('')}</tbody></table></div>`
     : '';
 
@@ -185,7 +190,9 @@ export function renderReportHtml(doc: ReportDoc): string {
 </div>
 ${doc.notice
   ? `<p class="notice">${esc(ar ? doc.notice.ar : doc.notice.en)}</p>`
-  : `<table>
+  : doc.columns.length === 0
+    ? ''
+    : `<table>
   <thead><tr>${head}</tr></thead>
   <tbody>${body}${totalsRow}</tbody>
 </table>`}

@@ -8,6 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
+import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable } from './report-general';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -154,6 +155,14 @@ export class ReportsService {
         return { ...base, ...(await this.odometerDailyReport(base, vehicleIds, from, to, input)) };
       case 'vehicle_log':
         return { ...base, ...(await this.vehicleLogReport(base, vehicleIds, from, to, input)) };
+      case 'general_info':
+      case 'general_info_merged':
+      case 'general_info_merged_custom':
+      case 'general_info_custom_2':
+      case 'general_info_custom_3':
+      case 'general_info_custom_4':
+      case 'general_info_custom_5':
+        return { ...base, ...(await this.generalInfoReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'last_location':
         return { ...base, ...(await this.lastLocationReport(base, vehicleIds)) };
       case 'devices_offline':
@@ -175,6 +184,52 @@ export class ReportsService {
   }
 
   // ---- the report types -------------------------------------------------------------------
+
+  /**
+   * The general-information family: seven types off one set of figures.
+   *
+   * The readings carry the speed, the odometer and the ignition bit, so one pass over them gives the
+   * trip, the moving and standing time, the speeds, the stops and the engine hours. Overspeed runs
+   * come from the alerts table and the geofence exits from the same place, both counted per day.
+   */
+  private async generalInfoReport(
+    slug: string,
+    base: DocBase,
+    vehicleIds: string[],
+    from: Date,
+    to: Date,
+    input: GenerateInput,
+  ): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals' | 'summaryColumns'>> {
+    const readings = await this.positionLog(vehicleIds, from, to, input);
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds)) ?? 120;
+    const runs = await this.overspeedRuns(vehicleIds, from, to, limit, input);
+    const exits = (await this.events(vehicleIds, from, to, input)).filter((e) => e.type === 'geofence_exit');
+    const days = generalDays(
+      readings.map((r) => ({ vehicleId: r.vehicleId, ts: r.ts, lat: r.lat, lon: r.lon, speedKmh: r.speedKmh, odometer: r.odometer, ignition: r.ignition })),
+      {
+        tz: base.tz,
+        devices: base.devices.map((d) => ({ id: d.id, name: d.name })),
+        overspeedAt: runs.map((r) => ({ vehicleId: r.vehicleId, ts: r.start })),
+        geofenceExitAt: exits.map((e) => ({ vehicleId: e.vehicleId, ts: e.occurredAt })),
+      },
+    );
+    const opts = { lang: base.lang, tz: base.tz };
+    const kind: GeneralKind =
+      slug === 'general_info' ? 'summary'
+      : slug === 'general_info_merged' ? 'merged'
+      : slug === 'general_info_merged_custom' ? 'merged_custom'
+      : slug === 'general_info_custom_2' ? 'custom_2'
+      : slug === 'general_info_custom_3' ? 'custom_3'
+      : slug === 'general_info_custom_4' ? 'custom_4'
+      : 'custom_5';
+    if (kind === 'summary') {
+      // معلومات عامة is the panel alone: no table, so the document carries no columns at all. Its
+      // eight trip figures fill the leading column and the four engine figures sit beside them.
+      return { columns: [], rows: [], summary: generalInfoSummary(days, opts), summaryColumns: 8 };
+    }
+    const table = generalInfoTable(days, kind, opts);
+    return { columns: table.columns, rows: table.rows, summary: [], totals: table.totals };
+  }
 
   /** حركة وتوقف and التوقفات: the same segments, one of them filtered to the stops. */
   private async movementReport(
@@ -591,7 +646,7 @@ export class ReportsService {
    * puts the zone first and the run beside it, with the driver column empty, which is the gap we have
    * everywhere drivers are asked for.
    */
-  private async overspeedInZones(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+  private async overspeedInZones(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
     const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
     if (!limit || limit <= 0) throw new BadRequestException('speed limit');
     const [runs, zones] = await Promise.all([

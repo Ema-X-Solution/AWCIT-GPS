@@ -22,6 +22,13 @@ export interface SummaryItem {
   value: string;
 }
 
+/**
+ * How many of the summary's items fill the leading column, when the panel is read down one column
+ * before the next rather than across. معلومات عامة is the case: eight trip figures on the reading
+ * edge and four engine figures beside them, so the columns are not halves of the same list.
+ */
+export type SummarySplit = number;
+
 /** One bar of a chart: what it measures, and the number it carries. */
 export interface ChartBar {
   label: string;
@@ -81,6 +88,8 @@ export interface ReportDoc {
    */
   totals?: Cell[];
   summary: SummaryItem[];
+  /** Items in the summary's leading column; absent means two pairs to a row, in order. */
+  summaryColumns?: SummarySplit;
   /** A chart drawn under the table and the summary, when the type has one to show. */
   chart?: ReportChart;
   /**
@@ -112,11 +121,13 @@ export function duration(seconds: number, lang: 'ar' | 'en'): string {
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   if (lang === 'en') return `${h > 0 ? `${h}h` : ''}${h > 0 || m > 0 ? `${m}m` : ''}${s}s`;
+  // One space between parts: without it "7ساعة10دقيقة0ثانية" is a single right-to-left run and the
+  // numbers jump to the wrong side of the words they belong to. The reference spaces its parts too.
   const parts: string[] = [];
   if (h > 0) parts.push(`${h}ساعة`);
   if (h > 0 || m > 0) parts.push(`${m}دقيقة`);
   parts.push(`${s}ثانية`);
-  return parts.join('');
+  return parts.join(' ');
 }
 
 /** `2026-12-21 07:07:24`, the order the last-location report prints its time in. */
