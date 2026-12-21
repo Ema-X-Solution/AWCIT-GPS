@@ -26,6 +26,20 @@ const FONTS = {
   regular: join(__dirname, '../../../assets/fonts/Amiri-Regular.ttf'),
   bold: join(__dirname, '../../../assets/fonts/Amiri-Bold.ttf'),
 };
+
+/**
+ * The two faces, read once for the whole process.
+ *
+ * Registering a font by path lets the engine open the file itself, once per document, and that
+ * handle is not ours to close. Reading the bytes here once and handing the document a buffer keeps
+ * a render from opening anything, and keeps a process that renders many reports from collecting
+ * descriptors it never releases.
+ */
+let faces: { regular: Buffer; bold: Buffer } | null = null;
+const fontData = (): { regular: Buffer; bold: Buffer } => {
+  if (!faces) faces = { regular: readFileSync(FONTS.regular), bold: readFileSync(FONTS.bold) };
+  return faces;
+};
 const LOGO = join(__dirname, '../../../assets/brand/awcit-icon-48.png');
 
 const PAD = 3;
@@ -109,40 +123,59 @@ const cellText = (cell: Cell): string => (typeof cell === 'object' ? cell.text :
 
 export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    let pdf: InstanceType<typeof PDFDocument> | null = null;
+    let settled = false;
+
+    // One way out, whichever way the render ends: the listeners go, and the document is destroyed,
+    // so a finished or a failed render cannot leave a stream behind for the next one.
+    const finish = (outcome: { buffer: Buffer } | { error: unknown }) => {
+      if (settled) return;
+      settled = true;
+      if (pdf) {
+        pdf.removeAllListeners();
+        if (!pdf.destroyed) pdf.destroy();
+      }
+      if ('buffer' in outcome) resolve(outcome.buffer);
+      else reject(outcome.error as Error);
+    };
+
     try {
-      const pdf = new PDFDocument({
+      const document = new PDFDocument({
         size: 'A4',
         layout: landscape ? 'landscape' : 'portrait',
         margin: 28,
         bufferPages: true,
         info: { Title: doc.title, Author: 'AWCIT GPS', Subject: doc.lang === 'ar' ? doc.typeAr : doc.typeEn },
       });
+      pdf = document;
       const chunks: Buffer[] = [];
-      pdf.on('data', (c: Buffer) => chunks.push(c));
-      pdf.on('end', () => resolve(Buffer.concat(chunks)));
-      pdf.on('error', reject);
+      document.on('data', (c: Buffer) => chunks.push(c));
+      document.on('end', () => finish({ buffer: Buffer.concat(chunks) }));
+      document.on('error', (error: Error) => finish({ error }));
 
-      pdf.registerFont('body', FONTS.regular);
-      pdf.registerFont('bold', FONTS.bold);
+      const data = fontData();
+      document.registerFont('body', data.regular);
+      document.registerFont('bold', data.bold);
 
+      
       const ar = doc.lang === 'ar';
-      const left = pdf.page.margins.left;
-      const right = pdf.page.width - pdf.page.margins.right;
+      const left = document.page.margins.left;
+      const right = document.page.width - document.page.margins.right;
       const width = right - left;
-      const bottom = pdf.page.height - pdf.page.margins.bottom - 18;
+      const bottom = document.page.height - document.page.margins.bottom - 18;
       const edge: 'start' | 'end' = ar ? 'end' : 'start';
-      let y = pdf.page.margins.top;
+      let y = document.page.margins.top;
 
       // ---- header: the mark on the reading side, the title under it
       try {
-        pdf.image(LOGO, ar ? right - 26 : left, y, { width: 26, height: 26 });
+        document.image(LOGO, ar ? right - 26 : left, y, { width: 26, height: 26 });
       } catch { /* a missing asset must not cost the whole report */ }
-      drawLine(pdf, 'AWCIT GPS', { x: left, y: y + 3, width: width - 36 }, { size: 14, color: INK, bold: true, align: edge });
-      drawLine(pdf, ar ? 'تتبع المركبات' : 'VEHICLE TRACKING', { x: left, y: y + 22, width: width - 36 }, { size: 7.5, color: DIM, align: edge });
+      drawLine(document, 'AWCIT GPS', { x: left, y: y + 3, width: width - 36 }, { size: 14, color: INK, bold: true, align: edge });
+      drawLine(document, ar ? 'تتبع المركبات' : 'VEHICLE TRACKING', { x: left, y: y + 22, width: width - 36 }, { size: 7.5, color: DIM, align: edge });
       y += 36;
-      drawLine(pdf, doc.title, { x: left, y, width }, { size: 12, color: INK, bold: true, align: edge });
+      drawLine(document, doc.title, { x: left, y, width }, { size: 12, color: INK, bold: true, align: edge });
       y += 18;
-      pdf.moveTo(left, y).lineTo(right, y).lineWidth(0.8).strokeColor(LINE).stroke();
+      document.moveTo(left, y).lineTo(right, y).lineWidth(0.8).strokeColor(LINE).stroke();
       y += 8;
 
       // ---- the period card: the period with its offset, the report type, the devices
@@ -152,11 +185,11 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       const typeLine = `${ar ? 'نوع التقرير' : 'Report type'}: ${ar ? doc.typeAr : doc.typeEn}`;
       const deviceLine = `${ar ? 'جهاز' : 'Device'}: ${doc.devices.map((d) => d.name).join(' | ')}`;
       const cardHeight = 36;
-      pdf.roundedRect(left, y, width, cardHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
-      drawLine(pdf, period, { x: left, y: y + 6, width }, { size: 8.5, color: INK, bold: true, align: edge });
-      drawLine(pdf, typeLine, { x: left, y: y + 20, width }, { size: 8, color: INK, align: edge });
+      document.roundedRect(left, y, width, cardHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+      drawLine(document, period, { x: left, y: y + 6, width }, { size: 8.5, color: INK, bold: true, align: edge });
+      drawLine(document, typeLine, { x: left, y: y + 20, width }, { size: 8, color: INK, align: edge });
       y += cardHeight + 6;
-      drawLine(pdf, deviceLine, { x: left, y, width }, { size: 8, color: INK, align: edge });
+      drawLine(document, deviceLine, { x: left, y, width }, { size: 8, color: INK, align: edge });
       y += 16;
 
       // ---- the table: columns sized to the page, drawn from the reading edge
@@ -179,19 +212,19 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       const headerHeight = 20;
 
       const drawHeader = (top: number) => {
-        pdf.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
+        document.rect(left, top, width, headerHeight).fillColor(HEAD).fill();
         columns.forEach((column, i) => {
-          drawLine(pdf, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
+          drawLine(document, ar ? column.ar : column.en, { x: columnX[i], y: top + 6, width: widths[i] }, { size: 7.5, color: INK, bold: true, align: edge });
         });
-        pdf.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
+        document.moveTo(left, top + headerHeight).lineTo(right, top + headerHeight).lineWidth(0.6).strokeColor(LINE).stroke();
         return top + headerHeight;
       };
 
       if (doc.notice) {
         const text = ar ? doc.notice.ar : doc.notice.en;
         const boxHeight = 34;
-        pdf.roundedRect(left, y, width, boxHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
-        drawLine(pdf, text, { x: left, y: y + 11, width }, { size: 9, color: DIM, align: 'start' });
+        document.roundedRect(left, y, width, boxHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+        drawLine(document, text, { x: left, y: y + 11, width }, { size: 9, color: DIM, align: 'start' });
         y += boxHeight + 8;
       }
 
@@ -200,22 +233,22 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
       if (doc.notice) {
         // Nothing to tabulate: the card and the line above are the whole report.
       } else if (doc.rows.length === 0) {
-        drawLine(pdf, ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.',
+        drawLine(document, ar ? 'لم يتم العثور على أي شيء في طلبك.' : 'Nothing was found for your request.',
           { x: left, y: y + 10, width }, { size: 9, color: DIM, align: 'start' });
         y += 30;
       } else {
         doc.rows.forEach((row, index) => {
           if (y + rowHeight > bottom) {
-            pdf.addPage();
-            y = pdf.page.margins.top;
+            document.addPage();
+            y = document.page.margins.top;
             y = drawHeader(y);
           }
-          if (index % 2 === 1) pdf.rect(left, y, width, rowHeight).fillColor(ZEBRA).fill();
+          if (index % 2 === 1) document.rect(left, y, width, rowHeight).fillColor(ZEBRA).fill();
           row.forEach((cell, i) => {
             const isLink = typeof cell === 'object' && !!cell.href;
-            drawLine(pdf, cellText(cell), { x: columnX[i], y: y + 5, width: widths[i] }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
+            drawLine(document, cellText(cell), { x: columnX[i], y: y + 5, width: widths[i] }, { size: 7.5, color: isLink ? LINK : INK, align: edge });
           });
-          pdf.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
+          document.moveTo(left, y + rowHeight).lineTo(right, y + rowHeight).lineWidth(0.4).strokeColor(LINE).stroke();
           y += rowHeight;
         });
       }
@@ -226,38 +259,38 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         const pairs = doc.summary;
         const blockHeight = Math.ceil(pairs.length / 2) * 17 + 8;
         if (y + blockHeight > bottom) {
-          pdf.addPage();
-          y = pdf.page.margins.top;
+          document.addPage();
+          y = document.page.margins.top;
         }
-        pdf.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
+        document.roundedRect(left, y, width, blockHeight, 5).lineWidth(0.8).strokeColor(LINE).stroke();
         const pairWidth = width / 2;
         pairs.forEach((pair, i) => {
           const column = i % 2;
           const rowIndex = Math.floor(i / 2);
           const cellX = ar ? right - (column + 1) * pairWidth : left + column * pairWidth;
           const cellY = y + 5 + rowIndex * 17;
-          if (rowIndex % 2 === 0) pdf.rect(cellX, cellY - 1, pairWidth, 17).fillColor(ZEBRA).fill();
+          if (rowIndex % 2 === 0) document.rect(cellX, cellY - 1, pairWidth, 17).fillColor(ZEBRA).fill();
           const half = pairWidth / 2;
           // The label against the reading edge, the value against the other, each in its own half.
-          drawLine(pdf, ar ? pair.ar : pair.en, { x: ar ? cellX + half : cellX, y: cellY + 4, width: half }, { size: 7.5, color: INK, bold: true, align: edge });
-          drawLine(pdf, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
+          drawLine(document, ar ? pair.ar : pair.en, { x: ar ? cellX + half : cellX, y: cellY + 4, width: half }, { size: 7.5, color: INK, bold: true, align: edge });
+          drawLine(document, pair.value, { x: ar ? cellX : cellX + half, y: cellY + 4, width: half }, { size: 7.5, color: DIM, align: edge });
         });
         y += blockHeight;
       }
 
       // ---- the footer: the brand on one side, the generation stamp on the other
-      const range = pdf.bufferedPageRange();
+      const range = document.bufferedPageRange();
       for (let i = 0; i < range.count; i++) {
-        pdf.switchToPage(range.start + i);
-        const fy = pdf.page.height - pdf.page.margins.bottom + 2;
-        drawLine(pdf, 'AWCIT GPS', { x: left, y: fy, width: width / 2 }, { size: 7, color: BRAND, align: 'start' });
-        drawLine(pdf, `${doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC  ·  ${i + 1}`,
+        document.switchToPage(range.start + i);
+        const fy = document.page.height - document.page.margins.bottom + 2;
+        drawLine(document, 'AWCIT GPS', { x: left, y: fy, width: width / 2 }, { size: 7, color: BRAND, align: 'start' });
+        drawLine(document, `${doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC  ·  ${i + 1}`,
           { x: left + width / 2, y: fy, width: width / 2 }, { size: 7, color: DIM, align: 'end' });
       }
 
-      pdf.end();
+      document.end();
     } catch (error) {
-      reject(error as Error);
+      finish({ error });
     }
   });
 }
