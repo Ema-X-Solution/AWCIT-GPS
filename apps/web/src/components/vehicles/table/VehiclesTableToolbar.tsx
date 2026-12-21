@@ -27,10 +27,10 @@ export function VehiclesTableToolbar({ filter, onFilter, groups, query, onQuery,
 
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
-      <div className="flex h-[34px] w-[250px] shrink-0 items-center gap-3 max-sm:order-first max-sm:w-full">
-        <SearchGlyph className="size-3 shrink-0 text-muted" />
+      <div className="relative h-[34px] w-[250px] shrink-0 max-sm:order-first max-sm:w-full">
+        <SearchGlyph className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
         <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.table.search}
-          className="h-[30px] w-[212px] flex-1 rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+          className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
       </div>
 
       <button ref={statusBtn} type="button" onClick={() => setStatusOpen((o) => !o)}
