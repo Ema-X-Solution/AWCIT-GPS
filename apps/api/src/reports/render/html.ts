@@ -88,7 +88,10 @@ export function renderReportHtml(doc: ReportDoc): string {
   // Two pairs to a row, the label against the reading edge and the value beside it, which is the
   // shape the reference prints. A table, not a grid: the columns stay put at every page width.
   const pairLabel = (i: number) => `${esc(ar ? doc.summary[i].ar : doc.summary[i].en)}:`;
-  const pairValue = (i: number) => esc(doc.summary[i].value);
+  // A reading is pinned left to right like every other figure: the reference's own RTL paragraph
+  // prints "km 14.27", with the unit dragged to the wrong side of the number, and the PDF prints
+  // "14.27 km". Pinning it is what makes the two files agree, and the value read as written.
+  const pairValue = (i: number) => cellHtml(doc.summary[i].value);
   const rows: string[] = [];
   for (let i = 0; i < doc.summary.length; i += 2) {
     rows.push(`<tr><td class="label">${pairLabel(i)}</td><td class="value">${pairValue(i)}</td>` +
