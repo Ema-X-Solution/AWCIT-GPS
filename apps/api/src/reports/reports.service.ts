@@ -13,7 +13,7 @@ import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
 import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
 import { engineHoursDailyTable } from './report-hours';
-import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceMergedInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
+import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceListingTable, geofenceMergedInOutTable, geofenceOutsideTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -150,6 +150,8 @@ export class ReportsService {
       case 'geofence_touch_all':
       case 'geofence_touch_all_2':
       case 'geofence_in_out_merged':
+      case 'geofence_out':
+      case 'geofences':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
@@ -573,6 +575,16 @@ export class ReportsService {
       // The account carries no shift window yet, so the deviations stay dashed and the report says so.
       const table = geofenceShiftTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts, null);
       return { columns: table.columns, rows: table.rows, summary: table.summary };
+    }
+    if (slug === 'geofence_out') {
+      // The mirror of the stays: what the vehicle did while it was outside each zone.
+      const table = geofenceOutsideTable(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })), opts);
+      return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+    }
+    if (slug === 'geofences') {
+      // The zones themselves rather than what happened in them.
+      const table = geofenceListingTable(shapes, opts);
+      return { columns: table.columns, rows: table.rows, summary: [] };
     }
     if (slug === 'geofence_in_out_merged') {
       // The same stays as 7, with the day and the clock in their own columns.

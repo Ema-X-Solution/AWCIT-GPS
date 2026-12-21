@@ -1,4 +1,4 @@
-import { geofenceMergedInOutTable, geofenceShiftTable, geofenceTouchAllTable, ZoneReading, ZoneShape } from '../src/reports/report-geofence';
+import { geofenceListingTable, geofenceMergedInOutTable, geofenceShiftTable, geofenceTouchAllTable, staysOutside, ZoneReading, ZoneShape } from '../src/reports/report-geofence';
 
 /**
  * The two geofence tables that read a sequence rather than a single zone.
@@ -104,5 +104,43 @@ describe('geofence merged in and out', () => {
       'جهاز', 'تاريخ (داخل المنطقة)', 'وقت (داخل المنطقة)',
       'تاريخ (خارج المنطقة)', 'وقت (خارج المنطقة)', 'اسم المناطق الجغرافية', 'مدة التوقف', 'مسافة', 'الموقع',
     ]);
+  });
+});
+
+describe('the stretches outside a zone', () => {
+  const outside = staysOutside(depot, readings);
+
+  it('runs from the reading that took the vehicle out to the reading that brought it back', () => {
+    // It was last read inside at 05:20, out at 05:30, and back in at 07:00, so one stretch outside.
+    expect(outside).toHaveLength(1);
+    expect(outside[0].seconds).toBe(70 * 60);
+    expect(outside[0].metres).toBeGreaterThan(0);
+  });
+
+  it('names the zone it was outside of', () => {
+    expect(outside[0].zone).toBe('المستودع');
+  });
+});
+
+describe('the geofences themselves', () => {
+  const polygon: ZoneShape = {
+    name: 'موقع العميل', shape: 'polygon', centerLat: null, centerLon: null, radiusM: null,
+    polygon: [{ lat: 26.2, lon: 50.1 }, { lat: 26.3, lon: 50.1 }, { lat: 26.3, lon: 50.2 }], vehicleIds: ['v1'],
+  };
+  const table = geofenceListingTable([depot, polygon], { lang: 'ar' });
+
+  it('gives one line per zone with its shape and what we hold for it', () => {
+    expect(table.rows).toHaveLength(2);
+    expect(table.rows[0][0]).toBe('المستودع');
+    expect(table.rows[0][1]).toBe('دائرة');
+    expect(table.rows[0][2]).toBe('1000 m');
+    expect(table.rows[1][1]).toBe('مضلع');
+    // A polygon carries no radius or centre here, so those cells are dashes rather than zeros.
+    expect(table.rows[1].slice(2, 4)).toEqual(['—', '—']);
+  });
+
+  it('says a zone with no devices applies to all of them', () => {
+    expect(table.rows[0][4]).toBe('الكل');
+    expect(table.rows[1][4]).toBe('1');
   });
 });

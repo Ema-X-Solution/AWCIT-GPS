@@ -89,6 +89,20 @@ export function insideZone(zone: ZoneShape, lat: number, lon: number): boolean {
 
 /** Every stay inside the zone, in order, for the readings of the vehicles the zone applies to. */
 export function staysInside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
+  return scanStays(zone, readings, true);
+}
+
+/**
+ * The mirror of a stay: the stretches the vehicle spent outside the zone, between the reading that
+ * took it out and the reading that brought it back. Its metres are the distance covered while it was
+ * out, the same way a stay's are the distance covered while it was in.
+ */
+export function staysOutside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
+  return scanStays(zone, readings, false);
+}
+
+/** The one scan behind both: the stretches where the inside test answers `wanted`. */
+function scanStays(zone: ZoneShape, readings: ZoneReading[], wanted: boolean): Stay[] {
   const byVehicle = new Map<string, ZoneReading[]>();
   for (const r of readings) {
     if (zone.vehicleIds.length && !zone.vehicleIds.includes(r.vehicleId)) continue;
@@ -102,12 +116,12 @@ export function staysInside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
     // Whether any reading of the open stay carried the bit; a stay without one has no split to give.
     let seenIgnition = false;
     for (const r of sorted) {
-      const inside = insideZone(zone, r.lat, r.lon);
+      const inside = insideZone(zone, r.lat, r.lon) === wanted;
       if (inside && !open) {
         open = { vehicleId, zone: zone.name, start: r.ts, end: null, seconds: 0, secondsOn: 0, secondsOff: 0, metres: 0, lat: r.lat, lon: r.lon };
         seenIgnition = false;
       }
-      if (inside && open && previous && insideZone(zone, previous.lat, previous.lon)) {
+      if (inside && open && previous && insideZone(zone, previous.lat, previous.lon) === wanted) {
         const gap = (r.ts.getTime() - previous.ts.getTime()) / 1000;
         open.seconds += gap;
         if (previous.ignition === true) {
@@ -127,7 +141,7 @@ export function staysInside(zone: ZoneShape, readings: ZoneReading[]): Stay[] {
       }
       previous = r;
     }
-    // Still inside at the end of the period: the stay has no exit time.
+    // Still in the wanted side at the end of the period: the stay has no end time.
     if (open) {
       if (!seenIgnition) { open.secondsOn = null; open.secondsOff = null; }
       stays.push(open);
@@ -258,6 +272,85 @@ export function geofenceIgnitionTable(
       ]);
     }
   }
+  return { columns, rows };
+}
+
+/**
+ * سياج جغرافي خارج: the stretches each vehicle spent outside a zone, one line each.
+ *
+ * Their file for this type is an empty report, so it pins none of the columns; the layout follows its
+ * mirror داخل و خارج المناطق الجغرافية, with the device named and the two ends the other way round:
+ * when it went out, when it came back in, how long it was out, how far it went while out, the zone,
+ * and where it was when it left. The totals row is the family's, for the same reason.
+ */
+export function geofenceOutsideTable(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  devices: Array<{ id: string; name: string }>,
+  opts: { lang: 'ar' | 'en'; tz: string },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const columns: ReportColumn[] = [
+    { key: 'device', ar: 'جهاز', en: 'Device' },
+    { key: 'out', ar: 'خارج المنطقة', en: 'Outside' },
+    { key: 'back', ar: 'داخل المنطقة', en: 'Back inside' },
+    { key: 'duration', ar: 'مدة', en: 'Duration', align: 'end' },
+    { key: 'distance', ar: 'مسافة', en: 'Distance', align: 'end' },
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'location', ar: 'الموقع', en: 'Location' },
+  ];
+  const name = new Map(devices.map((d) => [d.id, d.name]));
+  const rows: Cell[][] = [];
+  let totalSeconds = 0;
+  let totalMetres = 0;
+  for (const zone of zones) {
+    for (const stay of staysOutside(zone, readings)) {
+      rows.push([
+        name.get(stay.vehicleId) ?? '',
+        stampTimeFirst(stay.start, opts.tz),
+        stay.end ? stampTimeFirst(stay.end, opts.tz) : '—',
+        duration(stay.seconds, opts.lang),
+        distanceCell(stay.metres, opts.lang),
+        stay.zone,
+        mapCell(stay.lat, stay.lon),
+      ]);
+      totalSeconds += stay.seconds;
+      totalMetres += stay.metres;
+    }
+  }
+  return {
+    columns, rows,
+    totals: ['', 'المجموع', '', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang), '', ''],
+  };
+}
+
+/**
+ * حدود جغرافية: the zones themselves, one line each, with what the account knows about them.
+ *
+ * Their file for this type is an empty report, so it pins no columns either. This lists what we hold
+ * for a zone rather than what happened inside it: its name, its shape, its radius when it is a
+ * circle, its centre, and how many devices it was put on. A zone with no devices applies to all of
+ * them, and the cell says so rather than printing a zero.
+ */
+export function geofenceListingTable(
+  zones: ZoneShape[],
+  opts: { lang: 'ar' | 'en' },
+): { columns: ReportColumn[]; rows: Cell[][] } {
+  const columns: ReportColumn[] = [
+    { key: 'zone', ar: 'اسم المناطق الجغرافية', en: 'Geofence' },
+    { key: 'shape', ar: 'الشكل', en: 'Shape' },
+    { key: 'radius', ar: 'نصف القطر', en: 'Radius', align: 'end' },
+    { key: 'centre', ar: 'المركز', en: 'Centre' },
+    { key: 'devices', ar: 'الأجهزة', en: 'Devices', align: 'end' },
+  ];
+  const rows: Cell[][] = zones.map((zone) => [
+    zone.name,
+    zone.shape === 'circle' ? (opts.lang === 'ar' ? 'دائرة' : 'Circle') : (opts.lang === 'ar' ? 'مضلع' : 'Polygon'),
+    zone.shape === 'circle' && zone.radiusM ? `${Math.round(zone.radiusM)} m` : '—',
+    zone.shape === 'circle' && zone.centerLat !== null && zone.centerLon !== null
+      ? mapCellLatSpace(zone.centerLat, zone.centerLon)
+      : '—',
+    zone.vehicleIds.length ? String(zone.vehicleIds.length) : (opts.lang === 'ar' ? 'الكل' : 'All'),
+  ]);
   return { columns, rows };
 }
 
