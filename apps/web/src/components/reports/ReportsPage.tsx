@@ -181,8 +181,9 @@ export function ReportsPage() {
   const headCell = { padding: '8px 4px', fontSize: 12, fontWeight: 500, color: T.ink, textAlign: 'start' as const, background: T.white, borderBottom: `1px solid ${T.line}` };
 
   return (
+    // One scroll for the whole screen: the page itself moves, the list does not scroll inside it.
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      style={{ ...paletteVars(theme), display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', background: T.white, fontFamily: T.font }}>
+      style={{ ...paletteVars(theme), display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', overflowY: 'auto', paddingBottom: 16, background: T.white, fontFamily: T.font }}>
       {/* The page title, over its own hairline. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 49, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
         <span style={{ display: 'inline-flex', color: T.accent }}><ReportIcon className="size-4" /></span>
@@ -227,7 +228,7 @@ export function ReportsPage() {
 
       {error && <p style={{ padding: '8px 12px', fontSize: 12, color: '#C0392B' }}>{error}</p>}
 
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', marginTop: 12 }}>
+      <div style={{ flex: '1 0 auto', marginTop: 12 }}>
         {tab === 'saved' ? (
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
@@ -354,12 +355,13 @@ export function ReportsPage() {
         )}
       </div>
 
-      {/* The pagination strip: rows per page, then the page itself. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 27, marginTop: 12, paddingInline: 12, fontSize: 12, color: T.ink }}>
+      {/* The pagination strip: rows per page, then the page itself. It stays at the foot of the
+          report area whichever page or row count is showing, so changing page never moves it. */}
+      <div style={{ position: 'sticky', bottom: 0, zIndex: 5, display: 'flex', alignItems: 'center', gap: 12, height: 27, paddingBlock: 6, marginTop: 12, paddingInline: 12, fontSize: 12, color: T.ink, background: T.white }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{r.rowsPerPage}</span>
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
-            onChange={(key) => setPageSize(Number(key) as PageSize)} placeholder="20" width={51} />
+            onChange={(key) => setPageSize(Number(key) as PageSize)} placeholder="20" width={66} />
           <span>{r.ofLabel}</span>
           <span>{filtered.length}</span>
         </div>
