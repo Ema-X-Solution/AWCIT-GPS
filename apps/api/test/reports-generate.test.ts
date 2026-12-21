@@ -121,14 +121,15 @@ run('reports generate: the list types', () => {
     expect(body).toContain('—');
   });
 
-  it('draws the speed report with a chart block, from the readings in the period', async () => {
-    const body = (await generate(45, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
-    // The chart is its own block under the summary, with one bar per band and the band's own label.
-    expect(body).toContain('class="chart"');
-    expect(body).toContain('توزيع القراءات على السرعات');
-    expect(body).toContain('0-20');
-    // The reading the fixture wrote is 69 kph, which belongs to the 60-80 band and to no other.
-    expect(body).toMatch(/60-80<\/span>[\s\S]{0,400}?width:100%/);
+  it('lists the speed report one reading above the limit at a time, in the reference columns', async () => {
+    const body = (await generate(45, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z', speedLimit: 50 })).text;
+    // Their ten columns, including the two driver columns we have nothing to put in yet.
+    expect(body).toContain('مدة السرعة الزائدة');
+    expect(body).toContain('سائق');
+    // The fixture's reading of 69 kph is over a 50 limit, and the row carries it as the peak.
+    expect(body).toContain('69 kph');
+    // No chart block on this type: the reference's own file has none.
+    expect(body).not.toContain('class="chart"');
   });
 
   it('names the device that went quiet and leaves out the one that reported', async () => {

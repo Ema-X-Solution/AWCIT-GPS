@@ -41,8 +41,6 @@ interface GeofenceRow {
   /** The vehicles the zone was put on. Empty means the zone applies to every vehicle. */
   vehicles: Array<{ vehicleId: string }>;
 }
-interface SpeedRow { vehicleId: string; avgSpeed: number; maxSpeed: number; readings: number }
-interface SpeedBandRow { bucket: number; readings: number }
 interface IgnitionRow { vehicleId: string; ts: Date; lat: number; lon: number; on: boolean }
 interface DailyOdoRow {
   vehicleId: string; day: string; points: number; firstOdo: number | null; lastOdo: number | null;
@@ -469,44 +467,44 @@ export class ReportsService {
   }
 
   /**
-   * تقرير السرعة: how fast each device actually went, with the fleet's readings sorted into bands
-   * underneath. The bands count readings rather than time, because a reading is what the device sent
-   * and a duration between two readings is an assumption about what happened in between.
+   * تقرير السرعة: the reference's own shape, one line per reading above the limit. Each line carries
+   * where the vehicle was, how long it stayed over, and the peak and average inside that run. The
+   * driver and phone columns are dashes: we do not store drivers, so the column is built to take one
+   * and says plainly that it has none.
    */
-  private async speedReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'chart'>> {
-    const [rows, bands] = await Promise.all([this.speedByVehicle(vehicleIds, from, to, input), this.speedBands(vehicleIds, from, to, input)]);
-    const byVehicle = new Map(rows.map((r) => [r.vehicleId, r]));
+  private async speedReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
+    if (!limit || limit <= 0) throw new BadRequestException('speed limit');
+    const runs = await this.overspeedRuns(vehicleIds, from, to, limit, input);
+    const name = new Map(base.devices.map((d) => [d.id, d.name]));
     const columns: ReportColumn[] = [
+      { key: 'index', ar: '#', en: '#', align: 'end' },
       { key: 'device', ar: 'جهاز', en: 'Device' },
-      { key: 'avg', ar: 'متوسط السرعة', en: 'Average speed', align: 'end' },
-      { key: 'max', ar: 'أقصى سرعة', en: 'Max speed', align: 'end' },
-      { key: 'readings', ar: 'عدد القراءات', en: 'Readings', align: 'end' },
+      { key: 'time', ar: 'تاريخ', en: 'Date' },
+      { key: 'location', ar: 'موقعك', en: 'Location' },
+      { key: 'over', ar: 'مدة السرعة الزائدة', en: 'Time over the limit', align: 'end' },
+      { key: 'maxSpeed', ar: 'اقصى سرعة', en: 'Peak speed', align: 'end' },
+      { key: 'avgSpeed', ar: 'متوسط سرعة', en: 'Average speed', align: 'end' },
+      { key: 'driver', ar: 'سائق', en: 'Driver' },
+      { key: 'phone', ar: 'هاتف', en: 'Phone' },
+      { key: 'description', ar: 'الوصف', en: 'Description' },
     ];
-    const table: Cell[][] = base.devices.map((d) => {
-      const r = byVehicle.get(d.id);
-      return r
-        ? [d.name, speed(r.avgSpeed), speed(r.maxSpeed), String(r.readings)]
-        : [d.name, '—', '—', '0'];
-    });
-    const edges = [0, 20, 40, 60, 80, 100, 120];
-    const counts = new Map(bands.map((b) => [b.bucket, b.readings]));
-    const bars = edges.map((edge, i) => ({
-      label: i === edges.length - 1 ? `${edge}+` : `${edge}-${edges[i + 1]}`,
-      value: counts.get(i) ?? 0,
-    }));
-    const totalReadings = bands.reduce((a, b) => a + b.readings, 0);
-    return {
-      columns, rows: table,
-      summary: [
-        { ar: 'عدد القراءات', en: 'Readings', value: String(totalReadings) },
-        { ar: 'أقصى سرعة', en: 'Max speed', value: speed(rows.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
-      ],
-      chart: {
-        title: { ar: 'توزيع القراءات على السرعات', en: 'Readings by speed' },
-        unit: input.lang === 'ar' ? 'قراءة' : 'readings',
-        bars,
-      },
-    };
+    const rows: Cell[][] = runs.map((r, i) => [
+      String(i + 1),
+      name.get(r.vehicleId) ?? '',
+      // The reference prints the clock before the date in this column.
+      `${stamp(r.start, base.tz).slice(11)} ${stamp(r.start, base.tz).slice(0, 10)}`,
+      mapCell(r.lat, r.lon),
+      duration((r.end.getTime() - r.start.getTime()) / 1000, input.lang),
+      speed(r.maxSpeed),
+      speed(r.avgSpeed),
+      // No drivers are stored yet, so the two driver columns are dashes rather than a guess.
+      '—',
+      '—',
+      '—',
+    ]);
+    // The reference's file carries no summary block under this list, so neither does ours.
+    return { columns, rows, summary: [] };
   }
 
   /**
@@ -810,32 +808,6 @@ export class ReportsService {
       ];
     });
     return { columns, rows, summary: [{ ar: 'عدد الأجهزة دون اتصال', en: 'Devices offline', value: String(rows.length) }] };
-  }
-
-  /** Average and peak speed per device, over the readings the period holds. */
-  private async speedByVehicle(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<SpeedRow[]> {
-    return this.prisma.$queryRaw<SpeedRow[]>(Prisma.sql`
-      SELECT p.vehicle_id AS "vehicleId",
-             avg(p.speed_kmh)::float8 AS "avgSpeed",
-             max(p.speed_kmh)::float8 AS "maxSpeed",
-             count(*)::int AS "readings"
-      FROM positions p
-      WHERE p.ts >= ${from} AND p.ts <= ${to}
-        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
-      GROUP BY 1
-    `);
-  }
-
-  /** The fleet's readings sorted into 20 kph bands, the last one open ended. */
-  private async speedBands(vehicleIds: string[], from: Date, to: Date, input?: GenerateInput): Promise<SpeedBandRow[]> {
-    return this.prisma.$queryRaw<SpeedBandRow[]>(Prisma.sql`
-      SELECT least(floor(p.speed_kmh / 20)::int, 6) AS "bucket", count(*)::int AS "readings"
-      FROM positions p
-      WHERE p.ts >= ${from} AND p.ts <= ${to}
-        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
-      GROUP BY 1
-      ORDER BY 1
-    `);
   }
 
   /** Every reading that carried an ignition bit, oldest first, so the changes can be read off. */
