@@ -15,6 +15,7 @@ import { underspeedSummary, underspeedTable, underspeedTrips } from './report-un
 import { engineHoursDailyTable } from './report-hours';
 import { SensorReading, fuelEventTable, fuelEvents, sensorSeries, sensorSummary } from './report-sensors';
 import { RagReading, RagRow, harshCounts, ragLegend, ragTable } from './report-rag';
+import { WorkDay, dailyDistanceTable, engineHoursBars, objectLogTable, workHoursTable } from './report-daily';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceListingTable, geofenceMergedInOutTable, geofenceOutsideTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable, staysInside } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -214,6 +215,11 @@ export class ReportsService {
       case 'fuel_refill':
       case 'fuel_theft':
         return { ...base, ...(await this.fuelEventReport(type.slug, base, vehicleIds, from, to, input)) };
+      case 'work_hours_daily':
+      case 'driver_daily_distance':
+      case 'engine_hours_chart':
+      case 'object_log_simple':
+        return { ...base, ...(await this.dailyReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'rag':
       case 'rag_2':
       case 'rag_driver':
