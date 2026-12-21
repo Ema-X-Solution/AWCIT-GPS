@@ -7,9 +7,9 @@ import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 type TabKey = 'main' | 'icons' | 'advanced' | 'maintenance' | 'accuracy' | 'trail' | 'cameras';
 
 /** The tabs the platform shows on its object form, in its order; الصيانة stays visible and switched off. */
-const TABS: TabKey[] = ['main', 'icons', 'advanced', 'maintenance', 'accuracy', 'trail', 'cameras'];
+const TABS: TabKey[] = ['main', 'icons', 'advanced', 'maintenance', 'accuracy', 'trail'];
 /** Tabs that hold real columns today. */
-const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'accuracy', 'trail', 'cameras'];
+const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'accuracy', 'trail'];
 
 export interface Form {
   name: string; plate: string; speedLimitKmh: string; imei: string; gpsEnabled: boolean;
