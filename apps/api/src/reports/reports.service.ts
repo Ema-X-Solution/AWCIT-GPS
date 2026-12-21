@@ -8,7 +8,7 @@ import {
   mapCellLatFirst, offsetMinutes, speed, stamp, stampDateFirst,
 } from './report-doc';
 import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './report-segments';
-import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, insideZone } from './report-geofence';
+import { ZoneShape, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceStopPivot, insideZone } from './report-geofence';
 
 /** What the form sends to the generator. */
 export interface GenerateInput {
@@ -132,6 +132,8 @@ export class ReportsService {
       case 'geofence_24h':
       case 'geofence_ignition':
       case 'geofence_grouped':
+      case 'geofence_stops':
+      case 'geofence_stops_transitions':
         return { ...base, ...(await this.geofenceInOutReport(type.slug, base, vehicleIds, from, to, input)) };
       case 'devices_in_geofence':
         return { ...base, ...(await this.devicesInGeofence(base, vehicleIds)) };
@@ -405,6 +407,11 @@ export class ReportsService {
     }
     if (slug === 'geofence_grouped') {
       const table = geofenceGroupedTable(shapes, readings, opts);
+      return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
+    }
+    if (slug === 'geofence_stops' || slug === 'geofence_stops_transitions') {
+      const table = geofenceStopPivot(shapes, readings, base.devices.map((d) => ({ id: d.id, name: d.name })),
+        { ...opts, withShift: slug === 'geofence_stops_transitions' });
       return { columns: table.columns, rows: table.rows, totals: table.totals, summary: [] };
     }
     const table = geofenceInOutTable(shapes, readings, opts);

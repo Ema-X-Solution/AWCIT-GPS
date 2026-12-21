@@ -242,3 +242,40 @@ export function geofenceGroupedTable(
     totals: ['المجموع', duration(totalSeconds, opts.lang), distanceCell(totalMetres, opts.lang)],
   };
 }
+
+/**
+ * عدد توقف السياج الجغرافي: a pivot rather than a list. One column per zone, a column of totals, and
+ * one row per device, each cell the number of stays that device made in that zone. The column list is
+ * therefore built from the zones the query returned, which is the one place in these reports where the
+ * document's columns depend on the data.
+ */
+export function geofenceStopPivot(
+  zones: ZoneShape[],
+  readings: ZoneReading[],
+  deviceNames: Array<{ id: string; name: string }>,
+  opts: { lang: 'ar' | 'en'; tz: string; withShift?: boolean },
+): { columns: ReportColumn[]; rows: Cell[][]; totals: Cell[] } {
+  const named = zones.filter((z) => staysInside(z, readings).length > 0);
+  const columns: ReportColumn[] = [
+    { key: 'device', ar: 'جهاز', en: 'Device' },
+    ...named.map((z) => ({ key: `zone:${z.name}`, ar: z.name, en: z.name, align: 'end' as const })),
+    ...(opts.withShift ? [{ key: 'shift', ar: 'وقت التناوب', en: 'Shift time' }] : []),
+    { key: 'total', ar: 'مجموع', en: 'Total', align: 'end' as const },
+  ];
+  const rows: Cell[][] = deviceNames.map((d) => {
+    const counts = named.map((z) => staysInside(z, readings).filter((s) => s.vehicleId === d.id).length);
+    const total = counts.reduce((a, b) => a + b, 0);
+    // No shift is configured for this report yet, so the column says so rather than inventing one.
+    return [d.name, ...counts.map((c) => String(c)), ...(opts.withShift ? ['—'] : []), String(total)];
+  });
+  // Their file closes the pivot with a مجموع row under it, summing each zone's column.
+  const columnTotals = named.map((z, i) =>
+    rows.reduce((a, r) => a + Number(r[i + 1] ?? 0), 0));
+  const totals: Cell[] = [
+    'مجموع',
+    ...columnTotals.map((n) => String(n)),
+    ...(opts.withShift ? [''] : []),
+    String(columnTotals.reduce((a, b) => a + b, 0)),
+  ];
+  return { columns, rows, totals };
+}
