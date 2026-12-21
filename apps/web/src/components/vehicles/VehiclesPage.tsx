@@ -10,6 +10,7 @@ import { RowMenu, MenuAction } from '../ui/RowMenu';
 import { vehicleMenuItems } from './menu/vehicleMenuItems';
 import { STATUS_COLOR } from '../ui/StatusBadge';
 import { ChevronIcon, GaugeIcon, PlusIcon } from '../ui/icons';
+import { SkeletonBar } from '../ui/Skeleton';
 import { VehicleDialog } from './VehicleDialog';
 import { STATUS_ORDER, StatusFilter } from './StatusFilter';
 
@@ -62,7 +63,17 @@ export function VehiclesPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl bg-shell ring-1 ring-line">
-        {loading ? <p className="p-6 text-sm text-ink-dim">{t.common.loading}</p>
+        {loading ? (
+          <div className="divide-y divide-line" aria-hidden>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+                <SkeletonBar className="w-1/4" />
+                <SkeletonBar className="w-1/6" />
+                <SkeletonBar className="ms-auto w-1/5" />
+              </div>
+            ))}
+          </div>
+        )
           : shown.length === 0 ? <p className="p-10 text-center text-sm text-ink-dim">{t.list.empty}</p>
           : (
             <table className="w-full text-[13px]">

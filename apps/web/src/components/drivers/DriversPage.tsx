@@ -7,6 +7,7 @@ import { DriversIcon, GearIcon, KebabIcon, PlusIcon, SearchIcon, TrashIcon } fro
 import { AscDescGlyph, AscGlyph, DescGlyph } from '@/components/ui/glyphs';
 import type { PageSize } from '@/lib/types';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { cellValue, drawnColumns, pageBounds, tableWidth, type DriverColumnKey } from '@/lib/drivers';
 import { DriverDialog } from './DriverDialog';
 import { DriverSettingsDialog } from './DriverSettingsDialog';
@@ -134,7 +135,8 @@ export function DriversPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((driver) => (
+            {loading && <TableSkeleton columns={columns.length} />}
+            {!loading && rows.map((driver) => (
               <tr key={driver.id} data-testid={`driver-row-${driver.id}`} className="h-[31px] transition hover:bg-row-hover">
                 {columns.map((c, i) => (
                   <td key={c.key} className={`truncate px-1 py-2 align-middle leading-[15px] ${i === 0 ? 'pl-4' : ''}`}>{cellValue(driver, c.key)}</td>
@@ -167,7 +169,6 @@ export function DriversPage() {
             )}
           </div>
         )}
-        {loading && rows.length === 0 && <p className="py-8 text-center text-[12px] text-ink-dim">{t.common.loading}</p>}
         {failed && <p className="py-4 text-center text-[12px] font-semibold text-red-600">{t.common.error}</p>}
       </div>
 

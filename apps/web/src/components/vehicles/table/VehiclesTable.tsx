@@ -2,6 +2,7 @@
 import { useT } from '@/lib/i18n';
 import type { TableSortKey, VehicleTableRow } from '@/lib/types';
 import { CogGlyph } from '@/components/ui/glyphs';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { SortableHeader } from './SortableHeader';
 import { VehicleCell } from './VehicleCell';
 import type { TableColumn } from './vehicleColumns';
@@ -19,21 +20,6 @@ interface Props {
   onOpenSettings: () => void;
   /** The row's own menu, built by the screen that knows the vehicle behind the row. */
   renderMenu: (row: VehicleTableRow) => React.ReactNode;
-}
-
-/** Grey rows while the first page loads, never a blank screen. */
-function Skeleton({ columns }: { columns: number }) {
-  return (
-    <>
-      {Array.from({ length: 8 }).map((_, r) => (
-        <tr key={r} className="h-[31px]">
-          {Array.from({ length: columns + 1 }).map((__, c) => (
-            <td key={c} className="px-1 py-2 leading-[15px]"><span className="block h-3 w-full animate-pulse rounded bg-shell-3" /></td>
-          ))}
-        </tr>
-      ))}
-    </>
-  );
 }
 
 /**
@@ -62,7 +48,7 @@ export function VehiclesTable({ rows, columns, sort, dir, onSort, onHide, loadin
           </tr>
         </thead>
         <tbody>
-          {loading && rows.length === 0 ? <Skeleton columns={columns.length} /> : rows.map((row) => (
+          {loading ? <TableSkeleton columns={columns.length} /> : rows.map((row) => (
             <tr key={row.id} className="h-[31px] transition hover:bg-row-hover">
               {columns.map((column, i) => (
                 <td key={column.key} className={`whitespace-nowrap px-1 py-2 align-middle leading-[15px] ${i === 0 ? 'pl-4' : ''} ${column.align === 'end' ? 'text-end' : ''}`}>

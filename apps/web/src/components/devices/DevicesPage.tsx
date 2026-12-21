@@ -11,6 +11,7 @@ import { useT } from '@/lib/i18n';
 import { Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
+import { TableSkeleton } from '../ui/Skeleton';
 import { MenuAction, RowMenu } from '../ui/RowMenu';
 import { ActivationFlow } from './ActivationFlow';
 import { DeviceDialog } from './DeviceDialog';
@@ -195,9 +196,7 @@ export function DevicesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {loading && (
-                <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.common.loading}</td></tr>
-              )}
+              {loading && <TableSkeleton columns={4} rows={4} />}
               {!loading && devices.length === 0 && (
                 <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
               )}
