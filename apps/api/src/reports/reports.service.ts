@@ -11,6 +11,7 @@ import { IdleInterval, TripRow, idleSecondsIn, segmentsFor, totals } from './rep
 import { GeneralKind, generalDays, generalInfoSummary, generalInfoTable, mergeDays } from './report-general';
 import { travelSheetTable, tripStatementTable, tripVisits } from './report-trips';
 import { overspeedSelectedSummary, overspeedSelectedTable } from './report-selected';
+import { underspeedSummary, underspeedTable, underspeedTrips } from './report-underspeed';
 import { ZoneShape, geofenceDailyTable, geofenceGroupedTable, geofenceIgnitionTable, geofenceInOutTable, geofenceShiftTable, geofenceStopPivot, geofenceTouchAllTable, insideZone, overspeedInZonesTable } from './report-geofence';
 
 /** What the form sends to the generator. */
@@ -127,6 +128,8 @@ export class ReportsService {
         return { ...base, ...(await this.tripStatement(base, vehicleIds, from, to, input)) };
       case 'overspeed':
         return { ...base, ...(await this.overspeedReport(base, vehicleIds, from, to, input)) };
+      case 'underspeed':
+        return { ...base, ...(await this.underspeedReport(base, vehicleIds, from, to, input)) };
       case 'events':
         return { ...base, ...(await this.eventsReport(base, vehicleIds, from, to, input)) };
       case 'odometer':
@@ -464,6 +467,15 @@ export class ReportsService {
       { ar: 'أقصى سرعة', en: 'Max speed', value: speed(runs.reduce((a, r) => Math.max(a, r.maxSpeed), 0)) },
     ];
     return { columns, rows, summary };
+  }
+
+  /** أقل من السرعة المسموح بها: the trips whose fastest reading stayed under the allowed speed. */
+  private async underspeedReport(base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
+    const limit = input.speedLimit ?? (await this.defaultSpeedLimit(vehicleIds));
+    if (!limit || limit <= 0) throw new BadRequestException('speed limit');
+    const rows = underspeedTrips(await this.trips(vehicleIds, from, to, input), limit, from, to);
+    const table = underspeedTable(rows, { devices: base.devices, tz: input.tz, lang: input.lang });
+    return { columns: table.columns, rows: table.rows, summary: underspeedSummary(rows) };
   }
 
   /** الأحداث: the alerts the platform raised, newest first. */
