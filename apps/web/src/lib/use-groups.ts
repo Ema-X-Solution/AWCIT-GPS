@@ -10,6 +10,10 @@ export interface VehicleGroup {
   memberIds: string[];
   /** How many of the group's vehicles pass the filter; the api only sends it when one is applied. */
   matchedCount?: number;
+  /** «الجهة/الشركة»: whose vehicles these are on the partner's side. */
+  entity: string | null;
+  /** The switch that sends this group's vehicles to PB (Electron AVL). */
+  electronEnabled: boolean;
   updatedAt?: string;
 }
 
