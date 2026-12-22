@@ -124,9 +124,17 @@ export function CommandsPage() {
         ))}
       </div>
 
+      {/* The toolbar, in the reference's order: the search sits at the start, beside the tabs, and the
+          two buttons that act on the table sit at the other end. Logical properties throughout, so the
+          pair swaps sides with the language instead of being pinned to the left. */}
       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
+        <div className="relative flex items-center gap-2">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}
+            data-testid="commands-search"
+            className="h-[34px] w-[250px] shrink-0 rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted max-sm:w-full" />
+        </div>
         {tab === 'table' && (
-          <>
+          <div className="ms-auto flex items-center gap-2">
             <button type="button" onClick={toggleAll} data-testid="commands-select-all"
               className="h-[34px] rounded-lg border border-line px-3 text-[12px] font-medium text-ink-dim hover:bg-shell-2">
               {allShown ? c.clearAll : c.selectAll}
@@ -136,13 +144,8 @@ export function CommandsPage() {
               className="h-[34px] rounded-lg bg-[#0aa5ca] px-3 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-50">
               {c.send}{picked.length > 0 ? ` (${picked.length})` : ''}
             </button>
-          </>
+          </div>
         )}
-        <div className="ms-auto flex items-center gap-2">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}
-            data-testid="commands-search"
-            className="h-[34px] w-[250px] shrink-0 rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted max-sm:w-full" />
-        </div>
       </div>
 
       <div className="min-w-0 flex-1 overflow-auto">
