@@ -422,10 +422,10 @@ export const ar = {
     clearDevice: 'إزالة الجهاز', saved: 'تم حفظ تكوين الجهاز.',
   },
   commands: {
-    title: 'إرسال الأوامر', back: 'رجوع', tabTable: 'الجدول', tabLog: 'السجلات',
+    title: 'إرسال الأوامر', back: 'رجوع', backToMap: 'رجوع إلى الخريطة', tabTable: 'الجدول', tabLog: 'السجلات',
     search: 'بحث', selectAll: 'اختر الكل', clearAll: 'إلغاء تحديد الكل', send: 'إرسال',
     noDevices: 'لا توجد أجهزة مسجّلة', loading: 'جارٍ التحميل…', logEmpty: 'لا توجد أوامر مسجّلة بعد',
-    colDevice: 'الجهاز', colChannel: 'الصلة', colCommand: 'الأمر', colStatus: 'الحالة',
+    colDevice: 'الجهاز', colLink: 'الصلة', colChannel: 'الصلة', colCommand: 'الأمر', colStatus: 'الحالة',
     colAttempts: 'المحاولات', colWhen: 'التاريخ', colWho: 'مَن أرسله',
     connection: 'الاتصال', gprs: 'GPRS',
     autoSend: 'الإرسال التلقائي عند الاتصال',

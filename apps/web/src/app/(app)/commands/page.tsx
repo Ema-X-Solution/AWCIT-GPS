@@ -1,11 +1,9 @@
-import { Suspense } from 'react';
-import { LiveMap } from '@/components/map/LiveMap';
+import { CommandsPage } from '@/components/commands/CommandsPage';
 
 /**
- * «إرسال الأوامر» is a route of its own, drawn the way «تفعيل جهاز GPS» is: the map keeps its place and
- * the list column turns into the screen. Nothing is a modal over the map, and the back button brings the
- * vehicle list back exactly as it was.
+ * «إرسال الأوامر» is a page of its own, without the map: the reference opens it as a full screen, and
+ * the table it draws needs the width. The rail stays, and the back arrow returns to the map.
  */
-export default function CommandsPage() {
-  return <Suspense><LiveMap variant="commands" /></Suspense>;
+export default function CommandsRoute() {
+  return <CommandsPage />;
 }

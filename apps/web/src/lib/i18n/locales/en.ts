@@ -416,10 +416,10 @@ export const en: Strings = {
     clearDevice: 'Clear the device', saved: 'The device configuration was saved.',
   },
   commands: {
-    title: 'Send commands', back: 'Back', tabTable: 'Table', tabLog: 'Log',
+    title: 'Send commands', back: 'Back', backToMap: 'Back to the map', tabTable: 'Table', tabLog: 'Log',
     search: 'Search', selectAll: 'Select all', clearAll: 'Clear all', send: 'Send',
     noDevices: 'No devices registered', loading: 'Loading…', logEmpty: 'No commands sent yet',
-    colDevice: 'Device', colChannel: 'Link', colCommand: 'Command', colStatus: 'Status',
+    colDevice: 'Device', colLink: 'Link', colChannel: 'Link', colCommand: 'Command', colStatus: 'Status',
     colAttempts: 'Attempts', colWhen: 'Date', colWho: 'Sent by',
     connection: 'Connection', gprs: 'GPRS',
     autoSend: 'Send automatically on connection',

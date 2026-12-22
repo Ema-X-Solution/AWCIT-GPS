@@ -415,10 +415,10 @@ export const zh: Strings = {
     clearDevice: '清除设备', saved: '设备配置已保存。',
   },
   commands: {
-    title: '发送指令', back: '返回', tabTable: '表格', tabLog: '记录',
+    title: '发送指令', back: '返回', backToMap: '返回地图', tabTable: '表格', tabLog: '记录',
     search: '搜索', selectAll: '全选', clearAll: '取消全选', send: '发送',
     noDevices: '没有已注册的设备', loading: '正在加载…', logEmpty: '还没有发送过指令',
-    colDevice: '设备', colChannel: '连接', colCommand: '指令', colStatus: '状态',
+    colDevice: '设备', colLink: '连接', colChannel: '连接', colCommand: '指令', colStatus: '状态',
     colAttempts: '尝试次数', colWhen: '日期', colWho: '发送人',
     connection: '连接', gprs: 'GPRS',
     autoSend: '连接后自动发送',

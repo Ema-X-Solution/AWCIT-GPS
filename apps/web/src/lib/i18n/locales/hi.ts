@@ -415,10 +415,10 @@ export const hi: Strings = {
     clearDevice: 'डिवाइस हटाएँ', saved: 'डिवाइस कॉन्फ़िगरेशन सहेजा गया।',
   },
   commands: {
-    title: 'कमांड भेजें', back: 'वापस', tabTable: 'तालिका', tabLog: 'लॉग',
+    title: 'कमांड भेजें', back: 'वापस', backToMap: 'मैप पर वापस', tabTable: 'तालिका', tabLog: 'लॉग',
     search: 'खोजें', selectAll: 'सभी चुनें', clearAll: 'चयन हटाएँ', send: 'भेजें',
     noDevices: 'कोई डिवाइस पंजीकृत नहीं है', loading: 'लोड हो रहा है…', logEmpty: 'अभी कोई कमांड नहीं भेजा गया',
-    colDevice: 'डिवाइस', colChannel: 'कड़ी', colCommand: 'कमांड', colStatus: 'स्थिति',
+    colDevice: 'डिवाइस', colLink: 'कड़ी', colChannel: 'कड़ी', colCommand: 'कमांड', colStatus: 'स्थिति',
     colAttempts: 'प्रयास', colWhen: 'तारीख़', colWho: 'किसने भेजा',
     connection: 'कनेक्शन', gprs: 'GPRS',
     autoSend: 'कनेक्ट होने पर अपने आप भेजें',
