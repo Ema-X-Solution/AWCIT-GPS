@@ -122,7 +122,8 @@ export class CommandsService {
     const finish = async (status: string, response: string, queuedId: number | null, attempts: number) => {
       const row = await this.prisma.deviceCommand.update({
         where: { id: created.id },
-        data: { status, traccarResponse: response, queuedCommandId: queuedId, attempts },
+        // Stated as a bigint: the column is one, and the id arrives as a JSON number.
+        data: { status, traccarResponse: response, queuedCommandId: queuedId === null ? null : BigInt(queuedId), attempts },
         include: WITH_DEVICE,
       });
       return toView(row as unknown as RowWithDevice);
