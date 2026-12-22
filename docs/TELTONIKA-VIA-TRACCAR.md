@@ -108,6 +108,15 @@ psql "$TRACCAR_DB_URL" -Atc "select id, uniqueid from tc_devices where uniqueid 
 Nothing changes for the devices here: they are still connected to our listener and their route is still
 `direct`.
 
+Two things about this step, both measured in the lab on 2026-12-22 against a real Traccar 6.18.1 with a
+non-administrator account that carries a device allowance (the shape production uses):
+
+- it creates both devices with `200` and, run a second time, prints `already in Traccar` and creates
+  nothing - it is safe to re-run;
+- the devices it creates belong to the **ingest account**, so an administrator's `GET /api/devices` does
+  not list them. The `psql` check above reads `tc_devices` directly and is the one that counts; do not
+  conclude "not registered" from the API listing.
+
 **3. Move the port.** Deploy the branch (the ingest container is recreated without the 5027 mapping),
 and as soon as the port is free, bring Traccar up so it takes it:
 
