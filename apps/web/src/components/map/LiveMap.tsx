@@ -223,7 +223,7 @@ export function LiveMap({ variant = 'map' }: { variant?: 'map' | 'activation' | 
 
       {variant === 'commands' ? (
         // «إرسال الأوامر» takes the same column, and the map keeps its place under it.
-        <aside data-testid="commands-aside" className="absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[340px] max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-4.5rem)] max-md:w-auto max-md:rounded-b-2xl">
+        <aside data-testid="commands-aside" className="absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[340px] max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line md:h-[calc(100dvh-1.5rem)] max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-4.5rem)] max-md:w-auto max-md:rounded-b-2xl">
           <CommandsPanel />
         </aside>
       ) : variant === 'activation' ? (

@@ -84,7 +84,7 @@ export function CommandsPanel() {
   };
 
   return (
-    <div data-testid="commands-panel" style={{ ...paletteVars(theme), display: 'flex', flexDirection: 'column', minHeight: 0, background: T.white, fontFamily: T.font }}>
+    <div data-testid="commands-panel" style={{ ...paletteVars(theme), display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.white, fontFamily: T.font }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, flexShrink: 0, paddingInline: 12, borderBottom: `1px solid ${T.line}` }}>
         <button type="button" onClick={() => router.back()} aria-label={c.back} title={c.back} data-testid="commands-back"
           style={{ display: 'grid', placeItems: 'center', width: 32, height: 32, borderRadius: 8, color: T.dim }}>
@@ -145,28 +145,49 @@ export function CommandsPanel() {
           </div>
         </>
       ) : (
-        <div style={{ minHeight: 0, flex: 1, overflow: 'auto', paddingInline: 12 }}>
+        // A table that never clips: the column is 340px, so the six fields the reference has do not fit
+        // side by side. The link and the attempts travel inside the device and status cells as a second
+        // line instead of two more columns, the sender truncates rather than pushing the date out, and the
+        // whole thing still scrolls sideways if a translation is longer than the room it has.
+        <div style={{ minHeight: 0, flex: 1, overflow: 'auto', paddingInline: 12 }} data-testid="commands-log">
           {logLoading && <p style={{ fontSize: 12, color: T.dim, paddingBlock: 12 }}>{c.loading}</p>}
           {!logLoading && log.length === 0 && <p style={{ fontSize: 12, color: T.dim, paddingBlock: 12 }}>{c.logEmpty}</p>}
           {log.length > 0 && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+            <table style={{ width: '100%', minWidth: 300, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11.5 }}>
+              <colgroup>
+                <col style={{ width: '30%' }} /><col style={{ width: '23%' }} /><col style={{ width: '17%' }} />
+                <col style={{ width: '17%' }} /><col style={{ width: '13%' }} />
+              </colgroup>
               <thead>
-                <tr style={{ color: T.dim, textAlign: 'start' }}>
-                  {[c.colDevice, c.colChannel, c.colCommand, c.colStatus, c.colAttempts, c.colWhen, c.colWho].map((h) => (
-                    <th key={h} style={{ padding: '8px 6px', fontWeight: 500, whiteSpace: 'nowrap', textAlign: 'start', borderBottom: `1px solid ${T.line}` }}>{h}</th>
+                <tr style={{ color: T.dim }}>
+                  {[c.colDevice, c.colCommand, c.colStatus, c.colWhen, c.colWho].map((h) => (
+                    <th key={h} style={{ ...headCell, textAlign: 'start' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {log.map((row) => (
                   <tr key={row.id} data-testid="commands-log-row">
-                    <td style={cell}>{row.vehicleName ?? row.imei}</td>
-                    <td style={cell}>{row.channel === 'gprs' ? c.gprs : row.channel}</td>
-                    <td style={{ ...cell, fontFamily: 'monospace', direction: 'ltr' }}>{row.payload}</td>
-                    <td style={{ ...cell, color: statusColor(row.status), fontWeight: 600 }}>{c.status[row.status] ?? row.status}</td>
-                    <td style={cell}>{row.attempts}</td>
-                    <td style={{ ...cell, whiteSpace: 'nowrap' }}>{new Date(row.createdAt).toLocaleString()}</td>
-                    <td style={cell}>{row.createdByEmail ?? '—'}</td>
+                    <td style={cell}>
+                      <span style={ellipsis} title={row.vehicleName ?? row.imei}>{row.vehicleName ?? row.imei}</span>
+                      {/* The link is GPRS on every row in this phase, so it rides under the device instead
+                          of taking a column of its own; the attempts go with the status for the same reason. */}
+                      <span style={subCell}>{row.channel === 'gprs' ? c.gprs : row.channel}</span>
+                    </td>
+                    <td style={cell}>
+                      <span style={{ ...ellipsis, fontFamily: 'monospace', direction: 'ltr', textAlign: 'end' }} title={row.payload}>{row.payload}</span>
+                    </td>
+                    <td style={cell}>
+                      <span style={{ ...ellipsis, color: statusColor(row.status), fontWeight: 600 }}>{c.status[row.status] ?? row.status}</span>
+                      <span style={subCell}>{c.colAttempts}: {row.attempts}</span>
+                    </td>
+                    <td style={cell}>
+                      <span style={ellipsis}>{new Date(row.createdAt).toLocaleDateString()}</span>
+                      <span style={subCell}>{new Date(row.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </td>
+                    <td style={cell}>
+                      <span style={ellipsis} title={row.createdByEmail ?? ''}>{row.createdByEmail ?? '—'}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -181,4 +202,9 @@ export function CommandsPanel() {
   );
 }
 
-const cell = { padding: '7px 6px', color: 'var(--rp-ink)', borderBottom: '1px solid var(--rp-line)', verticalAlign: 'middle' } as const;
+const headCell = { padding: '8px 5px', fontWeight: 500, whiteSpace: 'nowrap', borderBottom: '1px solid var(--rp-line)' } as const;
+const cell = { padding: '7px 5px', color: 'var(--rp-ink)', borderBottom: '1px solid var(--rp-line)', verticalAlign: 'top' } as const;
+/** A cell's first line: one line, cut with an ellipsis rather than widening the table past the panel. */
+const ellipsis = { display: 'block', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+/** The quiet second line: the link under the device, the attempts under the status, the time under the date. */
+const subCell = { display: 'block', marginTop: 1, fontSize: 9.5, color: 'var(--rp-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
