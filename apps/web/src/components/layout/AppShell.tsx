@@ -16,7 +16,7 @@ const TOAST_MS = 8000;
  * reserves the rail's full width instead, so its own header and controls are never hidden behind
  * the panel - the rail is only meant to float over the map.
  */
-const FULL_BLEED = new Set(['/', '/landmarks', '/roads']);
+const FULL_BLEED = new Set(['/', '/activation', '/landmarks', '/roads']);
 
 /** Page frame for logged-in screens: side navigation, unread counter and on-screen alert toasts. */
 export function AppShell({ children }: { children: React.ReactNode }) {

@@ -9,10 +9,12 @@ import { ProtocolActivationService } from './protocol-activation.service';
 import { ProtocolStatusReader } from './protocol-status.service';
 import { ListenerProbe } from './listener-probe';
 import { CapacityService } from './capacity.service';
+import { DeviceConfigController } from './device-config.controller';
+import { DeviceConfigService } from './device-config.service';
 
 @Module({
-  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService, ProtocolStatusReader, ListenerProbe, CapacityService],
+  providers: [DevicesService, DeviceCatalogService, ProtocolActivationService, ProtocolStatusReader, ListenerProbe, CapacityService, DeviceConfigService],
   exports: [ProtocolStatusReader],
-  controllers: [DevicesController, ProtocolsController, DeviceCatalogController, ProtocolActivationController],
+  controllers: [DevicesController, ProtocolsController, DeviceCatalogController, ProtocolActivationController, DeviceConfigController],
 })
 export class DevicesModule {}

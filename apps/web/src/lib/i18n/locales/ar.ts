@@ -179,7 +179,7 @@ export const ar = {
   settings: {
     title: 'الإعدادات', vehicles: 'السيارات', devices: 'الأجهزة', add: 'إضافة', name: 'الاسم', plate: 'رقم اللوحة', limit: 'حد السرعة (كم/س)',
     imei: 'رقم IMEI (15 رقمًا)', imeiOptional: 'اختياري: لربط جهاز GPS بالسيارة', vehicle: 'السيارة', unassigned: 'بدون سيارة', save: 'حفظ', adminOnly: 'للمدير فقط',
-  addDevice: 'إضافة جهاز', model: 'الموديل', protocol: 'البروتوكول', protocolPick: 'اختر البروتوكول الذي يتكلمه الجهاز', lastSeen: 'اخر اتصال', noDevices: 'لا توجد أجهزة بعد',
+  addDevice: 'إضافة جهاز', model: 'الموديل', protocol: 'البروتوكول', protocolPick: 'اختر البروتوكول الذي يتكلمه الجهاز', lastSeen: 'اخر اتصال', unlink: 'فك الربط', noDevices: 'لا توجد أجهزة بعد',
     edit: 'تعديل الجهاز', remove: 'حذف الجهاز', delete: 'حذف', deleteTitle: 'حذف الجهاز', deviceMenu: 'خيارات الجهاز',
     deleteBody: (imei: string) => `سيتم حذف الجهاز ${imei} نهائيًا ولا يمكن التراجع. هل تريد المتابعة؟`,
   },
@@ -407,6 +407,19 @@ export const ar = {
     groupColumn: 'العنوان', groupDeviceColumn: 'جهاز', groupTasksColumn: 'مهام',
     rowsPerPage: 'الصفوف لكل صفحة', selectAll: 'اختر الكل',
     rowsRange: (a: number, b: number, total: number) => `${a}–${b} من ${total}`,
+  },
+  activationPanel: {
+    title: 'تفعيل جهاز GPS', back: 'رجوع', toTable: 'جدول الأجهزة',
+    device: 'جهاز', chooseDevice: 'يختار جهاز...',
+    manufacturer: 'الشركة المصنعة للجهاز', chooseManufacturer: 'يختار الشركة المصنعة للجهاز...',
+    manufacturerHint: 'إذا لم يكن جهاز GPS مدرجًا في القائمة ، فيرجى تهيئته يدويًا.',
+    apnConfig: 'تكوين APN', chooseApn: 'يختار تكوين apn...',
+    apn: 'اسم APN', apnPlaceholder: 'إدراج اسم apn...',
+    apnUser: 'اسم مستخدم APN', apnUserPlaceholder: 'إدراج اسم مستخدم apn...',
+    apnPass: 'كلمة مرور APN', apnPassPlaceholder: 'إدراج كلمة مرور apn...',
+    prepare: 'تهيئة',
+    deviceRequiredMessage: 'جهاز حقل جهاز مطلوب.',
+    clearDevice: 'إزالة الجهاز', saved: 'تم حفظ تكوين الجهاز.',
   },
   summary: {
     title: 'الملخص', devicesActivity: 'الأجهزة (النسب المئوية)', alertsCount: 'تنبيهات العد',

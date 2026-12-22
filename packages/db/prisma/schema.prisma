@@ -29,8 +29,36 @@ model User {
   preference    UserPreference?
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
+  deviceConfigs DeviceConfig[]
 
   @@map("users")
+}
+
+/// One «تهيئة»: the APN configuration an operator prepared a device with.
+///
+/// Kept as its own row rather than overwriting the device's own SIM/APN columns: preparing a device is
+/// an event (who did it, when, with which configuration), and the history of those events is what tells
+/// an installer what was last sent. The password is stored the same way the device's own is: AES-256-GCM
+/// under APN_SECRET, never in the clear, and never returned by the api.
+model DeviceConfig {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId          String   @map("device_id") @db.Uuid
+  /// The APN configuration the operator picked (the carrier preset's key). Optional: a device can be
+  /// prepared without one, because the vehicles already run without an APN change.
+  configId          String?  @map("config_id")
+  apnName           String?  @map("apn_name")
+  apnUsername       String?  @map("apn_username")
+  apnPasswordCipher String?  @map("apn_password_cipher")
+  /// Who prepared it. Null once that account is gone; the row and its time stay.
+  createdById       String?  @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([deviceId])
+  @@map("device_configs")
 }
 
 model Vehicle {
@@ -165,6 +193,7 @@ model Device {
   sweepStates      DeviceSweepState[]
   replayRejections ReplayRejection[]
   receipts         TraccarReceipt[]
+  configs          DeviceConfig[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of

@@ -88,7 +88,7 @@ export function Field({ label, children, className = '' }: { label: string; chil
 export interface Option { key: string; label: string }
 
 /** The reference's select: a bordered box with a chevron, opening a searchable panel. */
-export function Select({ value, options, onChange, placeholder, searchable = false, disabled = false, width }: {
+export function Select({ value, options, onChange, placeholder, searchable = false, disabled = false, width, placeholderColor, invalid = false }: {
   value: string;
   options: Option[];
   onChange: (key: string) => void;
@@ -96,6 +96,10 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
   searchable?: boolean;
   disabled?: boolean;
   width?: number | string;
+  /** Some panels need the empty state to be legible at a glance, so they pass a darker grey. */
+  placeholderColor?: string;
+  /** A field the last submit was refused for: the box takes the same red as the message under it. */
+  invalid?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -122,13 +126,13 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!disabled) setOpen((o) => !o); } }}
         style={{
           display: 'flex', alignItems: 'center', gap: 6, height: 34, borderRadius: 10,
-          border: `1px solid ${open ? T.accent : T.line}`, background: disabled ? T.field : T.white,
+          border: `1px solid ${open ? T.accent : invalid ? '#DF1B41' : T.line}`, background: disabled ? T.field : T.white,
           paddingInline: 12, cursor: disabled ? 'not-allowed' : 'pointer',
         }}
       >
         <span style={{
           flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          fontSize: 12, fontWeight: current ? 500 : 400, color: current ? T.ink : T.placeholder,
+          fontSize: 12, fontWeight: current ? 500 : 400, color: current ? T.ink : placeholderColor ?? T.placeholder,
         }}>{current?.label ?? placeholder}</span>
         <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
       </div>
