@@ -1,0 +1,345 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { tokenRole } from '@/lib/auth';
+import { useT } from '@/lib/i18n';
+import type { PageSize } from '@/lib/types';
+import {
+  STATUS_COLOR, TASK_STATUSES, formatTaskTime, priorityLabel, statusLabel, type Task, type TaskGroup, type TaskStatus,
+} from '@/lib/tasks';
+import { CheckIcon, CloseIcon, FilterIcon, PlusIcon, SearchIcon, TasksIcon, UploadIcon } from '@/components/ui/icons';
+import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
+import { TablePagination } from '@/components/ui/TablePagination';
+import { Modal } from '@/components/ui/Modal';
+import { useTasks } from './useTasks';
+
+type Tab = 'tasks' | 'groups';
+
+/** A small checklist popup, drawn like the platform's own «يختار ...» filters. */
+function FilterMenu({ label, options, selected, onApply }: {
+  label: string;
+  options: { value: string; text: string }[];
+  selected: string[];
+  onApply: (values: string[]) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string[]>(selected);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative h-[34px] w-[150px] shrink-0">
+      <button type="button" onClick={() => { setDraft(selected); setOpen((o) => !o); }} aria-expanded={open}
+        className="flex h-[34px] w-full items-center gap-1.5 rounded-[10px] border border-line bg-shell px-3 text-[12px] font-medium text-ink-dim">
+        <span className="min-w-0 flex-1 truncate text-start">{selected.length ? `${label} (${selected.length})` : label}</span>
+        <svg viewBox="0 0 24 24" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="absolute end-0 top-[38px] z-30 w-[220px] rounded-[10px] bg-shell p-2 shadow-[0_10px_30px_rgba(10,21,48,0.18)] ring-1 ring-line">
+          <ul className="max-h-[210px] overflow-y-auto">
+            {options.map((o) => {
+              const on = draft.includes(o.value);
+              return (
+                <li key={o.value}>
+                  <button type="button" onClick={() => setDraft((d) => (on ? d.filter((x) => x !== o.value) : [...d, o.value]))}
+                    className="flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-start text-[12px] text-ink hover:bg-shell-2">
+                    <span className={`grid size-[14px] shrink-0 place-items-center rounded-[3px] border ${on ? 'border-brand bg-brand text-white' : 'border-line'}`}>
+                      {on && <CheckIcon className="size-[10px]" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{o.text}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+            <button type="button" onClick={() => setDraft(options.map((o) => o.value))} className="text-[12px] text-ink-dim hover:text-ink">{t.tasks.selectAll}</button>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => setOpen(false)} className="h-[28px] rounded-[6px] border border-line px-2 text-[12px] text-ink">{t.tasks.cancel}</button>
+              <button type="button" onClick={() => { onApply(draft); setOpen(false); }}
+                className="h-[28px] rounded-[6px] border border-[#0aa5ca] px-2 text-[12px] font-medium text-[#0aa5ca]">{t.tasks.addressApply}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * «مهام» as the platform's full page: two tabs, the toolbar with the import and the +, the search and
+ * the two filters, then the table with its own columns and the page footer. The groups tab lists the
+ * groups with the number of tasks under each, and its + opens the one-field dialog.
+ */
+export function TasksTablePage() {
+  const t = useT();
+  const isAdmin = tokenRole() === 'admin';
+  const [tab, setTab] = useState<Tab>('tasks');
+  const [pageSize, setPageSize] = useState<PageSize>(20);
+  const { rows, total, groups, vehicles, query, setQuery, vehicleIds, setVehicleIds, statuses, setStatuses, page, setPage, loading, failed, refresh, reloadGroups } = useTasks({ paged: true, pageSize });
+  const [confirm, setConfirm] = useState<Task | null>(null);
+  const [groupDialog, setGroupDialog] = useState<{ group: TaskGroup | null } | null>(null);
+  const [groupName, setGroupName] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [csv, setCsv] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [hasHeader, setHasHeader] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ created: number; errors: { line: number; message: string }[] } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const deviceOptions = useMemo(() => vehicles.map((v) => ({ value: v.id, text: v.name })), [vehicles]);
+  const statusOptions = useMemo(() => TASK_STATUSES.map((s) => ({ value: s, text: statusLabel(t.tasks, s) })), [t]);
+
+  async function remove(task: Task) {
+    await api(`/tasks/${task.id}`, { method: 'DELETE' });
+    setConfirm(null);
+    setToast(t.tasks.deleted);
+    refresh();
+  }
+
+  async function saveGroup() {
+    const name = groupName.trim();
+    if (!name) return;
+    if (groupDialog?.group) await api(`/tasks/groups/${groupDialog.group.id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+    else await api('/tasks/groups', { method: 'POST', body: JSON.stringify({ name }) });
+    setGroupDialog(null);
+    setGroupName('');
+    reloadGroups();
+    setToast(t.tasks.saved);
+  }
+
+  async function runImport() {
+    if (!csv.trim()) return;
+    setImporting(true);
+    try {
+      const answer = await api<{ created: number; errors: { line: number; message: string }[] }>('/tasks/import', {
+        method: 'POST', body: JSON.stringify({ csv, hasHeader }),
+      });
+      setImportResult(answer);
+      setToast(t.tasks.imported(answer.created));
+      refresh();
+      reloadGroups();
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const menuFor = (task: Task): MenuAction[] => (isAdmin ? [
+    { key: 'edit', label: t.tasks.menuEdit, icon: 'edit', href: `/tasks?edit=${task.id}` },
+    { key: 'delete', label: t.tasks.menuDelete, onSelect: () => setConfirm(task) },
+  ] : []);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-shell">
+      {/* The two tabs, on the platform's own strip. */}
+      <div className="flex h-[52px] shrink-0 items-stretch gap-1 border-b border-line px-3">
+        {([['tasks', t.tasks.tableTab], ['groups', t.tasks.groupsTab]] as [Tab, string][]).map(([key, text]) => (
+          <button key={key} type="button" onClick={() => setTab(key)} data-testid={`tab-${key}`}
+            className={`relative px-4 text-[13px] font-medium transition ${tab === key ? 'text-brand' : 'text-ink-dim hover:text-ink'}`}>
+            {text}
+            {tab === key && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t bg-brand" />}
+          </button>
+        ))}
+        <Link href="/tasks" className="ms-auto flex items-center gap-1.5 self-center text-[12px] text-ink-dim hover:text-brand">
+          <TasksIcon className="size-4" />{t.tasks.title}
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
+        {tab === 'tasks' && isAdmin && (
+          <button type="button" onClick={() => { setImportOpen(true); setImportResult(null); setCsv(''); setFileName(''); }}
+            aria-label={t.tasks.import} title={t.tasks.import} data-testid="task-import"
+            className="grid h-[34px] w-[52px] place-items-center rounded-lg border border-[#0aa5ca] text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
+            <UploadIcon className="size-[15px]" />
+          </button>
+        )}
+        {isAdmin && (
+          <button type="button" onClick={() => { setGroupName(''); setGroupDialog({ group: null }); }}
+            aria-label={tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupDialogTitle} data-testid="task-table-add"
+            className="grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+            <PlusIcon className="size-[14px]" />
+          </button>
+        )}
+
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
+            <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
+              className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+          </div>
+          {tab === 'tasks' && (
+            <>
+              <FilterMenu label={t.tasks.devicePlaceholder} options={deviceOptions} selected={vehicleIds} onApply={(v) => { setVehicleIds(v); setPage(1); }} />
+              <FilterMenu label={t.tasks.statusPlaceholder} options={statusOptions} selected={statuses} onApply={(v) => { setStatuses(v as TaskStatus[]); setPage(1); }} />
+            </>
+          )}
+          <button type="button" aria-label={t.tasks.filter} title={t.tasks.filter}
+            className="grid h-[34px] w-[36px] place-items-center rounded-[8px] border border-line text-ink-dim hover:bg-shell-2">
+            <FilterIcon className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="min-w-0 flex-1 overflow-auto">
+        {tab === 'tasks' ? (
+          <table className="w-full border-collapse border-b border-line text-[12px] text-[#30313d]">
+            <thead className="sticky top-0 z-10">
+              <tr>
+                <th className="h-[35px] w-[36px] border-y border-line bg-shell" />
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.titleField}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.device}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.status}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.priority}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.invoiceNo}</th>
+                <th className="h-[35px] w-[36px] border-y border-line bg-shell" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((task) => (
+                <tr key={task.id} className="h-[32px] hover:bg-[#F3F5F7]" data-testid="task-row">
+                  <td className="px-2"><input type="checkbox" aria-label={task.title ?? task.pickupAddress} className="size-[14px] rounded border-line" /></td>
+                  <td className="max-w-[320px] truncate px-2">{task.title?.trim() || task.pickupAddress}</td>
+                  <td className="max-w-[220px] truncate px-2 text-ink-dim">{task.vehicleName ?? '—'}</td>
+                  <td className="px-2">
+                    <span className="rounded-[6px] px-2 py-[2px] text-[11px] font-medium text-white" style={{ backgroundColor: STATUS_COLOR[task.status] }}>
+                      {statusLabel(t.tasks, task.status)}
+                    </span>
+                  </td>
+                  <td className="px-2">{priorityLabel(t.tasks, task.priority)}</td>
+                  <td className="max-w-[160px] truncate px-2 text-ink-dim">{task.invoiceNo ?? '—'}</td>
+                  <td className="px-1">
+                    <RowMenu label={t.tasks.menu} soonLabel={t.nav.soon} items={menuFor(task)}
+                      triggerClassName="grid size-6 place-items-center rounded text-ink-dim hover:bg-shell-2 hover:text-ink" iconClassName="size-[13px]" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full border-collapse border-b border-line text-[12px] text-[#30313d]">
+            <thead className="sticky top-0 z-10">
+              <tr>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.groupColumn}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.groupDeviceColumn}</th>
+                <th className="h-[35px] border-y border-line bg-shell px-2 text-start text-[12px] font-medium">{t.tasks.groupTasksColumn}</th>
+                <th className="h-[35px] w-[36px] border-y border-line bg-shell" />
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((group) => (
+                <tr key={group.id} className="h-[32px] hover:bg-[#F3F5F7]">
+                  <td className="px-2">{group.name}</td>
+                  <td className="px-2 text-ink-dim">—</td>
+                  <td className="px-2">{group.taskCount}</td>
+                  <td className="px-1">
+                    <RowMenu label={t.tasks.menu} soonLabel={t.nav.soon}
+                      items={[{ key: 'edit', label: t.tasks.menuEdit, icon: 'edit', onSelect: () => { setGroupName(group.name); setGroupDialog({ group }); } }]}
+                      triggerClassName="grid size-6 place-items-center rounded text-ink-dim hover:bg-shell-2 hover:text-ink" iconClassName="size-[13px]" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {((tab === 'tasks' && rows.length === 0 && !loading) || (tab === 'groups' && groups.length === 0)) && (
+          <div className="flex h-[220px] flex-col items-center justify-center gap-2 text-center">
+            <SearchIcon className="size-10 text-[#C5CAD3]" />
+            <p className="text-[14px] text-[#AAB3C0]">{t.tasks.empty}</p>
+          </div>
+        )}
+        {failed && <p role="alert" className="px-3 py-2 text-[12px] text-[#C0272D]">{t.common.error}</p>}
+      </div>
+
+      {tab === 'tasks' && (
+        <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize}
+          onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} />
+      )}
+
+      {confirm && (
+        <Modal open title={t.tasks.confirmTitle} onClose={() => setConfirm(null)} closeLabel={t.tasks.close} frame="form" width="max-w-[420px]">
+          <div className="px-4 pb-4">
+            <p className="mb-4 text-[13px] text-ink">{t.tasks.confirmBody}</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirm(null)}
+                className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca]">{t.tasks.cancel}</button>
+              <button type="button" onClick={() => void remove(confirm)} data-testid="task-delete-confirm"
+                className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white">{t.tasks.confirmYes}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <Modal open={!!groupDialog} title={t.tasks.groupDialogTitle} onClose={() => setGroupDialog(null)} closeLabel={t.tasks.close} frame="form" width="max-w-[560px]">
+        <div className="px-4 pb-4">
+          <label className="mb-1 block text-[12px] font-medium text-ink" htmlFor="group-name">{t.tasks.groupName}</label>
+          <input id="group-name" value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder={t.tasks.groupNamePlaceholder}
+            className="h-[34px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand" />
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setGroupDialog(null)}
+              className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca]">{t.tasks.cancel}</button>
+            <button type="button" onClick={() => void saveGroup()} data-testid="group-save"
+              className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white">{t.tasks.save}</button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={importOpen} title={t.tasks.import} onClose={() => setImportOpen(false)} closeLabel={t.tasks.close} frame="form" width="max-w-[620px]"
+        headerIcon={<UploadIcon className="size-4 text-brand" />}>
+        <div className="px-4 pb-4">
+          <p className="mb-1 text-[12px] font-medium text-ink">{t.tasks.importFile}</p>
+          <label className="flex h-[64px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-dashed border-line text-[12px] text-ink-dim">
+            <UploadIcon className="size-4" />
+            <span>{fileName || t.tasks.importDrop}</span>
+            <input type="file" accept=".csv,text/csv" className="hidden" data-testid="import-file"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setFileName(file.name);
+                void file.text().then(setCsv);
+              }} />
+          </label>
+          <p className="mt-2 rounded-[8px] bg-[#EAF6FE] px-3 py-2 text-[12px] text-[#0a5f7a]">{t.tasks.importHint}</p>
+          <label className="mt-3 flex items-center justify-end gap-2 text-[12px] text-ink">
+            <input type="checkbox" checked={hasHeader} onChange={(e) => setHasHeader(e.target.checked)} className="size-[14px] accent-[#0aa5ca]" />
+            {t.tasks.importMapColumns}
+          </label>
+          {importResult && (
+            <div className="mt-2 max-h-[120px] overflow-y-auto rounded-[8px] bg-shell-2 p-2 text-[12px] text-ink">
+              <p>{t.tasks.imported(importResult.created)}</p>
+              {importResult.errors.map((e, i) => <p key={i} className="text-[#C0272D]">{e.line ? `${e.line}: ` : ''}{e.message}</p>)}
+            </div>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setImportOpen(false)}
+              className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca]">{t.tasks.cancel}</button>
+            <button type="button" onClick={() => void runImport()} disabled={importing || !csv.trim()} data-testid="import-run"
+              className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white disabled:opacity-60">{t.tasks.import}</button>
+          </div>
+        </div>
+      </Modal>
+
+      {toast && (
+        <div role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

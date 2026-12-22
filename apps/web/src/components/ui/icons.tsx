@@ -74,4 +74,3 @@ export const ObjectArrowIcon = ({ className }: P) => <svg className={className} 
 export const CalendarIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></svg>;
 export const UploadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>;
 export const FilterIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3.5 5.5h17l-6.5 8v6l-4 2v-8z" /></svg>;
-export const CheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;

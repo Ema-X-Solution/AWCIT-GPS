@@ -42,8 +42,8 @@ describe('tasks: the row', () => {
   });
 
   it('searches the title, the invoice and both addresses', () => {
-    const where = tasksWhere({ q: 'فاتورة' }) as { OR: unknown[] };
-    expect(where.OR).toHaveLength(4);
+    const where = tasksWhere({ q: 'فاتورة' }) as { AND: { OR: unknown[] }[] };
+    expect(where.AND[0].OR).toHaveLength(4);
   });
 
   it('filters by car and by status', () => {
