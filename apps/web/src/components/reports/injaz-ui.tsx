@@ -238,7 +238,8 @@ export function ModalShell({ open, title, width, children, footer, onClose, icon
 /** The three footer buttons, in the reference's order: create, cancel, save. */
 export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelLabel, saveLabel, busy }: {
   onCreate?: () => void; onCancel: () => void; onSave: () => void;
-  createLabel: string; cancelLabel: string; saveLabel: string; busy?: 'create' | 'save' | null;
+  /** Only read when `onCreate` is given: the create button is not drawn without a handler. */
+  createLabel?: string; cancelLabel: string; saveLabel: string; busy?: 'create' | 'save' | null;
 }) {
   const base = { height: 34, padding: '0 18px', borderRadius: 8, fontSize: 14, fontWeight: 500, fontFamily: T.font } as const;
   return (
