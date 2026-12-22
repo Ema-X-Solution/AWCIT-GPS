@@ -7,6 +7,7 @@ import { PrismaModule } from './common/prisma.module';
 import { DevicesModule } from './devices/devices.module';
 import { DriversModule } from './drivers/drivers.module';
 import { GeofencesModule } from './geofences/geofences.module';
+import { TasksModule } from './tasks/tasks.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
 import { HistoryModule } from './history/history.module';
@@ -21,7 +22,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule],
   controllers: [HealthController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
 })

@@ -71,3 +71,7 @@ export const ObjectArrowIcon = ({ className }: P) => <svg className={className} 
     <path d="M510 448H128Q138 448 115 448Q107 448 102 448Q94 449 89 451Q82 452 78 456Q62 469 51 482Q37 499 34 514Q34 515 34 516V517Q34 529 43 547Q49 559 60 576Q64 583 75 588Q82 592 94 596Q352 702 481 755Q697 843 870 912Q874 914 882 917Q890 920 894 922Q900 924 906 925Q912 926 918 926Q932 926 945 920Q957 915 968 904Q979 892 984 881Q990 868 990 855Q990 849 988 842Q987 835 984 828Q971 793 953 749Q942 722 920 668Q877 564 792 355Q707 146 664 42Q662 38 656 26Q652 16 649 11Q644 2 640 -4Q629 -17 615 -24Q600 -30 585 -30Q563 -30 545 -19Q526 -7 518 14Q514 25 512 39Q510 51 510 64Z" />
   </g>
 </svg>;
+export const CalendarIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></svg>;
+export const UploadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>;
+export const FilterIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3.5 5.5h17l-6.5 8v6l-4 2v-8z" /></svg>;
+export const CheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
