@@ -149,6 +149,9 @@ export class TraccarClient {
    * because an unexplained 400 must not be read as "already there".
    */
   async createDevice(uniqueId: string, name: string): Promise<number | null> {
+    // The group is part of the create, not a second call: a device that exists without it is one the
+    // commands account cannot reach, and a follow-up update that never runs leaves it that way.
+    const groupId = this.config.traccarDeviceGroupId;
     const res = await this.request(`${this.config.replay.url}/api/devices`, {
       method: 'POST',
       headers: {
@@ -156,7 +159,7 @@ export class TraccarClient {
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ name, uniqueId }),
+      body: JSON.stringify({ name, uniqueId, ...(groupId > 0 ? { groupId } : {}) }),
       signal: AbortSignal.timeout(30_000),
     }, 'create device');
     if (res.ok) {
