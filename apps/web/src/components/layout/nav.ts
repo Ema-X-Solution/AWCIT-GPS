@@ -30,7 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
   { key: 'activation', Icon: DeviceIcon, href: '/devices' },
   { key: 'maintenance', Icon: WrenchIcon },
-  { key: 'tasks', Icon: TasksIcon },
+  { key: 'tasks', Icon: TasksIcon, href: '/tasks' },
   { key: 'drivers', Icon: DriversIcon, href: '/drivers' },
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
   // «الطرق» sits above «المعالم المهمة», the order the platform AWCIT compares us with keeps.

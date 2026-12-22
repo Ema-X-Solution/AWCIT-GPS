@@ -103,6 +103,8 @@ model Vehicle {
   /// The identifier Electron AVL knows this car by, when it is not the device's IMEI. Nullable on
   /// purpose: the default is the IMEI, so a fleet needs no per-car work. Migration 0049.
   electronUnitId    String?         @map("electron_unit_id")
+  /// The tasks recorded against this car, from the tasks screen. Migration 0050.
+  tasks             Task[]
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -929,4 +931,59 @@ model DriverVehicle {
   @@id([driverId, vehicleId])
   @@index([vehicleId])
   @@map("driver_vehicles")
+}
+
+/// A group tasks are filed under, as the platform's «مجموعات المهام» tab keeps them: one field, the
+/// title, and a table that counts the tasks in it. Migration 0050.
+model TaskGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// «العنوان», the group's only field.
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tasks Task[]
+
+  @@index([name])
+  @@map("task_groups")
+}
+
+/// One task of the tasks screen. Migration 0050.
+///
+/// The platform's form fills «جهاز» (the car), «العنوان», «رقم الفاتورة», «أفضلية», «مجموعة المهام»,
+/// a segmented «Location / Pick up–Delivery» control, «عنوان الاستلام» with its point from the map
+/// picker, «وقت الاستلام», «تغيير الحالة التلقائية», «عنوان التسليم» with «موعد التسليم», and
+/// «تعليق». Only the pickup address is required, exactly as the platform refuses only that one.
+model Task {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String?
+  vehicleId       String?  @map("vehicle_id") @db.Uuid
+  groupId         String?  @map("group_id") @db.Uuid
+  invoiceNo       String?  @map("invoice_no")
+  /// low | normal | high, drawn as «أولوية منخفضة / عادية / عالية».
+  priority        String   @default("normal")
+  /// pickup_delivery | location, the segmented control's two modes.
+  kind            String   @default("pickup_delivery")
+  pickupAddress   String   @map("pickup_address")
+  pickupAt        DateTime? @map("pickup_at") @db.Timestamptz(3)
+  pickupLat       Float?   @map("pickup_lat")
+  pickupLon       Float?   @map("pickup_lon")
+  /// «تغيير الحالة التلقائية».
+  autoStatus      Boolean  @default(false) @map("auto_status")
+  deliveryAddress String?  @map("delivery_address")
+  deliveryAt      DateTime? @map("delivery_at") @db.Timestamptz(3)
+  comment         String?
+  /// new | in_progress | done | failed.
+  status          String   @default("new")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  group   TaskGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([vehicleId])
+  @@index([groupId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("tasks")
 }
