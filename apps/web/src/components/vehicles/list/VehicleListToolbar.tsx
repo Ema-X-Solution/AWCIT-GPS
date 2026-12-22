@@ -33,7 +33,7 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
           <VehicleFilterButton bare filter={filter} groups={groups} onChange={onFilter} />
         </div>
       </div>
-      <Link href="/vehicles/table" title={t.table.open} aria-label={t.list.fullView}
+      <Link href="/vehicles" title={t.table.open} aria-label={t.list.fullView}
         className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
         <ListIcon className="size-[15px]" />
       </Link>
