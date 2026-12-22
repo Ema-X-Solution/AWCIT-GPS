@@ -401,4 +401,15 @@ export const zh: Strings = {
     rowsPerPage: '每页行数', selectAll: '全选',
     rowsRange: (a: number, b: number, total: number) => `${a}–${b} / ${total}`,
   },
+  summary: {
+    title: '汇总', devicesActivity: '设备（百分比）', alertsCount: '告警计数',
+    devices: '设备', tasks: '任务', distanceTravelled: '行驶里程',
+    total: '总数', noData: '暂无数据', options: '选项',
+    period: { day: '日', week: '周', month: '月' },
+    status: { total: '总数', online: '在线', offline: '离线', never_connected: '从未连接', expired: '已到期' },
+    alert: { geofence_enter: '进入区域', geofence_exit: '离开区域', overspeed: '超速' },
+    task: { new: '新任务', in_progress: '进行中', done: '已完成', failed: '失败' },
+    setupTitle: '汇总设置', setupHint: '选择汇总中显示的卡片。保存仅对当前浏览器生效。',
+    cancel: '取消', save: '保存',
+  },
 };

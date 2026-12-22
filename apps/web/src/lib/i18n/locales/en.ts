@@ -402,4 +402,15 @@ export const en: Strings = {
     rowsPerPage: 'Rows per page', selectAll: 'Select all',
     rowsRange: (a: number, b: number, total: number) => `${a}–${b} of ${total}`,
   },
+  summary: {
+    title: 'Summary', devicesActivity: 'Devices (percentages)', alertsCount: 'Alert counts',
+    devices: 'Devices', tasks: 'Tasks', distanceTravelled: 'Distance travelled',
+    total: 'Total', noData: 'No data', options: 'Options',
+    period: { day: 'Day', week: 'Week', month: 'Month' },
+    status: { total: 'Total', online: 'Connected', offline: 'Not connected', never_connected: 'Never connected', expired: 'Expired' },
+    alert: { geofence_enter: 'Inside a zone', geofence_exit: 'Outside a zone', overspeed: 'Over speed' },
+    task: { new: 'New task', in_progress: 'In progress', done: 'Completed', failed: 'Failed' },
+    setupTitle: 'Summary setup', setupHint: 'Choose the cards the summary shows. Saving applies to this browser.',
+    cancel: 'Cancel', save: 'Save',
+  },
 };

@@ -408,5 +408,16 @@ export const ar = {
     rowsPerPage: 'الصفوف لكل صفحة', selectAll: 'اختر الكل',
     rowsRange: (a: number, b: number, total: number) => `${a}–${b} من ${total}`,
   },
+  summary: {
+    title: 'الملخص', devicesActivity: 'الأجهزة (النسب المئوية)', alertsCount: 'تنبيهات العد',
+    devices: 'الأجهزة', tasks: 'المهام', distanceTravelled: 'المسافة المقطوعة',
+    total: 'العدد', noData: 'لا توجد بيانات', options: 'خيارات',
+    period: { day: 'يوم', week: 'أسبوع', month: 'شهر' },
+    status: { total: 'العدد', online: 'متصل', offline: 'غير متصل', never_connected: 'أبدًا متصل', expired: 'منتهية' },
+    alert: { geofence_enter: 'داخل المنطقة', geofence_exit: 'خارج المنطقة', overspeed: 'تجاوز السرعة' },
+    task: { new: 'مهمة جديدة', in_progress: 'المهمة قيد التقدم', done: 'تمت المهمة', failed: 'فشلت المهمة' },
+    setupTitle: 'إعداد الملخص', setupHint: 'اختر الكروت التي تظهر في الملخص. الحفظ يسري على هذا المتصفح.',
+    cancel: 'إلغاء', save: 'حفظ',
+  },
 };
 export type Strings = typeof ar;
