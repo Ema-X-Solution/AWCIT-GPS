@@ -73,21 +73,21 @@ export function TemplatesTab({ devices }: { devices: CommandDevice[] }) {
 
   return (
     <>
-      {/* The toolbar: the + on the start side, the search on the other, as the reference has it. */}
+      {/* The toolbar, as the owner corrected it against the reference: the search on the reading edge
+          (right in Arabic, left in English) and the + at the other end. Logical properties do the swap
+          with the language. */}
       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
+        <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={c.search}
+            aria-label={c.search} data-testid="template-search"
+            className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+        </div>
         <button type="button" onClick={() => setEditing({ template: null })} aria-label={c.templateNew} title={c.templateNew}
           data-testid="template-add"
-          className="grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+          className="ms-auto grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
           <PlusIcon className="size-[14px]" />
         </button>
-        <div className="ms-auto">
-          <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
-            <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
-            <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={c.search}
-              aria-label={c.search} data-testid="template-search"
-              className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
-          </div>
-        </div>
       </div>
 
       <div className="min-w-0 flex-1 overflow-auto">
