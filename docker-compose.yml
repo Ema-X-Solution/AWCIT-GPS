@@ -49,6 +49,16 @@ services:
   api-blue:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    # The commands screen (`apps/api/src/commands`) posts to Traccar itself, so this slot needs
+    # Traccar's address and a token. A file of its own, and an optional one: the token in it belongs
+    # to a dedicated Traccar account (`commands@awcit.tech`) that may only send commands to the fleet
+    # group, never the service-account token the ingest registers devices with. Optional so that a
+    # deployment which has not created the file still boots and the screen says it is unconfigured,
+    # instead of a missing file failing the whole slot.
+    env_file:
+      - path: .env
+      - path: .env.api
+        required: false
     environment:
       # Where the API reaches each protocol's device port from inside the deployment. `127.0.0.1` here
       # is the API container, not the listener, so readiness would measure nothing: these are the
@@ -71,6 +81,10 @@ services:
   api-green:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    env_file:
+      - path: .env
+      - path: .env.api
+        required: false
     environment:
       DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=traccar,gt06=traccar}
       # The device ports this deployment actually publishes to devices, as declared by the compose
