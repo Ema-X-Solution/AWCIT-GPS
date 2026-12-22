@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@awcit/db';
 import { CommandKind, CommandSortKey, PhotoSide } from './commands.dto';
 
 /**
@@ -98,8 +99,12 @@ export function describeAnswer(httpStatus: number, note?: string): string {
  * reorder the table. Newest first is the default and the tie-breaker is the same column, so a page of
  * commands sent in the same millisecond still has one stable order.
  */
-export function orderByFor(sort: CommandSortKey | undefined, dir: 'asc' | 'desc' | undefined) {
-  const direction = dir === 'asc' ? 'asc' : 'desc';
+export function orderByFor(
+  sort: CommandSortKey | undefined,
+  dir: 'asc' | 'desc' | undefined,
+): Prisma.DeviceCommandOrderByWithRelationInput[] {
+  // Stated, not inferred: a bare ternary widens to `string`, and Prisma's SortOrder is the two words.
+  const direction: 'asc' | 'desc' = dir === 'asc' ? 'asc' : 'desc';
   switch (sort) {
     case 'attempts': return [{ attempts: direction }, { createdAt: 'desc' }];
     case 'status': return [{ status: direction }, { createdAt: 'desc' }];
