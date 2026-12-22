@@ -1,0 +1,66 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID,
+  Max, MaxLength, Min, MinLength, ValidateIf,
+} from 'class-validator';
+
+/**
+ * The two kinds the first phase sends: a free-text command, and the camera request.
+ *
+ * The reference platform also offers a video request and a scheduled command. Neither is here: a video
+ * request has no agreed wire format for our devices, and scheduling is a feature of its own. The screen
+ * offers exactly what the server can send, so a kind that would fail is not a button that fails.
+ */
+export const COMMAND_KINDS = ['custom', 'photo'] as const;
+export type CommandKind = (typeof COMMAND_KINDS)[number];
+
+/**
+ * Which camera. The reference offers front, rear and both; we send the two whose bytes are known -
+ * `camreq:1,1` for the front camera and `camreq:1,3` for both. The rear camera's own request is not
+ * invented here: a wrong byte sequence is a command the device may act on differently.
+ */
+export const PHOTO_SIDES = ['front', 'both'] as const;
+export type PhotoSide = (typeof PHOTO_SIDES)[number];
+
+export const DEVICES_REQUIRED = 'اختر جهازًا واحدًا على الأقل';
+export const TEXT_REQUIRED = 'نص الأمر مطلوب';
+export const SIDE_REQUIRED = 'اختر الكاميرا';
+
+/** One send, for one or many devices: the modal sends to everything it was given. */
+export class SendCommandDto {
+  @IsArray({ message: DEVICES_REQUIRED })
+  @ArrayNotEmpty({ message: DEVICES_REQUIRED })
+  // A bound, not a policy: the screen's own «اختر الكل» is the fleet, and a fleet is far below this.
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  deviceIds!: string[];
+
+  @IsIn(COMMAND_KINDS as unknown as string[])
+  kind!: CommandKind;
+
+  /** The free text of a `custom` command, exactly as it will be written to the device. */
+  @ValidateIf((o: SendCommandDto) => o.kind === 'custom')
+  @IsString({ message: TEXT_REQUIRED })
+  @MinLength(1, { message: TEXT_REQUIRED })
+  @MaxLength(200)
+  text?: string;
+
+  @ValidateIf((o: SendCommandDto) => o.kind === 'photo')
+  @IsIn(PHOTO_SIDES as unknown as string[], { message: SIDE_REQUIRED })
+  side?: PhotoSide;
+
+  /**
+   * «الإرسال التلقائي عند الاتصال»: when the device is not connected, keep the command until it
+   * connects instead of refusing it. On unless the operator turns it off, which is how the reference
+   * behaves and what the owner asked for.
+   */
+  @IsOptional() @IsBoolean() queueWhenOffline?: boolean;
+}
+
+/** GET /commands: the log, newest first, optionally for one device. */
+export class CommandsQuery {
+  @IsOptional() @IsUUID('all') deviceId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+}
