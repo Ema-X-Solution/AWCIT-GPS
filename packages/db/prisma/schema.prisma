@@ -30,6 +30,7 @@ model User {
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
   deviceConfigs DeviceConfig[]
+  deviceCommands DeviceCommand[]
 
   @@map("users")
 }
@@ -59,6 +60,39 @@ model DeviceConfig {
 
   @@index([deviceId])
   @@map("device_configs")
+}
+
+/// One command an operator sent to a device, and what the gateway answered (migration 0052).
+///
+/// Kept here rather than read from Traccar because Traccar's queue and events are its own storage and
+/// its buffer is temporary: the operator's log has to survive a Traccar reinstall. The four statuses
+/// are `sent`, `queued`, `delivered` and `failed`; `queued_command_id` is Traccar's id for a command
+/// still waiting for its device, which is how its delivery event is matched back to this row.
+model DeviceCommand {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId        String   @map("device_id") @db.Uuid
+  /// `custom` (free text) or `photo` (the camera request).
+  kind            String
+  /// What travels on the wire, as Traccar's Teltonika encoder will put it in codec 12.
+  payload         String
+  channel         String   @default("gprs")
+  status          String
+  attempts        Int      @default(0)
+  queuedCommandId BigInt?  @map("queued_command_id")
+  traccarResponse String?  @map("traccar_response")
+  createdById     String?  @map("created_by_id") @db.Uuid
+  createdByEmail  String?  @map("created_by_email")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  // Both names are stated: the migrations create these indexes by hand, and a default Prisma name that
+  // differs by one underscore reads as a missing index and an extra one at the same time.
+  @@index([deviceId, createdAt(sort: Desc)], map: "device_commands_device_id_created_at_idx")
+  @@index([status, createdAt(sort: Desc)], map: "device_commands_status_created_at_idx")
+  @@map("device_commands")
 }
 
 model Vehicle {
@@ -194,6 +228,7 @@ model Device {
   replayRejections ReplayRejection[]
   receipts         TraccarReceipt[]
   configs          DeviceConfig[]
+  commands         DeviceCommand[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of

@@ -25,7 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'alerts', Icon: BellIcon, href: '/alerts' },
   { key: 'history', Icon: ClockIcon, href: '/history' },
   { key: 'reports', Icon: ReportIcon, href: '/reports' },
-  { key: 'commands', Icon: SendIcon },
+  { key: 'commands', Icon: SendIcon, href: '/commands' },
   { key: 'camera', Icon: CameraIcon },
   { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
   // «تفعيل جهاز GPS» is a route of its own that turns the map's list column into the panel; the devices

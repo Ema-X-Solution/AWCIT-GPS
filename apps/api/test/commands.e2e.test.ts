@@ -1,0 +1,176 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { WsAdapter } from '@nestjs/platform-ws';
+import request from 'supertest';
+import { hashPassword } from '@awcit/core';
+import { createTestPrisma } from './support/test-database';
+
+// Read when the api config is built, which happens on the dynamic import below.
+process.env.JWT_SECRET = 'test-secret-test-secret';
+process.env.TRACCAR_URL = 'http://traccar.test:8082';
+process.env.TRACCAR_TOKEN = 'test-token';
+
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+/**
+ * /commands: sending a command to a device, and the log of what was sent.
+ *
+ * What this holds: the four statuses the gateway's answer maps to, that an offline device is a queued
+ * command rather than an error, that one device's refusal does not take the rest of the batch with it,
+ * that a device Traccar never registered cannot be sent to at all, and that sending is the
+ * administrator's while reading the log is not.
+ */
+run('commands', () => {
+  const prisma = createTestPrisma();
+  let app: INestApplication;
+  let admin: { Authorization: string };
+  let viewer: { Authorization: string };
+  let linked = '';
+  let unlinked = '';
+  let disabled = '';
+  const EMAILS = ['commands-admin@awcit.test', 'commands-viewer@awcit.test'];
+  const IMEIS = ['356938035643001', '356938035643002', '356938035643003'];
+
+  /** What the fake gateway answers next, and what it was asked. */
+  let answer: { status: number; body: unknown } | { throw: true } = { status: 200, body: {} };
+  let calls: { url: string; body: any }[] = [];
+  const realFetch = global.fetch;
+
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const login = async (email: string) =>
+    request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' });
+
+  beforeAll(async () => {
+    const { AppModule } = await import('../src/app.module');
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useWebSocketAdapter(new WsAdapter(app));
+    await app.init();
+
+    // A gateway that answers what the test says, and remembers what it was asked. Nothing leaves the
+    // process: the suite never talks to a real Traccar.
+    global.fetch = (async (input: any, init?: any) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(init.body) : null;
+      calls.push({ url, body });
+      if ('throw' in answer) throw new TypeError('fetch failed');
+      if (url.includes('/api/reports/events')) return new Response('[]', { status: 200 });
+      return new Response(JSON.stringify(answer.body ?? {}), { status: answer.status });
+    }) as typeof fetch;
+
+    await prisma.user.deleteMany({ where: { email: { in: EMAILS } } });
+    await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
+    await prisma.user.create({ data: { email: EMAILS[0], passwordHash: await hashPassword('pw-123456'), role: 'admin' } });
+    await prisma.user.create({ data: { email: EMAILS[1], passwordHash: await hashPassword('pw-123456'), role: 'viewer' } });
+    const [a, b, c] = await Promise.all([
+      prisma.device.create({ data: { imei: IMEIS[0], route: 'gateway', traccarDeviceId: 501, traccarUniqueId: IMEIS[0] } }),
+      prisma.device.create({ data: { imei: IMEIS[1], route: 'direct' } }),
+      prisma.device.create({ data: { imei: IMEIS[2], route: 'gateway', traccarDeviceId: 502, enabled: false } }),
+    ]);
+    linked = a.id; unlinked = b.id; disabled = c.id;
+
+    admin = auth((await login(EMAILS[0])).body.token);
+    viewer = auth((await login(EMAILS[1])).body.token);
+  });
+
+  beforeEach(() => { calls = []; answer = { status: 200, body: {} }; });
+
+  afterAll(async () => {
+    global.fetch = realFetch;
+    await prisma.deviceCommand.deleteMany({ where: { deviceId: { in: [linked, unlinked, disabled] } } });
+    await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
+    await prisma.user.deleteMany({ where: { email: { in: EMAILS } } });
+    await app.close();
+  });
+
+  it('records a command the gateway wrote to a connected device', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked], kind: 'custom', text: 'getinfo' });
+    expect(res.status).toBe(201);
+    expect(res.body.rows).toHaveLength(1);
+    expect(res.body.rows[0]).toMatchObject({ status: 'sent', payload: 'getinfo', attempts: 1, channel: 'gprs' });
+    expect(res.body.rows[0].createdByEmail).toBe(EMAILS[0]);
+    // The gateway was asked for a custom command on the GPRS channel, with the text unchanged.
+    expect(calls[0].url).toContain('/api/commands/send');
+    expect(calls[0].body).toMatchObject({ deviceId: 501, type: 'custom', textChannel: false, attributes: { data: 'getinfo' } });
+  });
+
+  it('keeps a command for an offline device instead of failing it', async () => {
+    answer = { status: 202, body: { id: 91, deviceId: 501 } };
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked], kind: 'photo', side: 'both' });
+    expect(res.status).toBe(201);
+    expect(res.body.rows[0]).toMatchObject({ status: 'queued', payload: 'camreq:1,3' });
+    const row = await prisma.deviceCommand.findUnique({ where: { id: res.body.rows[0].id } });
+    expect(Number(row?.queuedCommandId)).toBe(91);
+  });
+
+  it('reports a refusal when the device is away and the queue was switched off', async () => {
+    answer = { status: 400, body: {} };
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked], kind: 'custom', text: 'getinfo', queueWhenOffline: false });
+    expect(res.body.rows[0].status).toBe('failed');
+    expect(res.body.rows[0].traccarResponse).toContain('غير متصل');
+    // And the gateway was told not to queue it.
+    expect(calls[0].body.attributes).toMatchObject({ noQueue: true });
+  });
+
+  it('fails the device Traccar never registered, and does not call the gateway for it', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [unlinked], kind: 'custom', text: 'getinfo' });
+    expect(res.body.rows[0].status).toBe('failed');
+    expect(res.body.rows[0].traccarResponse).toContain('غير مربوط بتراكر');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('sends to the devices it can and says which it could not, in one batch', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked, unlinked], kind: 'custom', text: 'getinfo' });
+    expect(res.body.rows).toHaveLength(2);
+    expect(res.body.rows.map((r: any) => r.status).sort()).toEqual(['failed', 'sent']);
+  });
+
+  it('records a gateway that could not be reached, without inventing a send', async () => {
+    answer = { throw: true };
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked], kind: 'custom', text: 'getinfo' });
+    expect(res.body.rows[0].status).toBe('failed');
+    expect(res.body.rows[0].traccarResponse).toContain('لم يصل رد');
+  });
+
+  it('refuses text the gateway would send as bytes', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/commands').set(admin)
+      .send({ deviceIds: [linked], kind: 'custom', text: '1234' });
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a send with no device, and a kind that is not built', async () => {
+    expect((await request(app.getHttpServer()).post('/commands').set(admin).send({ deviceIds: [], kind: 'custom', text: 'x' })).status).toBe(400);
+    expect((await request(app.getHttpServer()).post('/commands').set(admin).send({ deviceIds: [linked], kind: 'video' })).status).toBe(400);
+  });
+
+  it('lets a viewer read the log but not send', async () => {
+    expect((await request(app.getHttpServer()).get('/commands').set(viewer)).status).toBe(200);
+    const refused = await request(app.getHttpServer())
+      .post('/commands').set(viewer).send({ deviceIds: [linked], kind: 'custom', text: 'getinfo' });
+    expect(refused.status).toBe(403);
+  });
+
+  it('returns the log newest first, with the device named', async () => {
+    const res = await request(app.getHttpServer()).get('/commands?limit=5').set(admin);
+    expect(res.status).toBe(200);
+    expect(res.body.rows.length).toBeGreaterThan(0);
+    expect(res.body.rows[0].imei).toBe(IMEIS[0]);
+    const times = res.body.rows.map((r: any) => new Date(r.createdAt).getTime());
+    expect([...times].sort((a, b) => b - a)).toEqual(times);
+  });
+});
