@@ -18,6 +18,8 @@ import { PrismaService } from './prisma.service';
 import { KnownDevice } from './device-repo.service';
 import { withStoreRetry } from './store-retry';
 import { PrismaOutboxStore } from './prisma-outbox.store';
+import { electronConfig } from '../electron/electron.config';
+import { PrismaElectronOutboxStore } from '../electron/prisma-electron-outbox.store';
 
 /** A record on its way to storage. */
 export interface IngestRecord extends NormalizedPosition {
@@ -37,7 +39,9 @@ export interface IngestRecord extends NormalizedPosition {
 /** A group of records prepared for one transaction: everything `writeGroups` needs. */
 interface PreparedGroup {
   device: KnownDevice;
-  statements: Array<(tx: Prisma.TransactionClient) => Prisma.PrismaPromise<unknown>>;
+  // A statement is anything the transaction runs in order. Most are one Prisma query; the Electron
+  // queue's is a read followed by an insert, which is a promise rather than a PrismaPromise.
+  statements: Array<(tx: Prisma.TransactionClient) => Promise<unknown>>;
   fresh: IngestRecord[];
   receiptIndex: number;
   origin: 'live' | 'replay';
@@ -50,6 +54,9 @@ export class PositionWriter {
     // Phase A: when the outbox is wired in, a batch that inserted rows also writes the work that
     // follows it - in the same transaction, so the ack never depends on that work having happened.
     private readonly outbox?: PrismaOutboxStore,
+    // The Electron AVL queue, written by the same transaction for the same reason: a position that is
+    // stored and not queued is a truck that silently disappears from the partner's map.
+    private readonly electron?: PrismaElectronOutboxStore,
   ) {}
 
   /**
@@ -137,7 +144,9 @@ export class PositionWriter {
     // follow-up: a crash between an insert and a merge would leave a row that lost its sensors with
     // nothing left to notice it, so both commit together or neither does.
     type Tx = Prisma.TransactionClient;
-    const statements: Array<(tx: Tx) => Prisma.PrismaPromise<unknown>> = [(tx) => tx.position.createMany({
+    // `Promise`, not `PrismaPromise`: the Electron queue statement reads the last queued event before
+    // it inserts (the partner's rate rule), so it is an async function rather than a single query.
+    const statements: Array<(tx: Tx) => Promise<unknown>> = [(tx) => tx.position.createMany({
       skipDuplicates: true,
       data: fresh.map((p) => ({
         deviceId: device.id,
@@ -182,6 +191,24 @@ export class PositionWriter {
     // current, a digital input). When that record is a duplicate of a row already stored, its own
     // values would be lost, so the keys the row lacks are filled in, in the same transaction as the
     // insert. The row's existing values win: the merge adds evidence, it never rewrites it.
+    // The partner queue is written here, in the same statement list as the rows themselves, so the
+    // commit that stores a position is the commit that queues it. The insert joins the vehicle's group
+    // on `electron_enabled`, which is where "a car in a group nobody switched on sends nothing" is
+    // decided - in the database, once, rather than in every caller.
+    if (this.electron && electronConfig.enabled) {
+      const queued = fresh.map((p) => ({
+        ts: p.timestamp,
+        // The same identity the row is stored under, so a replay, a backfill and a live record are one
+        // queued event instead of three.
+        fingerprint: p.fingerprint ?? positionFingerprintV2(identityV2(device, p)),
+        gpsValid: p.gpsValid,
+        // The rate rule needs the vehicle's own state at this position: moving (speed or ignition) is
+        // one event per 30 seconds, stationary and switched off is one per hour.
+        speedKmh: p.speedKmh,
+        ignition: p.attributes?.ignition === true,
+      }));
+      statements.push((tx) => this.electron!.enqueuePositions(tx, device, queued));
+    }
     const enrichFrom = statements.length;
     for (const e of enrich) statements.push((tx) => this.mergeAttributes(tx, device, e.ts, e.fingerprint, e.attributes));
     // A record the live connection delivered that replay had already stored is a duplicate of a row
