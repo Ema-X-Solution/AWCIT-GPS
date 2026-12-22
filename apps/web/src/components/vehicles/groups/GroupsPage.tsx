@@ -24,9 +24,9 @@ export function GroupsPage() {
   const {
     failed, t, groups, devices, query, setQuery,
     members, setMembers, size, setSize, page, setPage, pageSize, setPageSize,
-    selected, setSelected, editing, setEditing, dialogOpen, setDialogOpen,
+    editing, setEditing, dialogOpen, setDialogOpen,
     removing, setRemoving, showing, setShowing, toast, setToast, loading, refresh,
-    allChecked, pages, current, slice, remove, memberDevices,
+    pages, current, slice, remove, memberDevices,
     toggleForwarding, savingId,
   } = useVehicleGroups();
 
@@ -92,10 +92,6 @@ export function GroupsPage() {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="bg-shell-2 text-[11.5px] font-semibold text-ink-dim">
-                <th className="w-10 px-3 py-2.5">
-                  <input type="checkbox" checked={allChecked} aria-label={t.groups.selectAll}
-                    onChange={() => setSelected(allChecked ? [] : groups.map((g) => g.id))} className="size-4 rounded" />
-                </th>
                 <th className="px-3 py-2.5 text-start">{t.groups.columnTitle}</th>
                 <th className="px-3 py-2.5 text-start">{t.groups.columnEntity}</th>
                 <th className="px-3 py-2.5 text-start">{t.groups.columnDevices}</th>
@@ -107,11 +103,6 @@ export function GroupsPage() {
             <tbody className="divide-y divide-line">
               {slice.map((group) => (
                 <tr key={group.id} className="transition hover:bg-shell-2">
-                  <td className="px-3 py-2.5">
-                    <input type="checkbox" checked={selected.includes(group.id)} aria-label={group.name}
-                      onChange={() => setSelected((s) => (s.includes(group.id) ? s.filter((x) => x !== group.id) : [...s, group.id]))}
-                      className="size-4 rounded" />
-                  </td>
                   <td className="px-3 py-2.5">
                     <span className="font-bold text-ink">{group.name}</span>
                   </td>
@@ -129,7 +120,10 @@ export function GroupsPage() {
                         <span aria-hidden
                           className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-all ${group.electronEnabled ? 'start-[18px]' : 'start-[2px]'}`} />
                       </button>
-                      <span className={`text-[11.5px] ${group.electronEnabled ? 'text-[#00AD5C]' : 'text-ink-dim'}`}>
+                      {/* On is a green pill, off is a grey one: the word alone reads as a label, the
+                          pill reads as a state, and a grey one says "closed" before anyone reads it. */}
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        group.electronEnabled ? 'bg-[#00AD5C]/12 text-[#00AD5C]' : 'bg-shell-3 text-ink-dim'}`}>
                         {group.electronEnabled ? t.groups.forwardingOn : t.groups.forwardingOff}
                       </span>
                     </span>
