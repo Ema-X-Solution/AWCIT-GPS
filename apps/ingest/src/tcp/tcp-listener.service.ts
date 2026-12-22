@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Server, Socket, createServer } from 'node:net';
 import { DeviceAdapter } from '@awcit/core';
-import { buildAdapterPorts } from '../adapters/adapter-registry';
+import { ProtocolManifest, protocolManifests } from '@awcit/protocols';
+import { portsFrom } from '../adapters/adapter-registry';
 import { forwardConfig } from '../forward/forward.config';
 import { ingestConfig } from '../config/ingest.config';
 import { FrameHandler } from '../processing/frame-handler.service';
@@ -52,15 +53,24 @@ export class TcpListener implements OnModuleInit, OnApplicationShutdown {
    * Opens the listeners the manifests require for this port.
    *
    * Public so a test can drive it with the port it chose, instead of having to set an environment
-   * variable before the module is imported.
+   * variable before the module is imported - and with the manifests it names, because a suite that
+   * exercises the direct path needs a protocol we decode even when this build carries none (every
+   * protocol of ours is decoded by Traccar since 2026-12-22; the direct decoder stays as the rollback
+   * path and is still tested).
    */
-  async start(port: number): Promise<void> {
+  async start(port: number, manifests: ProtocolManifest[] = protocolManifests()): Promise<void> {
     if (forwardConfig().maintenance) {
       // A maintenance process must never take a port the running service owns.
       this.log.log('Device listener off: this is a maintenance process');
       return;
     }
-    const targets = buildAdapterPorts(port);
+    const targets = portsFrom(manifests, port);
+    if (targets.length === 0) {
+      // Not an error: this deployment has no protocol we decode ourselves. Saying so once at startup
+      // is what tells an operator reading the log that 5027 is Traccar's now, not a dead port.
+      this.log.log('No device listener: no protocol in this build is decoded by us (all are Traccar gateway protocols)');
+      return;
+    }
     try {
       for (const target of targets) {
         const server = this.serverFor(target.adapter);

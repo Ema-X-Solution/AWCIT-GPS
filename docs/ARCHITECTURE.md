@@ -55,6 +55,39 @@ With both database variables unset, database suites are skipped. Record that lim
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
 
+### 2026-12-22 — Teltonika decoded by Traccar, on the same port 5027 (requested by the owner)
+
+- **Decision (owner, 2026-12-22, via the main agent):** Teltonika stops being decoded by our own socket
+  listener and is decoded by the Traccar gateway, **on the same TCP port 5027**. The client's devices
+  keep the address and the port they were configured with; nothing is sent to a device. The ingest stops
+  publishing 5027 in the same release, so exactly one process binds it, and Traccar forwards each
+  position to the ingest endpoint exactly as it does for GT06 on 5023. The Teltonika decoder stays
+  compiled into `apps/ingest` as the rollback path, and the manifest is what decides whether it listens.
+- **Affected workspaces:** `packages/protocols` (the Teltonika manifest: `decoder: traccar`,
+  `route: gateway`, port unchanged), `apps/ingest` (a build with no protocol of its own opens no
+  listener instead of refusing to start; the socket stays testable), `apps/api` (the readiness probe
+  asks Traccar for 5027), `docker-compose.yml` (no device port on the ingest),
+  `deploy/traccar` (5027 published; the one-shot init enables `teltonika:5027,gt06:5023`),
+  `docs/TELTONIKA-VIA-TRACCAR.md` (deployment, comparison and rollback).
+- **Alternatives considered:** a second port for Teltonika (the client's devices are already configured
+  for 5027 and reconfiguring them is a field visit per vehicle); keeping both decoders reachable (two
+  processes cannot bind one port, and the second to start would fail silently for the devices);
+  deleting the socket decoder once Traccar carries the protocol (it is the rollback, and the owner's
+  condition is that it stays until the two production cars have reported through the gateway and the
+  before/after comparison is accepted).
+- **Migration:** none. No schema change, no row rewritten: the route of an existing device is flipped by
+  `scripts/db/classify-device-routes.mjs`, which is a deployment step with its own dry run.
+- **Verification:** `apps/ingest/test/adapter-registry.test.ts` (a build whose protocols are all
+  Traccar's opens nothing, and the socket rules still hold for a protocol we decode),
+  `apps/api/test/protocol-catalog.test.ts` (5027 is Traccar's, the port does not move),
+  `deploy/test/init-protocols.test.mjs` and `scripts/db/test/check-ports.test.mjs` (both device ports
+  are published by the Traccar file and by nothing else), and the lab run recorded in
+  `docs/TELTONIKA-VIA-TRACCAR.md` (a simulated Codec 8 device through a real Traccar 6.18.1 and the
+  ingest endpoint, compared field by field with the direct decoder).
+- **Rollback:** three steps, in `docs/TELTONIKA-VIA-TRACCAR.md`: restore the Traccar compose file
+  without 5027, redeploy the previous image (the reverted manifest makes Teltonika `direct` again), and
+  flip the routes back. No position, trip or alert is deleted by any of them.
+
 ### 2026-12-22 — Forwarding to Electron AVL (PB), on a branch only (requested by the owner)
 
 - **Decision (owner, 2026-12-22, via the main agent):** AWCIT pushes the positions of chosen vehicles to
