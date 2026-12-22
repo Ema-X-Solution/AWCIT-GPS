@@ -37,7 +37,7 @@ export function TaskForm({ mode, draft, vehicles, groups, onChange, onPickAddres
   const pickupMissing = error === t.tasks.pickupRequired;
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+    <form className="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {error && (
           <p role="alert" className="rounded-[8px] bg-[#FDECEC] px-3 py-2 text-[12px] font-medium text-[#C0272D]">{error}</p>
@@ -160,7 +160,7 @@ export function TaskForm({ mode, draft, vehicles, groups, onChange, onPickAddres
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2.5">
-        <button type="submit" disabled={saving || !canSave} data-testid="task-save"
+        <button type="submit" disabled={saving} data-testid="task-save"
           className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-60">
           {t.tasks.save}
         </button>

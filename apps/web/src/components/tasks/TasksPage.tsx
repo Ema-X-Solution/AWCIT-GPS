@@ -11,10 +11,12 @@ import type { MenuAction } from '@/components/ui/RowMenu';
 import { TasksIcon } from '@/components/ui/icons';
 import { TasksPanel } from './TasksPanel';
 import { TaskForm } from './TaskForm';
-import { AddressPicker } from './AddressPicker';
+
 import { useTasks } from './useTasks';
 
 const TaskMap = dynamic(() => import('./TaskMap'), { ssr: false });
+// Leaflet touches `window`, and the picker draws a map of its own: it only loads in the browser.
+const AddressPicker = dynamic(() => import('./AddressPicker').then((m) => m.AddressPicker), { ssr: false });
 
 type FormState = { mode: 'create' } | { mode: 'edit'; task: Task } | null;
 
@@ -51,6 +53,9 @@ export function TasksPage() {
 
   async function save() {
     if (!form) return;
+    // The platform lets the save through and refuses it with a banner; this screen refuses the same
+    // way, in Arabic, without a round trip that would say the same thing.
+    if (!draft.pickupAddress.trim()) { setError(t.tasks.pickupRequired); return; }
     setSaving(true);
     setError('');
     try {
@@ -98,7 +103,7 @@ export function TasksPage() {
             <TaskForm mode={form.mode} draft={draft} vehicles={vehicles} groups={groups}
               onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
               onPickAddress={() => setPicker(true)} onCancel={closeForm} onSave={save} saving={saving} error={error}
-              canSave={Boolean(draft.pickupAddress.trim())} />
+              canSave />
           )}
         </TasksPanel>
       </div>
