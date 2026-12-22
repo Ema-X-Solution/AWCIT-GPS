@@ -3,7 +3,7 @@ import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
-import { CreateVehicleGroupDto, RenameVehicleGroupDto, SetGroupMembersDto, VehicleGroupsQuery } from '../groups/groups.dto';
+import { CreateVehicleGroupDto, RenameVehicleGroupDto, SetGroupMembersDto, UpdateVehicleGroupSettingsDto, VehicleGroupsQuery } from '../groups/groups.dto';
 import { VehicleGroupsService } from '../groups/groups.service';
 import { ListVehiclesQuery, VehicleExportQuery, VehicleTableQuery } from './vehicles.query';
 import { VehiclesService } from './vehicles.service';
@@ -130,6 +130,12 @@ export class VehiclesController {
   @AdminOnly() @Patch('groups/:id')
   renameGroup(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RenameVehicleGroupDto) {
     return this.groups.rename(id, dto.name);
+  }
+
+  /** The two fields the groups screen owns for forwarding: «الجهة/الشركة» and the PB switch. */
+  @AdminOnly() @Patch('groups/:id/settings')
+  updateGroupSettings(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleGroupSettingsDto) {
+    return this.groups.updateSettings(id, dto);
   }
 
   @AdminOnly() @Put('groups/:id/members')

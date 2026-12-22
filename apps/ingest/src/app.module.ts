@@ -24,6 +24,8 @@ import { DeviceLinker } from './forward/device-linker.service';
 import { TraccarDirectory } from './forward/traccar-directory';
 import { TraccarClient } from './forward/traccar-client';
 import { TraccarPositionsSql } from './forward/traccar-positions-sql';
+import { PrismaElectronOutboxStore } from './electron/prisma-electron-outbox.store';
+import { ElectronForwarderService } from './electron/electron-forwarder.service';
 
 @Module({
   providers: [ProtocolStatus, 
@@ -33,6 +35,10 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
     PositionWriter,
     PrismaOutboxStore,
     OutboxWorkerService,
+    // Forwarding to Electron AVL (PB): the queue the position write fills, and the worker that drains
+    // it. Off unless ELECTRON_ENABLED=1, and transmitting nothing unless ELECTRON_DRY_RUN=0.
+    PrismaElectronOutboxStore,
+    ElectronForwarderService,
     VehicleState,
     Geocoder,
     Notifier,

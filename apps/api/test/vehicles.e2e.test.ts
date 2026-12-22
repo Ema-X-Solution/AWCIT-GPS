@@ -266,6 +266,34 @@ run('vehicles screen', () => {
     expect((await get(`/vehicles/${id.idle}`).expect(200)).body.groupId).toBe(groupId);
   });
 
+  test('groups: the forwarding settings save one field or both, and only an admin may change them', async () => {
+    const group = (await get('/vehicles/groups').expect(200)).body[0];
+    const patchSettings = (body: object, as = auth) =>
+      request(app.getHttpServer()).patch(`/vehicles/groups/${group.id}/settings`).set(as).send(body);
+
+    const both = await patchSettings({ entity: '  PB  ', electronEnabled: true }).expect(200);
+    expect(both.body).toMatchObject({ entity: 'PB', electronEnabled: true });
+
+    // The switch on its own: a single tap must not have to resend the label.
+    const switchedOff = await patchSettings({ electronEnabled: false }).expect(200);
+    expect(switchedOff.body).toMatchObject({ entity: 'PB', electronEnabled: false });
+
+    // An empty label clears it rather than storing a blank that looks like a value.
+    const cleared = await patchSettings({ entity: '' }).expect(200);
+    expect(cleared.body.entity).toBeNull();
+    expect(cleared.body.electronEnabled).toBe(false);
+
+    await patchSettings({ entity: 'x'.repeat(61) }).expect(400);
+    await patchSettings({ electronEnabled: 'yes' }).expect(400);
+    await patchSettings({ electronEnabled: true }, viewer).expect(403);
+    await request(app.getHttpServer()).patch('/vehicles/groups/3f1a6f0e-0d3d-4f4f-9f0e-111111111111/settings')
+      .set(auth).send({ electronEnabled: true }).expect(404);
+
+    // The list carries both fields, because the screen draws them from it.
+    const listed = (await get('/vehicles/groups').expect(200)).body.find((g: { id: string }) => g.id === group.id);
+    expect(listed).toMatchObject({ entity: null, electronEnabled: false });
+  });
+
   test('a vehicle joins a group from its own record, and the list filters by it', async () => {
     const group = (await get('/vehicles/groups').expect(200)).body[0];
     await request(app.getHttpServer()).patch(`/vehicles/${id.moving}`).set(auth)

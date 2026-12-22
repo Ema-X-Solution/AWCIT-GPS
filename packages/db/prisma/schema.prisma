@@ -100,6 +100,9 @@ model Vehicle {
   drivers          DriverVehicle[]
   /// The drivers whose «الجهاز الحالي» names this car.
   currentForDrivers Driver[]        @relation("DriverCurrentVehicle")
+  /// The identifier Electron AVL knows this car by, when it is not the device's IMEI. Nullable on
+  /// purpose: the default is the IMEI, so a fleet needs no per-car work. Migration 0049.
+  electronUnitId    String?         @map("electron_unit_id")
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -222,6 +225,38 @@ model OutboxDeviceLease {
   token       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   @@map("outbox_device_leases")
+}
+
+/// One position waiting to be sent to Electron AVL.
+///
+/// Written in the same transaction as the position itself, so a stored position is never missing from
+/// the queue and a queued event never describes a position that was rolled back. The unique key is the
+/// position's own identity, which is what makes a replay, a backfill and a live record one row.
+///
+/// `deviceId` is the identifier Electron receives (our device IMEI as text), not the internal uuid:
+/// this table is the Electron-side record of what was sent, and their key is the IMEI. `unitId` is
+/// frozen at enqueue time so a later rename cannot rewrite an event that was already queued.
+model ElectronOutbox {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId    String    @map("device_id")
+  ts          DateTime  @db.Timestamptz(3)
+  fingerprint String
+  vehicleId   String?   @map("vehicle_id") @db.Uuid
+  unitId      String    @map("unit_id")
+  /// pending | sent | duplicate | failed | expired | dry_run
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  httpStatus  Int?      @map("http_status")
+  lastError   String?   @map("last_error")
+  eventId     String?   @map("electron_event_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([deviceId, ts, fingerprint])
+  @@index([status, ts])
+  @@map("electron_outbox")
 }
 
 /// The protocol registry as the database sees it: a projection of packages/protocols, written by
@@ -628,6 +663,12 @@ model VehicleGroup {
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// «الجهة/الشركة»: whose vehicles these are on the partner's side. Text rather than an enum, so a
+  /// second entity needs a row, not a migration. Migration 0049.
+  entity    String?
+  /// The switch that sends every vehicle in this group to Electron AVL. Off by default: a group
+  /// exists for the dashboard long before anyone reports it to a partner.
+  electronEnabled Boolean @default(false) @map("electron_enabled")
 
   vehicles Vehicle[]
 
