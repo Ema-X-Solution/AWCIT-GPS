@@ -17,6 +17,7 @@ import { VehicleDialog } from '../vehicles/VehicleDialog';
 import { ObjectWidgets } from '../vehicles/ObjectWidgets';
 import { WidgetsDialog, WIDGETS_INITIAL, WidgetsState } from '../vehicles/WidgetsDialog';
 import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
+import { ActivationPanel } from '../devices/ActivationPanel';
 import { vehicleMenuItems } from '../vehicles/menu/vehicleMenuItems';
 import { MENU_ICONS } from '../ui/menu-icons';
 import { GroupDialog } from '../vehicles/groups/GroupDialog';
@@ -43,7 +44,8 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
  * the tools sit on the inline-end edge and the selected vehicle's cards at the bottom.
  * Everything is positioned with logical properties, so Arabic mirrors the whole layout.
  */
-export function LiveMap() {
+/** `activation` turns the list column into the activation panel; the map itself is the same map. */
+export function LiveMap({ variant = 'map' }: { variant?: 'map' | 'activation' } = {}) {
   const t = useT();
   const params = useSearchParams();
   const router = useRouter();
@@ -218,7 +220,13 @@ export function LiveMap() {
         onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
         onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
 
-      {listOpen ? (
+      {variant === 'activation' ? (
+        // The column itself: the map keeps its place and the list is not drawn at all, so nothing sits
+        // half covered behind the panel and the back button brings the list back as it was.
+        <aside className="absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[304px] max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-4.5rem)] max-md:w-auto max-md:rounded-b-2xl">
+          <ActivationPanel />
+        </aside>
+      ) : listOpen ? (
         <aside ref={listRef} style={listMaxH === null ? undefined : { maxHeight: listMaxH }} className={`absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
           stripOpen && stripPinned && selected ? 'max-h-[calc(100dvh-14.75rem)]' : 'max-h-[calc(100dvh-1.5rem)]'}`}>
           <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">

@@ -28,7 +28,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'commands', Icon: SendIcon },
   { key: 'camera', Icon: CameraIcon },
   { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
-  { key: 'activation', Icon: DeviceIcon, href: '/devices' },
+  // «تفعيل جهاز GPS» is a route of its own that turns the map's list column into the panel; the devices
+  // table is reached from the icon in that panel's header.
+  { key: 'activation', Icon: DeviceIcon, href: '/activation' },
   { key: 'maintenance', Icon: WrenchIcon },
   { key: 'tasks', Icon: TasksIcon, href: '/tasks' },
   { key: 'drivers', Icon: DriversIcon, href: '/drivers' },
