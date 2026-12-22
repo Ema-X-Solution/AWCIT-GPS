@@ -118,13 +118,28 @@ non-administrator account that carries a device allowance (the shape production 
   conclude "not registered" from the API listing.
 
 **3. Move the port.** Deploy the branch (the ingest container is recreated without the 5027 mapping),
-and as soon as the port is free, bring Traccar up so it takes it:
+copy the repository's Traccar files into the server's Traccar directory, and as soon as the port is
+free bring Traccar up so it takes it:
 
 ```bash
 # the deploy: merge to main, or ./deploy/deploy.sh <image:tag>
+
+# The Traccar directory is NOT reset by the deploy. On 2026-12-22 it was running an
+# init-protocols.mjs from 2026-12-15, which ignored the new list and left 5027 with no listener for
+# about two minutes. This copies what the repository owns; traccar.xml stays the server's own file.
+cd /opt/awcit-gps && ./deploy/traccar/install.sh
+./deploy/traccar/install.sh --check          # exit 2 if anything still differs
+
 until ! ss -ltn | grep -q ':5027'; do sleep 1; done          # the ingest has released it
 cd /opt/awcit-traccar && docker compose -p awcit-traccar -f docker-compose.traccar.yml up -d
-docker compose -p awcit-traccar logs --tail 20 traccar-init  # "teltonika on 5027, gt06 on 5023, 267 disabled"
+docker compose -p awcit-traccar logs --tail 20 traccar-init
+#   "teltonika on 5027, gt06 on 5023, N protocol(s) disabled"
+#   "verified: every requested protocol is enabled on its port over TCP"
+#   The init reads Traccar's table back and exits non-zero when a requested protocol is not on its port
+#   over TCP: a PUT that answered 200 is not a listener.
+cd /opt/awcit-gps && ./deploy/traccar/verify.sh
+#   the three things that failed silently on 2026-12-22: the files on the host are the repository's,
+#   every port the compose file enables is listening, and the ingest publishes none of them
 ss -ltn | grep ':5027'                                       # Traccar holds it now
 cd /opt/awcit-gps && docker ps --format '{{.Names}}	{{.Ports}}' | grep awcit-ingest-1   # no 5027 here
 ```

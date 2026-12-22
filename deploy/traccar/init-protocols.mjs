@@ -63,6 +63,33 @@ export const enabled = parseEnabledList(process.env.TRACCAR_ENABLED_PROTOCOLS, {
  */
 export const missingProtocols = (wanted, known) => [...wanted].filter((id) => !known.has(id));
 
+/**
+ * What Traccar says it is serving, against what was asked for.
+ *
+ * The PUTs answer 200 and Traccar re-creates a listener from its own row, so "the script ran" is not
+ * the same statement as "the port is open". On 2026-12-22 a server ran an older copy of this script
+ * against the new compose file: the list asked for teltonika:5027, the old code ignored it, Teltonika
+ * stayed DISABLED, and 5027 had no listener for two minutes while nothing failed. This is the check
+ * that turns that silence into an error: after the writes, the same table is read back and every
+ * requested protocol has to be on the port it was asked for, over TCP.
+ *
+ * `wanted` is a Map of protocol -> port, `protocols` is what GET /api/protocols answered.
+ */
+export const verifyApplied = (wanted, protocols) => {
+  const byName = new Map(protocols.map((entry) => [entry.protocol, entry]));
+  const problems = [];
+  for (const [name, port] of wanted) {
+    const row = byName.get(name);
+    if (!row) {
+      problems.push(`${name} is not in Traccar's protocol table at all`);
+      continue;
+    }
+    if (row.transport !== 'TCP') problems.push(`${name} is ${row.transport}, not TCP`);
+    if (row.port !== port) problems.push(`${name} is on ${row.port}, not ${port}`);
+  }
+  return problems;
+};
+
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -137,7 +164,15 @@ async function main() {
     if (isEnabled) enabledCount++;
     else disabled++;
   }
+  // Read back what Traccar says it is serving. A PUT that answered 200 is not a listener; this is.
+  const after = await fetch(`${base}/api/protocols`, { headers: { cookie: session } }).then((r) => r.json());
+  const notServing = verifyApplied(wanted, after);
+  if (notServing.length > 0) {
+    throw new Error(`Traccar is not serving what was asked for: ${notServing.join('; ')}`);
+  }
+
   console.log(`${enabled.map((e) => `${e.protocol} on ${e.port}`).join(', ')}, ${disabled} protocol(s) disabled`);
+  console.log('verified: every requested protocol is enabled on its port over TCP');
   // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
   // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
   console.log('listeners are re-created by Traccar itself; no restart needed');
