@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { CommandKind, PhotoSide } from './commands.dto';
+import { CommandKind, CommandSortKey, PhotoSide } from './commands.dto';
 
 /**
  * The camera requests, as they travel on the wire.
@@ -89,6 +89,24 @@ export function queuedIdFromAnswer(body: unknown): number | null {
 /** The one-line record of what the gateway answered, kept in the log. */
 export function describeAnswer(httpStatus: number, note?: string): string {
   return note ? `HTTP ${httpStatus} — ${note}` : `HTTP ${httpStatus}`;
+}
+
+/**
+ * The order the log is read in, from the header the operator clicked.
+ *
+ * The screen sends the column it draws, not a database name, so a rename in the schema cannot quietly
+ * reorder the table. Newest first is the default and the tie-breaker is the same column, so a page of
+ * commands sent in the same millisecond still has one stable order.
+ */
+export function orderByFor(sort: CommandSortKey | undefined, dir: 'asc' | 'desc' | undefined) {
+  const direction = dir === 'asc' ? 'asc' : 'desc';
+  switch (sort) {
+    case 'attempts': return [{ attempts: direction }, { createdAt: 'desc' }];
+    case 'status': return [{ status: direction }, { createdAt: 'desc' }];
+    case 'command': return [{ payload: direction }, { createdAt: 'desc' }];
+    case 'link': return [{ channel: direction }, { createdAt: 'desc' }];
+    default: return [{ createdAt: direction }];
+  }
 }
 
 /** A device with no Traccar id cannot be reached at all: the gateway never saw it. */

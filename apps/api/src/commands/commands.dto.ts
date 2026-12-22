@@ -58,9 +58,18 @@ export class SendCommandDto {
   @IsOptional() @IsBoolean() queueWhenOffline?: boolean;
 }
 
-/** GET /commands: the log, newest first, optionally for one device. */
+/**
+ * The columns the log can be ordered by, as the screen's own header keys. The reference sorts by the
+ * five it draws arrows on; `when` is its default, newest first.
+ */
+export const COMMAND_SORT_KEYS = ['when', 'attempts', 'status', 'command', 'link'] as const;
+export type CommandSortKey = (typeof COMMAND_SORT_KEYS)[number];
+
+/** GET /commands: the log, newest first, optionally for one device, in the order the header asked for. */
 export class CommandsQuery {
   @IsOptional() @IsUUID('all') deviceId?: string;
+  @IsOptional() @IsIn(COMMAND_SORT_KEYS as unknown as string[]) sort?: CommandSortKey;
+  @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
 }

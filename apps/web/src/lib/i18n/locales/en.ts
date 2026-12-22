@@ -430,6 +430,7 @@ export const en: Strings = {
     confirmTitle: 'Confirm sending',
     confirmBody: 'This command will be sent to the selected devices. Check the text before confirming.',
     payload: 'What will be sent', yes: 'On', no: 'Off', cancel: 'Cancel', confirm: 'Confirm', done: 'Done',
+    columns: 'Columns', sortColumn: 'sort',
     resultSent: 'Sent', resultQueued: 'Waiting for the device', resultFailed: 'Failed',
     online: 'Online', offline: 'Offline',
     status: { sent: 'Sent', queued: 'Waiting for the device', delivered: 'Reached the device', failed: 'Failed' },

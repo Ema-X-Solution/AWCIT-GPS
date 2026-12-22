@@ -3,7 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { Actor } from '../common/vehicle-scope';
 import { CommandsQuery, SendCommandDto } from './commands.dto';
 import {
-  NO_TRACCAR_DEVICE, describeAnswer, payloadFor, queuedIdFromAnswer, statusFromAnswer, traccarCommandBody,
+  NO_TRACCAR_DEVICE, describeAnswer, orderByFor, payloadFor, queuedIdFromAnswer, statusFromAnswer, traccarCommandBody,
 } from './commands.logic';
 import { TraccarCommandClient } from './traccar-command.client';
 
@@ -165,7 +165,7 @@ export class CommandsService {
     const where = query.deviceId ? { deviceId: query.deviceId } : {};
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deviceCommand.findMany({
-        where, include: WITH_DEVICE, orderBy: { createdAt: 'desc' }, take: limit, skip: offset,
+        where, include: WITH_DEVICE, orderBy: orderByFor(query.sort, query.dir), take: limit, skip: offset,
       }),
       this.prisma.deviceCommand.count({ where }),
     ]);

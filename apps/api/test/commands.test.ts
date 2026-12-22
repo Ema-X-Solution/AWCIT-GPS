@@ -1,5 +1,5 @@
 import {
-  PHOTO_PAYLOADS, customPayload, describeAnswer, looksLikeHexBytes, payloadFor, queuedIdFromAnswer,
+  PHOTO_PAYLOADS, customPayload, describeAnswer, looksLikeHexBytes, orderByFor, payloadFor, queuedIdFromAnswer,
   statusFromAnswer, traccarCommandBody,
 } from '../src/commands/commands.logic';
 
@@ -56,6 +56,19 @@ describe('commands', () => {
       // `noQueue` is the reference's checkbox read backwards: off means the gateway must not hold the
       // command for a device that is away.
       expect(traccarCommandBody(7, 'getinfo', false).attributes).toEqual({ data: 'getinfo', noQueue: true });
+    });
+  });
+
+  describe('the order the header asked for', () => {
+    it('orders by the column the screen draws, not by a database name', () => {
+      expect(orderByFor('attempts', 'asc')).toEqual([{ attempts: 'asc' }, { createdAt: 'desc' }]);
+      expect(orderByFor('command', 'desc')).toEqual([{ payload: 'desc' }, { createdAt: 'desc' }]);
+      expect(orderByFor('link', 'asc')).toEqual([{ channel: 'asc' }, { createdAt: 'desc' }]);
+    });
+
+    it('is newest first when nothing was asked for', () => {
+      expect(orderByFor(undefined, undefined)).toEqual([{ createdAt: 'desc' }]);
+      expect(orderByFor('when', 'asc')).toEqual([{ createdAt: 'asc' }]);
     });
   });
 
