@@ -183,8 +183,11 @@ export function SummaryPage() {
   return (
     <div style={{ ...paletteVars(theme), display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.soft, fontFamily: T.font }}>
       <style>{`
-        .sum-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0;
-          grid-template-rows: minmax(300px, 1.2fr) minmax(230px, 1fr); }
+        /* Grow into a tall window, but never shrink under the rows' own height: a shorter window
+           scrolls instead, which is what keeps one card from ever drawing over the next. */
+        .sum-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px;
+          flex: 1 0 auto; min-height: 0;
+          grid-template-rows: minmax(380px, 1.15fr) minmax(260px, 1fr); }
         .sum-fill { height: 100%; }
         .sum-col { min-width: 0; }
         .sum-col-8 { grid-column: span 8; } .sum-col-4 { grid-column: span 4; }

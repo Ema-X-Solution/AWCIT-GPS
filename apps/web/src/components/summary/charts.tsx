@@ -73,7 +73,7 @@ export function DistanceBars({ buckets, series }: { buckets: string[]; series: D
   }, []);
   const unit: 'hour' | 'day' = buckets.some((b) => b.includes('T')) ? 'hour' : 'day';
   const width = size.width;
-  const height = Math.max(180, size.height);
+  const height = Math.max(90, size.height);
 
   const max = Math.max(0, ...series.flatMap((s) => s.values));
   const ticks = axisTicks(max, 7);
@@ -93,7 +93,7 @@ export function DistanceBars({ buckets, series }: { buckets: string[]; series: D
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 12, gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: 12, gap: 8 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', justifyContent: 'center' }}>
         {series.map((s, i) => (
           <span key={s.vehicleId} title={s.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 190, fontSize: 11, color: T.ink, whiteSpace: 'nowrap' }}>
@@ -102,7 +102,7 @@ export function DistanceBars({ buckets, series }: { buckets: string[]; series: D
           </span>
         ))}
       </div>
-      <div ref={box} style={{ minHeight: 0, flex: 1 }}>
+      <div ref={box} style={{ minHeight: 0, flex: 1, overflow: 'hidden' }}>
         <svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t.distanceTravelled}>
           {ticks.map((tick) => (
             <g key={tick}>
