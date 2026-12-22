@@ -4,10 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Device, PageSize, Vehicle } from '@/lib/types';
+import { useTheme } from '@/lib/theme';
 import { CommandDevice, CommandRow, statusColor } from '@/lib/commands';
+import { paletteVars } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { CommandDialog } from '@/components/commands/CommandDialog';
+import { TemplatesTab } from '@/components/commands/TemplatesTab';
 
 /** The columns the header offers, in the reference's order, and which of them it sorts by. */
 type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'attempts' | 'when' | 'who';
@@ -32,7 +35,8 @@ const SORTABLE: SortKey[] = ['link', 'command', 'status', 'attempts', 'when'];
 export function CommandsPage() {
   const t = useT();
   const c = t.commands;
-  const [tab, setTab] = useState<'table' | 'log'>('table');
+  const { theme } = useTheme();
+  const [tab, setTab] = useState<'table' | 'log' | 'templates'>('table');
   const [devices, setDevices] = useState<CommandDevice[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -156,7 +160,9 @@ export function CommandsPage() {
     : { key, dir: key === 'when' ? 'desc' : 'asc' });
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-shell" data-testid="commands-page">
+    // The palette the dialog is drawn from: ModalShell and the fields read --rp-* variables, and a page
+    // that does not set them draws a dialog with no surface of its own.
+    <div className="flex h-full min-h-0 flex-col bg-shell" style={paletteVars(theme)} data-testid="commands-page">
       {/* The page's own header: back to the map, the icon and the name, as the reference's screen has. */}
       <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
         <Link href="/" aria-label={c.backToMap} title={c.backToMap} data-testid="commands-back"
@@ -169,7 +175,7 @@ export function CommandsPage() {
 
       {/* The two tabs, on the platform's own strip. */}
       <div className="flex h-[52px] shrink-0 items-stretch gap-1 border-b border-line px-3">
-        {([['table', c.tabTable], ['log', c.tabLog]] as ['table' | 'log', string][]).map(([key, text]) => (
+        {([['table', c.tabTable], ['log', c.tabLog], ['templates', c.tabTemplates]] as ['table' | 'log' | 'templates', string][]).map(([key, text]) => (
           <button key={key} type="button" onClick={() => setTab(key)} role="tab" aria-selected={tab === key}
             data-testid={`commands-tab-${key}`}
             className={`relative px-4 text-[13px] font-medium transition ${tab === key ? 'text-brand' : 'text-ink-dim hover:text-ink'}`}>
@@ -179,6 +185,11 @@ export function CommandsPage() {
         ))}
       </div>
 
+      {tab === 'templates' ? (
+        // The templates tab draws its own toolbar and its own footer, the way the reference's does.
+        <TemplatesTab devices={devices} />
+      ) : (
+      <>
       {/* The toolbar, in the reference's order: the search sits at the start, beside the tabs, and the
           two buttons that act on the table sit at the other end. Logical properties throughout, so the
           pair swaps sides with the language instead of being pinned to the left. */}
@@ -330,6 +341,8 @@ export function CommandsPage() {
       {tab === 'log' && (
         <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize}
           onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+      )}
+      </>
       )}
 
       <CommandDialog open={dialog} devices={devices} selected={picked} onClose={() => setDialog(false)}

@@ -47,3 +47,16 @@ export interface CommandDevice {
   label: string;
   online: boolean;
 }
+
+/** A saved command text, as the templates tab and the send dialog read it. */
+export interface GprsTemplate {
+  id: string;
+  title: string | null;
+  /** `all` for the whole fleet, `devices` for the ones it names. */
+  scope: 'all' | 'devices' | string;
+  message: string;
+  deviceIds: string[];
+  createdByEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
