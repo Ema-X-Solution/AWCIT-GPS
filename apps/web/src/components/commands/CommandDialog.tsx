@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { CommandDevice, CommandKind, CommandRow, PhotoSide, previewPayload, statusColor } from '@/lib/commands';
-import { Check, FooterButtons, ModalShell, T } from '@/components/reports/injaz-ui';
+import { CommandDevice, CommandKind, CommandRow, GprsTemplate, PhotoSide, previewPayload, statusColor } from '@/lib/commands';
+import { Check, FooterButtons, ModalShell, Select, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 
 interface Props {
@@ -41,6 +41,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [results, setResults] = useState<CommandRow[] | null>(null);
+  const [templates, setTemplates] = useState<GprsTemplate[]>([]);
   const devicesBox = useRef<HTMLDivElement>(null);
   const kindBox = useRef<HTMLDivElement>(null);
 
@@ -55,6 +56,17 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
     setDeviceQuery(''); setDevicesOpen(false); setKindOpen(false);
     setKind('custom'); setText(''); setSide('front'); setAutoSend(true);
     setError(''); setResults(null);
+  }, [open]);
+
+  // The saved texts, offered for a custom command only: a camera request is not a text somebody writes.
+  useEffect(() => {
+    if (!open) return;
+    void (async () => {
+      try {
+        const answer = await api<{ rows: GprsTemplate[] }>('/commands/templates?limit=100');
+        setTemplates(answer.rows ?? []);
+      } catch { setTemplates([]); }
+    })();
   }, [open]);
 
   useEffect(() => {
@@ -194,11 +206,20 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
         </Field>
 
         {kind === 'custom' ? (
+          <>
+          {templates.length > 0 && (
+            <Field label={c.fromTemplate}>
+              <Select value="" width="100%" searchable placeholder={c.chooseTemplate}
+                options={templates.map((tpl) => ({ key: tpl.id, label: tpl.title?.trim() || tpl.message.split('\n')[0] }))}
+                onChange={(id) => { const tpl = templates.find((x) => x.id === id); if (tpl) { setText(tpl.message); setResults(null); } }} />
+            </Field>
+          )}
           <Field label={c.text}>
             <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={c.textPlaceholder}
               data-testid="commands-text" rows={2}
               style={{ ...boxStyle, height: 'auto', paddingBlock: 8, resize: 'vertical', fontFamily: 'monospace', direction: 'ltr' }} />
           </Field>
+          </>
         ) : (
           <Field label={c.camera}>
             <div style={{ display: 'flex', gap: 8 }}>

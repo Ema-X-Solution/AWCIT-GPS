@@ -4,7 +4,7 @@ import { useT } from '@/lib/i18n';
 import { ChevronLeftGlyph, ChevronRightGlyph } from '@/components/ui/glyphs';
 import type { PageSize } from '@/lib/types';
 
-/** The platform offers two page sizes, not a ladder of them. */
+/** The platform offers two page sizes, not a ladder of them. A screen may ask for its own set. */
 const SIZES: PageSize[] = [20, 100];
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   pageSize: PageSize;
   onPage: (page: number) => void;
   onPageSize: (size: PageSize) => void;
+  /** The ladder this table offers; the platform's own two unless a screen says otherwise. */
+  sizes?: PageSize[];
 }
 
 /** Up to five page numbers around the current one, so a long result set stays one row tall. */
@@ -27,7 +29,7 @@ function windowOf(page: number, totalPages: number): number[] {
  * The footer under the table, in the platform's own order: rows per page and the total, then the
  * page numbers, then the box that jumps to one, the whole run sitting against the far end.
  */
-export function TablePagination({ page, totalPages, total, pageSize, onPage, onPageSize }: Props) {
+export function TablePagination({ page, totalPages, total, pageSize, onPage, onPageSize, sizes = SIZES }: Props) {
   const t = useT();
   const [jump, setJump] = useState('');
   const go = () => {
@@ -42,7 +44,7 @@ export function TablePagination({ page, totalPages, total, pageSize, onPage, onP
       <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value) as PageSize)}
         aria-label={t.table.pageSize}
         className="h-8 rounded-[10px] border border-[#dde3e8] bg-shell px-2 text-[12px] font-medium text-[#30313d] outline-none">
-        {SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+        {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
       </select>
       <span>{t.table.of}</span>
       <span className="tabular-nums">{t.table.total(total)}</span>

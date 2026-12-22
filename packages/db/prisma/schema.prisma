@@ -31,6 +31,7 @@ model User {
   vehicleAccess VehicleAccess[]
   deviceConfigs DeviceConfig[]
   deviceCommands DeviceCommand[]
+  gprsTemplates  GprsTemplate[]
 
   @@map("users")
 }
@@ -93,6 +94,42 @@ model DeviceCommand {
   @@index([deviceId, createdAt(sort: Desc)], map: "device_commands_device_id_created_at_idx")
   @@index([status, createdAt(sort: Desc)], map: "device_commands_status_created_at_idx")
   @@map("device_commands")
+}
+
+/// «قوالب جي بي آر إس»: a saved command text, and the devices it is meant for (migration 0053).
+///
+/// `scope` is `all` or `devices`; the chosen set lives in `gprs_template_devices` so a deleted device
+/// takes its row with it. A title is optional, as the reference's own form has it.
+model GprsTemplate {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String?
+  scope           String   @default("all")
+  message         String
+  createdById     String?  @map("created_by_id") @db.Uuid
+  createdByEmail  String?  @map("created_by_email")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User?                 @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  devices   GprsTemplateDevice[]
+
+  // Named, because the migration creates it by hand and a default name that differs by a character
+  // reads as drift.
+  @@index([createdAt(sort: Desc)], map: "gprs_templates_created_at_idx")
+  @@map("gprs_templates")
+}
+
+/// Which devices a template is for, when its scope is `devices`.
+model GprsTemplateDevice {
+  templateId String @map("template_id") @db.Uuid
+  deviceId   String @map("device_id") @db.Uuid
+
+  template GprsTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  device   Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([templateId, deviceId])
+  @@index([deviceId], map: "gprs_template_devices_device_id_idx")
+  @@map("gprs_template_devices")
 }
 
 model Vehicle {
@@ -229,6 +266,7 @@ model Device {
   receipts         TraccarReceipt[]
   configs          DeviceConfig[]
   commands         DeviceCommand[]
+  templateRows     GprsTemplateDevice[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of

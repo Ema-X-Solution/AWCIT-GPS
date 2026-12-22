@@ -185,7 +185,7 @@ export interface GeofenceGroup {
 
 /** The sort keys the table endpoint accepts, mapped to its own columns. */
 export type TableSortKey = 'name' | 'plate' | 'status' | 'speedKmh' | 'lastSeen' | 'simExpires' | 'group' | 'imei';
-export type PageSize = 20 | 100 | 200;
+export type PageSize = 10 | 20 | 50 | 100 | 200;
 
 /** One row of GET /vehicles/table: only the fields that endpoint fills. */
 export interface VehicleTableRow {
