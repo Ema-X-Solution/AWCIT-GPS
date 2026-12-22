@@ -39,7 +39,7 @@ export function TasksPanel({ tasks, query, onQuery, onAdd, onTableView, menuFor,
   }
 
   return (
-    <div className="pointer-events-auto flex max-h-full w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_6px_24px_rgba(10,21,48,0.18)] ring-1 ring-black/5">
+    <div className={`pointer-events-auto flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_6px_24px_rgba(10,21,48,0.18)] ring-1 ring-black/5 ${replacing ? 'w-[385px]' : 'w-[330px]'}`}>
       <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
         <button type="button" onClick={replacing ? onBack : () => onFold(true)} title={t.tasks.title} aria-label={t.tasks.title}
           className="grid size-8 shrink-0 place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2">

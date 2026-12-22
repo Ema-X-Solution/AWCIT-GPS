@@ -4,8 +4,8 @@ import type { TaskGroup, TaskDraft, TaskKind, TaskPriority, TaskStatus } from '@
 import { TASK_PRIORITIES, TASK_STATUSES, priorityLabel, statusLabel } from '@/lib/tasks';
 import { CalendarIcon, CloseIcon, PinIcon, SearchIcon } from '@/components/ui/icons';
 
-const field = 'h-[34px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand';
-const label = 'mb-1 block text-[12px] font-medium text-ink';
+const field = 'h-[32px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand';
+const label = 'mb-[3px] block text-[11.5px] font-medium text-ink';
 
 interface Props {
   mode: 'create' | 'edit';
@@ -38,7 +38,7 @@ export function TaskForm({ mode, draft, vehicles, groups, onChange, onPickAddres
 
   return (
     <form className="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2.5">
         {error && (
           <p role="alert" className="rounded-[8px] bg-[#FDECEC] px-3 py-2 text-[12px] font-medium text-[#C0272D]">{error}</p>
         )}
@@ -160,13 +160,13 @@ export function TaskForm({ mode, draft, vehicles, groups, onChange, onPickAddres
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2.5">
-        <button type="submit" disabled={saving} data-testid="task-save"
-          className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-60">
-          {t.tasks.save}
-        </button>
         <button type="button" onClick={onCancel}
           className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
           {t.tasks.cancel}
+        </button>
+        <button type="submit" disabled={saving} data-testid="task-save"
+          className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-60">
+          {t.tasks.save}
         </button>
         <span className="ms-auto text-ink-dim"><SearchIcon className="hidden" /></span>
       </div>
