@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Device, PageSize, Vehicle } from '@/lib/types';
+import { useTheme } from '@/lib/theme';
 import { CommandDevice, CommandRow, statusColor } from '@/lib/commands';
+import { paletteVars } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { CommandDialog } from '@/components/commands/CommandDialog';
@@ -32,6 +34,7 @@ const SORTABLE: SortKey[] = ['link', 'command', 'status', 'attempts', 'when'];
 export function CommandsPage() {
   const t = useT();
   const c = t.commands;
+  const { theme } = useTheme();
   const [tab, setTab] = useState<'table' | 'log'>('table');
   const [devices, setDevices] = useState<CommandDevice[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -156,7 +159,9 @@ export function CommandsPage() {
     : { key, dir: key === 'when' ? 'desc' : 'asc' });
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-shell" data-testid="commands-page">
+    // The palette the dialog is drawn from: ModalShell and the fields read --rp-* variables, and a page
+    // that does not set them draws a dialog with no surface of its own.
+    <div className="flex h-full min-h-0 flex-col bg-shell" style={paletteVars(theme)} data-testid="commands-page">
       {/* The page's own header: back to the map, the icon and the name, as the reference's screen has. */}
       <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
         <Link href="/" aria-label={c.backToMap} title={c.backToMap} data-testid="commands-back"
