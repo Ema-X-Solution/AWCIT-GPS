@@ -188,7 +188,7 @@ run('commands', () => {
 
     const command = async (at: Date, status = 'sent') =>
       prisma.deviceCommand.create({
-        data: { deviceId: linked, imei: IMEIS[0], kind: 'custom', payload: 'getinfo', channel: 'gprs', status, createdAt: at },
+        data: { deviceId: linked, kind: 'custom', payload: 'getinfo', channel: 'gprs', status, createdAt: at },
       });
 
     const reply = async (at: Date) =>
