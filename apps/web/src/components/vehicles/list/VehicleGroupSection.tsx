@@ -43,10 +43,6 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
     // the header inside it and the rows below, with the header's divider only while it is open.
     <li className="mb-2 overflow-hidden rounded-[10px] border border-row-divider last:mb-0">
       <div className={`flex h-[43px] items-center gap-2 px-2 transition-colors hover:bg-row-hover ${open ? 'border-b border-row-divider' : ''}`}>
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
-          className="grid size-4 shrink-0 place-items-center">
-          <ChevronIcon className={`size-[10px] text-muted transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
-        </button>
         <input type="checkbox" checked={allOn} onChange={() => onToggleMap(!allOn)}
           aria-label={`${t.filter.onMap} ${section.name ?? t.filter.noGroup}`}
           className="size-4 shrink-0 cursor-pointer rounded-[3.5px] accent-[#0AA5CA]" />
@@ -56,6 +52,12 @@ export function VehicleGroupSection({ section, open, onToggle, selectedId, onSel
           <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-badge px-1 text-[10px] font-normal leading-none text-badge-ink">{section.count}</span>
         </button>
         {items.length > 0 && <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={items} className="shrink-0" />}
+        {/* The fold sits past the kebab, so the row reads: the group's box, its name, the menu, and
+            last the arrow that opens the group - the same order the platform gives the header. */}
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={section.name ?? t.filter.noGroup}
+          className="grid size-4 shrink-0 place-items-center">
+          <ChevronIcon className={`size-[10px] text-muted transition-transform ${open ? 'rotate-90' : 'rtl:rotate-0'}`} />
+        </button>
       </div>
       {open && (
         <ul className="group-items py-1">
