@@ -58,6 +58,7 @@ model DeviceConfig {
 
   device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  replies   CommandReply[]
 
   @@index([deviceId])
   @@map("device_configs")
@@ -80,6 +81,9 @@ model DeviceCommand {
   status          String
   attempts        Int      @default(0)
   queuedCommandId BigInt?  @map("queued_command_id")
+  /// What the device answered, once a reply was matched to this command (migration 0054).
+  replyText       String?  @map("reply_text")
+  replyAt         DateTime? @map("reply_at") @db.Timestamptz(3)
   traccarResponse String?  @map("traccar_response")
   createdById     String?  @map("created_by_id") @db.Uuid
   createdByEmail  String?  @map("created_by_email")
@@ -88,12 +92,38 @@ model DeviceCommand {
 
   device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  replies   CommandReply[]
 
   // Both names are stated: the migrations create these indexes by hand, and a default Prisma name that
   // differs by one underscore reads as a missing index and an extra one at the same time.
   @@index([deviceId, createdAt(sort: Desc)], map: "device_commands_device_id_created_at_idx")
   @@index([status, createdAt(sort: Desc)], map: "device_commands_status_created_at_idx")
   @@map("device_commands")
+}
+
+/// One answer a device gave after a command (migration 0054).
+///
+/// Traccar decodes the device's codec 12 frame into a position whose `result` attribute is the text; the
+/// ingest keeps that text here instead of refusing a record with no coordinates. `command_id` is the
+/// command the answer was matched to, by device and time - a codec 12 frame carries no command id - and
+/// NULL means it arrived unmatched and was kept as it came.
+model CommandReply {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId       String    @map("device_id") @db.Uuid
+  imei           String?
+  text           String
+  rawAttributes  Json?     @map("raw_attributes")
+  receivedAt     DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  commandId      String?   @map("command_id") @db.Uuid
+  linkedAt       DateTime? @map("linked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device  Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  command DeviceCommand? @relation(fields: [commandId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([deviceId, receivedAt(sort: Desc)], map: "command_replies_device_received_idx")
+  @@index([commandId], map: "command_replies_command_id_idx")
+  @@map("command_replies")
 }
 
 /// «قوالب جي بي آر إس»: a saved command text, and the devices it is meant for (migration 0053).
@@ -266,6 +296,7 @@ model Device {
   receipts         TraccarReceipt[]
   configs          DeviceConfig[]
   commands         DeviceCommand[]
+  commandReplies   CommandReply[]
   templateRows     GprsTemplateDevice[]
 
   @@index([vehicleId])

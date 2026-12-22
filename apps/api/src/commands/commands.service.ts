@@ -3,7 +3,8 @@ import { PrismaService } from '../common/prisma.service';
 import { Actor } from '../common/vehicle-scope';
 import { CommandsQuery, SendCommandDto } from './commands.dto';
 import {
-  NO_TRACCAR_DEVICE, describeAnswer, orderByFor, payloadFor, queuedIdFromAnswer, statusFromAnswer, traccarCommandBody,
+  AWAITING_ANSWER, NO_TRACCAR_DEVICE, describeAnswer, orderByFor, payloadFor, queuedIdFromAnswer, replyWindowStart,
+  statusFromAnswer, traccarCommandBody,
 } from './commands.logic';
 import { TraccarCommandClient } from './traccar-command.client';
 
@@ -21,6 +22,9 @@ export interface CommandView {
   traccarResponse: string | null;
   createdByEmail: string | null;
   createdAt: Date;
+  /** What the device answered, once an answer was matched to this command. */
+  replyText: string | null;
+  replyAt: Date | null;
 }
 
 const WITH_DEVICE = { device: { include: { vehicle: { select: { name: true } } } } } as const;
@@ -28,6 +32,7 @@ const WITH_DEVICE = { device: { include: { vehicle: { select: { name: true } } }
 type RowWithDevice = {
   id: string; deviceId: string; kind: string; payload: string; channel: string; status: string;
   attempts: number; traccarResponse: string | null; createdByEmail: string | null; createdAt: Date;
+  replyText: string | null; replyAt: Date | null;
   device: { imei: string; vehicle: { name: string } | null };
 };
 
@@ -45,6 +50,8 @@ function toView(row: RowWithDevice): CommandView {
     traccarResponse: row.traccarResponse,
     createdByEmail: row.createdByEmail,
     createdAt: row.createdAt,
+    replyText: row.replyText,
+    replyAt: row.replyAt,
   };
 }
 
@@ -171,6 +178,53 @@ export class CommandsService {
       this.prisma.deviceCommand.count({ where }),
     ]);
     return { rows: rows.map((row) => toView(row as unknown as RowWithDevice)), total, limit, offset };
+  }
+
+  /**
+   * The answer a device gave, matched to the last command it was given.
+   *
+   * A codec 12 frame carries no command id, so the only thing that ties an answer to a command is the
+   * device and the time: the newest command for that device that was sent (or queued, and since sent)
+   * within `REPLY_WINDOW_MS` before the answer arrived. The newest, because a device that answers once
+   * after two commands answered the second.
+   *
+   * Returns what the screen needs to show it, or null when no command was waiting for it - the reply is
+   * stored either way, and an unmatched one is a fact worth keeping, not an error.
+   */
+  async linkReply(replyId: string) {
+    const reply = await this.prisma.commandReply.findUnique({
+      where: { id: replyId },
+      include: { device: { include: { vehicle: { select: { name: true } } } } },
+    });
+    if (!reply || reply.commandId) return null;
+    const command = await this.prisma.deviceCommand.findFirst({
+      where: {
+        deviceId: reply.deviceId,
+        status: { in: AWAITING_ANSWER },
+        createdAt: { gte: replyWindowStart(reply.receivedAt), lte: reply.receivedAt },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!command) {
+      // Once, quietly: a device can answer a command sent before this feature existed, or answer twice.
+      this.log.log(`reply ${reply.id} from device ${reply.deviceId} matched no command in the window`);
+      return null;
+    }
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.deviceCommand.update({
+        where: { id: command.id },
+        data: { replyText: reply.text, replyAt: reply.receivedAt, status: 'answered' },
+      }),
+      this.prisma.commandReply.update({
+        where: { id: reply.id },
+        data: { commandId: command.id, linkedAt: new Date() },
+      }),
+    ]);
+    return {
+      commandId: updated.id,
+      device: { id: reply.deviceId, name: reply.device.vehicle?.name ?? reply.device.imei },
+      reply: { text: reply.text, at: reply.receivedAt.toISOString() },
+    };
   }
 
   /**

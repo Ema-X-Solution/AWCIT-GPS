@@ -5,8 +5,8 @@ export type PhotoSide = 'front' | 'both';
 /** The camera requests as they travel on the wire, the same strings the api sends. */
 export const PHOTO_PAYLOAD: Record<PhotoSide, string> = { front: 'camreq:1,1', both: 'camreq:1,3' };
 
-/** The four states a command can be in, as the log shows them. */
-export type CommandStatus = 'sent' | 'queued' | 'delivered' | 'failed';
+/** The states a command can be in, as the log shows them. */
+export type CommandStatus = 'sent' | 'queued' | 'delivered' | 'answered' | 'failed';
 
 export interface CommandRow {
   id: string;
@@ -21,10 +21,14 @@ export interface CommandRow {
   traccarResponse: string | null;
   createdByEmail: string | null;
   createdAt: string;
+  /** What the device answered, and when: filled once an answer is matched to this command. */
+  replyText: string | null;
+  replyAt: string | null;
 }
 
 /** The one colour each state gets: green for a command the device took, amber for one still waiting. */
 export function statusColor(status: CommandStatus): string {
+  if (status === 'answered') return '#1B6FD8';
   if (status === 'sent' || status === 'delivered') return '#0E8A5F';
   if (status === 'queued') return '#B26A00';
   return '#DF1B41';

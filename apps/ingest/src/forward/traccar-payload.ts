@@ -92,6 +92,54 @@ export interface ForwardRecord {
 export interface ParsedForward {
   records: ForwardRecord[];
   rejected: Array<{ reason: ForwardRejectReason; detail: string }>;
+  /** What devices answered, kept apart from the positions: a reply has no coordinates and is not one. */
+  replies: ForwardReply[];
+}
+
+/**
+ * One answer a device gave after a command.
+ *
+ * Traccar decodes a Teltonika codec 12 frame into a position whose `result` attribute is the text the
+ * device sent back. That record has no coordinates, so it is not a position - it is the answer to a
+ * command, and it is read here instead of being refused as a bad position.
+ */
+export interface ForwardReply {
+  identifier: string;
+  text: string;
+  attributes: Record<string, unknown>;
+  receivedAt: Date;
+  traccarDeviceId: number | null;
+}
+
+/**
+ * The reply in a forwarded record, or null when the record is a position.
+ *
+ * Only a record with a text `result` and no coordinates is a reply. A position that happens to carry a
+ * result keeps travelling as a position: the map, trips and alerts must not lose a fix because it also
+ * answered something.
+ */
+export function toForwardReply(
+  position: TraccarPositionJson,
+  device: TraccarDeviceJson | undefined,
+  uniqueId?: string,
+): ForwardReply | null {
+  const identifier = (device?.uniqueId ?? uniqueId ?? '').trim();
+  if (!isDeviceIdentifier(identifier)) return null;
+  const attributes = (position.attributes ?? {}) as Record<string, unknown>;
+  const text = typeof attributes.result === 'string' ? attributes.result.trim() : '';
+  if (text === '') return null;
+  const latitude = num(position.latitude);
+  const longitude = num(position.longitude);
+  if (latitude !== undefined && longitude !== undefined) return null;
+  const at = iso(position.serverTime) ?? iso(position.fixTime) ?? iso(position.deviceTime);
+  const deviceId = (position as { deviceId?: unknown }).deviceId;
+  return {
+    identifier,
+    text,
+    attributes,
+    receivedAt: at ? new Date(at) : new Date(),
+    traccarDeviceId: num(deviceId) ?? null,
+  };
 }
 
 /** Knots to km/h. Traccar reports speed in knots whatever the protocol. */
@@ -281,7 +329,7 @@ export function toForwardRecord(
  * replay run uses to hand over many at once.
  */
 export function parseForwardBody(body: unknown): ParsedForward {
-  const out: ParsedForward = { records: [], rejected: [] };
+  const out: ParsedForward = { records: [], rejected: [], replies: [] };
   const items = Array.isArray(body) ? body : [body];
   for (const item of items) {
     if (typeof item !== 'object' || item === null) {
@@ -292,6 +340,13 @@ export function parseForwardBody(body: unknown): ParsedForward {
     const position = wrapped.position ?? (item as TraccarPositionJson);
     if (typeof position !== 'object' || position === null) {
       out.rejected.push({ reason: 'unknown-shape', detail: 'no position' });
+      continue;
+    }
+    // The reply is read first: a record that answered a command has no coordinates, and would otherwise
+    // be refused here as a bad position.
+    const reply = toForwardReply(position, wrapped.device);
+    if (reply) {
+      out.replies.push(reply);
       continue;
     }
     const result = toForwardRecord(position, wrapped.device);

@@ -6,6 +6,7 @@ import { ForwardIngest } from './forward-ingest.service';
 import { OutboxWorkerService } from '../persistence/outbox-worker.service';
 import { ReplayService } from './replay.service';
 import { parseForwardBody } from './traccar-payload';
+import { CommandReplyWriter } from './command-reply-writer.service';
 
 /**
  * The endpoint Traccar's forwarder posts decoded positions to.
@@ -25,6 +26,7 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly ingest: ForwardIngest,
     private readonly replay: ReplayService,
+    private readonly replies: CommandReplyWriter,
     // The outbox's health rides on the same endpoint as the forward metrics: a stalled worker has to be
     // visible next to the traffic that keeps feeding it, or the map stops moving with nothing to say why.
     private readonly outbox?: OutboxWorkerService,
@@ -127,13 +129,26 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
       return;
     }
 
-    const { records, rejected } = parseForwardBody(parsed);
+    const { records, rejected, replies } = parseForwardBody(parsed);
+    // The answers a device gave are written first and on their own: a reply that cannot be stored is a
+    // lost line, never a lost position, so its failure cannot reach the path below.
+    let answered = 0;
+    if (replies.length > 0) {
+      try {
+        answered = (await this.replies.save(replies)).stored;
+      } catch (error) {
+        this.log.warn(`replies were not stored: ${(error as Error).message}`);
+      }
+    }
     const outcome = await this.ingest.ingest(records);
     this.reply(res, 200, {
       received: outcome.received,
       stored: outcome.stored,
       duplicate: outcome.duplicate,
       rejected: outcome.rejected.reduce((sum, r) => sum + r.records, 0) + rejected.length,
+      // Kept apart from `stored`: a reply is not a position, and a caller that adds the two up would
+      // read a device's answer as one more fix.
+      replies: answered,
       // The caller waited for exactly this: the stages behind the number it just got, so a slow
       // forward can be attributed without turning on debug logging on a live server.
       timings: outcome.timings,

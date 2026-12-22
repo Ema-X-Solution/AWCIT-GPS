@@ -6,6 +6,7 @@ import { IncomingMessage } from 'node:http';
 import { PrismaService } from '../common/prisma.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { PgListener } from './pg-listener.service';
+import { CommandsService } from '../commands/commands.service';
 
 /**
  * Pushes vehicle updates and new alerts to logged-in browsers. Connect with /ws?token=<ticket>,
@@ -23,6 +24,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     private readonly listener: PgListener,
     private readonly vehicles: VehiclesService,
     private readonly prisma: PrismaService,
+    private readonly commands: CommandsService,
   ) {}
 
   onModuleInit(): void {
@@ -41,6 +43,14 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
         return;
       }
       if (devices.length > 0) await this.broadcastToAdmins({ type: 'device', devices });
+    });
+    // A device answered a command. The reply is linked to the last command that device was given and
+    // pushed to the screens that can show it; a reply nobody was waiting for is kept and not pushed.
+    this.listener.on('command_reply', async (id: string) => {
+      try {
+        const linked = await this.commands.linkReply(id);
+        if (linked) await this.broadcastToAdmins({ type: 'command.reply', ...linked });
+      } catch { /* the reply is stored either way; a push that fails is not a lost row */ }
     });
     this.listener.on('alert_created', async (id: string) => {
       const alert = await this.prisma.alert.findUnique({

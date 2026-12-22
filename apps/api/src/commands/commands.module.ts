@@ -7,6 +7,8 @@ import { TraccarCommandClient } from './traccar-command.client';
 
 @Module({
   providers: [CommandsService, TraccarCommandClient, GprsTemplatesService],
+  // The realtime gateway links a device's answer to the command it answers.
+  exports: [CommandsService],
   controllers: [CommandsController, GprsTemplatesController],
 })
 export class CommandsModule {}

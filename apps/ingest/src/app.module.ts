@@ -19,6 +19,7 @@ import { TcpListener } from './tcp/tcp-listener.service';
 import { forwardConfig } from './forward/forward.config';
 import { ForwardIngest } from './forward/forward-ingest.service';
 import { ForwardListener } from './forward/forward-listener.service';
+import { CommandReplyWriter } from './forward/command-reply-writer.service';
 import { ReplayService } from './forward/replay.service';
 import { DeviceLinker } from './forward/device-linker.service';
 import { TraccarDirectory } from './forward/traccar-directory';
@@ -59,6 +60,7 @@ import { ElectronForwarderService } from './electron/electron-forwarder.service'
     ReplayService,
     DeviceLinker,
     ForwardListener,
+    CommandReplyWriter,
   ],
 })
 export class AppModule {}

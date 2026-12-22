@@ -3,7 +3,7 @@ import { Client } from 'pg';
 import { EventEmitter } from 'node:events';
 import { apiConfig } from '../config/api.config';
 
-export const CHANNELS = ['vehicle_updated', 'alert_created', 'device_updated'] as const;
+export const CHANNELS = ['vehicle_updated', 'alert_created', 'device_updated', 'command_reply'] as const;
 
 /** Listens to Postgres NOTIFY from the ingest service and re-emits as events. Reconnects on loss. */
 @Injectable()

@@ -6,6 +6,7 @@ import { isSignedIn } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
+import { CommandReplyToast, CommandReplyToaster } from '@/components/commands/CommandReplyToaster';
 import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
 
 const TOAST_MS = 8000;
@@ -25,6 +26,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState<Alert[]>([]);
+  // The answers devices gave, kept apart from the alerts: a reply is not an alarm, and it has its own
+  // card and its own timeout.
+  const [replies, setReplies] = useState<CommandReplyToast[]>([]);
   // The rail floats over the screen. The page frame only ever reserves the shut rail's 65px, so a
   // screen under it (the map) keeps its width and its centre when the panel opens or shuts; the
   // opened panel draws over the content, and the controls that sit on that edge step aside by
@@ -45,7 +49,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const dismiss = useCallback((id: string) => setToasts((p) => p.filter((a) => a.id !== id)), []);
 
+  const dismissReply = useCallback((id: string) => setReplies((p) => p.filter((r) => r.id !== id)), []);
+
   useRealtime((m) => {
+    if (m.type === 'command.reply') {
+      // Keyed by the command it answers, so a repeated push for the same answer replaces its card
+      // instead of stacking a second one.
+      const id = m.commandId;
+      setReplies((p) => [{ id, device: m.device.name, at: m.reply.at, text: m.reply.text }, ...p.filter((r) => r.id !== id)].slice(0, 3));
+      setTimeout(() => dismissReply(id), TOAST_MS);
+      return;
+    }
     if (m.type !== 'alert') return;
     setUnread((n) => n + 1);
     setToasts((p) => [m.alert, ...p].slice(0, 4));
@@ -60,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     >
       <Sidebar unread={unread} collapsed={collapsed} onToggle={toggleRail} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
+      <CommandReplyToaster toasts={replies} dismiss={dismissReply} />
       <main
         className={
           FULL_BLEED.has(pathname ?? '')
