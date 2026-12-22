@@ -17,12 +17,13 @@ import { PositionsModule } from './positions/positions.module';
 import { PreferencesModule } from './preferences/preferences.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReportsModule } from './reports/reports.module';
+import { OverviewModule } from './overview/overview.module';
 import { SharesModule } from './shares/shares.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule, OverviewModule],
   controllers: [HealthController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
 })

@@ -39,7 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 /** Pinned to the bottom of the list, after a divider. */
-export const NAV_FOOTER: NavItem[] = [{ key: 'summary', Icon: SummaryIcon }];
+export const NAV_FOOTER: NavItem[] = [{ key: 'summary', Icon: SummaryIcon, href: '/summary' }];
 
 /** Small screens keep the five screens that exist today. */
 export const NAV_MOBILE: NavItem[] = NAV_ITEMS.filter((i) => ['vehicles', 'alerts', 'history', 'reports', 'geofences'].includes(i.key));

@@ -401,4 +401,15 @@ export const hi: Strings = {
     rowsPerPage: 'प्रति पृष्ठ पंक्तियाँ', selectAll: 'सभी चुनें',
     rowsRange: (a: number, b: number, total: number) => `${a}–${b} / ${total}`,
   },
+  summary: {
+    title: 'सारांश', devicesActivity: 'उपकरण (प्रतिशत)', alertsCount: 'अलर्ट गिनती',
+    devices: 'उपकरण', tasks: 'कार्य', distanceTravelled: 'तय की गई दूरी',
+    total: 'कुल', noData: 'कोई डेटा नहीं', options: 'विकल्प',
+    period: { day: 'दिन', week: 'सप्ताह', month: 'महीना' },
+    status: { total: 'कुल', online: 'जुड़ा हुआ', offline: 'जुड़ा नहीं', never_connected: 'कभी नहीं जुड़ा', expired: 'समाप्त' },
+    alert: { geofence_enter: 'क्षेत्र के अंदर', geofence_exit: 'क्षेत्र के बाहर', overspeed: 'अधिक गति' },
+    task: { new: 'नया कार्य', in_progress: 'चल रहा है', done: 'पूरा हुआ', failed: 'विफल' },
+    setupTitle: 'सारांश सेटअप', setupHint: 'चुनें कि सारांश में कौन से कार्ड दिखें। सहेजना इस ब्राउज़र पर लागू होता है।',
+    cancel: 'रद्द करें', save: 'सहेजें',
+  },
 };
