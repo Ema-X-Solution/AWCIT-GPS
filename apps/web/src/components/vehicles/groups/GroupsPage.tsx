@@ -1,19 +1,21 @@
 'use client';
-import Link from 'next/link';
+import { useState } from 'react';
 import { LoadError } from '@/components/ui/LoadError';
 import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
-import { SkeletonBar } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { TablePagination } from '@/components/ui/TablePagination';
-import { CloseIcon, PlusIcon, TrashIcon } from '@/components/ui/icons';
+import { CloseIcon, FolderIcon, TrashIcon } from '@/components/ui/icons';
+import { PlusGlyph, SearchGlyph } from '@/components/ui/glyphs';
 import { timeAgo } from '@/lib/format';
 import type { PageSize } from '@/lib/types';
 import { GroupDialog } from './GroupDialog';
 import { useVehicleGroups } from './useVehicleGroups';
 
 /**
- * The groups screen, drawn like the vehicles table it sits next to: the title bar with the count and
- * the add button, the toolbar under it, then one table in a rounded card with the pagination as its
- * footer.
+ * «المجموعات», drawn exactly like «السائقين» and the vehicles table: the 48px head strip with the
+ * icon and the title, the toolbar with the search box, the filters and the +, then one table whose
+ * header, row height and cell padding are the platform's own, with the pagination as the footer
+ * outside the scrolling area.
  *
  * What this screen decides is not the membership alone: each group carries «الجهة/الشركة» and the
  * switch that sends its vehicles to PB. The switch is one tap and saves immediately - a group is
@@ -29,6 +31,7 @@ export function GroupsPage() {
     pages, current, slice, remove, memberDevices,
     toggleForwarding, savingId,
   } = useVehicleGroups();
+  const [forwardingOnly, setForwardingOnly] = useState<'' | 'on' | 'off'>('');
 
   const menuItems = (group: (typeof groups)[number]): MenuAction[] => [
     { key: 'devices', label: t.groups.menuDevices, onSelect: () => setShowing(group) },
@@ -36,106 +39,128 @@ export function GroupsPage() {
     { key: 'delete', label: t.groups.menuDelete, onSelect: () => setRemoving(group) },
   ];
 
+  const shown = forwardingOnly === ''
+    ? slice
+    : slice.filter((g) => (forwardingOnly === 'on' ? g.electronEnabled : !g.electronEnabled));
+
   return (
-    <div className="mx-auto h-full max-w-6xl overflow-y-auto p-4">
+    <div className="flex h-full min-h-0 flex-col bg-shell">
       {failed && <LoadError />}
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-bold text-ink">{t.groups.title}</h1>
-        {/* A real zero is not the same as "not loaded yet". */}
-        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">
-          {loading ? t.common.loading : t.groups.count(groups.length)}
-        </span>
-        <button type="button" onClick={() => { setEditing(null); setDialogOpen(true); }}
-          className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
-          <PlusIcon className="size-4" />{t.groups.add}
-        </button>
-        <Link href="/vehicles"
-          className="flex items-center gap-1.5 rounded-xl bg-shell px-3 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-2">
-          {t.groups.backToVehicles}
-        </Link>
+      {/* The screen's head, drawn where the reference draws it: its icon and «المجموعات» at the
+          card's start on a 48px strip, closed by the platform's hairline. */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
+        <FolderIcon className="size-3.5 shrink-0 text-brand" />
+        <h1 className="text-[14px] font-semibold text-ink">{t.groups.title}</h1>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.groups.search}
-          className="min-w-0 flex-1 rounded-xl bg-shell px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-line placeholder:text-ink-dim focus:ring-brand sm:max-w-xs" />
+      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
+        <div className="relative h-[34px] w-[250px] shrink-0 max-sm:order-first max-sm:w-full">
+          <SearchGlyph className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.groups.search}
+            aria-label={t.groups.search}
+            className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+        </div>
         <select value={members} onChange={(e) => { setMembers(e.target.value as '' | 'with' | 'without'); setPage(1); }}
           aria-label={t.groups.withDevices}
-          className="h-[38px] rounded-xl bg-shell px-3 text-[12.5px] text-ink outline-none ring-1 ring-line focus:ring-brand">
+          className={`flex h-[34px] w-[170px] shrink-0 appearance-none items-center gap-1.5 rounded-[10px] border border-[#dde3e8] bg-shell px-3 text-[12px] font-medium outline-none ${members ? 'text-ink' : 'text-muted'}`}>
           <option value="">{t.groups.withDevices}</option>
           <option value="with">{t.groups.withOption}</option>
           <option value="without">{t.groups.withoutOption}</option>
         </select>
         <select value={size} onChange={(e) => { setSize(e.target.value as '' | 'small' | 'large'); setPage(1); }}
           aria-label={t.groups.deviceCount}
-          className="h-[38px] rounded-xl bg-shell px-3 text-[12.5px] text-ink outline-none ring-1 ring-line focus:ring-brand">
+          className={`flex h-[34px] w-[170px] shrink-0 appearance-none items-center gap-1.5 rounded-[10px] border border-[#dde3e8] bg-shell px-3 text-[12px] font-medium outline-none ${size ? 'text-ink' : 'text-muted'}`}>
           <option value="">{t.groups.deviceCount}</option>
           <option value="small">{t.groups.countZero}</option>
           <option value="large">{t.groups.countMore}</option>
         </select>
+        <select value={forwardingOnly} onChange={(e) => { setForwardingOnly(e.target.value as '' | 'on' | 'off'); setPage(1); }}
+          aria-label={t.groups.forwarding}
+          className={`flex h-[34px] w-[170px] shrink-0 appearance-none items-center gap-1.5 rounded-[10px] border border-[#dde3e8] bg-shell px-3 text-[12px] font-medium outline-none ${forwardingOnly ? 'text-ink' : 'text-muted'}`}>
+          <option value="">{t.groups.forwarding}</option>
+          <option value="on">{t.groups.forwardingOn}</option>
+          <option value="off">{t.groups.forwardingOff}</option>
+        </select>
+        <button type="button" onClick={() => { setEditing(null); setDialogOpen(true); }} aria-label={t.groups.add}
+          data-testid="group-add"
+          className="ms-auto grid h-[34px] w-[52px] shrink-0 place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+          <PlusGlyph className="size-[14px]" />
+        </button>
       </div>
 
-      <div className="overflow-hidden rounded-2xl bg-shell ring-1 ring-line">
-        {loading ? (
-          <div className="divide-y divide-line" aria-hidden>
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
-                <SkeletonBar className="w-1/4" />
-                <SkeletonBar className="w-1/6" />
-                <SkeletonBar className="ms-auto w-1/5" />
-              </div>
-            ))}
-          </div>
-        ) : groups.length === 0 ? (
-          <p className="p-10 text-center text-sm text-ink-dim">{t.groups.empty}</p>
-        ) : (
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="bg-shell-2 text-[11.5px] font-semibold text-ink-dim">
-                <th className="px-3 py-2.5 text-start">{t.groups.columnTitle}</th>
-                <th className="px-3 py-2.5 text-start">{t.groups.columnEntity}</th>
-                <th className="px-3 py-2.5 text-start">{t.groups.columnDevices}</th>
-                <th className="px-3 py-2.5 text-start">{t.groups.forwarding}</th>
-                <th className="px-3 py-2.5 text-start">{t.groups.columnUpdated}</th>
-                <th className="w-9 px-3 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {slice.map((group) => (
-                <tr key={group.id} className="transition hover:bg-shell-2">
-                  <td className="px-3 py-2.5">
-                    <span className="font-bold text-ink">{group.name}</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-dim"><span dir="auto">{group.entity ?? '—'}</span></td>
-                  <td className="px-3 py-2.5 tabular-nums text-ink-dim">{group.memberCount}</td>
-                  <td className="px-3 py-2.5">
-                    <span className="flex items-center gap-2">
-                      <button type="button" role="switch" aria-checked={group.electronEnabled}
-                        aria-label={`${t.groups.forwarding} · ${group.name}`}
-                        disabled={savingId === group.id}
-                        onClick={() => void toggleForwarding(group)}
-                        className={`relative inline-flex h-[18px] w-[34px] shrink-0 items-center rounded-full transition disabled:opacity-50 ${group.electronEnabled ? 'bg-[#00AD5C]' : 'bg-shell-3'}`}>
-                        {/* Logical `start`, so the knob sits on the right in Arabic and on the left in
-                            English without a second rule. */}
-                        <span aria-hidden
-                          className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow-sm transition-all ${group.electronEnabled ? 'start-[18px]' : 'start-[2px]'}`} />
-                      </button>
-                      {/* On is a green pill, off is a grey one: the word alone reads as a label, the
-                          pill reads as a state, and a grey one says "closed" before anyone reads it. */}
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        group.electronEnabled ? 'bg-[#00AD5C]/12 text-[#00AD5C]' : 'bg-shell-3 text-ink-dim'}`}>
-                        {group.electronEnabled ? t.groups.forwardingOn : t.groups.forwardingOff}
-                      </span>
+      <div className="min-w-0 flex-1 overflow-auto bg-shell">
+        <table className="w-full min-w-max border-collapse border-b border-line bg-shell text-[12px] text-[#30313d]">
+          <thead className="sticky top-0 z-10">
+            <tr>
+              <th scope="col" className="h-[35px] whitespace-nowrap border-y border-line bg-shell px-1 py-2 text-start text-[12px] font-medium leading-[18px] text-[#30313d]">
+                <span className="flex w-full items-center gap-1 leading-[18px]"><span className="truncate">{t.groups.columnTitle}</span></span>
+              </th>
+              <th scope="col" className="h-[35px] whitespace-nowrap border-y border-line bg-shell px-1 py-2 text-start text-[12px] font-medium leading-[18px] text-[#30313d]">
+                <span className="flex w-full items-center gap-1 leading-[18px]"><span className="truncate">{t.groups.columnEntity}</span></span>
+              </th>
+              <th scope="col" className="h-[35px] whitespace-nowrap border-y border-line bg-shell px-1 py-2 text-start text-[12px] font-medium leading-[18px] text-[#30313d]">
+                <span className="flex w-full items-center gap-1 leading-[18px]"><span className="truncate">{t.groups.columnDevices}</span></span>
+              </th>
+              <th scope="col" className="h-[35px] whitespace-nowrap border-y border-line bg-shell px-1 py-2 text-start text-[12px] font-medium leading-[18px] text-[#30313d]">
+                <span className="flex w-full items-center gap-1 leading-[18px]"><span className="truncate">{t.groups.forwarding}</span></span>
+              </th>
+              <th scope="col" className="h-[35px] whitespace-nowrap border-y border-line bg-shell px-1 py-2 text-start text-[12px] font-medium leading-[18px] text-[#30313d]">
+                <span className="flex w-full items-center gap-1 leading-[18px]"><span className="truncate">{t.groups.columnUpdated}</span></span>
+              </th>
+              <th scope="col" className="w-9 border-y border-line bg-shell px-3 py-2 text-center" />
+            </tr>
+          </thead>
+          <tbody>
+            {loading && <TableSkeleton columns={5} />}
+            {!loading && shown.map((group) => (
+              <tr key={group.id} data-testid={`group-row-${group.id}`} className="h-[31px] transition hover:bg-row-hover">
+                <td className="whitespace-nowrap px-1 py-2 align-middle leading-[15px] pl-4">{group.name}</td>
+                <td className="whitespace-nowrap px-1 py-2 align-middle leading-[15px]">
+                  <span dir="auto">{group.entity ?? '—'}</span>
+                </td>
+                <td className="whitespace-nowrap px-1 py-2 align-middle leading-[15px] tabular-nums">{group.memberCount}</td>
+                <td className="px-1 py-2 align-middle leading-[15px]">
+                  <span className="flex items-center gap-1.5">
+                    <button type="button" role="switch" aria-checked={group.electronEnabled}
+                      aria-label={`${t.groups.forwarding} · ${group.name}`}
+                      disabled={savingId === group.id}
+                      onClick={() => void toggleForwarding(group)}
+                      className={`relative inline-flex h-[16px] w-[30px] shrink-0 items-center rounded-full transition disabled:opacity-50 ${group.electronEnabled ? 'bg-[#00AD5C]' : 'bg-shell-3'}`}>
+                      {/* Logical `start`, so the knob sits on the right in Arabic and on the left in
+                          English without a second rule. */}
+                      <span aria-hidden
+                        className={`absolute top-[2px] size-[12px] rounded-full bg-white shadow-sm transition-all ${group.electronEnabled ? 'start-[16px]' : 'start-[2px]'}`} />
+                    </button>
+                    {/* On is a green pill, off is a grey one: the word alone reads as a label, the pill
+                        reads as a state, and a grey one says "closed" before anyone reads it. */}
+                    <span className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                      group.electronEnabled ? 'bg-[#00AD5C]/12 text-[#00AD5C]' : 'bg-shell-3 text-ink-dim'}`}>
+                      {group.electronEnabled ? t.groups.forwardingOn : t.groups.forwardingOff}
                     </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-dim">{timeAgo(group.updatedAt ?? null, t)}</td>
-                  <td className="px-2 py-1.5">
-                    <RowMenu label={t.menu.options} soonLabel={t.nav.soon} items={menuItems(group)} className="ms-auto" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                </td>
+                <td className="whitespace-nowrap px-1 py-2 align-middle leading-[15px] text-muted">{timeAgo(group.updatedAt ?? null, t)}</td>
+                <td className="w-9 px-3 py-2 text-center leading-[15px]">
+                  <RowMenu label={t.menu.options} soonLabel={t.nav.soon} items={menuItems(group)}
+                    triggerClassName="inline-grid place-items-center text-[#30313d] transition hover:text-[#0aa5ca]"
+                    iconClassName="size-3" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {!loading && shown.length === 0 && (
+          <div className="flex flex-col items-center gap-2 py-16 text-center" data-testid="groups-empty">
+            <p className="text-[13px] font-semibold text-ink">{t.groups.empty}</p>
+            {(query !== '' || members !== '' || size !== '' || forwardingOnly !== '') && (
+              <button type="button" onClick={() => { setQuery(''); setMembers(''); setSize(''); setForwardingOnly(''); setPage(1); }}
+                className="rounded-lg border border-line px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-shell-2">
+                {t.table.clearFilter}
+              </button>
+            )}
+          </div>
         )}
       </div>
 

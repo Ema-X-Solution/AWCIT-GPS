@@ -412,10 +412,14 @@ export function ReportsPage() {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 8px 0 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, width: 250, borderRadius: 20, border: `1px solid ${T.line}`, background: T.field, paddingInline: 12 }}>
+          {/* The same field the tables carry: 34px, a 10px radius, the lens at the start (the right in
+              Arabic) and the text beside it. This one had the lens on the far side of the input, which
+              put the search at the left of its own box while every other toolbar in the app reads right
+              to left. */}
+          <div className="relative h-[34px] w-[250px] shrink-0">
+            <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={r.search} aria-label={r.search}
-              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 12, fontWeight: 500, color: T.ink }} />
-            <span style={{ display: 'inline-flex', color: T.dim }}><SearchIcon className="size-3.5" /></span>
+              className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
           </div>
           <Select value={typeFilter} options={typeOptions} onChange={setTypeFilter} placeholder={r.chooseType} searchable width={120} />
         </div>

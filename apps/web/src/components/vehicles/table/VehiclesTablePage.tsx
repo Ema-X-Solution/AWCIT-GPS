@@ -1,11 +1,13 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
 import { RowMenu } from '@/components/ui/RowMenu';
-import { CarIcon } from '@/components/ui/icons';
+import { CarIcon, ChevronIcon } from '@/components/ui/icons';
 import { useVehicles } from '@/lib/use-vehicles';
 import { VehicleDialog } from '../VehicleDialog';
+import { vehicleMenuItems } from '../menu/vehicleMenuItems';
 import { FollowWindow } from './FollowWindow';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
@@ -106,6 +108,13 @@ export function VehiclesTablePage() {
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
         <CarIcon className="size-3.5 shrink-0 text-brand" />
         <h1 className="text-[14px] font-semibold text-ink">{t.nav.vehicles}</h1>
+        {/* The map is still the home screen and the sidebar's «السيارات» opens it. This is the way
+            back for someone who arrived here from the map's vehicle panel: the same button the old
+            list page carried, so folding that page into the table takes nothing away. */}
+        <Link href="/" title={t.list.backToMap} aria-label={t.list.backToMap}
+          className="ms-auto flex items-center gap-1.5 rounded-[10px] border border-[#dde3e8] bg-shell px-3 py-2 text-[12px] font-semibold text-ink transition hover:bg-shell-2">
+          <ChevronIcon className="size-3.5 rotate-180 rtl:rotate-0" />{t.list.backToMap}
+        </Link>
       </div>
 
       <VehiclesTableToolbar filter={filter} onFilter={setFilter} groups={groups} query={search} onQuery={setSearch}
@@ -120,10 +129,11 @@ export function VehiclesTablePage() {
             <RowMenu label={t.menu.options} soonLabel={t.nav.soon}
               triggerClassName="grid h-3 w-3 place-items-center text-[#30313d] hover:text-[#0aa5ca]"
               iconClassName="size-3"
-              items={[
-                { key: 'edit', label: t.menu.edit, icon: 'edit', onSelect: () => setEditId(vehicle.id) },
-                { key: 'follow', label: t.menu.followShort, icon: 'follow', onSelect: () => setFollowId(vehicle.id) },
-              ]} />
+              items={vehicleMenuItems(vehicle, t, {
+                onEdit: (id) => setEditId(id),
+                onFollow: (id) => setFollowId(id),
+                onAlerts: () => router.push('/alerts'),
+              })} />
           );
         }} />
 
