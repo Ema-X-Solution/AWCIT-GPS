@@ -122,9 +122,9 @@ export function SummaryPage() {
       case 'device_status_counts':
         return (
           <CardBody>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, height: '100%' }}>
-              <DeviceDonut statuses={[{ key: 'online', count: online }, { key: 'offline', count: count('offline') }]} size={132} legend={false} />
-              <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, height: '100%', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <DeviceDonut statuses={[{ key: 'online', count: online }, { key: 'offline', count: count('offline') }]} size={120} legend={false} />
+              <div style={{ minWidth: 0, flex: '1 1 190px' }}>
                 {(state.data.data as DeviceStatusCounts).rows.filter((row) => row.key !== 'total').map((row) => (
                   <RankRow key={row.key} label={label(s.status, row.key)} count={row.count}
                     share={share(row.count, Math.max(1, total))}
@@ -183,8 +183,11 @@ export function SummaryPage() {
   return (
     <div style={{ ...paletteVars(theme), display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.soft, fontFamily: T.font }}>
       <style>{`
-        .sum-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0;
-          grid-template-rows: minmax(300px, 1.2fr) minmax(230px, 1fr); }
+        /* Grow into a tall window, but never shrink under the rows' own height: a shorter window
+           scrolls instead, which is what keeps one card from ever drawing over the next. */
+        .sum-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px;
+          flex: 1 0 auto; min-height: 0;
+          grid-template-rows: minmax(380px, 1.15fr) minmax(260px, 1fr); }
         .sum-fill { height: 100%; }
         .sum-col { min-width: 0; }
         .sum-col-8 { grid-column: span 8; } .sum-col-4 { grid-column: span 4; }
@@ -197,7 +200,7 @@ export function SummaryPage() {
         @media (max-width: 720px) {
           .sum-head { padding-inline: 12px !important; }
           .sum-body { padding: 12px !important; }
-          .sum-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+          .sum-kpis > .sum-col { grid-column: span 6 !important; }
         }
       `}</style>
       <header className="sum-head" style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, minHeight: 68, paddingInline: 20, background: T.white, borderBottom: `1px solid ${T.line}` }}>
@@ -233,15 +236,25 @@ export function SummaryPage() {
       <div className="sum-body" style={{ minHeight: 0, flex: 1, overflowY: 'auto', padding: '16px 20px 20px', display: 'flex' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, maxWidth: 1720, marginInline: 'auto' }}>
           {/* The five figures that answer the screen's question before any chart is read. */}
-          <section className="sum-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', flex: 'none', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
-            <Kpi label={s.devices} value={total.toLocaleString('en-US')} sub={s.status.total} />
-            <Kpi label={s.status.online} value={online.toLocaleString('en-US')} tone="ok"
-              sub={`${Math.round(share(online, Math.max(1, total)) * 100)}%`} />
-            <Kpi label={s.status.offline} value={count('offline').toLocaleString('en-US')} tone="bad"
-              sub={`${Math.round(share(count('offline'), Math.max(1, total)) * 100)}%`} />
-            <Kpi label={s.distanceTravelled} value={km(totalDistance)} unit={s.km} tone="accent"
-              sub={`${km(totalDistance / days)} ${s.km} / ${s.period.day}`} />
-            <Kpi label={s.openTasks} value={openTasks.toLocaleString('en-US')} sub={s.tasksOpenHint} />
+          <section className="sum-grid sum-kpis" style={{ flex: 'none', gridTemplateRows: 'auto' }}>
+            <div className="sum-col" style={{ gridColumn: 'span 3', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
+              <Kpi label={s.devices} value={total.toLocaleString('en-US')} sub={s.status.total} />
+            </div>
+            <div className="sum-col" style={{ gridColumn: 'span 3', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
+              <Kpi label={s.status.online} value={online.toLocaleString('en-US')} tone="ok"
+                sub={`${Math.round(share(online, Math.max(1, total)) * 100)}%`} />
+            </div>
+            <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
+              <Kpi label={s.status.offline} value={count('offline').toLocaleString('en-US')} tone="bad"
+                sub={`${Math.round(share(count('offline'), Math.max(1, total)) * 100)}%`} />
+            </div>
+            <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
+              <Kpi label={s.distanceTravelled} value={km(totalDistance)} unit={s.km} tone="accent"
+                sub={`${km(totalDistance / days)} ${s.km} / ${s.period.day}`} />
+            </div>
+            <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
+              <Kpi label={s.openTasks} value={openTasks.toLocaleString('en-US')} sub={s.tasksOpenHint} />
+            </div>
           </section>
 
           <div className="sum-grid">

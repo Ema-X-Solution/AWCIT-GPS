@@ -43,7 +43,7 @@ export function SummaryCard({ card, period, onPeriod, children, wide, figure, hi
       style={{
         display: 'flex', flexDirection: 'column', minWidth: 0, height: wide ? 400 : 330,
         background: T.white, border: `1px solid ${T.line}`, borderRadius: 14,
-        boxShadow: '0 1px 2px rgba(17,37,62,0.06)',
+        boxShadow: '0 1px 2px rgba(17,37,62,0.06)', overflow: 'hidden',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, flexShrink: 0, paddingInline: 16 }}>
