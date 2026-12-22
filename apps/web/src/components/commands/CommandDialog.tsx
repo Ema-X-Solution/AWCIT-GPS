@@ -176,7 +176,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
             {kindOpen && (
               <div style={panelStyle} data-testid="commands-kind-panel">
                 {KINDS.map((option) => (
-                  <button key={option} type="button" disabled={option.soon} data-testid={`commands-kind-${option.key}`}
+                  <button key={option.key} type="button" disabled={option.soon} data-testid={`commands-kind-${option.key}`}
                     onClick={() => { if (option.soon) return; setKind(option.key as CommandKind); setKindOpen(false); setResults(null); }}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 30, paddingInline: 10,
