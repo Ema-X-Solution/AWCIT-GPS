@@ -409,6 +409,8 @@ export const zh: Strings = {
     status: { total: '总数', online: '在线', offline: '离线', never_connected: '从未连接', expired: '已到期' },
     alert: { geofence_enter: '进入区域', geofence_exit: '离开区域', overspeed: '超速' },
     task: { new: '新任务', in_progress: '进行中', done: '已完成', failed: '失败' },
+    km: '公里', openTasks: '未完成任务', tasksOpenHint: '新建 + 进行中', devicesHint: '当前状态', inPeriod: '本期间',
+    updatedAt: '更新于',
     setupTitle: '汇总设置', setupHint: '选择汇总中显示的卡片。保存仅对当前浏览器生效。',
     cancel: '取消', save: '保存',
   },

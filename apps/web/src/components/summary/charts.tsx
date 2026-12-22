@@ -16,13 +16,13 @@ const statusLabel = (map: Record<string, string>, key: string) => map[key] ?? ke
  * The devices doughnut: a 208px ring whose slices are the connected and the disconnected share,
  * with the reference's legend underneath (a 24x10 chip and the state's name).
  */
-export function DeviceDonut({ statuses }: { statuses: StatusCount[] }) {
+export function DeviceDonut({ statuses, size = 208, legend = true }: { statuses: StatusCount[]; size?: number; legend?: boolean }) {
   const t = useT().summary;
   const slices = donutSlices(statuses);
   const total = statuses.reduce((sum, s) => sum + Math.max(0, s.count), 0);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: 16 }}>
-      <svg width={208} height={208} viewBox="0 0 120 120" role="img" aria-label={`${t.devicesActivity}`}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: legend ? 16 : 0 }}>
+      <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={`${t.devicesActivity}`}>
         <circle cx={60} cy={60} r={52} fill="none" stroke={T.soft} strokeWidth={20} />
         {slices.map((slice) => (
           <circle
@@ -36,7 +36,7 @@ export function DeviceDonut({ statuses }: { statuses: StatusCount[] }) {
         <text x={60} y={57} textAnchor="middle" style={{ fontSize: 13, fontWeight: 600, fill: T.ink }}>{total}</text>
         <text x={60} y={72} textAnchor="middle" style={{ fontSize: 8, fill: T.dim }}>{t.total}</text>
       </svg>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
+      {legend && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
         {slices.map((slice) => (
           <span key={slice.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: T.ink }}>
             <span style={{ width: 24, height: 10, borderRadius: 3, background: slice.color }} />
@@ -44,7 +44,7 @@ export function DeviceDonut({ statuses }: { statuses: StatusCount[] }) {
             <span style={{ color: T.dim }}>({sharePercent(slice.count, total)}%)</span>
           </span>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

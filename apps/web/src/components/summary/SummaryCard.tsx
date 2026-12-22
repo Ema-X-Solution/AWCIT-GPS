@@ -11,12 +11,18 @@ const ICONS = { device: DeviceIcon, bell: BellIcon, tasks: TasksIcon } as const;
  * One card of the summary screen: the reference's 45px header (glyph, title, the ⋮ that opens the
  * card's own period), then a body that scrolls inside the card instead of stretching the page.
  */
-export function SummaryCard({ card, period, onPeriod, children, wide }: {
+export function SummaryCard({ card, period, onPeriod, children, wide, figure, hint, fill }: {
   card: SummaryCardMeta;
   period: SummaryPeriod;
   onPeriod?: (next: SummaryPeriod) => void;
   children: ReactNode;
   wide?: boolean;
+  /** A headline figure the card's header carries, e.g. the period's total distance. */
+  figure?: ReactNode;
+  /** A quiet line under the title. */
+  hint?: string;
+  /** Take the height of the grid row instead of the card's own height. */
+  fill?: boolean;
 }) {
   const t = useT().summary;
   const Icon = ICONS[card.icon];
@@ -35,16 +41,21 @@ export function SummaryCard({ card, period, onPeriod, children, wide }: {
   return (
     <section
       style={{
-        display: 'flex', flexDirection: 'column', minWidth: 0, height: wide ? 471 : 347,
-        background: T.white, border: `1px solid ${T.line}`, borderRadius: 12,
-        boxShadow: '0 5px 14px rgba(17,37,62,0.11)',
+        display: 'flex', flexDirection: 'column', minWidth: 0, height: wide ? 400 : 330,
+        background: T.white, border: `1px solid ${T.line}`, borderRadius: 14,
+        boxShadow: '0 1px 2px rgba(17,37,62,0.06)',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 45, flexShrink: 0, padding: 12 }}>
-        <span style={{ display: 'inline-flex', color: T.accent }}><Icon className="size-[15px]" /></span>
-        <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 14, fontWeight: 500, color: T.ink }}>
-          {t[card.title]}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, flexShrink: 0, paddingInline: 16 }}>
+        <span style={{ display: 'inline-flex', color: T.dim }}><Icon className="size-[15px]" /></span>
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: '0 1 auto' }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 600, color: T.ink }}>
+            {t[card.title]}
+          </span>
+          {hint && <span style={{ fontSize: 11, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</span>}
         </span>
+        {figure}
+        <span style={{ flex: 1 }} />
         {card.period && (
           <div ref={box} style={{ position: 'relative', marginInlineStart: 'auto' }}>
             <button type="button" aria-label={t.options} aria-expanded={open} onClick={() => setOpen((o) => !o)}

@@ -409,6 +409,8 @@ export const hi: Strings = {
     status: { total: 'कुल', online: 'जुड़ा हुआ', offline: 'जुड़ा नहीं', never_connected: 'कभी नहीं जुड़ा', expired: 'समाप्त' },
     alert: { geofence_enter: 'क्षेत्र के अंदर', geofence_exit: 'क्षेत्र के बाहर', overspeed: 'अधिक गति' },
     task: { new: 'नया कार्य', in_progress: 'चल रहा है', done: 'पूरा हुआ', failed: 'विफल' },
+    km: 'किमी', openTasks: 'खुले कार्य', tasksOpenHint: 'नए + चल रहे', devicesHint: 'अभी की स्थिति', inPeriod: 'अवधि में',
+    updatedAt: 'अद्यतन',
     setupTitle: 'सारांश सेटअप', setupHint: 'चुनें कि सारांश में कौन से कार्ड दिखें। सहेजना इस ब्राउज़र पर लागू होता है।',
     cancel: 'रद्द करें', save: 'सहेजें',
   },
