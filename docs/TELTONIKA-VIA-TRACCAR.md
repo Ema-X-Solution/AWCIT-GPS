@@ -127,8 +127,8 @@ free bring Traccar up so it takes it:
 # The Traccar directory is NOT reset by the deploy. On 2026-12-22 it was running an
 # init-protocols.mjs from 2026-12-15, which ignored the new list and left 5027 with no listener for
 # about two minutes. This copies what the repository owns; traccar.xml stays the server's own file.
-cd /opt/awcit-gps && ./deploy/traccar/install.sh
-./deploy/traccar/install.sh --check          # exit 2 if anything still differs
+cd /opt/awcit-gps && bash deploy/traccar/install.sh
+bash deploy/traccar/install.sh --check       # exit 2 if anything still differs
 
 until ! ss -ltn | grep -q ':5027'; do sleep 1; done          # the ingest has released it
 cd /opt/awcit-traccar && docker compose -p awcit-traccar -f docker-compose.traccar.yml up -d
@@ -137,7 +137,7 @@ docker compose -p awcit-traccar logs --tail 20 traccar-init
 #   "verified: every requested protocol is enabled on its port over TCP"
 #   The init reads Traccar's table back and exits non-zero when a requested protocol is not on its port
 #   over TCP: a PUT that answered 200 is not a listener.
-cd /opt/awcit-gps && ./deploy/traccar/verify.sh
+cd /opt/awcit-gps && bash deploy/traccar/verify.sh
 #   the three things that failed silently on 2026-12-22: the files on the host are the repository's,
 #   every port the compose file enables is listening, and the ingest publishes none of them
 ss -ltn | grep ':5027'                                       # Traccar holds it now

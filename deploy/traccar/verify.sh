@@ -25,7 +25,7 @@ problems=0
 fail() { echo "FAIL: $*" >&2; problems=$((problems + 1)); }
 
 # 1. the files the deploy owns
-if ! "$HERE/install.sh" --check; then
+if ! bash "$HERE/install.sh" --check; then
   fail "the Traccar directory does not match deploy/traccar (see above)"
 fi
 

@@ -25,8 +25,8 @@ hand. Every step exited 0.
 
 ```bash
 cd /opt/awcit-gps
-./deploy/traccar/install.sh           # copy what differs, keeping the copy it replaces
-./deploy/traccar/install.sh --check   # exit 2 if anything still differs; writes nothing
+bash deploy/traccar/install.sh           # copy what differs, keeping the copy it replaces
+bash deploy/traccar/install.sh --check   # exit 2 if anything still differs; writes nothing
 ```
 
 `install.sh` reads `TRACCAR_DIR` (default `/opt/awcit-traccar`) and refuses to run when the directory
@@ -35,7 +35,7 @@ does not exist, rather than creating one that would start an empty stack.
 ## After `docker compose up`
 
 ```bash
-./deploy/traccar/verify.sh
+bash deploy/traccar/verify.sh
 ```
 
 It checks the three things that failed silently:
