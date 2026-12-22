@@ -1,4 +1,22 @@
+import { ProtocolManifest, protocolManifests } from '@awcit/protocols';
 import { crc16Ibm } from '../src/adapters/teltonika/crc16';
+
+/**
+ * The Teltonika manifest, shaped as the direct decoder this build still carries.
+ *
+ * Since 2026-12-22 the shipped manifest names Traccar as Teltonika's decoder and the gateway as its
+ * route, because port 5027 belongs to Traccar (docs/TELTONIKA-VIA-TRACCAR.md). The socket decoder is
+ * still compiled in as the rollback path, so the suites that exercise it open a listener with this
+ * manifest explicitly - the rule they test (one decoder per device, the socket refuses a gateway
+ * device, the protocol switch is fail-closed) has to keep holding for whichever protocol is decoded
+ * here next.
+ */
+export const DIRECT_TELTONIKA: ProtocolManifest = {
+  ...protocolManifests().find((m) => m.id === 'teltonika')!,
+  decoder: 'awcit-ingest',
+  decoderModule: 'teltonika',
+  route: 'direct',
+};
 
 export interface TestRecord {
   ts: number; lat: number; lon: number; speed: number; sats?: number;

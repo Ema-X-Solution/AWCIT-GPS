@@ -7,7 +7,7 @@ import { AppModule } from '../src/app.module';
 import { DeviceLinker } from '../src/forward/device-linker.service';
 import { ForwardListener } from '../src/forward/forward-listener.service';
 import { TcpListener } from '../src/tcp/tcp-listener.service';
-import { loginPacket } from './helpers';
+import { DIRECT_TELTONIKA, loginPacket } from './helpers';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -93,6 +93,7 @@ run('routing: one decoder per device', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = await moduleRef.init();
     base = `http://127.0.0.1:${app.get(ForwardListener).boundPort()}`;
+    await app.get(TcpListener).start(0, [DIRECT_TELTONIKA]);
     tcpPort = app.get(TcpListener).boundPort();
   });
 

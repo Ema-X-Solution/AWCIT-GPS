@@ -79,8 +79,10 @@ There is no reserved range. Traccar assigns one default port per protocol (5001 
 registry records what each one is, so the only honest rule is the one the inventory produces:
 
 1. a family keeps **its own Traccar default port**;
-2. **5027 stays ours** (Teltonika, decoded by `apps/ingest`) and **5023 stays Traccar's** for GT06:
-   both were promised to the client and neither is reassigned by anything in this work;
+2. **5027 stays Teltonika's and 5023 stays GT06's**: both were promised to the client and neither is
+   reassigned by anything in this work. Who owns 5027 changed on 2026-12-22 - Traccar decodes Teltonika
+   there now, so the port is published by the Traccar compose file - but the number the devices use
+   did not move (`docs/TELTONIKA-VIA-TRACCAR.md`);
 3. a port is **published only while its protocol is enabled**, so the exposed surface equals the
    families actually in use;
 4. a number is chosen by hand **only when the inventory shows a conflict**, and then it must be free

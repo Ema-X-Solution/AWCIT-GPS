@@ -7,7 +7,7 @@ import { PrismaClient } from '@awcit/db';
 import { AppModule } from '../src/app.module';
 import { DeviceRepo } from '../src/persistence/device-repo.service';
 import { TcpListener } from '../src/tcp/tcp-listener.service';
-import { buildPacket, loginPacket } from './helpers';
+import { DIRECT_TELTONIKA, buildPacket, loginPacket } from './helpers';
 import { createTestPrisma } from './support/test-database';
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -91,6 +91,7 @@ run('protocol suspension', () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
     await app.init();
+    await app.get(TcpListener).start(0, [DIRECT_TELTONIKA]);
     port = app.get(TcpListener).boundPort();
   });
 

@@ -3,16 +3,24 @@
 How devices reach AWCIT GPS now, how they will reach it once Traccar decodes for us, how a single
 device moves over, and how it moves back. Written for the person doing the change at 2 a.m.
 
-## Today
+## Today (since 2026-12-22)
 
 ```
-tracker --TCP 5027--> apps/ingest (teltonika adapter) --> PostgreSQL
+tracker --TCP 5027--> traccar (teltonika decoder) --forward--> apps/ingest --> PostgreSQL
 ```
 
-- Devices are configured with **server `awcit.tech`, port `5027`, TCP, Codec 8**.
-- Port 5027 is published by the `ingest` container and is open to the internet.
-- One adapter per device family lives in `apps/ingest/src/adapters`. Today only Teltonika Codec 8.
+- Devices are configured with **server `awcit.tech`, port `5027`, TCP, Codec 8** - unchanged. What
+  changed is who answers on 5027: Traccar, not our own listener. `docs/TELTONIKA-VIA-TRACCAR.md` is the
+  record of the move, the deployment order and the rollback.
+- Port 5027 is published by the `traccar` container (next to 5023 for GT06); the `ingest` container
+  publishes no device port at all.
+- The Teltonika adapter is still in `apps/ingest/src/adapters` and still compiled in: it is the rollback
+  path, and the manifest decides whether it opens a listener. While the manifest names Traccar, the
+  ingest logs "no device listener" once at startup and binds nothing.
 - Nothing else knows about the device: trips, alerts, geofences and reports all read our own tables.
+
+The section below describes the shape of the layer and the older single-port state; where it says the
+ingest answers on 5027, read it as "the decoder on 5027".
 
 ## With Traccar in front
 

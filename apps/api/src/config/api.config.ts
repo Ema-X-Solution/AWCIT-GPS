@@ -67,13 +67,13 @@ export const apiConfig = {
    *
    * The API runs in its own container, so `127.0.0.1` is the API container, not the host and not the
    * listener: a readiness check against it would measure nothing. This names the address that really
-   * answers - the compose service that owns the port (`ingest` for Teltonika, `traccar` for GT06) -
+   * answers - the compose service that owns the port (`traccar` for both, since 2026-12-22) -
    * as `protocol=host` pairs. A protocol with no entry here is not configured, and readiness refuses
    * it rather than probing a default nobody chose.
    *
    * Never taken from a request: an operator cannot make the API connect somewhere by asking it to.
    */
-  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=ingest,gt06=traccar').trim(),
+  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=traccar,gt06=traccar').trim(),
   /**
    * The device ports this deployment actually publishes to the outside, comma separated.
    *

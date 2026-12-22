@@ -249,3 +249,76 @@ describe('the v2 identity on the forward path', () => {
     expect(forwarded.fingerprint).not.toBe(positionFingerprint(identity));
   });
 });
+
+/**
+ * The raw IO keys the dashboard reads, written by the forward path.
+ *
+ * The socket decoder stores every Teltonika IO element as `io_<id>` next to its readable name, and the
+ * vehicle card and CARD_IO read those keys for the power-source line and the odometer row. Traccar
+ * normalizes the same elements into its own names (`power`, `battery`, `io113`, `odometer`), so a
+ * Teltonika record that arrives through the gateway has to write the raw keys back from them - or the
+ * same car shows less after the move while every value is still stored under a name nobody reads.
+ */
+describe('the raw IO keys a Teltonika card reads', () => {
+  const teltonika: TraccarForwardBody = {
+    position: {
+      id: 0,
+      protocol: 'teltonika',
+      deviceTime: '2026-12-22T16:51:11.867+00:00',
+      fixTime: '2026-12-22T16:51:11.867+00:00',
+      valid: true,
+      latitude: 24.7139022,
+      longitude: 46.6756658,
+      altitude: 10,
+      speed: 22.678194,
+      course: 90,
+      attributes: {
+        priority: 1,
+        sat: 9,
+        event: 0,
+        ignition: true,
+        io113: 85,
+        power: 12.345,
+        battery: 4.1,
+        odometer: 1234567,
+        motion: true,
+        rssi: 70,
+      },
+    },
+    device: { id: 1, uniqueId: '869000000000123' },
+  };
+
+  it("writes io_239, io_66, io_67, io_113, io_16, io_240 and io_21 from Traccar's names", () => {
+    const record = toForwardRecord(teltonika.position!, teltonika.device);
+    if (typeof record === 'string') throw new Error(record);
+    expect(record.position.attributes).toMatchObject({
+      io_239: 1,
+      io_66: 12345,
+      io_67: 4100,
+      io_113: 85,
+      io_16: 1234567,
+      io_240: 1,
+      io_21: 70,
+    });
+    // The named values are unchanged, and the odometer is still where the reports read it.
+    expect(record.position.attributes).toMatchObject({
+      ignition: true,
+      externalVoltageMv: 12345,
+      batteryVoltageMv: 4100,
+      batteryLevelPct: 85,
+      odometerM: 1234567,
+      totalOdometerM: 1234567,
+    });
+  });
+
+  it('adds no raw Teltonika keys to a record another protocol decoded', () => {
+    const gt06: TraccarForwardBody = {
+      position: { ...teltonika.position!, protocol: 'gt06' },
+      device: teltonika.device,
+    };
+    const record = toForwardRecord(gt06.position!, gt06.device);
+    if (typeof record === 'string') throw new Error(record);
+    const rawIo = Object.keys(record.position.attributes).filter((k) => k.startsWith('io_'));
+    expect(rawIo).toEqual([]);
+  });
+});

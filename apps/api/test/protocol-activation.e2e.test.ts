@@ -151,8 +151,10 @@ run('protocol activation', () => {
     expect(gl200.canActivate).toBe(false);
     expect(gl200.receivable).toBe(false);
     const teltonika = rows.find((r) => r.id === 'teltonika')!;
+    // Teltonika is Traccar's since 2026-12-22: the port is the same one the client's devices use, and
+    // the probe host this suite configures (`teltonika=traccar`) is what makes it reachable.
     expect(teltonika).toMatchObject({
-      decoder: 'awcit-ingest', route: 'direct', listenerPort: 5027, operationalStatus: 'active', receivable: true,
+      decoder: 'traccar', route: 'gateway', listenerPort: 5027, operationalStatus: 'active', receivable: true,
     });
     // This deployment does not say where to reach gt06, so it cannot be switched on: the screen must
     // say that rather than offering a switch that would report success and leave the port closed.

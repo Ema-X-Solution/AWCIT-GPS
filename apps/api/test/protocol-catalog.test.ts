@@ -69,11 +69,13 @@ describe('the protocol catalog', () => {
 
   it('keeps the two promised ports exactly where they are', () => {
     const teltonika = protocolById('teltonika')!;
-    expect(teltonika.listener).toEqual({ kind: 'tcp', port: 5027, public: true });
-    expect(teltonika.defaultRoute).toBe('direct');
-    expect(teltonika.decoder).toBe('awcit-ingest');
-    // `tested`, not `verified`: the decoder is proven by our simulator and by captured frames, and no
-    // physical Teltonika device has been shown reporting to this deployment yet.
+    // The port does not move (2026-12-22): Traccar listens on 5027 now, so the client's devices keep
+    // the address and the port they were configured with, and only who decodes them changed.
+    expect(teltonika.listener).toEqual({ kind: 'traccar', port: 5027, public: true });
+    expect(teltonika.defaultRoute).toBe('gateway');
+    expect(teltonika.decoder).toBe('traccar');
+    // `tested`, not `verified`: the path is proven by our simulator through a real Traccar, and the
+    // live proof that the two production cars report through the gateway is a post-deployment check.
     expect(teltonika.lifecycle).toBe('tested');
 
     const gt06 = protocolById('gt06')!;
@@ -90,7 +92,7 @@ describe('the protocol catalog', () => {
     expect(ports.map((p) => [p.protocol, p.port, p.owner])).toEqual([
       ['gl200', 5004, 'traccar'],
       ['gt06', 5023, 'traccar'],
-      ['teltonika', 5027, 'awcit-ingest'],
+      ['teltonika', 5027, 'traccar'],
     ]);
     // Every enabled port is also the catalog default for that protocol, so a later version of Traccar
     // that moves one of them shows up as a difference rather than as a device that stopped reporting.
@@ -101,14 +103,17 @@ describe('the protocol catalog', () => {
 
   it('keeps what Traccar supports apart from what we accept', () => {
     const teltonika = portInventory().find((p) => p.protocol === 'teltonika')!;
-    // Traccar's Teltonika server implements tcp and udp; our listener is a TCP server on 5027.
+    // Traccar's Teltonika server implements tcp and udp, and 5027 is now one of Traccar's own ports:
+    // it is declared in the Traccar compose file, not in ours, and we publish it as TCP only.
     expect(teltonika.catalogTransports).toEqual(['tcp', 'udp']);
-    expect(teltonika.awcitTransports).toEqual(['tcp']);
-    expect(teltonika.portSource).toBe('docker-compose.yml');
-    // Nothing we decode ourselves can be reached over udp, whatever the catalog says.
-    for (const entry of PROTOCOLS.filter((p) => p.decoder === 'awcit-ingest')) {
-      expect(awcitTransportsFor(entry)).toEqual(['tcp']);
-    }
+    // Both are Traccar's now; the compose file publishes the tcp mapping only, and check-ports holds
+    // the file to this list.
+    expect(teltonika.awcitTransports).toEqual(['tcp', 'udp']);
+    expect(teltonika.portSource).toBe('traccar-config');
+    // Nothing we decode ourselves can be reached over udp, whatever the catalog says. Since
+    // 2026-12-22 no shipped protocol is decoded by us, so this rule has no row to check here; it is
+    // still enforced in awcitTransportsFor for the next protocol that is.
+    expect(PROTOCOLS.filter((p) => p.decoder === 'awcit-ingest')).toEqual([]);
     // Traccar's own ports are declared in Traccar's config, not in our compose file.
     const gt06 = portInventory().find((p) => p.protocol === 'gt06')!;
     expect(gt06.portSource).toBe('traccar-config');

@@ -97,6 +97,10 @@ export interface ParsedForward {
 /** Knots to km/h. Traccar reports speed in knots whatever the protocol. */
 const KNOTS_TO_KMH = 1.852;
 
+/** The protocol Traccar says it used, lowercased, or null when the record does not say. */
+const reportedProtocolOf = (position: TraccarPositionJson): string | null =>
+  typeof position.protocol === 'string' && position.protocol.trim() !== '' ? position.protocol.trim().toLowerCase() : null;
+
 const num = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 
@@ -197,6 +201,32 @@ export function toForwardRecord(
   const vin = reportedString(raw.vin);
   if (vin !== undefined) attributes.vin = vin;
 
+  // The socket decoder stores every Teltonika IO element twice: under its readable name and as the raw
+  // `io_<id>`. The dashboard's card and the api's CARD_IO read the raw keys for the power-source line
+  // and the odometer row (`io_67`, `io_113`, `io_16`, `io_199`, `io_21`, `io_239`), so a Teltonika
+  // record that arrives through Traccar has to carry them too - otherwise the same vehicle shows less
+  // after the move while every value is still stored under a name nobody reads.
+  //
+  // Traccar normalizes those elements into its own keys, so they are written back here from the values
+  // we already read, and only for a record Traccar says it decoded as Teltonika: another family's
+  // `battery` is its own internal cell, not IO 67, and adding keys to its map would change a card that
+  // has nothing to do with this.
+  if ((reportedProtocolOf(position) ?? '') === 'teltonika') {
+    if (ignition !== undefined) attributes.io_239 = ignition ? 1 : 0;
+    if (power !== undefined) attributes.io_66 = Math.round(power * 1000);
+    if (battery !== undefined) attributes.io_67 = Math.round(battery * 1000);
+    if (teltonikaLevel !== undefined) attributes.io_113 = teltonikaLevel;
+    if (odometer !== undefined) {
+      attributes.io_16 = odometer;
+      // The history screen and the distance reports read `totalOdometerM`, which is what the socket
+      // decoder calls IO 16. Same value, same key, so a trip's odometer does not fall back to GPS
+      // distance after the move.
+      attributes.totalOdometerM = odometer;
+    }
+    if (motion !== undefined) attributes.io_240 = motion ? 1 : 0;
+    if (gsm !== undefined) attributes.io_21 = gsm;
+  }
+
   // The rest, under bounds: a family we onboard later is mapped from data we already hold, and one
   // pathological packet cannot turn a position row into a megabyte.
   const consumed = [
@@ -229,10 +259,7 @@ export function toForwardRecord(
     // 0 means Traccar had not stored the row yet when it forwarded it.
     traccarPositionId: traccarId !== undefined && traccarId > 0 ? BigInt(traccarId) : null,
     traccarDeviceId: num(position.deviceId) ?? device?.id ?? null,
-    reportedProtocol:
-      typeof position.protocol === 'string' && position.protocol.trim() !== ''
-        ? position.protocol.trim().toLowerCase()
-        : undefined,
+    reportedProtocol: reportedProtocolOf(position) ?? undefined,
     serverTime: position.serverTime ? new Date(position.serverTime) : undefined,
     position: {
       timestamp: new Date(fixTime),

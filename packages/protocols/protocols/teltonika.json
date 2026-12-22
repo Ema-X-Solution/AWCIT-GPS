@@ -2,9 +2,8 @@
   "id": "teltonika",
   "name": "Teltonika (codec 8 / 8 extended)",
   "manufacturer": "Teltonika",
-  "decoder": "awcit-ingest",
-  "decoderModule": "teltonika",
-  "route": "direct",
+  "decoder": "traccar",
+  "route": "gateway",
   "listenerPort": 5027,
   "public": true,
   "identifierType": "imei",
@@ -23,11 +22,11 @@
       "model": "FMC130"
     }
   ],
-  "notes": "The port the client was promised (awcit.tech:5027, TCP, Codec 8). Decoded by apps/ingest so the acknowledgement is ours: a device only resends what we have not acknowledged. Traccar's own teltonika row stays DISABLED so no second decoder can read the same device. Lifecycle is `tested`, not `verified`: the bytes that proved the decoder came from our own simulator and from captured frames, and no physical Teltonika device has been shown reporting to this deployment yet. The port, the route and the decoder are unchanged.",
+  "notes": "The port the client was promised (awcit.tech:5027, TCP, Codec 8), now served by Traccar instead of our own listener: the device keeps its address and its port and nothing is reconfigured on it. Traccar decodes codec 8 / 8E and forwards each position to the ingest endpoint, which stores it through the same pipeline the socket used to feed. The acknowledgement now comes from Traccar, which answers as soon as it has stored the record in its own buffer; a record that reaches us late is recovered by replay from that buffer, which is why the buffer is the recovery window and our database is still the only source of truth. The Teltonika decoder stays compiled in apps/ingest as the rollback path (docs/TELTONIKA-VIA-TRACCAR.md): it opens no listener while this manifest names Traccar. Lifecycle is `tested`, not `verified`: the bytes that proved the path came from our own simulator on 2026-12-22, and the live proof that the two production FMC920 cars report through the gateway is a post-deployment check.",
   "evidence": {
-    "deviceRef": "IMEI 869000000000123 (registered direct on 5027)",
-    "testedAt": "2026-12-15",
-    "result": "273 positions decoded and acknowledged by the ingest listener",
+    "deviceRef": "IMEI 869000000000123 (simulator, codec 8 and 8E)",
+    "testedAt": "2026-12-22",
+    "result": "Simulated Codec 8 frames decoded by Traccar 6.18.1 on 5027, forwarded to the ingest and stored with the same values and the same fingerprint the direct decoder produces",
     "kind": "simulator"
   }
 }

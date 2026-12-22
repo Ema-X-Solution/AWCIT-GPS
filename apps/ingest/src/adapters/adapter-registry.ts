@@ -54,8 +54,15 @@ function decoderFor(manifest: ProtocolManifest): DeviceAdapter {
  * means:
  *
  *  - a real port (`5027`): the manifests own the ports, and the configured port must be one of them.
- *    If nothing names it, this throws instead of guessing - a device endpoint that silently does not
- *    exist looks exactly like a device that never calls in, and the second one gets debugged for days.
+ *    If another protocol is ours and does not name it, this throws instead of guessing - a device
+ *    endpoint that silently does not exist looks exactly like a device that never calls in, and the
+ *    second one gets debugged for days.
+ *
+ * An empty result is not an error: since 2026-12-22 every protocol we carry is decoded by Traccar
+ * (Teltonika moved to the gateway on 5027), so a deployment can legitimately have nothing to listen
+ * for. The distinction the guard keeps is between "we decode something and the port does not match"
+ * (a misconfiguration) and "we decode nothing at all" (the deployment's decision, logged by the
+ * caller).
  *  - `0`: the test and lab mode. Every listener asks the kernel for a free port, and no fixed port is
  *    reserved. This is the bug that used to hang a test run: with `INGEST_PORT=0` the registry still
  *    put the manifest's `5027` in the map, so a suite bound a production port, the second listener
@@ -85,7 +92,10 @@ export function portsFrom(manifests: ProtocolManifest[], basePort: number): List
       protocol: manifest.id,
     });
   }
-  if (basePort !== 0 && !owner.has(basePort)) {
+  // Nothing to listen for is a state, not a mistake: every manifest in this build may name Traccar as
+  // its decoder, and then this process has no device socket at all. A configured port that no
+  // protocol of ours names *while other protocols of ours exist* is still refused.
+  if (basePort !== 0 && owner.size > 0 && !owner.has(basePort)) {
     throw new Error(
       `nothing listens on the configured device port ${basePort}: no protocol we decode names it ` +
         `(${[...owner.keys()].sort((a, b) => a - b).join(', ') || 'none'})`,

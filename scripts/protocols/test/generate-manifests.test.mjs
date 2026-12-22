@@ -2,12 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const require = createRequire(path.join(repoRoot, 'package.json'));
 const script = path.join(repoRoot, 'scripts/protocols/generate-manifests.mjs');
 
 const run = (args) => {
@@ -53,11 +55,16 @@ test('writes a draft and a deployment configuration that keeps what is already p
   assert.equal(generated.ports.teltonika, 5027);
   assert.equal(generated.ports.gps103, 5001);
   assert.match(generated.deviceProbeHosts, /gt06=traccar/);
-  assert.match(generated.deviceProbeHosts, /teltonika=ingest/);
+  // Since 2026-12-22 Teltonika is decoded by Traccar too, so the probe address that really answers on
+  // 5027 is Traccar's (docs/TELTONIKA-VIA-TRACCAR.md). A probe host that still said `ingest` would
+  // measure a container that no longer binds the port.
+  assert.match(generated.deviceProbeHosts, /teltonika=traccar/);
   assert.match(generated.deviceProbeHosts, /gps103=traccar/);
   // A catalogued draft is not published: only what the manifests declare public is.
   assert.equal(generated.devicePublishedPorts, '5023,5027');
-  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023');
+  // Both promised ports are Traccar's now, so both are in its enabled list; a draft being made public
+  // still does not add itself.
+  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023,teltonika:5027');
 });
 
 test('a second batch does not erase the first', () => {
@@ -120,7 +127,9 @@ test('a draft edited to public does not decide production before it is approved'
 
   const generated = config(out);
   assert.equal(generated.devicePublishedPorts, '5023,5027');
-  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023');
+  // Both promised ports are Traccar's now, so both are in its enabled list; a draft being made public
+  // still does not add itself.
+  assert.equal(generated.traccarEnabledProtocols, 'gt06:5023,teltonika:5027');
   // The lab list may name it: that is where an unapproved protocol is exercised.
   assert.match(generated.traccarEnabledProtocolsForLab, /gps103:5001/);
   const verify = run(['--verify', '--config', path.join(out, 'deployment.generated.json')]);
@@ -183,10 +192,16 @@ test('a batch that names a protocol Traccar does not have is refused', () => {
 });
 
 test('a protocol our own ingest decodes cannot go into Traccar s list', () => {
-  const out = mkdtempSync(path.join(tmpdir(), 'drafts-'));
-  const result = run(['--batch', batch(['teltonika']), '--out', out]);
-  assert.equal(result.code, 2);
-  assert.match(result.stderr, /decoded by our ingest/);
+  // The rule is about the registry: a protocol we decode has no Traccar row to enable, so naming it in
+  // Traccar's list is a request Traccar cannot honour. Since 2026-12-22 no shipped protocol is decoded
+  // by our ingest (Teltonika moved to the gateway on 5027), so no batch can trigger the refusal any
+  // more - but the guard has to stay, because the next protocol we decode directly meets it again.
+  // Both halves are asserted: the guard is still in the generator, and the registry that makes it
+  // unreachable today is empty of direct protocols.
+  const source = readFileSync(script, 'utf8');
+  assert.match(source, /decoded by our ingest, so they cannot go in Traccar's list/);
+  const { PROTOCOLS } = require('@awcit/protocols');
+  assert.deepEqual(PROTOCOLS.filter((p) => p.decoder === 'awcit-ingest').map((p) => p.id), []);
 });
 
 test('a conflict writes the sound drafts and no deployment configuration at all', () => {
@@ -281,10 +296,10 @@ test('--verify catches a port that disagrees with the manifest', () => {
 
 test('--verify catches a probe address that does not follow the decoder', () => {
   const result = withConfig((generated) => {
-    generated.deviceProbeHosts = generated.deviceProbeHosts.replace('teltonika=ingest', 'teltonika=traccar');
+    generated.deviceProbeHosts = generated.deviceProbeHosts.replace('teltonika=traccar', 'teltonika=ingest');
   });
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /DEVICE_PROBE_HOSTS: teltonika is traccar in the configuration, expected ingest/);
+  assert.match(result.stderr, /DEVICE_PROBE_HOSTS: teltonika is ingest in the configuration, expected traccar/);
 });
 
 test('--verify catches a public protocol missing from DEVICE_PUBLISHED_PORTS', () => {

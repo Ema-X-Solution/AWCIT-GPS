@@ -32,7 +32,11 @@ services:
   ingest:
     <<: *app
     command: ["node", "apps/ingest/dist/main.js"]
-    ports: ["5027:5027"] # devices connect straight to this port (TCP, not HTTP)
+    # No device port here any more. Since 2026-12-22 port 5027 belongs to Traccar (deploy/traccar),
+    # which decodes Teltonika and forwards each position to this process on 5030 - the same path GT06
+    # has taken since 2026-12-15. The ingest's own TCP listener stays in the code as the rollback path
+    # and opens nothing while every manifest names Traccar as its decoder
+    # (docs/TELTONIKA-VIA-TRACCAR.md).
     # The Traccar credentials belong to this process alone: it is the only one that registers devices
     # and reads positions back. They live in their own file so the api and the web never receive them,
     # and so a `docker inspect` of those containers cannot show them.
@@ -49,9 +53,10 @@ services:
       # Where the API reaches each protocol's device port from inside the deployment. `127.0.0.1` here
       # is the API container, not the listener, so readiness would measure nothing: these are the
       # services that own the ports. A protocol with no entry is refused as unconfigured.
-      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=traccar,gt06=traccar}
       # The device ports this deployment actually publishes to devices, as declared by the compose
-      # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
+      # files that map them (both `5027` and `5023` in deploy/traccar since 2026-12-22). Readiness
+      # reads this list instead
       # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
       # deployment opened it, and a protocol whose port is not published cannot receive a device.
       # `${VAR-default}`, not `${VAR:-default}`: a value set to nothing on purpose means nothing is
@@ -67,9 +72,10 @@ services:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
     environment:
-      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=ingest,gt06=traccar}
+      DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=traccar,gt06=traccar}
       # The device ports this deployment actually publishes to devices, as declared by the compose
-      # files that map them (`5027` here, `5023` in deploy/traccar). Readiness reads this list instead
+      # files that map them (both `5027` and `5023` in deploy/traccar since 2026-12-22). Readiness
+      # reads this list instead
       # of a manifest's `public` flag: a manifest saying a port is public is not evidence that this
       # deployment opened it, and a protocol whose port is not published cannot receive a device.
       DEVICE_PUBLISHED_PORTS: ${DEVICE_PUBLISHED_PORTS-5027,5023}
