@@ -39,11 +39,14 @@ CREATE TABLE IF NOT EXISTS device_commands (
   updated_at        timestamptz(3) NOT NULL DEFAULT now()
 );
 
--- The log is read newest first, and can be narrowed to one device.
-CREATE INDEX IF NOT EXISTS device_commands_device_created_idx
+-- The log is read newest first, and can be narrowed to one device. The name is the one the datamodel
+-- gives this index (`map:` on it), so a fresh database built from these migrations and the datamodel
+-- describe the same index and `prisma migrate diff` sees no drift.
+CREATE INDEX IF NOT EXISTS device_commands_device_id_created_at_idx
   ON device_commands(device_id, created_at DESC);
 
--- The reconciler asks for the commands still waiting for a device, which is a small set.
-CREATE INDEX IF NOT EXISTS device_commands_pending_idx
-  ON device_commands(created_at DESC)
-  WHERE status = 'queued';
+-- The reconciler asks for the commands still waiting for a device. A plain index rather than a partial
+-- one: a partial index cannot be expressed in the datamodel, and an index the schema does not know
+-- about is drift. `status` leads, so the waiting rows are still found without reading the rest.
+CREATE INDEX IF NOT EXISTS device_commands_status_created_at_idx
+  ON device_commands(status, created_at DESC);
