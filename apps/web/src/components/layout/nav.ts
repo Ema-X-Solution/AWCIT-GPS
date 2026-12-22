@@ -33,8 +33,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'tasks', Icon: TasksIcon },
   { key: 'drivers', Icon: DriversIcon, href: '/drivers' },
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
-  { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
+  // «الطرق» sits above «المعالم المهمة», the order the platform AWCIT compares us with keeps.
   { key: 'roads', Icon: RoadIcon, href: '/roads', adminOnly: true },
+  { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
 ];
 
 /** Pinned to the bottom of the list, after a divider. */
