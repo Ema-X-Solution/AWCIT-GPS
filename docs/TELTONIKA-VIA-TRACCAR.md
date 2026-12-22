@@ -76,40 +76,73 @@ ss -ltn > /root/teltonika-ports-before.txt
 grep -E 'ROUTE_ENFORCEMENT|LINKING_ENABLED|REPLAY_ENABLED' .env .env.ingest
 ```
 
-All three must be `1`. If linking is off, stop: a device Traccar does not hold cannot report.
+All three must be `1`. If linking is off, stop.
 
-**2. Flip the two cars' route to `gateway`, dry run first:**
+**2. Register both cars in Traccar, without touching their route.** This is the step that cannot be
+skipped or reordered: `database.registerUnknown=false` makes Traccar close the connection of an IMEI it
+does not hold, so the devices must exist there before 5027 moves. `replay-backfill.js --link` does NOT
+do this while the devices are still `direct` - the linker's work list is `route='gateway'` only - so the
+device is created through the API the linker would have called:
+
+```bash
+docker compose exec -T ingest node -e '
+const url = process.env.TRACCAR_URL, token = process.env.TRACCAR_TOKEN;
+const imeis = ["864022087507553","862129085093692"];
+(async () => {
+  const list = await fetch(`${url}/api/devices`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json());
+  const have = new Set(list.map(d => d.uniqueId));
+  for (const imei of imeis) {
+    if (have.has(imei)) { console.log(imei, "already in Traccar"); continue; }
+    const res = await fetch(`${url}/api/devices`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: imei, uniqueId: imei }),
+    });
+    console.log(imei, res.status, res.ok ? "created" : await res.text());
+  }
+})();
+'
+psql "$TRACCAR_DB_URL" -Atc "select id, uniqueid from tc_devices where uniqueid in ('864022087507553','862129085093692')"
+```
+
+Nothing changes for the devices here: they are still connected to our listener and their route is still
+`direct`.
+
+**3. Move the port.** Deploy the branch (the ingest container is recreated without the 5027 mapping),
+and as soon as the port is free, bring Traccar up so it takes it:
+
+```bash
+# the deploy: merge to main, or ./deploy/deploy.sh <image:tag>
+until ! ss -ltn | grep -q ':5027'; do sleep 1; done          # the ingest has released it
+cd /opt/awcit-traccar && docker compose -p awcit-traccar -f docker-compose.traccar.yml up -d
+docker compose -p awcit-traccar logs --tail 20 traccar-init  # "teltonika on 5027, gt06 on 5023, 267 disabled"
+ss -ltn | grep ':5027'                                       # Traccar holds it now
+cd /opt/awcit-gps && docker ps --format '{{.Names}}	{{.Ports}}' | grep awcit-ingest-1   # no 5027 here
+```
+
+Traccar needs about ten seconds from `up` to opening its listeners; the devices retry and flush their
+buffers. GT06 shares the container, so it takes the same ten seconds.
+
+**4. Flip the two cars' route to `gateway`** - now that Traccar holds the port, not before:
 
 ```bash
 docker compose exec -T ingest node scripts/db/classify-device-routes.mjs \
-  --db "$DATABASE_URL" --traccar-db "$TRACCAR_DB_URL"          # dry run: read the verdicts
+  --db "$DATABASE_URL" --traccar-db "$TRACCAR_DB_URL"          # dry run: expect gateway for both
 docker compose exec -T ingest node scripts/db/classify-device-routes.mjs \
   --db "$DATABASE_URL" --traccar-db "$TRACCAR_DB_URL" --apply --apply-bindings
 ```
 
-Expect `gateway` for both IMEIs. From this moment the devices are still connected to our listener and
-their records are refused (`wrong-route`), so they are not acknowledged and the device keeps them in
-its own buffer. Keep this window to the length of steps 2–4 (seconds to a minute).
-
-**3. Create both devices in Traccar now, without waiting for the linker's interval:**
+Between step 3 and this one (seconds) every record Traccar forwards is refused with `wrong-route` and
+stays in Traccar's own `tc_positions`. The periodic replay picks them up once the route is `gateway`;
+to make that immediate and provable, run the explicit backfill over the window:
 
 ```bash
 docker compose exec -T ingest node apps/ingest/dist/forward/replay-backfill.js \
-  --from "$(date -u -d '-2 minutes' +%FT%TZ)" --to "$(date -u +%FT%TZ)" --json   # it links first
-psql "$TRACCAR_DB_URL" -Atc "select id, uniqueid from tc_devices order by id"   # both IMEIs present
+  --from "$(date -u -d '-10 minutes' +%FT%TZ)" --to "$(date -u +%FT%TZ)" --json
 ```
 
-**4. Deploy the branch** (merge to main → the workflow builds and deploys; the ingest container is
-recreated without the 5027 mapping), then recreate the Traccar stack so 5027 is its port:
-
-```bash
-cd /opt/awcit-traccar && docker compose -p awcit-traccar -f docker-compose.traccar.yml up -d
-docker compose -p awcit-traccar logs --tail 40 traccar-init   # "teltonika on 5027, gt06 on 5023, 267 protocol(s) disabled"
-ss -ltn | grep -E ':5027|:5023'                               # both held by the Traccar container
-docker ps --format '{{.Names}}\t{{.Ports}}' | grep awcit-gps-ingest-1   # no 5027 here any more
-```
-
-The devices reconnect on their own retry interval and flush what they buffered.
+`stored: 0` here is fine if the periodic replay already ran: the rows are in our database either way,
+which is what the verification checks.
 
 **5. Verify the move** (this is the acceptance, not a formality):
 
@@ -139,7 +172,7 @@ Measured for each of the two cars (`864022087507553`, `862129085093692`), on the
 | `gps_valid` ratio | is the fix flag still read the same way | `positions.gps_valid` |
 | ignition on/off transitions | is IO 239 still mapped | `attributes->>'ignition'` |
 | external / battery voltage, battery %, satellites | are the IO elements still decoded | `attributes->>'externalVoltageMv'`, `batteryVoltageMv`, `batteryLevelPct`, `satellites` |
-| odometer | is mileage still read | `attributes->>'totalOdometerM'` (socket path) / `odometerM` (forward path) |
+| odometer | is mileage still read | `attributes->>'totalOdometerM'` and `odometerM` (the forward path writes both, plus the raw `io_16` the card reads) |
 | distance per day | does the trip distance agree | `trips` summed per day |
 | trips count | do trip boundaries still fire | `trips` per day |
 | alerts by type | do overspeed/geofence rules still fire | `alerts` per day |
