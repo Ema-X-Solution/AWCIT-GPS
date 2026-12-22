@@ -79,6 +79,35 @@ describe('createDevice', () => {
     }
   });
 
+  test('a configured group travels with the create, so the commands account reaches the device at once', async () => {
+    const f = withFetch(() => json(200, { id: 42 }));
+    try {
+      const client = new TraccarClient(config({ traccarDeviceGroupId: 7 }));
+      await client.createDevice('860000000000911', '860000000000911');
+      expect(JSON.parse(String(f.calls[0].init?.body))).toEqual({
+        name: '860000000000911',
+        uniqueId: '860000000000911',
+        groupId: 7,
+      });
+    } finally {
+      f.restore();
+    }
+  });
+
+  test('with no group configured the create is exactly what it was', async () => {
+    const f = withFetch(() => json(200, { id: 42 }));
+    try {
+      const client = new TraccarClient(config({ traccarDeviceGroupId: 0 }));
+      await client.createDevice('860000000000911', '860000000000911');
+      expect(JSON.parse(String(f.calls[0].init?.body))).toEqual({
+        name: '860000000000911',
+        uniqueId: '860000000000911',
+      });
+    } finally {
+      f.restore();
+    }
+  });
+
   test('a duplicate identifier returns null, so the caller reads the id from the table', async () => {
     const f = withFetch(() => text(400, DUPLICATE));
     try {

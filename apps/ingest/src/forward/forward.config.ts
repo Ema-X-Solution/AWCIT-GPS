@@ -40,6 +40,14 @@ export interface ForwardConfig {
    */
   traccarDeviceLimit: number;
   /**
+   * The Traccar group a device this process registers is placed in, or 0 for none.
+   *
+   * The commands account is granted the group, not one device at a time, so a device registered here
+   * is reachable by the commands screen the moment it exists, and the grant survives the fleet
+   * growing. 0 keeps the previous behaviour: the device is created ungrouped.
+   */
+  traccarDeviceGroupId: number;
+  /**
    * How the forward path groups requests before writing them (phase B).
    *
    * `windowMs` and `maxBatch` are the two conditions the coalescer flushes on; `maxQueue` and
@@ -161,6 +169,10 @@ export function forwardConfig(env: NodeJS.ProcessEnv = process.env): ForwardConf
   // of which Traccar reports with the same message. The real cap is the account's `devicelimit`, which
   // is 500 on the limited ingest account; this number exists so the two are told apart correctly.
   traccarDeviceLimit: readInt(env, 'TRACCAR_DEVICE_LIMIT', 500),
+    // The group a device registered here joins, so the commands account's single group grant covers
+    // it. Read as a number and not as a name: Traccar addresses a group by id, and the id is the
+    // server's, not something the repository can know.
+    traccarDeviceGroupId: readInt(env, 'TRACCAR_DEVICE_GROUP_ID', 0),
     coalesce: {
       windowMs: readInt(env, 'FORWARD_COALESCE_WINDOW_MS', 100),
       maxBatch: readInt(env, 'FORWARD_COALESCE_MAX_BATCH', 200),

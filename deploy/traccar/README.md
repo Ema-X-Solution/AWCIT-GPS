@@ -48,6 +48,45 @@ It checks the three things that failed silently:
 exits non-zero unless every requested protocol is enabled on its port over TCP. A `PUT` that answered
 200 is not a listener.
 
+## The commands account (`commands@awcit.tech`)
+
+The commands screen (`apps/api/src/commands`) posts to Traccar's `/api/commands/send` itself, so the api
+needs a token. Not the ingest's: that one is `web.serviceAccountToken`, an administrator. The api gets
+an account of its own, created once on the server:
+
+| What | On the live server, 2026-12-23 |
+| --- | --- |
+| account | `commands@awcit.tech`, name `AWCIT commands` |
+| rights | `readonly`, `deviceReadonly`, `deviceLimit=0`, `userLimit=0`, `limitCommands=false`, `disableReports=false` |
+| reaches | the `AWCIT Fleet` group only |
+| token | `/opt/awcit-gps/.env.api`, read by api-blue and api-green alone |
+
+`limitCommands` and `disableReports` are the two flags that must stay **false**. The send path checks
+`limitCommands` (`PermissionsService.checkRestriction`), and `readonly` and `deviceReadonly` do not
+stand in its way: it never checks them, so the account can command the fleet and change nothing else.
+`disableReports` looks like a sensible restriction and is not one. `GET /api/reports/events` sits in
+`ReportResource`, so turning reports off also closes the read the log uses to move a command from «في
+انتظار الاتصال» to «وصل». With it on, that call answers 400 `SecurityException: Operation restricted`
+and the log never advances. Group and user ids are the server's, not the repository's.
+
+A device joins the group when the ingest registers it (`TRACCAR_DEVICE_GROUP_ID`), so the single group
+grant keeps covering the fleet as it grows instead of needing a permission per device.
+
+`.env.api` is a second env file, loaded only by the two api slots (`env_file` in `docker-compose.yml`,
+marked `required: false` so a server without it still boots and the screen reports itself as
+unconfigured). It holds two lines:
+
+```bash
+TRACCAR_URL=http://traccar:8082
+TRACCAR_TOKEN=<token for commands@awcit.tech>
+```
+
+`git reset --hard` in the deploy leaves untracked files alone, so it survives a deploy exactly as
+`.env` does, but a new server needs it created before the commands screen works. Its account password
+is held by the owner, never in this repository. To rotate, log in as that account and
+`POST /api/session/token` for a new token, replace the line, then `POST /api/session/token/revoke` the
+old one.
+
 ## Tests
 
 `deploy/test/traccar-install.test.mjs` and `deploy/test/traccar-verify.test.mjs` run as part of
