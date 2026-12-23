@@ -236,10 +236,12 @@ export function ModalShell({ open, title, width, children, footer, onClose, icon
 }
 
 /** The three footer buttons, in the reference's order: create, cancel, save. */
-export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelLabel, saveLabel, busy }: {
+export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelLabel, saveLabel, busy, disabled }: {
   onCreate?: () => void; onCancel: () => void; onSave: () => void;
   /** Only read when `onCreate` is given: the create button is not drawn without a handler. */
   createLabel?: string; cancelLabel: string; saveLabel: string; busy?: 'create' | 'save' | null;
+  /** The form is not filled in yet: the save button says so instead of refusing after the click. */
+  disabled?: boolean;
 }) {
   const base = { height: 34, padding: '0 18px', borderRadius: 8, fontSize: 14, fontWeight: 500, fontFamily: T.font } as const;
   return (
@@ -254,8 +256,8 @@ export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelL
         style={{ ...base, border: `1px solid ${T.accent}`, background: T.white, color: T.accent }}>
         {cancelLabel}
       </button>
-      <button type="button" onClick={onSave} disabled={!!busy}
-        style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : 1 }}>
+      <button type="button" onClick={onSave} disabled={!!busy || disabled}
+        style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : disabled ? 0.5 : 1 }}>
         {busy === 'save' ? '...' : saveLabel}
       </button>
     </>

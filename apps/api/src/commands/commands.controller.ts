@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor } from '../common/vehicle-scope';
-import { CommandsQuery, SendCommandDto } from './commands.dto';
+import { CommandsQuery, CreateScheduleDto, SendCommandDto, SchedulesQuery } from './commands.dto';
 import { CommandsService } from './commands.service';
+import { SchedulesService } from './schedules.service';
 
 type Authed = { user: Actor };
 
@@ -14,7 +15,10 @@ type Authed = { user: Actor };
  */
 @Controller('commands')
 export class CommandsController {
-  constructor(private readonly service: CommandsService) {}
+  constructor(
+    private readonly service: CommandsService,
+    private readonly schedules: SchedulesService,
+  ) {}
 
   @Get()
   async list(@Query() query: CommandsQuery) {
@@ -27,5 +31,26 @@ export class CommandsController {
   @Post()
   send(@Body() dto: SendCommandDto, @Req() req: Authed) {
     return this.service.send(dto, req.user);
+  }
+
+  /**
+   * «إضافة الجدول الزمني»: a command saved with a time. Reading the table is the same right as reading
+   * the log; writing one is the administrator's, because it sends to a device without anyone watching.
+   */
+  @Get('schedules')
+  listSchedules(@Query() query: SchedulesQuery) {
+    return this.schedules.list(query);
+  }
+
+  @AdminOnly()
+  @Post('schedules')
+  createSchedule(@Body() dto: CreateScheduleDto, @Req() req: Authed) {
+    return this.schedules.create(dto, req.user);
+  }
+
+  @AdminOnly()
+  @Delete('schedules/:id')
+  cancelSchedule(@Param('id') id: string) {
+    return this.schedules.cancel(id);
   }
 }

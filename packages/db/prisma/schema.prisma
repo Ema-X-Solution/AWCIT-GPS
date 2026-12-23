@@ -125,6 +125,51 @@ model CommandReply {
   @@map("command_replies")
 }
 
+/// «إضافة الجدول الزمني»: a command an operator schedules, and when it should go (migration 0055).
+///
+/// The command is frozen at creation (`kind`, `text`, `side`, `queue_when_offline`), because a schedule
+/// that read its text from a template could send something the operator never saw. `run_at` is the next
+/// time it is due; a repeating schedule moves it forward after each send, a one-off keeps the time it ran.
+/// `status` is `pending`, `running` (claimed by one api instance), `sent`, `failed` or `cancelled`.
+model ScheduledCommand {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// `custom` or `photo`, the same two kinds a direct send offers.
+  kind             String
+  text             String?
+  side             String?
+  channel          String    @default("gprs")
+  queueWhenOffline Boolean   @default(true) @map("queue_when_offline")
+  /// The next time it is due. A one-off keeps the time it ran; a repeating one moves forward.
+  runAt            DateTime  @map("run_at") @db.Timestamptz(3)
+  /// `once`, `daily`, `weekly` or `monthly`.
+  recurrence       String    @default("once")
+  status           String    @default("pending")
+  lastRunAt        DateTime? @map("last_run_at") @db.Timestamptz(3)
+  lastError        String?   @map("last_error")
+  createdById      String?   @map("created_by_id") @db.Uuid
+  createdByEmail   String?   @map("created_by_email")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  devices ScheduledCommandDevice[]
+
+  @@index([status, runAt], map: "scheduled_commands_due_idx")
+  @@map("scheduled_commands")
+}
+
+/// The devices a schedule sends to. A table of its own, so a deleted device takes its row with it.
+model ScheduledCommandDevice {
+  scheduledId String @map("scheduled_id") @db.Uuid
+  deviceId    String @map("device_id") @db.Uuid
+
+  scheduled ScheduledCommand @relation(fields: [scheduledId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  device    Device           @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([scheduledId, deviceId])
+  @@index([deviceId], map: "scheduled_command_devices_device_idx")
+  @@map("scheduled_command_devices")
+}
+
 /// «قوالب جي بي آر إس»: a saved command text, and the devices it is meant for (migration 0053).
 ///
 /// `scope` is `all` or `devices`; the chosen set lives in `gprs_template_devices` so a deleted device
@@ -297,6 +342,7 @@ model Device {
   commands         DeviceCommand[]
   commandReplies   CommandReply[]
   templateRows     GprsTemplateDevice[]
+  scheduledCommands ScheduledCommandDevice[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of

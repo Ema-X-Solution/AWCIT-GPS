@@ -79,6 +79,7 @@ run('commands', () => {
 
   afterAll(async () => {
     global.fetch = realFetch;
+    await prisma.scheduledCommand.deleteMany({ where: { createdByEmail: { in: EMAILS } } });
     await prisma.commandReply.deleteMany({ where: { deviceId: { in: [linked, unlinked, disabled] } } });
     await prisma.deviceCommand.deleteMany({ where: { deviceId: { in: [linked, unlinked, disabled] } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
@@ -261,6 +262,50 @@ run('commands', () => {
       const row = res.body.rows.find((r: any) => r.status === 'answered');
       expect(row).toMatchObject({ replyText: 'getinfo: OK' });
       expect(row.replyAt).toBeTruthy();
+    });
+  });
+
+  /**
+   * «إضافة الجدول الزمني»: a command saved with a time.
+   *
+   * What is held here: the row is stored with the command frozen on it, the table reads it back soonest
+   * first, cancelling keeps the row out of the table, and a viewer cannot create one - a schedule sends
+   * to a device with nobody watching, which is the administrator's call.
+   */
+  describe('a scheduled command', () => {
+    const at = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const make = (over: Record<string, unknown> = {}) => ({
+      deviceIds: [linked], kind: 'custom', text: 'getinfo', runAt: at, recurrence: 'daily', ...over,
+    });
+
+    it('stores the command with its time and shows it in the table', async () => {
+      const res = await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make());
+      expect(res.status).toBe(201);
+      expect(res.body.row).toMatchObject({ kind: 'custom', text: 'getinfo', recurrence: 'daily', status: 'pending', deviceCount: 1 });
+      const list = await request(app.getHttpServer()).get('/commands/schedules').set(viewer);
+      expect(list.status).toBe(200);
+      expect(list.body.rows.some((r: any) => r.id === res.body.row.id)).toBe(true);
+      // The schedule itself never called the gateway: it waits for its time.
+      expect(calls).toHaveLength(0);
+    });
+
+    it('refuses a schedule with no time, no device, or a kind it cannot send', async () => {
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ runAt: '' }))).status).toBe(400);
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ deviceIds: [] }))).status).toBe(400);
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ kind: 'video' }))).status).toBe(400);
+    });
+
+    it('is the administrator\'s to create, and anyone\'s to read', async () => {
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(viewer).send(make())).status).toBe(403);
+      expect((await request(app.getHttpServer()).get('/commands/schedules').set(viewer)).status).toBe(200);
+    });
+
+    it('leaves the table when it is cancelled, and stays out of it', async () => {
+      const created = await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make());
+      const id = created.body.row.id;
+      expect((await request(app.getHttpServer()).delete(`/commands/schedules/${id}`).set(admin)).status).toBe(200);
+      const list = await request(app.getHttpServer()).get('/commands/schedules').set(admin);
+      expect(list.body.rows.some((r: any) => r.id === id)).toBe(false);
     });
   });
 
