@@ -437,7 +437,7 @@ export const ar = {
     confirmTitle: 'تأكيد الإرسال',
     confirmBody: 'سيُرسل هذا الأمر إلى الأجهزة المختارة. راجع النص قبل التأكيد.',
     payload: 'ما سيُرسل', yes: 'مفعّل', no: 'غير مفعّل', cancel: 'إلغاء', confirm: 'تأكيد', done: 'تم',
-    columns: 'الأعمدة', sortColumn: 'ترتيب', replyToast: 'رد من الجهاز',
+    columns: 'الأعمدة', sortColumn: 'ترتيب', replyToast: 'رد من الجهاز', replyCopy: 'نسخ', replyCopied: 'تم النسخ',
     resultSent: 'أُرسل', resultQueued: 'في انتظار الاتصال', resultFailed: 'فشل',
     online: 'متصل', offline: 'غير متصل',
     status: { sent: 'أُرسل', queued: 'في انتظار الاتصال', delivered: 'وصل الجهاز', failed: 'فشل', answered: 'تم الرد' },

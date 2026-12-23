@@ -430,7 +430,7 @@ export const zh: Strings = {
     confirmTitle: '确认发送',
     confirmBody: '这条指令将发送到所选设备。确认前请检查内容。',
     payload: '将要发送的内容', yes: '开启', no: '关闭', cancel: '取消', confirm: '确认', done: '完成',
-    columns: '列', sortColumn: '排序', replyToast: '设备回复',
+    columns: '列', sortColumn: '排序', replyToast: '设备回复', replyCopy: '复制', replyCopied: '已复制',
     resultSent: '已发送', resultQueued: '等待设备连接', resultFailed: '失败',
     online: '在线', offline: '离线',
     status: { sent: '已发送', queued: '等待设备连接', delivered: '已到达设备', failed: '失败', answered: '已回复' },

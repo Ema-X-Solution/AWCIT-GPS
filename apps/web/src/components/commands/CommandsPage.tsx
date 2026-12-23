@@ -7,10 +7,11 @@ import { Device, PageSize, Vehicle } from '@/lib/types';
 import { useTheme } from '@/lib/theme';
 import { CommandDevice, CommandRow, statusColor } from '@/lib/commands';
 import { paletteVars } from '@/components/reports/injaz-ui';
-import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
+import { CheckIcon, ChevronIcon, InfoIcon, SearchIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { CommandDialog } from '@/components/commands/CommandDialog';
 import { TemplatesTab } from '@/components/commands/TemplatesTab';
+import { ReplyDetailsDialog, ReplyDetails } from '@/components/commands/ReplyDetailsDialog';
 
 /** The columns the header offers, in the reference's order, and which of them it sorts by. */
 type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'reply' | 'attempts' | 'when' | 'who';
@@ -52,6 +53,8 @@ export function CommandsPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'when', dir: 'desc' });
   const [hidden, setHidden] = useState<ColumnKey[]>([]);
   const [gear, setGear] = useState(false);
+  // The answer whose dialog is open, if any. Held by value: the row it came from may be reloaded.
+  const [reply, setReply] = useState<ReplyDetails | null>(null);
   const gearBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -164,23 +167,23 @@ export function CommandsPage() {
     // that does not set them draws a dialog with no surface of its own.
     <div className="flex h-full min-h-0 flex-col bg-shell" style={paletteVars(theme)} data-testid="commands-page">
       {/* The page's own header: back to the map, the icon and the name, as the reference's screen has. */}
-      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
+      <div className="flex h-[49px] shrink-0 items-center gap-1 border-b border-line px-3">
         <Link href="/" aria-label={c.backToMap} title={c.backToMap} data-testid="commands-back"
-          className="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-          <ChevronIcon className="size-4 rotate-180 rtl:rotate-0" />
+          className="grid size-7 place-items-center rounded text-ink-dim hover:bg-shell-2 hover:text-ink">
+          <ChevronIcon className="size-[15px] rotate-180 rtl:rotate-0" />
         </Link>
-        <span className="inline-flex text-brand"><SendIcon className="size-4" /></span>
-        <h1 className="text-[15px] font-medium text-ink">{c.title}</h1>
+        <h1 className="text-[14px] font-medium text-ink">{c.title}</h1>
       </div>
 
       {/* The two tabs, on the platform's own strip. */}
-      <div className="flex h-[52px] shrink-0 items-stretch gap-1 border-b border-line px-3">
+      <div className="flex h-12 shrink-0 items-stretch bg-shell-2">
         {([['table', c.tabTable], ['log', c.tabLog], ['templates', c.tabTemplates]] as ['table' | 'log' | 'templates', string][]).map(([key, text]) => (
           <button key={key} type="button" onClick={() => setTab(key)} role="tab" aria-selected={tab === key}
             data-testid={`commands-tab-${key}`}
-            className={`relative px-4 text-[13px] font-medium transition ${tab === key ? 'text-brand' : 'text-ink-dim hover:text-ink'}`}>
+            className={`relative flex h-12 min-w-[169px] items-center justify-center border-y border-line px-4 text-[12px] font-medium transition ${
+              tab === key ? 'bg-shell text-[#1CB4D9]' : 'text-[#6B7485] hover:text-ink'}`}>
             {text}
-            {tab === key && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t bg-brand" />}
+            {tab === key && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0aa5ca]" />}
           </button>
         ))}
       </div>
@@ -193,19 +196,22 @@ export function CommandsPage() {
       {/* The toolbar, in the reference's order: the search sits at the start, beside the tabs, and the
           two buttons that act on the table sit at the other end. Logical properties throughout, so the
           pair swaps sides with the language instead of being pinned to the left. */}
-      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}
-          data-testid="commands-search"
-          className="h-[34px] w-[250px] shrink-0 rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted max-sm:w-full" />
+      <div className="flex flex-wrap items-center gap-2 px-3 py-3">
+        <div className="relative h-[32px] w-[250px] shrink-0 max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute end-2 top-1/2 size-3 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}
+            data-testid="commands-search"
+            className="h-[32px] w-full rounded-[20px] border border-line bg-shell-2 ps-3 pe-8 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+        </div>
         {tab === 'table' && (
           <div className="ms-auto flex items-center gap-2">
             <button type="button" onClick={toggleAll} data-testid="commands-select-all"
-              className="h-[34px] rounded-lg border border-line px-3 text-[12px] font-medium text-ink-dim hover:bg-shell-2">
+              className="h-[34px] rounded-lg border border-[#0aa5ca] bg-shell px-[18px] text-[14px] font-medium text-[#0aa5ca] hover:bg-shell-2">
               {allShown ? c.clearAll : c.selectAll}
             </button>
             <button type="button" disabled={picked.length === 0} data-testid="commands-open-dialog"
               onClick={() => setDialog(true)}
-              className="h-[34px] rounded-lg bg-[#0aa5ca] px-3 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-50">
+              className="h-[34px] rounded-lg border border-[#0aa5ca] bg-[#0aa5ca] px-[18px] text-[14px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-50">
               {c.send}{picked.length > 0 ? ` (${picked.length})` : ''}
             </button>
           </div>
@@ -214,33 +220,33 @@ export function CommandsPage() {
 
       <div className="relative min-w-0 flex-1 overflow-auto">
         {failed && <p role="alert" className="px-3 py-2 text-[12px] text-[#DF1B41]">{t.common.error}</p>}
-        <table className="w-full border-collapse border-b border-line text-[11.5px] text-ink">
+        <table className="w-full border-collapse border-b border-line text-[12px] text-ink">
           <thead className="sticky top-0 z-10">
             <tr>
-              {tab === 'table' && <th className="h-[32px] w-[36px] border-y border-line bg-shell" />}
-              {columns.map((key) => {
+              {tab === 'table' && <th className="h-[35px] w-9 border-b border-line bg-shell" />}
+              {columns.map((key, index) => {
                 // The reply is what the device said, not a field the server orders by.
                 const sortable = key !== 'device' && key !== 'who' && key !== 'reply';
                 const active = sortable && sort.key === key;
                 return (
-                  <th key={key} className="h-[32px] whitespace-nowrap border-y border-line bg-shell px-2 text-start text-[11.5px] font-medium">
+                  <th key={key} className={`h-[35px] whitespace-nowrap border-b border-line bg-shell py-2 text-start text-[12px] font-medium ${index === 0 ? 'ps-4 pe-1' : 'ps-1 pe-1'}`}>
                     {sortable ? (
                       <button type="button" onClick={() => order(key as SortKey)} data-testid={`commands-sort-${key}`}
                         aria-label={`${label(key)} ${c.sortColumn}`}
                         className={`inline-flex items-center gap-1 ${active ? 'text-brand' : 'text-ink'}`}>
-                        {label(key)}
-                        {/* The reference's two arrows: the active column shows which way it is ordered. */}
+                        {/* The reference puts its order mark at the start of the cell, ahead of the label. */}
                         <span className="inline-flex flex-col leading-none text-[8px]">
                           <span style={{ opacity: active && sort.dir === 'asc' ? 1 : 0.35 }}>▲</span>
                           <span style={{ opacity: active && sort.dir === 'desc' ? 1 : 0.35, marginTop: -2 }}>▼</span>
                         </span>
+                        {label(key)}
                       </button>
                     ) : label(key)}
                   </th>
                 );
               })}
               {/* The gear at the end of the header, which is where the reference keeps it. */}
-              <th className="h-[32px] w-[36px] border-y border-line bg-shell px-1">
+              <th className="h-[35px] w-9 border-b border-line bg-shell px-3">
                 <div ref={gearBox} className="relative">
                   <button type="button" onClick={() => setGear((g) => !g)} aria-label={c.columns} title={c.columns}
                     aria-expanded={gear} data-testid="commands-columns"
@@ -279,14 +285,14 @@ export function CommandsPage() {
                 const last = latest[device.id];
                 return (
                   <tr key={device.id} className="h-[30px] hover:bg-shell-2" data-testid="commands-device-row">
-                    <td className="px-2">
+                    <td className="ps-4 pe-1">
                       <input type="checkbox" checked={picked.includes(device.id)} aria-label={device.label}
                         data-testid="commands-device-check"
                         onChange={(e) => setPicked((prev) => e.target.checked ? [...prev, device.id] : prev.filter((id) => id !== device.id))}
                         className="size-[13px] rounded border-line" />
                     </td>
                     {columns.map((key) => (
-                      <td key={key} className="whitespace-nowrap px-2">
+                      <td key={key} className="whitespace-nowrap ps-1 pe-1">
                         {key === 'device' && (
                           <span className="inline-flex items-center gap-1.5">
                             <span className="size-[7px] shrink-0 rounded-full" style={{ background: device.online ? '#0E8A5F' : '#AAB3C0' }}
@@ -315,23 +321,32 @@ export function CommandsPage() {
                   <tr><td colSpan={columns.length + 1} className="px-3 py-3 text-[11.5px] text-ink-dim">{c.loading}</td></tr>
                 )}
                 {!loading && rows.length === 0 && (
-                  <tr><td colSpan={columns.length + 1} className="px-3 py-3 text-[11.5px] text-ink-dim">{c.logEmpty}</td></tr>
+                  <tr>
+                    <td colSpan={columns.length + 1} className="py-[52px]">
+                      <div className="flex flex-col items-center gap-2" data-testid="commands-empty">
+                        <SearchIcon className="size-8 text-[#AAB3C0]" />
+                        <span className="text-[12px] text-[#AAB3C0]">{c.emptyData}</span>
+                      </div>
+                    </td>
+                  </tr>
                 )}
                 {rows.map((row) => (
                   <tr key={row.id} className="h-[30px] hover:bg-shell-2" data-testid="commands-log-row">
-                    {columns.map((key) => (
-                      <td key={key} className="whitespace-nowrap px-2">
+                    {columns.map((key, index) => (
+                      <td key={key} className={`whitespace-nowrap pe-1 ${index === 0 ? 'ps-4' : 'ps-1'}`}>
                         {key === 'device' && (row.vehicleName ?? row.imei)}
                         {key === 'link' && <span className="uppercase text-ink-dim">{row.channel === 'gprs' ? c.gprs : row.channel}</span>}
                         {key === 'command' && <span className="font-mono" dir="ltr">{row.payload}</span>}
                         {key === 'status' && <span className="font-medium" style={{ color: statusColor(row.status) }}>{c.status[row.status] ?? row.status}</span>}
-                        {/* The whole answer, wrapped: the toast shows two lines, this shows all of them. */}
+                        {/* A mark, not the answer: the whole text lives in the dialog it opens, so one long
+                            answer cannot stretch its row and wreck the table beside it. */}
                         {key === 'reply' && (row.replyText
                           ? (
-                            <span className="block max-w-[300px] whitespace-pre-wrap break-words py-1 align-top" dir="auto">
-                              {row.replyText}
-                              {row.replyAt && <span className="mt-0.5 block text-[10.5px] text-ink-dim">{new Date(row.replyAt).toLocaleString()}</span>}
-                            </span>
+                            <button type="button" onClick={() => setReply({ device: row.vehicleName ?? row.imei, at: row.replyAt, text: row.replyText ?? '' })}
+                              aria-label={c.colReply} title={c.colReply} data-testid={`command-reply-${row.id}`}
+                              className="grid size-6 place-items-center rounded text-[#1B6FD8] hover:bg-shell-2">
+                              <InfoIcon className="size-[14px]" />
+                            </button>
                           )
                           : <span className="text-ink-dim">—</span>)}
                         {key === 'attempts' && <span className="text-ink-dim">{row.attempts}</span>}
@@ -354,6 +369,8 @@ export function CommandsPage() {
       )}
       </>
       )}
+
+      <ReplyDetailsDialog open={reply !== null} reply={reply} onClose={() => setReply(null)} />
 
       <CommandDialog open={dialog} devices={devices} selected={picked} onClose={() => setDialog(false)}
         onSent={() => { setDialog(false); setTab('log'); setPage(1); setPicked([]); void loadLog(); }} />

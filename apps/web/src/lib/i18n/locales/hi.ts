@@ -430,7 +430,7 @@ export const hi: Strings = {
     confirmTitle: 'भेजने की पुष्टि',
     confirmBody: 'यह कमांड चुने गए डिवाइस पर जाएगा। पुष्टि से पहले पाठ जाँच लें।',
     payload: 'क्या भेजा जाएगा', yes: 'चालू', no: 'बंद', cancel: 'रद्द करें', confirm: 'पुष्टि करें', done: 'हो गया',
-    columns: 'कॉलम', sortColumn: 'क्रम', replyToast: 'डिवाइस से उत्तर',
+    columns: 'कॉलम', sortColumn: 'क्रम', replyToast: 'डिवाइस से उत्तर', replyCopy: 'कॉपी', replyCopied: 'कॉपी हो गया',
     resultSent: 'भेजा गया', resultQueued: 'डिवाइस की प्रतीक्षा', resultFailed: 'विफल',
     online: 'ऑनलाइन', offline: 'ऑफ़लाइन',
     status: { sent: 'भेजा गया', queued: 'डिवाइस की प्रतीक्षा', delivered: 'डिवाइस तक पहुँचा', failed: 'विफल', answered: 'उत्तर दिया' },
