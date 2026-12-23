@@ -1,6 +1,6 @@
 import {
-  PHOTO_PAYLOADS, customPayload, describeAnswer, looksLikeHexBytes, orderByFor, payloadFor, queuedIdFromAnswer,
-  statusFromAnswer, traccarCommandBody,
+  AWAITING_ANSWER, PHOTO_PAYLOADS, REPLY_WINDOW_MS, customPayload, describeAnswer, looksLikeHexBytes, orderByFor,
+  payloadFor, queuedIdFromAnswer, replyWindowStart, statusFromAnswer, traccarCommandBody,
 } from '../src/commands/commands.logic';
 
 /**
@@ -89,4 +89,20 @@ describe('commands', () => {
       expect(describeAnswer(400, 'الجهاز غير متصل')).toBe('HTTP 400 — الجهاز غير متصل');
     });
   });
+
+  describe('an answer from the device', () => {
+    it('is looked for ten minutes back, and no further', () => {
+      // The window is what keeps an answer from being pinned to a command from another day.
+      const at = new Date('2026-12-22T21:15:04.120Z');
+      expect(REPLY_WINDOW_MS).toBe(10 * 60 * 1000);
+      expect(replyWindowStart(at).toISOString()).toBe('2026-12-22T21:05:04.120Z');
+    });
+
+    it('belongs to a command that was sent, queued or delivered - not to a failed or answered one', () => {
+      expect(AWAITING_ANSWER).toEqual(['sent', 'queued', 'delivered']);
+      expect(AWAITING_ANSWER).not.toContain('failed');
+      expect(AWAITING_ANSWER).not.toContain('answered');
+    });
+  });
+
 });

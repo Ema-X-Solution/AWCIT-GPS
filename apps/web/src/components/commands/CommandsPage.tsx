@@ -13,11 +13,11 @@ import { CommandDialog } from '@/components/commands/CommandDialog';
 import { TemplatesTab } from '@/components/commands/TemplatesTab';
 
 /** The columns the header offers, in the reference's order, and which of them it sorts by. */
-type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'attempts' | 'when' | 'who';
+type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'reply' | 'attempts' | 'when' | 'who';
 type SortKey = 'link' | 'command' | 'status' | 'attempts' | 'when';
 
 const TABLE_COLUMNS: ColumnKey[] = ['device', 'link', 'command', 'status', 'attempts', 'when'];
-const LOG_COLUMNS: ColumnKey[] = ['device', 'link', 'command', 'status', 'attempts', 'when', 'who'];
+const LOG_COLUMNS: ColumnKey[] = ['device', 'link', 'command', 'status', 'reply', 'attempts', 'when', 'who'];
 /** The five the reference draws arrows on. The device and the sender are not ordered by. */
 const SORTABLE: SortKey[] = ['link', 'command', 'status', 'attempts', 'when'];
 
@@ -151,7 +151,7 @@ export function CommandsPage() {
   const columns = (tab === 'table' ? TABLE_COLUMNS : LOG_COLUMNS).filter((key) => !hidden.includes(key));
   const label = (key: ColumnKey) => ({
     device: c.colDevice, link: c.colLink, command: c.colCommand, status: c.colStatus,
-    attempts: c.colAttempts, when: c.colWhen, who: c.colWho,
+    reply: c.colReply, attempts: c.colAttempts, when: c.colWhen, who: c.colWho,
   }[key]);
 
   /** A header click: the same column flips, a new one starts at the direction that reads first. */
@@ -219,7 +219,8 @@ export function CommandsPage() {
             <tr>
               {tab === 'table' && <th className="h-[32px] w-[36px] border-y border-line bg-shell" />}
               {columns.map((key) => {
-                const sortable = key !== 'device' && key !== 'who';
+                // The reply is what the device said, not a field the server orders by.
+                const sortable = key !== 'device' && key !== 'who' && key !== 'reply';
                 const active = sortable && sort.key === key;
                 return (
                   <th key={key} className="h-[32px] whitespace-nowrap border-y border-line bg-shell px-2 text-start text-[11.5px] font-medium">
@@ -324,6 +325,15 @@ export function CommandsPage() {
                         {key === 'link' && <span className="uppercase text-ink-dim">{row.channel === 'gprs' ? c.gprs : row.channel}</span>}
                         {key === 'command' && <span className="font-mono" dir="ltr">{row.payload}</span>}
                         {key === 'status' && <span className="font-medium" style={{ color: statusColor(row.status) }}>{c.status[row.status] ?? row.status}</span>}
+                        {/* The whole answer, wrapped: the toast shows two lines, this shows all of them. */}
+                        {key === 'reply' && (row.replyText
+                          ? (
+                            <span className="block max-w-[300px] whitespace-pre-wrap break-words py-1 align-top" dir="auto">
+                              {row.replyText}
+                              {row.replyAt && <span className="mt-0.5 block text-[10.5px] text-ink-dim">{new Date(row.replyAt).toLocaleString()}</span>}
+                            </span>
+                          )
+                          : <span className="text-ink-dim">—</span>)}
                         {key === 'attempts' && <span className="text-ink-dim">{row.attempts}</span>}
                         {key === 'when' && <span className="text-ink-dim">{new Date(row.createdAt).toLocaleString()}</span>}
                         {key === 'who' && <span className="text-ink-dim">{row.createdByEmail ?? '—'}</span>}

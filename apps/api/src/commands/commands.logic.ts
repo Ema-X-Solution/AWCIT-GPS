@@ -46,7 +46,23 @@ export function payloadFor(kind: CommandKind, input: { text?: string; side?: Pho
 }
 
 /** The four states a logged command can be in. */
-export type CommandStatus = 'sent' | 'queued' | 'delivered' | 'failed';
+export type CommandStatus = 'sent' | 'queued' | 'delivered' | 'answered' | 'failed';
+
+/**
+ * How long after a command an answer still counts as its answer.
+ *
+ * A device replies within seconds; ten minutes is generous for a device that was offline and answered as
+ * soon as it connected, and short enough that an answer is never pinned to a command from another day.
+ */
+export const REPLY_WINDOW_MS = 10 * 60 * 1000;
+
+/** The states a command can be in and still be the one an answer belongs to. */
+export const AWAITING_ANSWER: CommandStatus[] = ['sent', 'queued', 'delivered'];
+
+/** When the window opens for an answer that reached us at `receivedAt`. */
+export function replyWindowStart(receivedAt: Date): Date {
+  return new Date(receivedAt.getTime() - REPLY_WINDOW_MS);
+}
 
 /**
  * What Traccar's answer means.

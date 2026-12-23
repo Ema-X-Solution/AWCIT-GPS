@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
+import { CommandsService } from '../src/commands/commands.service';
 import { createTestPrisma } from './support/test-database';
 
 // Read when the api config is built, which happens on the dynamic import below.
@@ -78,6 +79,7 @@ run('commands', () => {
 
   afterAll(async () => {
     global.fetch = realFetch;
+    await prisma.commandReply.deleteMany({ where: { deviceId: { in: [linked, unlinked, disabled] } } });
     await prisma.deviceCommand.deleteMany({ where: { deviceId: { in: [linked, unlinked, disabled] } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.user.deleteMany({ where: { email: { in: EMAILS } } });
@@ -173,4 +175,93 @@ run('commands', () => {
     const times = res.body.rows.map((r: any) => new Date(r.createdAt).getTime());
     expect([...times].sort((a, b) => b - a)).toEqual(times);
   });
+  /**
+   * The answer a device gave, and which command it answers.
+   *
+   * A codec 12 frame carries no command id, so the link is device and time: the newest command that
+   * device was given within the window. What is held here is that the newest wins, that an answer
+   * outside the window is kept but not pinned to anything, and that a command that already answered
+   * does not answer twice.
+   */
+  describe('an answer from the device', () => {
+    const commands = () => new CommandsService(prisma as any, {} as any);
+
+    // The suites above leave their own commands on the same device, some of them sent moments ago.
+    // A reply is linked to the newest command within the window, so those leftovers would answer
+    // instead of the ones built here. Clear this device's commands and replies first; the chain of
+    // cases inside this describe still depends on each other.
+    beforeAll(async () => {
+      await prisma.commandReply.deleteMany({ where: { deviceId: linked } });
+      await prisma.deviceCommand.deleteMany({ where: { deviceId: linked } });
+    });
+
+    const command = async (at: Date, status = 'sent') =>
+      prisma.deviceCommand.create({
+        data: { deviceId: linked, kind: 'custom', payload: 'getinfo', channel: 'gprs', status, createdAt: at },
+      });
+
+    const reply = async (at: Date) =>
+      prisma.commandReply.create({
+        data: { deviceId: linked, imei: IMEIS[0], text: 'getinfo: OK', receivedAt: at, rawAttributes: { result: 'getinfo: OK' } },
+      });
+
+    // A reply is linked to the newest command still waiting within the window, so a command a
+    // previous case left behind would answer instead of the one built here. Clear those first; the
+    // case that follows still relies on what this one created.
+    const clearPending = () =>
+      prisma.deviceCommand.deleteMany({
+        where: { deviceId: linked, status: { in: ['sent', 'queued', 'delivered'] } },
+      });
+
+    it('is linked to the newest command within the window', async () => {
+      const older = await command(new Date(Date.now() - 6 * 60 * 1000));
+      const newer = await command(new Date(Date.now() - 2 * 60 * 1000));
+      const row = await reply(new Date());
+      const out = await commands().linkReply(row.id);
+      expect(out?.commandId).toBe(newer.id);
+      const [a, b] = await Promise.all([
+        prisma.deviceCommand.findUnique({ where: { id: older.id } }),
+        prisma.deviceCommand.findUnique({ where: { id: newer.id } }),
+      ]);
+      expect(b).toMatchObject({ status: 'answered', replyText: 'getinfo: OK' });
+      expect(a?.replyText).toBeNull();
+      expect(a?.status).toBe('sent');
+    });
+
+    it('is kept, and left unlinked, when no command was sent in the window', async () => {
+      await clearPending();
+      const stale = await command(new Date(Date.now() - 40 * 60 * 1000));
+      const row = await reply(new Date());
+      expect(await commands().linkReply(row.id)).toBeNull();
+      const [kept, untouched] = await Promise.all([
+        prisma.commandReply.findUnique({ where: { id: row.id } }),
+        prisma.deviceCommand.findUnique({ where: { id: stale.id } }),
+      ]);
+      expect(kept).toMatchObject({ text: 'getinfo: OK', commandId: null });
+      expect(untouched?.status).toBe('sent');
+    });
+
+    it('does not answer a command that failed, and does not answer one twice', async () => {
+      await clearPending();
+      await command(new Date(Date.now() - 60 * 1000), 'failed');
+      const row = await reply(new Date());
+      expect(await commands().linkReply(row.id)).toBeNull();
+
+      const answered = await command(new Date(Date.now() - 30 * 1000));
+      const first = await reply(new Date());
+      expect((await commands().linkReply(first.id))?.commandId).toBe(answered.id);
+      const second = await reply(new Date());
+      expect(await commands().linkReply(second.id)).toBeNull();
+      const still = await prisma.deviceCommand.findUnique({ where: { id: answered.id } });
+      expect(still?.replyText).toBe('getinfo: OK');
+    });
+
+    it('shows the answer on the command it belongs to', async () => {
+      const res = await request(app.getHttpServer()).get('/commands?limit=50').set(admin);
+      const row = res.body.rows.find((r: any) => r.status === 'answered');
+      expect(row).toMatchObject({ replyText: 'getinfo: OK' });
+      expect(row.replyAt).toBeTruthy();
+    });
+  });
+
 });
