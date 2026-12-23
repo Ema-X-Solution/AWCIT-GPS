@@ -17,12 +17,20 @@ export interface TripState {
   trip: OpenTrip | null;
   /** First point of a movement streak that has not lasted long enough yet. */
   pending: Point | null;
+  /**
+   * The steps summed along that streak, from its first point to `pendingLast`. A streak that becomes a
+   * trip hands this over as its opening distance: the minute before a trip is declared is travelled
+   * road, not a straight line between its two ends.
+   */
+  pendingDistanceM?: number;
+  /** The newest point of the streak, the one the next step is measured from. */
+  pendingLast?: Point | null;
   prev: Point | null;
 }
 
 export type TripEvent = { kind: 'ended'; trip: OpenTrip } | { kind: 'started'; trip: OpenTrip };
 
-export const emptyTripState = (): TripState => ({ trip: null, pending: null, prev: null });
+export const emptyTripState = (): TripState => ({ trip: null, pending: null, pendingDistanceM: 0, pendingLast: null, prev: null });
 
 /**
  * Feeds one valid GPS point (in time order) into the trip state machine.
@@ -33,25 +41,36 @@ export function advanceTrip(state: TripState, p: Point, rules: Rules = defaultRu
   const events: TripEvent[] = [];
   const moving = isMoving(p, rules);
   let { trip, pending } = state;
+  let pendingDistanceM = state.pendingDistanceM ?? 0;
+  let pendingLast = state.pendingLast ?? null;
 
   if (!trip) {
-    if (moving) pending = pending ?? p; else pending = null;
+    if (moving) {
+      // The streak keeps its own running distance, step by step, from the point it began at.
+      if (!pending) { pending = p; pendingDistanceM = 0; pendingLast = p; }
+      else if (pendingLast) {
+        pendingDistanceM += distanceMeters(pendingLast.lat, pendingLast.lon, p.lat, p.lon);
+        pendingLast = p;
+      } else pendingLast = p;
+    } else {
+      pending = null; pendingDistanceM = 0; pendingLast = null;
+    }
     const streakLongEnough = pending && p.ts - pending.ts >= rules.tripStartAfterMs;
     if (streakLongEnough && pending) {
-      trip = { startedAt: pending.ts, startLat: pending.lat, startLon: pending.lon, distanceM: 0, maxSpeedKmh: pending.speedKmh,
-        lastMovingAt: pending.ts, endLat: pending.lat, endLon: pending.lon };
-      // Count the distance travelled since the streak began.
-      trip = addPoint(trip, pending, p, moving);
+      // The trip opens with what the streak actually travelled, not with a chord across it. Max speed
+      // and the moving stamp keep the values they had: the last point is the one that declared the trip.
+      trip = { startedAt: pending.ts, startLat: pending.lat, startLon: pending.lon, distanceM: pendingDistanceM,
+        maxSpeedKmh: Math.max(pending.speedKmh, p.speedKmh), lastMovingAt: p.ts, endLat: p.lat, endLon: p.lon };
       events.push({ kind: 'started', trip });
-      pending = null;
+      pending = null; pendingDistanceM = 0; pendingLast = null;
     }
   } else if (!moving && p.ts - trip.lastMovingAt > rules.tripEndAfterStopMs) {
     events.push({ kind: 'ended', trip });
-    return { state: { trip: null, pending: null, prev: p }, events };
+    return { state: { trip: null, pending: null, pendingDistanceM: 0, pendingLast: null, prev: p }, events };
   } else {
     trip = addPoint(trip, state.prev ?? p, p, moving);
   }
-  return { state: { trip, pending, prev: p }, events };
+  return { state: { trip, pending, pendingDistanceM, pendingLast, prev: p }, events };
 }
 
 /** The vehicle is moving by its own rule: the ignition bit when the vehicle asks for it, else speed. */
