@@ -453,6 +453,7 @@ export const ar = {
     save: 'حفظ', edit: 'تعديل', delete: 'حذف', deleteConfirm: 'هل تريد حذف القالب؟', rowActions: 'خيارات القالب',
     emptyData: 'لم يتم العثور على أي بيانات.',
     fromTemplate: 'من قالب', chooseTemplate: 'يختار قالبًا...',
+    noGroup: 'بدون مجموعة',
   },
   summary: {
     title: 'الملخص', devicesActivity: 'الأجهزة (النسب المئوية)', alertsCount: 'تنبيهات العد',

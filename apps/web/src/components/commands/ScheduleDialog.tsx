@@ -6,6 +6,7 @@ import { CommandDevice, CommandKind, PhotoSide, previewPayload, Recurrence, Sche
 import { Check, FooterButtons, ModalShell, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, ClockIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
+import { DevicePicker } from './DevicePicker';
 
 interface Props {
   open: boolean;
@@ -36,8 +37,6 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
   const t = useT();
   const c = t.commands;
   const [picked, setPicked] = useState<string[]>([]);
-  const [deviceQuery, setDeviceQuery] = useState('');
-  const [devicesOpen, setDevicesOpen] = useState(false);
   const [kindOpen, setKindOpen] = useState(false);
   const [kind, setKind] = useState<CommandKind>('custom');
   const [text, setText] = useState('');
@@ -49,38 +48,24 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
   const [recurrence, setRecurrence] = useState<Recurrence>('once');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const devicesBox = useRef<HTMLDivElement>(null);
   const kindBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setPicked([]); setDeviceQuery(''); setDevicesOpen(false); setKindOpen(false);
+    setPicked([]); setKindOpen(false);
     setKind('custom'); setText(''); setSide('front'); setAutoSend(true);
     setWhen(localInput(Date.now() + 15 * 60_000)); setRecurrence('once');
     setError(''); setBusy(false);
   }, [open]);
 
   useEffect(() => {
-    if (!devicesOpen && !kindOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (devicesOpen && !devicesBox.current?.contains(e.target as Node)) setDevicesOpen(false);
-      if (kindOpen && !kindBox.current?.contains(e.target as Node)) setKindOpen(false);
-    };
+    if (!kindOpen) return;
+    const onDown = (e: MouseEvent) => { if (!kindBox.current?.contains(e.target as Node)) setKindOpen(false); };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [devicesOpen, kindOpen]);
-
-  const shown = useMemo(() => {
-    const needle = deviceQuery.trim().toLowerCase();
-    return needle ? devices.filter((d) => d.label.toLowerCase().includes(needle)) : devices;
-  }, [devices, deviceQuery]);
+  }, [kindOpen]);
 
   const payload = previewPayload(kind, text, side);
-  const chosenLabel = picked.length === 0
-    ? c.chooseDevices
-    : picked.length === 1
-      ? devices.find((d) => d.id === picked[0])?.label ?? `${picked.length}`
-      : `${picked.length} ${c.devices}`;
   const canSave = picked.length > 0 && when !== '' && (kind === 'photo' || payload.length > 0);
 
   async function save() {
@@ -128,39 +113,11 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
           <Check checked={autoSend} onChange={setAutoSend} label={c.autoSend} />
 
           <Field label={c.devices}>
-            <div ref={devicesBox} style={{ position: 'relative' }}>
-              <button type="button" data-testid="schedule-devices-box" onClick={() => setDevicesOpen((o) => !o)}
-                aria-expanded={devicesOpen}
-                style={{ ...boxStyle, display: 'flex', alignItems: 'center', gap: 6, textAlign: 'start' }}>
-                <span style={{ flex: 1, minWidth: 0, color: picked.length ? T.ink : T.placeholder, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {chosenLabel}
-                </span>
-                <ChevronIcon className="size-3" />
-              </button>
-              {devicesOpen && (
-                <div style={panelStyle} data-testid="schedule-devices-panel">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 8, borderBottom: `1px solid ${T.line}` }}>
-                    <input value={deviceQuery} onChange={(e) => setDeviceQuery(e.target.value)} placeholder={c.search}
-                      autoFocus style={{ ...boxStyle, height: 30, flex: 1 }} />
-                    <button type="button" onClick={() => setPicked(picked.length === devices.length ? [] : devices.map((d) => d.id))}
-                      style={{ fontSize: 11, color: T.accent, whiteSpace: 'nowrap' }}>
-                      {picked.length === devices.length ? c.clearAll : c.selectAll}
-                    </button>
-                  </div>
-                  <div style={{ maxHeight: 190, overflowY: 'auto' }}>
-                    {shown.length === 0 && <p style={{ padding: 10, fontSize: 11.5, color: T.dim }}>{c.noDevices}</p>}
-                    {shown.map((device) => (
-                      <div key={device.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 30, paddingInline: 10, borderBottom: `1px solid ${T.line}` }}>
-                        <Check checked={picked.includes(device.id)} label={device.label}
-                          onChange={(next) => setPicked((prev) => next ? [...prev, device.id] : prev.filter((id) => id !== device.id))} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <DevicePicker devices={devices} picked={picked} onChange={setPicked} testId="schedule-devices-box" />
           </Field>
 
+          {picked.length > 0 && (
+          <>
           <Field label={c.kind}>
             <div ref={kindBox} style={{ position: 'relative' }}>
               <button type="button" data-testid="schedule-kind-box" onClick={() => setKindOpen((o) => !o)} aria-expanded={kindOpen}
@@ -210,6 +167,8 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
                 ))}
               </div>
             </Field>
+          )}
+          </>
           )}
         </div>
 

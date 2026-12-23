@@ -1,10 +1,28 @@
 'use client';
+import { useEffect, useState } from 'react';
+
+/**
+ * A skeleton that appears for a frame is worse than no skeleton: it reads as a flicker, not as work.
+ * Every shape below waits this long before it is drawn; an answer that arrives sooner shows nothing.
+ */
+const SHOW_AFTER_MS = 200;
+
+function useShown(ms: number = SHOW_AFTER_MS): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return shown;
+}
 
 /**
  * The pale bar every skeleton on the screens is made of: the platform's own `bg-shell-3`, shimmering
  * with the same `animate-pulse` the vehicle cells use, and sized by whatever holds it.
  */
 export function SkeletonBar({ className = '' }: { className?: string }) {
+  const shown = useShown();
+  if (!shown) return null;
   return <span className={`block h-3 animate-pulse rounded bg-shell-3 ${className}`} />;
 }
 
@@ -27,6 +45,7 @@ interface TableSkeletonProps {
  * decides which end the rows start from.
  */
 export function TableSkeleton({ columns, rows = 8, trailing = true, rowHeight = 31 }: TableSkeletonProps) {
+  if (!useShown()) return null;
   const cells = trailing ? columns + 1 : columns;
   return (
     <>
@@ -48,6 +67,7 @@ export function TableSkeleton({ columns, rows = 8, trailing = true, rowHeight = 
  * item, in the panel's own padding, so the list holds its height while it loads.
  */
 export function ListSkeleton({ rows = 6, className = '' }: { rows?: number; className?: string }) {
+  if (!useShown()) return null;
   return (
     <>
       {Array.from({ length: rows }).map((_, i) => (
@@ -65,6 +85,7 @@ export function ListSkeleton({ rows = 6, className = '' }: { rows?: number; clas
  * The widths are uneven on purpose - a stack of equal bars reads as a table, not as a sentence.
  */
 export function LinesSkeleton({ lines = 3, className = '' }: { lines?: number; className?: string }) {
+  if (!useShown()) return null;
   const widths = ['w-3/4', 'w-1/2', 'w-2/3', 'w-2/5'];
   return (
     <div className={`flex flex-col gap-1.5 ${className}`} aria-hidden>
@@ -80,6 +101,7 @@ export function LinesSkeleton({ lines = 3, className = '' }: { lines?: number; c
  * Used by the summary cards, so a slow card keeps its box and the page does not reflow when it fills.
  */
 export function CardSkeleton({ className = '' }: { className?: string }) {
+  if (!useShown()) return null;
   return (
     <div className={`flex h-full min-h-[120px] flex-col gap-2 p-4 ${className}`} aria-hidden>
       <SkeletonBar className="h-2.5 w-1/3" />
@@ -94,6 +116,7 @@ export function CardSkeleton({ className = '' }: { className?: string }) {
  * A form that is still reading what it needs: label, field, label, field, as tall as the real ones.
  */
 export function FormSkeleton({ rows = 4, className = '' }: { rows?: number; className?: string }) {
+  if (!useShown()) return null;
   return (
     <div className={`flex flex-col gap-3 p-4 ${className}`} aria-hidden>
       {Array.from({ length: rows }).map((_, i) => (

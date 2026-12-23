@@ -6,6 +6,7 @@ import { CommandDevice, CommandKind, CommandRow, GprsTemplate, PhotoSide, previe
 import { Check, FooterButtons, ModalShell, Select, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
+import { DevicePicker } from './DevicePicker';
 import { SkeletonBar } from '@/components/ui/Skeleton';
 
 interface Props {
@@ -33,8 +34,6 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const t = useT();
   const c = t.commands;
   const [picked, setPicked] = useState<string[]>([]);
-  const [deviceQuery, setDeviceQuery] = useState('');
-  const [devicesOpen, setDevicesOpen] = useState(false);
   const [kindOpen, setKindOpen] = useState(false);
   const [kind, setKind] = useState<CommandKind>('custom');
   const [text, setText] = useState('');
@@ -48,7 +47,6 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   // text itself stays editable, because a template is a starting point, not a lock.
   const [templateId, setTemplateId] = useState('');
   const [templatesBusy, setTemplatesBusy] = useState(false);
-  const devicesBox = useRef<HTMLDivElement>(null);
   const kindBox = useRef<HTMLDivElement>(null);
 
   // The page owns the selection, and it hands down a new array on every render. Reading it through a ref
@@ -59,7 +57,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   useEffect(() => {
     if (!open) return;
     setPicked(selectedRef.current);
-    setDeviceQuery(''); setDevicesOpen(false); setKindOpen(false);
+    setKindOpen(false);
     setKind('custom'); setText(''); setSide('front'); setAutoSend(true); setTemplateId('');
     setError(''); setResults(null);
   }, [open]);
@@ -77,19 +75,11 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   }, [open]);
 
   useEffect(() => {
-    if (!devicesOpen && !kindOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (devicesOpen && !devicesBox.current?.contains(e.target as Node)) setDevicesOpen(false);
-      if (kindOpen && !kindBox.current?.contains(e.target as Node)) setKindOpen(false);
-    };
+    if (!kindOpen) return;
+    const onDown = (e: MouseEvent) => { if (!kindBox.current?.contains(e.target as Node)) setKindOpen(false); };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [devicesOpen, kindOpen]);
-
-  const shown = useMemo(() => {
-    const needle = deviceQuery.trim().toLowerCase();
-    return needle ? devices.filter((d) => d.label.toLowerCase().includes(needle)) : devices;
-  }, [devices, deviceQuery]);
+  }, [kindOpen]);
 
   const payload = previewPayload(kind, text, side);
   const canSend = picked.length > 0 && (kind === 'photo' || payload.length > 0);
@@ -120,11 +110,6 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const sent = (results ?? []).filter((r) => r.status === 'sent').length;
   const queued = (results ?? []).filter((r) => r.status === 'queued').length;
   const failed = (results ?? []).filter((r) => r.status === 'failed').length;
-  const chosenLabel = picked.length === 0
-    ? c.chooseDevices
-    : picked.length === 1
-      ? devices.find((d) => d.id === picked[0])?.label ?? `${picked.length}`
-      : `${picked.length} ${c.devices}`;
 
   return (
     <ModalShell open={open} title={c.title} width={640} minHeight={720} onClose={onClose}
@@ -149,42 +134,16 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
         <Check checked={autoSend} onChange={setAutoSend} label={c.autoSend} />
         <span style={{ fontSize: 10.5, color: T.dim, marginTop: -8 }}>{c.autoSendHint}</span>
 
-        {/* «الأجهزة»: a box that opens a searchable list with a checkbox per device, as the reference has. */}
+        {/* «الأجهزة»: one box that opens the fleet, grouped by branch. */}
         <Field label={c.devices}>
-          <div ref={devicesBox} style={{ position: 'relative' }}>
-            <button type="button" data-testid="commands-devices-box" onClick={() => setDevicesOpen((o) => !o)}
-              aria-expanded={devicesOpen}
-              style={{ ...boxStyle, display: 'flex', alignItems: 'center', gap: 6, textAlign: 'start' }}>
-              <span style={{ flex: 1, minWidth: 0, color: picked.length ? T.ink : T.placeholder, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {chosenLabel}
-              </span>
-              <ChevronIcon className="size-3" />
-            </button>
-            {devicesOpen && (
-              <div style={panelStyle} data-testid="commands-devices-panel">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 8, borderBottom: `1px solid ${T.line}` }}>
-                  <input value={deviceQuery} onChange={(e) => setDeviceQuery(e.target.value)} placeholder={c.search}
-                    autoFocus style={{ ...boxStyle, height: 30, flex: 1 }} />
-                  <button type="button" onClick={() => setPicked(picked.length === devices.length ? [] : devices.map((d) => d.id))}
-                    style={{ fontSize: 11, color: T.accent, whiteSpace: 'nowrap' }}>
-                    {picked.length === devices.length ? c.clearAll : c.selectAll}
-                  </button>
-                </div>
-                <div style={{ maxHeight: 190, overflowY: 'auto' }}>
-                  {shown.length === 0 && <p style={{ padding: 10, fontSize: 11.5, color: T.dim }}>{c.noDevices}</p>}
-                  {shown.map((device) => (
-                    <div key={device.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 30, paddingInline: 10, borderBottom: `1px solid ${T.line}` }}>
-                      <Check checked={picked.includes(device.id)} label={device.label}
-                        onChange={(next) => setPicked((prev) => next ? [...prev, device.id] : prev.filter((id) => id !== device.id))} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <DevicePicker devices={devices} picked={picked} onChange={(next) => { setPicked(next); setResults(null); }}
+            testId="commands-devices-box" />
         </Field>
 
-        {/* «النوع»: the four the reference lists, with the two we cannot send shown switched off. */}
+        {/* «النوع»: the four the reference lists, with the two we cannot send shown switched off. It
+            comes after the devices, as the reference has it: the command follows the cars it is for. */}
+        {picked.length > 0 && (
+        <>
         <Field label={c.kind}>
           <div ref={kindBox} style={{ position: 'relative' }}>
             <button type="button" data-testid="commands-kind-box" onClick={() => setKindOpen((o) => !o)} aria-expanded={kindOpen}
@@ -255,13 +214,18 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
           </Field>
         )}
 
+        </>
+        )}
+
         {/* What will actually travel, on the screen before the button is pressed. */}
+        {picked.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: T.dim }}>
           <span>{c.payload}:</span>
           <code data-testid="commands-payload" style={{ fontFamily: 'monospace', direction: 'ltr', color: T.ink }}>
             {payload || '—'}
           </code>
         </div>
+        )}
 
         {error && <p role="alert" data-testid="commands-error" style={{ fontSize: 11.5, color: '#DF1B41' }}>{error}</p>}
 

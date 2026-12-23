@@ -85,6 +85,19 @@ export function Field({ label, children, className = '' }: { label: string; chil
   );
 }
 
+/** Whether a media query holds right now, kept current as the window is resized. */
+function useMedia(query: string): boolean {
+  const [holds, setHolds] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const read = () => setHolds(list.matches);
+    read();
+    list.addEventListener('change', read);
+    return () => list.removeEventListener('change', read);
+  }, [query]);
+  return holds;
+}
+
 export interface Option { key: string; label: string }
 
 /** The reference's select: a bordered box with a chevron, opening a searchable panel. */
@@ -247,6 +260,9 @@ export function ModalShell({ open, title, width, minHeight, children, footer, on
   onClose: () => void;
   icon?: ReactNode;
 }) {
+  // A dialog keeps its extra height on a screen with room for it; on a phone the height is wasted space
+  // and the lists inside measure whatever the screen leaves anyway.
+  const wide = useMedia('(min-width: 640px)');
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -260,7 +276,8 @@ export function ModalShell({ open, title, width, minHeight, children, footer, on
       onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         style={{
-          display: 'flex', flexDirection: 'column', width, minHeight, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+          display: 'flex', flexDirection: 'column', width, minHeight: wide ? minHeight : undefined,
+          maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
           background: T.white, borderRadius: 16, boxShadow: '0 5px 12px rgba(0,0,0,0.3)', overflow: 'hidden', fontFamily: T.font,
         }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: 16, borderBottom: `1px solid ${T.line}` }}>
