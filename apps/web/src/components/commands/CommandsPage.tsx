@@ -9,6 +9,7 @@ import { CommandDevice, CommandRow, ScheduleRow, schedulePayload, scheduleStatus
 import { paletteVars } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, InfoIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { CommandDialog } from '@/components/commands/CommandDialog';
 import { ScheduleDialog } from '@/components/commands/ScheduleDialog';
 import { TemplatesTab } from '@/components/commands/TemplatesTab';
@@ -286,9 +287,7 @@ export function CommandsPage() {
           <tbody>
             {tab === 'table' ? (
               <>
-                {scheduleLoading && (
-                  <tr><td colSpan={scheduleColumns.length + 1} className="px-4 py-3 text-[12px] text-ink-dim">{c.loading}</td></tr>
-                )}
+                {scheduleLoading && <TableSkeleton columns={scheduleColumns.length} rows={6} rowHeight={30} />}
                 {!scheduleLoading && shownSchedules.length === 0 && (
                   <tr>
                     <td colSpan={scheduleColumns.length + 1} className="py-[52px]">
@@ -330,9 +329,7 @@ export function CommandsPage() {
               </>
             ) : (
               <>
-                {loading && (
-                  <tr><td colSpan={logColumns.length + 1} className="px-4 py-3 text-[12px] text-ink-dim">{c.loading}</td></tr>
-                )}
+                {loading && <TableSkeleton columns={logColumns.length} rows={6} rowHeight={30} />}
                 {!loading && rows.length === 0 && (
                   <tr>
                     <td colSpan={logColumns.length + 1} className="py-[52px]">

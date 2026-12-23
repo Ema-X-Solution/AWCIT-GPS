@@ -7,6 +7,7 @@ import { CommandDevice, GprsTemplate } from '@/lib/commands';
 import { ModalShell, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { TemplateDialog } from './TemplateDialog';
 
 /**
@@ -142,7 +143,7 @@ export function TemplatesTab({ devices }: { devices: CommandDevice[] }) {
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={columns.length + 2} className="px-4 py-3 text-[12px] text-ink-dim">{c.loading}</td></tr>}
+            {loading && <TableSkeleton columns={columns.length + 2} rows={6} rowHeight={30} trailing={false} />}
             {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={columns.length + 2} className="py-14">

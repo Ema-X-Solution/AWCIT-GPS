@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { CardSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/lib/theme';
 import { GearIcon, SummaryIcon } from '@/components/ui/icons';
 import { Check, ModalShell, T, paletteVars } from '@/components/reports/injaz-ui';
@@ -115,7 +116,10 @@ export function SummaryPage() {
 
   const body = (card: SummaryCardMeta) => {
     const state = cards[card.name];
-    if (!state || state.loading || !state.data) return <CardNote text={state?.failed ? t.common.error : t.common.loading} />;
+    // A card that is still reading keeps its box: the summary is a grid, and a line of text in one cell
+    // pulls every other card up while it waits.
+    if (state?.failed) return <CardNote text={t.common.error} />;
+    if (!state || state.loading || !state.data) return <CardSkeleton />;
     switch (card.name) {
       case 'device_activity':
         return <DeviceDonut statuses={(state.data.data as DeviceActivity).statuses} />;

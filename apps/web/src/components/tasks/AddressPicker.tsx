@@ -2,6 +2,7 @@
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
+import { LinesSkeleton } from '@/components/ui/Skeleton';
 import { Modal } from '@/components/ui/Modal';
 import { PinIcon, SearchIcon } from '@/components/ui/icons';
 import { addMapLayer, DEFAULT_MAP_LAYER, SAUDI_BOUNDS } from '@/components/map/layers';
@@ -127,7 +128,7 @@ export function AddressPicker({ open, point, onApply, onClose }: Props) {
             ))}
           </ul>
         )}
-        {busy && <p className="mb-2 text-[12px] text-ink-dim">{t.common.loading}</p>}
+        {busy && <LinesSkeleton lines={2} className="mb-2" />}
         <div ref={el} className="h-[300px] w-full overflow-hidden rounded-[10px] border border-line" data-testid="address-map" />
         <div className="mt-3 flex items-center justify-end gap-2">
           <button type="button" onClick={apply} disabled={!picked} data-testid="address-apply"

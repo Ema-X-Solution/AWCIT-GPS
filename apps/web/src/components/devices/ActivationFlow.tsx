@@ -4,6 +4,7 @@ import { ApiError, api } from '@/lib/api';
 import { activationPhase, contactState } from '@/lib/activation-phase';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { SkeletonBar } from '@/components/ui/Skeleton';
 import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
 
 const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
@@ -231,9 +232,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
             </label>
           </div>
 
-          <p className="text-[11.5px] text-ink-dim" data-testid="catalog-count">
-            {page ? t.activation.shown(page.items.length, page.total) : t.activation.loading}
-          </p>
+          <div className="text-[11.5px] text-ink-dim" data-testid="catalog-count">
+            {page ? t.activation.shown(page.items.length, page.total) : <SkeletonBar className="h-2.5 w-28" />}
+          </div>
 
           {loadError && (
             <div className="rounded-lg bg-shell-2 p-3 text-[12.5px] text-ink">

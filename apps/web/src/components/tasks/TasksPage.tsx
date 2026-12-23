@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
+import { LinesSkeleton } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
 import { EMPTY_DRAFT, draftFrom, toTaskBody, type Task, type TaskDraft } from '@/lib/tasks';
 import type { MenuAction } from '@/components/ui/RowMenu';
@@ -109,8 +110,9 @@ export function TasksPage() {
       </div>
 
       {loading && rows.length === 0 && !form && (
-        <div className="pointer-events-none absolute start-3 top-3 z-[1000]">
-          <span className="sr-only">{t.common.loading}</span>
+        <div className="pointer-events-none absolute start-3 top-3 z-[1000] w-[280px] rounded-[10px] bg-shell p-3 shadow-lg ring-1 ring-line"
+          aria-busy="true">
+          <LinesSkeleton lines={4} />
         </div>
       )}
       {failed && (

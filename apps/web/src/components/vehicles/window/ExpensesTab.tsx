@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { formatTableDate } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
@@ -110,6 +111,10 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
           ))}
         </tbody>
       </table>
+
+      {loading && (
+        <table className="w-full border-collapse text-[12px]"><tbody><TableSkeleton columns={4} rows={4} rowHeight={30} /></tbody></table>
+      )}
 
       {!loading && (rows?.items.length ?? 0) === 0 && (
         <p className="py-8 text-center text-[12.5px] text-ink-dim">{failed ? t.common.error : t.groups.empty}</p>

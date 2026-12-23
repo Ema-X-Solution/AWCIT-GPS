@@ -15,6 +15,8 @@ interface TableSkeletonProps {
   rows?: number;
   /** The trailing 36px column; off for a table that ends on its last data column. */
   trailing?: boolean;
+  /** The row height the real table uses, so the skeleton does not make the table jump when it fills. */
+  rowHeight?: number;
 }
 
 /**
@@ -24,12 +26,12 @@ interface TableSkeletonProps {
  * laid out as cells, the table's own column widths decide them, and the direction of the page
  * decides which end the rows start from.
  */
-export function TableSkeleton({ columns, rows = 8, trailing = true }: TableSkeletonProps) {
+export function TableSkeleton({ columns, rows = 8, trailing = true, rowHeight = 31 }: TableSkeletonProps) {
   const cells = trailing ? columns + 1 : columns;
   return (
     <>
       {Array.from({ length: rows }).map((_, r) => (
-        <tr key={r} className="h-[31px]" aria-hidden>
+        <tr key={r} style={{ height: rowHeight }} aria-hidden>
           {Array.from({ length: cells }).map((__, c) => (
             <td key={c} className="px-1 py-2 leading-[15px]">
               <SkeletonBar className="w-full" />
@@ -55,5 +57,51 @@ export function ListSkeleton({ rows = 6, className = '' }: { rows?: number; clas
         </li>
       ))}
     </>
+  );
+}
+
+/**
+ * A few lines of text that is on its way: a search that is running, a count that has not arrived.
+ * The widths are uneven on purpose - a stack of equal bars reads as a table, not as a sentence.
+ */
+export function LinesSkeleton({ lines = 3, className = '' }: { lines?: number; className?: string }) {
+  const widths = ['w-3/4', 'w-1/2', 'w-2/3', 'w-2/5'];
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`} aria-hidden>
+      {Array.from({ length: lines }).map((_, i) => (
+        <SkeletonBar key={i} className={widths[i % widths.length]} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A card whose number has not arrived: its title, a figure where the value goes, and a caption.
+ * Used by the summary cards, so a slow card keeps its box and the page does not reflow when it fills.
+ */
+export function CardSkeleton({ className = '' }: { className?: string }) {
+  return (
+    <div className={`flex h-full min-h-[120px] flex-col gap-2 p-4 ${className}`} aria-hidden>
+      <SkeletonBar className="h-2.5 w-1/3" />
+      <SkeletonBar className="mt-1 h-6 w-1/2" />
+      <SkeletonBar className="h-2.5 w-2/3" />
+      <SkeletonBar className="mt-auto h-8 w-full" />
+    </div>
+  );
+}
+
+/**
+ * A form that is still reading what it needs: label, field, label, field, as tall as the real ones.
+ */
+export function FormSkeleton({ rows = 4, className = '' }: { rows?: number; className?: string }) {
+  return (
+    <div className={`flex flex-col gap-3 p-4 ${className}`} aria-hidden>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex flex-col gap-1.5">
+          <SkeletonBar className="h-2.5 w-24" />
+          <SkeletonBar className="h-8 w-full" />
+        </div>
+      ))}
+    </div>
   );
 }

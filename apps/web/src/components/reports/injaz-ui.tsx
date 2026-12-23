@@ -258,7 +258,7 @@ export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelL
       </button>
       <button type="button" onClick={onSave} disabled={!!busy || disabled}
         style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : disabled ? 0.5 : 1 }}>
-        {busy === 'save' ? '...' : saveLabel}
+        {busy === 'save' ? <span className="mx-auto block h-2.5 w-16 animate-pulse rounded bg-white/60" aria-hidden /> : saveLabel}
       </button>
     </>
   );

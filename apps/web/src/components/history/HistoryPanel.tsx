@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
+import { LinesSkeleton, SkeletonBar } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, PresetKey } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
@@ -225,7 +226,8 @@ export function HistoryPanel(props: Props) {
           <button type="button" onClick={props.onShow} data-history-show
             className="h-[34px] w-[186px] rounded-lg bg-[#0AA5CA] text-[14px] font-medium text-white disabled:opacity-60"
             disabled={props.loading}>
-            {props.loading ? t.history.loading : t.history.show}
+            {/* The label stays where it is; the bar says the work is running without renaming the button. */}
+            {props.loading ? <SkeletonBar className="mx-auto w-16 bg-white/60" /> : t.history.show}
           </button>
           {/* The reference's download button opens its own menu of file formats beside the panel. */}
           <div className="relative">
@@ -266,6 +268,9 @@ export function HistoryPanel(props: Props) {
           <p data-history-hint className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-dim"><CarIcon className="size-3.5" />{t.history.notYet}</p>
         )}
         </div>
+
+        {/* The records are on their way: the panel keeps its height with the bars of a list. */}
+        {props.loading && !props.data && <LinesSkeleton lines={6} className="px-1 py-2" />}
 
         {props.data && props.data.segments.length > 0 && (
           <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
