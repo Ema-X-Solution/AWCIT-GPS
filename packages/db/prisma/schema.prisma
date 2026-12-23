@@ -32,6 +32,7 @@ model User {
   deviceConfigs DeviceConfig[]
   deviceCommands DeviceCommand[]
   gprsTemplates  GprsTemplate[]
+  scheduledCommands ScheduledCommand[]
 
   @@map("users")
 }
@@ -150,6 +151,8 @@ model ScheduledCommand {
   createdByEmail   String?   @map("created_by_email")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   devices ScheduledCommandDevice[]
 

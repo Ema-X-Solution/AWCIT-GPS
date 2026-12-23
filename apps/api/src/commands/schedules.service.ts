@@ -40,6 +40,8 @@ const TICK_MS = 30_000;
 export class SchedulesService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(SchedulesService.name);
   private timer: ReturnType<typeof setInterval> | null = null;
+  private boot: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
   private busy = false;
 
   constructor(
@@ -49,17 +51,23 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.timer = setInterval(() => void this.tick(), TICK_MS);
-    // The first pass does not wait half a minute: a restart should not delay a due schedule.
-    setTimeout(() => void this.tick(), 5_000);
+    // The first pass does not wait half a minute: a restart should not delay a due schedule. Kept so
+    // the shutdown below can cancel it - a pass that fires after the module is gone reaches a Prisma
+    // client that has already been torn down, which is what failed the test run on 2026-12-23.
+    this.boot = setTimeout(() => void this.tick(), 5_000);
   }
 
   onModuleDestroy(): void {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
+    if (this.boot) clearTimeout(this.boot);
+    this.timer = null;
+    this.boot = null;
   }
 
   /** One pass over the due schedules. Never throws: a failure here is logged and the next pass retries. */
   async tick(): Promise<void> {
-    if (this.busy) return;
+    if (this.stopped || this.busy) return;
     this.busy = true;
     try {
       const due = await this.prisma.scheduledCommand.findMany({
