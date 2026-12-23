@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import type { PageSize } from '@/lib/types';
 import {
   STATUS_COLOR, TASK_STATUSES, formatTaskTime, priorityLabel, statusLabel, type Task, type TaskGroup, type TaskStatus,
@@ -255,6 +256,12 @@ export function TasksTablePage() {
                 </tr>
               ))}
             </tbody>
+          </table>
+        )}
+
+        {tab === 'tasks' && loading && rows.length === 0 && (
+          <table className="w-full border-collapse text-[12px]">
+            <tbody><TableSkeleton columns={5} rows={6} rowHeight={30} /></tbody>
           </table>
         )}
 

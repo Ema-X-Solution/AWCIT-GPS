@@ -6,6 +6,7 @@ import { CommandDevice, CommandKind, CommandRow, GprsTemplate, PhotoSide, previe
 import { Check, FooterButtons, ModalShell, Select, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
+import { SkeletonBar } from '@/components/ui/Skeleton';
 
 interface Props {
   open: boolean;
@@ -43,6 +44,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const [error, setError] = useState('');
   const [results, setResults] = useState<CommandRow[] | null>(null);
   const [templates, setTemplates] = useState<GprsTemplate[]>([]);
+  const [templatesBusy, setTemplatesBusy] = useState(false);
   const devicesBox = useRef<HTMLDivElement>(null);
   const kindBox = useRef<HTMLDivElement>(null);
 
@@ -63,10 +65,11 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   useEffect(() => {
     if (!open) return;
     void (async () => {
+      setTemplatesBusy(true);
       try {
         const answer = await api<{ rows: GprsTemplate[] }>('/commands/templates?limit=100');
         setTemplates(answer.rows ?? []);
-      } catch { setTemplates([]); }
+      } catch { setTemplates([]); } finally { setTemplatesBusy(false); }
     })();
   }, [open]);
 
@@ -208,7 +211,14 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
 
         {kind === 'custom' ? (
           <>
-          {templates.length > 0 && (
+          {/* The saved texts are still being read: a bar where the field will be, not a word saying so. */}
+          {templatesBusy && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} aria-busy="true">
+              <SkeletonBar className="h-2.5 w-20" />
+              <SkeletonBar className="h-[34px] w-full" />
+            </div>
+          )}
+          {!templatesBusy && templates.length > 0 && (
             <Field label={c.fromTemplate}>
               <Select value="" width="100%" searchable placeholder={c.chooseTemplate}
                 options={templates.map((tpl) => ({ key: tpl.id, label: tpl.title?.trim() || tpl.message.split('\n')[0] }))}

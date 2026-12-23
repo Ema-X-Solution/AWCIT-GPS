@@ -137,7 +137,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                     <span className="text-[12px] font-medium text-ink">{t.dialog.deviceModel}</span>
                     <select className={field} value={form.modelId} disabled={!form.manufacturer || catalogBusy}
                       onChange={(e) => set('modelId')(e.target.value)}>
-                      <option value="">{catalogBusy ? t.dialog.loadingModels : t.dialog.chooseModel}</option>
+                      <option value="">{t.dialog.chooseModel}</option>
                       {models.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
                     </select>
                   </label>
