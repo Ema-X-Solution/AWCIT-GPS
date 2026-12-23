@@ -27,12 +27,40 @@ export function DevicePicker({ devices, picked, onChange, testId }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  // The panel lives inside the dialog, and a dialog clips what leaves it: so it measures the room the
+  // scrolling body has, opens downward when there is some and upward when there is not, and scrolls its
+  // own list. On a phone that is the difference between a list that can be reached and one that cannot.
+  const [at, setAt] = useState<{ down: boolean; maxHeight: number } | null>(null);
+
+  const place = () => {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    let frame: DOMRect | null = box.current?.closest('[role=dialog]')?.getBoundingClientRect() ?? null;
+    for (let el = box.current?.parentElement; el; el = el.parentElement) {
+      const overflow = getComputedStyle(el).overflowY;
+      if (overflow === 'auto' || overflow === 'scroll') { frame = el.getBoundingClientRect(); break; }
+    }
+    const topLimit = (frame ? frame.top : 0) + 8;
+    const bottomLimit = (frame ? frame.bottom : window.innerHeight) - 8;
+    const below = bottomLimit - rect.bottom - 8;
+    const above = rect.top - topLimit - 8;
+    const down = below >= 160 || below >= above;
+    setAt({ down, maxHeight: Math.max(120, Math.min(320, down ? below : above)) });
+  };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setAt(null); return; }
+    place();
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onScroll = () => place();
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
   }, [open]);
 
   const groups = useMemo(() => {
@@ -74,8 +102,9 @@ export function DevicePicker({ devices, picked, onChange, testId }: Props) {
         <ChevronIcon className="size-3" />
       </button>
 
-      {open && (
-        <div style={panelStyle} data-testid={`${testId}-panel`}>
+      {open && at && (
+        <div style={{ ...panelStyle, ...(at.down ? { top: 36 } : { top: 'auto', bottom: 38 }), maxHeight: at.maxHeight, display: 'flex', flexDirection: 'column' }}
+          data-testid={`${testId}-panel`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 8, borderBottom: `1px solid ${T.line}` }}>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.search} autoFocus
               style={{ ...boxStyle, height: 30, flex: 1 }} />
@@ -84,7 +113,7 @@ export function DevicePicker({ devices, picked, onChange, testId }: Props) {
               {allPicked ? c.clearAll : c.selectAll}
             </button>
           </div>
-          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {shown.length === 0 && <p style={{ padding: 10, fontSize: 11.5, color: T.dim }}>{c.noDevices}</p>}
             {groups.map(([name, list]) => {
               const everyOne = list.every((d) => picked.includes(d.id));

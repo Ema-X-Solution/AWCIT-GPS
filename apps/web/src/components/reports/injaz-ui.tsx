@@ -276,7 +276,10 @@ export function ModalShell({ open, title, width, minHeight, children, footer, on
       onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         style={{
-          display: 'flex', flexDirection: 'column', width, minHeight: wide ? minHeight : undefined,
+          display: 'flex', flexDirection: 'column', width,
+          // A dialog that keeps room for its lists keeps it on a phone too, capped by the screen: a form
+          // sheet that fills the phone is what leaves a dropdown somewhere to open into.
+          minHeight: minHeight ? (wide ? minHeight : `min(${minHeight}px, calc(100dvh - 40px))`) : undefined,
           maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
           background: T.white, borderRadius: 16, boxShadow: '0 5px 12px rgba(0,0,0,0.3)', overflow: 'hidden', fontFamily: T.font,
         }}>

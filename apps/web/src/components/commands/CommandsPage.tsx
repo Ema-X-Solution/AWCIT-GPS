@@ -225,7 +225,9 @@ export function CommandsPage() {
 
       <div className="relative min-w-0 flex-1 overflow-auto">
         {(failed || scheduleFailed) && <p role="alert" className="px-3 py-2 text-[12px] text-[#DF1B41]">{t.common.error}</p>}
-        <table className="w-full border-collapse border-b border-line text-[12px] text-ink">
+        {/* `min-w-max`: the columns keep the width their content needs and the box scrolls sideways on a
+            phone, instead of the last columns being cut off at the screen's edge with nothing to scroll. */}
+        <table className="w-full min-w-max border-collapse border-b border-line text-[12px] text-ink">
           <thead className="sticky top-0 z-10">
             <tr>
               {tab === 'table'
