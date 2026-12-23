@@ -112,7 +112,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const failed = (results ?? []).filter((r) => r.status === 'failed').length;
 
   return (
-    <ModalShell open={open} title={c.title} width={640} minHeight={720} onClose={onClose}
+    <ModalShell open={open} title={c.title} width={640} onClose={onClose}
       icon={<span style={{ display: 'inline-flex', color: T.accent }}><SendIcon className="size-4" /></span>}
       footer={results ? (
         <button type="button" onClick={onSent} data-testid="commands-done"
@@ -217,15 +217,14 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
         </>
         )}
 
-        {/* What will actually travel, on the screen before the button is pressed. */}
-        {picked.length > 0 && (
+        {/* What will actually travel, on the screen before the button is pressed - a dash until there is
+            something to send, so the dialog's height is its content's and not a blank space. */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: T.dim }}>
           <span>{c.payload}:</span>
           <code data-testid="commands-payload" style={{ fontFamily: 'monospace', direction: 'ltr', color: T.ink }}>
             {payload || '—'}
           </code>
         </div>
-        )}
 
         {error && <p role="alert" data-testid="commands-error" style={{ fontSize: 11.5, color: '#DF1B41' }}>{error}</p>}
 

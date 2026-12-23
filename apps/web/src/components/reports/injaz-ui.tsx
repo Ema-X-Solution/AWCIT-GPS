@@ -249,19 +249,17 @@ export function Check({ checked, onChange, label, disabled }: {
 }
 
 /** The modal frame: 56px header with the icon on the far side, the title, the × on the other. */
-export function ModalShell({ open, title, width, minHeight, children, footer, onClose, icon }: {
+export function ModalShell({ open, title, width, children, footer, onClose, icon }: {
   open: boolean;
   title: string;
   width: number;
-  /** A dialog whose fields open lists needs room to show them: it keeps this height instead of hugging its content. */
-  minHeight?: number;
   children: ReactNode;
   footer: ReactNode;
   onClose: () => void;
   icon?: ReactNode;
 }) {
-  // A dialog keeps its extra height on a screen with room for it; on a phone the height is wasted space
-  // and the lists inside measure whatever the screen leaves anyway.
+  // How tall a dialog may get: most of a desktop screen, all but a margin of a phone's. It is a ceiling,
+  // not a height - a dialog is as tall as what it holds, and centres in the screen.
   const wide = useMedia('(min-width: 640px)');
   useEffect(() => {
     if (!open) return;
@@ -277,10 +275,7 @@ export function ModalShell({ open, title, width, minHeight, children, footer, on
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         style={{
           display: 'flex', flexDirection: 'column', width,
-          // A dialog that keeps room for its lists keeps it on a phone too, capped by the screen: a form
-          // sheet that fills the phone is what leaves a dropdown somewhere to open into.
-          minHeight: minHeight ? (wide ? minHeight : `min(${minHeight}px, calc(100dvh - 40px))`) : undefined,
-          maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+          maxWidth: 'calc(100vw - 16px)', maxHeight: wide ? '85dvh' : 'calc(100dvh - 32px)',
           background: T.white, borderRadius: 16, boxShadow: '0 5px 12px rgba(0,0,0,0.3)', overflow: 'hidden', fontFamily: T.font,
         }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: 16, borderBottom: `1px solid ${T.line}` }}>
