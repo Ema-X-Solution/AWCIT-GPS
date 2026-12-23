@@ -274,8 +274,10 @@ run('commands', () => {
    */
   describe('a scheduled command', () => {
     const at = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    // «يوميًا» is the default case: a time of day, no instant. `runAt` only belongs to «الوقت بالضبط».
     const make = (over: Record<string, unknown> = {}) => ({
-      deviceIds: [linked], kind: 'custom', text: 'getinfo', runAt: at, recurrence: 'daily', ...over,
+      deviceIds: [linked], kind: 'custom', text: 'getinfo',
+      recurrence: 'daily', time: '08:00', timezone: 'Africa/Cairo', ...over,
     });
 
     it('stores the command with its time and shows it in the table', async () => {
@@ -290,9 +292,33 @@ run('commands', () => {
     });
 
     it('refuses a schedule with no time, no device, or a kind it cannot send', async () => {
-      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ runAt: '' }))).status).toBe(400);
+      // A daily rule without its time, an exact one without its instant, an hourly one without its minute.
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ time: undefined }))).status).toBe(400);
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ recurrence: 'exact' }))).status).toBe(400);
+      expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ recurrence: 'hourly' }))).status).toBe(400);
       expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ deviceIds: [] }))).status).toBe(400);
       expect((await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make({ kind: 'video' }))).status).toBe(400);
+    });
+
+    it('saves «باستمرار» with its minute, due within the hour', async () => {
+      const before = Date.now();
+      const res = await request(app.getHttpServer()).post('/commands/schedules').set(admin)
+        .send(make({ recurrence: 'hourly', minute: 15, time: undefined }));
+      expect(res.status).toBe(201);
+      expect(res.body.row).toMatchObject({ recurrence: 'hourly', status: 'pending' });
+      expect(res.body.row.plan).toMatchObject({ minute: 15 });
+      const due = new Date(res.body.row.runAt).getTime();
+      // The first run is the next :15 on the operator's clock, so never more than an hour away.
+      expect(due).toBeGreaterThan(before);
+      expect(due - before).toBeLessThanOrEqual(60 * 60 * 1000);
+    });
+
+    it('saves «الوقت بالضبط» at the instant it was given', async () => {
+      const res = await request(app.getHttpServer()).post('/commands/schedules').set(admin)
+        .send(make({ recurrence: 'exact', runAt: at, time: undefined }));
+      expect(res.status).toBe(201);
+      expect(new Date(res.body.row.runAt).toISOString()).toBe(at);
+      expect(res.body.row.plan).toBeNull();
     });
 
     it('is the administrator\'s to create, and anyone\'s to read', async () => {

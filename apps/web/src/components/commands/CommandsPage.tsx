@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Device, PageSize, Vehicle } from '@/lib/types';
 import { useTheme } from '@/lib/theme';
-import { CommandDevice, CommandRow, ScheduleRow, schedulePayload, scheduleStatusColor, statusColor } from '@/lib/commands';
+import { CommandDevice, CommandRow, ScheduleRow, schedulePayload, scheduleStatusColor, scheduleSummary, statusColor } from '@/lib/commands';
 import { paletteVars } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, InfoIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { TablePagination } from '@/components/ui/TablePagination';
@@ -311,8 +311,10 @@ export function CommandsPage() {
                         {key === 'link' && <span className="uppercase text-ink-dim">{row.channel === 'gprs' ? c.gprs : row.channel}</span>}
                         {key === 'command' && <span className="font-mono" dir="ltr">{schedulePayload(row) || '—'}</span>}
                         {key === 'scheduleIn' && (
-                          <span className="text-ink-dim">
-                            {new Date(row.runAt).toLocaleString()} · {c.recurrence[row.recurrence]}
+                          // The rule as a person reads it: «باستمرار» says at which minute, a weekly one
+                          // says which days, and an exact one is the instant it was saved with.
+                          <span className="text-ink-dim" data-testid={`schedule-in-${row.id}`}>
+                            {scheduleSummary(row, c)}
                           </span>
                         )}
                         {key === 'kind' && <span>{kindLabel(c, row.kind)}</span>}

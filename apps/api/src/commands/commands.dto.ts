@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString,
-  IsUUID, Max, MaxLength, Min, MinLength, ValidateIf,
+  IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { RECURRENCES, Recurrence } from './schedule.logic';
 
@@ -106,12 +106,37 @@ export class CreateScheduleDto {
 
   @IsOptional() @IsBoolean() queueWhenOffline?: boolean;
 
-  /** The exact time it is first due, as an ISO instant the screen built from the operator's clock. */
+  /** The exact time it is due, for «الوقت بالضبط» only: an ISO instant the screen built. */
+  @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'exact' || (o.recurrence as string) === 'once')
   @IsDateString({}, { message: TIME_REQUIRED })
-  runAt!: string;
+  runAt?: string;
 
   @IsIn(RECURRENCES as unknown as string[])
   recurrence!: Recurrence;
+
+  /** hourly: the minute of the hour, 1-59. Every hour at that minute, for good. */
+  @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'hourly')
+  @Type(() => Number) @IsInt({ message: TIME_REQUIRED }) @Min(1) @Max(59)
+  minute?: number;
+
+  /** daily and monthly: `HH:MM` on the operator's clock. */
+  @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'daily' || o.recurrence === 'monthly')
+  @Matches(/^([01]?\d|2[0-3]):[0-5]\d$/, { message: TIME_REQUIRED })
+  time?: string;
+
+  /** monthly: the day of the month, 1-31 (clamped to a shorter month). */
+  @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'monthly')
+  @Type(() => Number) @IsInt({ message: TIME_REQUIRED }) @Min(1) @Max(31)
+  day?: number;
+
+  /** weekly: the weekdays and the time each one fires at. */
+  @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'weekly')
+  @IsArray({ message: TIME_REQUIRED }) @ArrayNotEmpty({ message: TIME_REQUIRED }) @ArrayMaxSize(7)
+  days?: Array<{ day: number; time: string }>;
+
+  /** The zone the wall-clock times are written in, as the operator's own browser reports it. */
+  @IsOptional() @IsString() @MaxLength(64)
+  timezone?: string;
 }
 
 /** GET /commands/schedules: the schedule table, soonest first. */

@@ -45,7 +45,18 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
   // A quarter of an hour from now, rounded to the minute: far enough to finish the form, near enough
   // that the operator usually only adjusts it.
   const [when, setWhen] = useState(() => localInput(Date.now() + 15 * 60_000));
-  const [recurrence, setRecurrence] = useState<Recurrence>('once');
+  const [recurrence, setRecurrence] = useState<Recurrence>('exact');
+  // The block the chosen rule reads. Kept for all five at once, so switching between them does not lose
+  // what the operator already typed.
+  const [minute, setMinute] = useState(() => {
+    const m = new Date().getMinutes();
+    return m === 0 ? 1 : m;
+  });
+  const [time, setTime] = useState('08:00');
+  const [day, setDay] = useState(1);
+  const [week, setWeek] = useState<Array<{ on: boolean; time: string }>>(
+    () => Array.from({ length: 7 }, () => ({ on: false, time: '08:00' })),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const kindBox = useRef<HTMLDivElement>(null);
@@ -54,7 +65,9 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
     if (!open) return;
     setPicked([]); setKindOpen(false);
     setKind('custom'); setText(''); setSide('front'); setAutoSend(true);
-    setWhen(localInput(Date.now() + 15 * 60_000)); setRecurrence('once');
+    setWhen(localInput(Date.now() + 15 * 60_000)); setRecurrence('exact');
+    setMinute(new Date().getMinutes() || 1); setTime('08:00'); setDay(1);
+    setWeek(Array.from({ length: 7 }, () => ({ on: false, time: '08:00' })));
     setError(''); setBusy(false);
   }, [open]);
 
@@ -66,7 +79,15 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
   }, [kindOpen]);
 
   const payload = previewPayload(kind, text, side);
-  const canSave = picked.length > 0 && when !== '' && (kind === 'photo' || payload.length > 0);
+  const weekPicked = week.some((d) => d.on);
+  const ruleFilled = recurrence === 'exact'
+    ? when !== ''
+    : recurrence === 'hourly'
+      ? minute >= 1 && minute <= 59
+      : recurrence === 'weekly'
+        ? weekPicked
+        : true;
+  const canSave = picked.length > 0 && ruleFilled && (kind === 'photo' || payload.length > 0);
 
   async function save() {
     setBusy(true);
@@ -80,9 +101,17 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
           text: kind === 'custom' ? text : undefined,
           side: kind === 'photo' ? side : undefined,
           queueWhenOffline: autoSend,
-          // The screen's own clock is what the operator picked; the api stores the instant it means.
-          runAt: new Date(when).toISOString(),
           recurrence,
+          // «الوقت بالضبط» is one instant, built from the screen's own clock. The other four are wall-clock
+          // times, so they travel with the zone they were written in and the api works out the first one.
+          ...(recurrence === 'exact' ? { runAt: new Date(when).toISOString() } : {}),
+          ...(recurrence === 'hourly' ? { minute } : {}),
+          ...(recurrence === 'daily' ? { time } : {}),
+          ...(recurrence === 'monthly' ? { time, day } : {}),
+          ...(recurrence === 'weekly'
+            ? { days: week.flatMap((d, index) => (d.on ? [{ day: index, time: d.time }] : [])) }
+            : {}),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       onSaved(answer.row);
@@ -172,20 +201,12 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
           )}
         </div>
 
-        {/* When: the reference's own column. */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* «الوقت بالضبط» is the radio, «وقت» is the field: two different questions, and the reference
-              labels them separately. */}
-          <div>
-            <Radio checked label={c.scheduleAt} onChange={() => undefined} />
-          </div>
-          <Field label={c.scheduleTime}>
-            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
-              data-testid="schedule-when" style={{ ...boxStyle, direction: 'ltr' }} />
-          </Field>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
-            {(['once', 'daily', 'weekly', 'monthly'] as Recurrence[]).map((key) => (
-              <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.ink, cursor: 'pointer' }}>
+        {/* When: the reference's own column, its five rules stacked, and the block the chosen one needs
+            opening right under its own radio. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {(['exact', 'hourly', 'daily', 'weekly', 'monthly'] as Recurrence[]).map((key) => (
+            <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.ink, cursor: 'pointer' }}>
                 <span style={{
                   display: 'grid', placeItems: 'center', width: 15, height: 15, borderRadius: 999,
                   border: `1px solid ${recurrence === key ? T.accent : T.line}`, background: T.white,
@@ -196,8 +217,64 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
                   data-testid={`schedule-repeat-${key}`} />
                 {c.recurrence[key]}
               </label>
-            ))}
-          </div>
+
+              {recurrence === key && key === 'exact' && (
+                <Field label={c.scheduleTime}>
+                  <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
+                    data-testid="schedule-when" style={{ ...boxStyle, direction: 'ltr' }} />
+                </Field>
+              )}
+
+              {/* «باستمرار»: no date and no start time, only the minute of every hour. */}
+              {recurrence === key && key === 'hourly' && (
+                <Field label={c.scheduleMinute}>
+                  <select value={minute} onChange={(e) => setMinute(Number(e.target.value))}
+                    data-testid="schedule-minute" style={{ ...boxStyle, direction: 'ltr' }}>
+                    {Array.from({ length: 59 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </Field>
+              )}
+
+              {recurrence === key && key === 'daily' && (
+                <Field label={c.scheduleTime}>
+                  <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                    data-testid="schedule-daily-time" style={{ ...boxStyle, direction: 'ltr' }} />
+                </Field>
+              )}
+
+              {/* «أسبوعيًا»: a weekday grid, and a time of its own for every day that is ticked. */}
+              {recurrence === key && key === 'weekly' && (
+                <div data-testid="schedule-week" style={{ display: 'flex', flexDirection: 'column', gap: 4, border: `1px solid ${T.line}`, borderRadius: 8, padding: 8 }}>
+                  {week.map((entry, index) => (
+                    <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Check checked={entry.on} label={(c.weekdays as Record<string, string>)[String(index)]}
+                        onChange={(next) => setWeek((prev) => prev.map((d, i) => (i === index ? { ...d, on: next } : d)))} />
+                      <input type="time" value={entry.time} disabled={!entry.on}
+                        onChange={(e) => setWeek((prev) => prev.map((d, i) => (i === index ? { ...d, time: e.target.value } : d)))}
+                        data-testid={`schedule-week-${index}`}
+                        style={{ ...boxStyle, height: 28, width: 110, marginInlineStart: 'auto', direction: 'ltr', opacity: entry.on ? 1 : 0.5 }} />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {recurrence === key && key === 'monthly' && (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Field label={c.scheduleDay}>
+                    <select value={day} onChange={(e) => setDay(Number(e.target.value))}
+                      data-testid="schedule-day" style={{ ...boxStyle, direction: 'ltr' }}>
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </Field>
+                  <Field label={c.scheduleTime}>
+                    <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                      data-testid="schedule-monthly-time" style={{ ...boxStyle, direction: 'ltr' }} />
+                  </Field>
+                </div>
+              )}
+            </div>
+          ))}
+
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: T.dim }}>
             <span>{c.payload}:</span>
             <code data-testid="schedule-payload" style={{ fontFamily: 'monospace', direction: 'ltr', color: T.ink }}>

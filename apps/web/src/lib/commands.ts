@@ -67,8 +67,16 @@ export interface GprsTemplate {
   updatedAt: string;
 }
 
-/** When a schedule repeats, in the reference's four words. */
-export type Recurrence = 'once' | 'daily' | 'weekly' | 'monthly';
+/** When a schedule repeats, in the reference's five words. */
+export type Recurrence = 'exact' | 'hourly' | 'daily' | 'weekly' | 'monthly';
+
+/** The time block a rule carries: a minute of the hour, a time of day, a weekday set, a day of the month. */
+export interface SchedulePlan {
+  minute?: number;
+  time?: string;
+  day?: number;
+  days?: Array<{ day: number; time: string }>;
+}
 
 /** The states a scheduled command can be in, as the schedule table shows them. */
 export type ScheduleStatus = 'pending' | 'running' | 'sent' | 'failed' | 'cancelled';
@@ -83,6 +91,9 @@ export interface ScheduleRow {
   queueWhenOffline: boolean;
   runAt: string;
   recurrence: Recurrence;
+  /** The rule's own time block, and the zone its wall-clock times mean. */
+  plan: SchedulePlan | null;
+  timezone: string | null;
   status: ScheduleStatus;
   lastRunAt: string | null;
   lastError: string | null;
@@ -97,6 +108,32 @@ export function scheduleStatusColor(status: ScheduleStatus): string {
   if (status === 'failed') return '#DF1B41';
   if (status === 'pending' || status === 'running') return '#B26A00';
   return '#6B7485';
+}
+
+/**
+ * «الجدول في»: the rule as a person reads it, built from the row rather than from the words alone - a
+ * schedule that says «باستمرار» has to say at which minute, and a weekly one which days.
+ */
+export function scheduleSummary(
+  row: Pick<ScheduleRow, 'recurrence' | 'runAt' | 'plan' | 'timezone'>,
+  c: { recurrence: Record<Recurrence, string>; scheduleMinute: string; scheduleDay: string; weekdays: Record<string, string> },
+): string {
+  const plan = row.plan ?? {};
+  const zone = row.timezone && row.timezone !== 'UTC' ? ` · ${row.timezone}` : '';
+  switch (row.recurrence) {
+    case 'hourly':
+      return `${c.recurrence.hourly} · ${c.scheduleMinute} ${plan.minute ?? 0}`;
+    case 'daily':
+      return `${c.recurrence.daily} · ${plan.time ?? ''}${zone}`;
+    case 'weekly': {
+      const days = (plan.days ?? []).map((d) => `${c.weekdays[String(d.day)] ?? d.day} ${d.time}`);
+      return `${c.recurrence.weekly} · ${days.join('، ')}${zone}`;
+    }
+    case 'monthly':
+      return `${c.recurrence.monthly} · ${c.scheduleDay} ${plan.day ?? 1} · ${plan.time ?? ''}${zone}`;
+    default:
+      return new Date(row.runAt).toLocaleString();
+  }
 }
 
 /** What a schedule will put on the wire, from the row it was saved with. */

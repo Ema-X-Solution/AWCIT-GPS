@@ -142,8 +142,13 @@ model ScheduledCommand {
   queueWhenOffline Boolean   @default(true) @map("queue_when_offline")
   /// The next time it is due. A one-off keeps the time it ran; a repeating one moves forward.
   runAt            DateTime  @map("run_at") @db.Timestamptz(3)
-  /// `once`, `daily`, `weekly` or `monthly`.
-  recurrence       String    @default("once")
+  /// `exact`, `hourly`, `daily`, `weekly` or `monthly` (`once` on rows saved before the five existed).
+  recurrence       String    @default("exact")
+  /// The time block the rule reads: `{minute}` hourly, `{time}` daily, `{days:[{day,time}]}` weekly,
+  /// `{day,time}` monthly. Null for «الوقت بالضبط», whose single instant is `run_at`.
+  plan             Json?
+  /// The zone the plan's wall-clock times are written in. Null on older rows, which ran on UTC.
+  timezone         String?
   status           String    @default("pending")
   lastRunAt        DateTime? @map("last_run_at") @db.Timestamptz(3)
   lastError        String?   @map("last_error")

@@ -3,7 +3,7 @@ import { PrismaService } from '../common/prisma.service';
 import { Actor } from '../common/vehicle-scope';
 import { CreateScheduleDto, SchedulesQuery } from './commands.dto';
 import { CommandsService } from './commands.service';
-import { nextRunAt, repeats } from './schedule.logic';
+import { nextDue, nextRunFor, repeats, SchedulePlan } from './schedule.logic';
 
 /** One row of «الجدول», as the screen draws it. */
 export interface ScheduleView {
@@ -15,6 +15,8 @@ export interface ScheduleView {
   queueWhenOffline: boolean;
   runAt: Date;
   recurrence: string;
+  plan: unknown;
+  timezone: string | null;
   status: string;
   lastRunAt: Date | null;
   lastError: string | null;
@@ -94,7 +96,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
 
   private async runOne(row: {
     id: string; kind: string; text: string | null; side: string | null; queueWhenOffline: boolean;
-    runAt: Date; recurrence: string; devices: Array<{ deviceId: string }>;
+    runAt: Date; recurrence: string; plan: unknown; timezone: string | null; devices: Array<{ deviceId: string }>;
   }): Promise<void> {
     const deviceIds = row.devices.map((d) => d.deviceId);
     let failed = 0;
@@ -130,7 +132,9 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     const lastError = failed > 0
       ? `${failed} من ${deviceIds.length}: ${(reasons[0] ?? 'لم يقبل الأمر').slice(0, 240)}`
       : null;
-    const next = nextRunAt(row.runAt, row.recurrence as 'once' | 'daily' | 'weekly' | 'monthly');
+    // A repeating schedule asks its own rule when it is next due, in the zone it was written in; a row
+    // saved before plans existed keeps the old arithmetic.
+    const next = nextDue({ recurrence: row.recurrence, plan: row.plan as SchedulePlan | null, timezone: row.timezone, runAt: row.runAt });
     // A one-off is finished either way; a repeating one goes back to pending at its next time, and keeps
     // a failure on the row so the operator sees it without the schedule stopping.
     await this.prisma.scheduledCommand.update({
@@ -147,8 +151,19 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     const email = actor?.sub
       ? (await this.prisma.user.findUnique({ where: { id: actor.sub }, select: { email: true } }))?.email ?? null
       : null;
-    const runAt = new Date(dto.runAt);
-    if (Number.isNaN(runAt.getTime())) throw new NotFoundException('وقت الجدول غير صالح');
+    // «الوقت بالضبط» carries its own instant; every other rule carries a time block, and the first due
+    // time is the first occurrence of that block after now, in the operator's zone.
+    const timezone = dto.timezone ?? 'UTC';
+    const plan = planOf(dto);
+    let runAt: Date;
+    if (dto.recurrence === 'exact' || (dto.recurrence as string) === 'once') {
+      runAt = new Date(dto.runAt ?? '');
+      if (Number.isNaN(runAt.getTime())) throw new NotFoundException('وقت الجدول غير صالح');
+    } else {
+      const first = nextRunFor({ recurrence: dto.recurrence, plan, timezone }, new Date());
+      if (!first) throw new NotFoundException('وقت الجدول غير صالح');
+      runAt = first;
+    }
     const row = await this.prisma.scheduledCommand.create({
       data: {
         kind: dto.kind,
@@ -157,6 +172,10 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
         queueWhenOffline: dto.queueWhenOffline !== false,
         runAt,
         recurrence: dto.recurrence,
+        // Only a repeating rule has a plan. Left out entirely for «الوقت بالضبط», because a JSON column
+        // reads a plain null as "JSON null" and Prisma wants DbNull spelled out for an absent value.
+        ...(plan ? { plan: plan as never } : {}),
+        timezone,
         status: 'pending',
         createdById: actor?.sub ?? null,
         createdByEmail: email,
@@ -196,7 +215,8 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
 
 type RowWithCount = {
   id: string; kind: string; text: string | null; side: string | null; channel: string; queueWhenOffline: boolean;
-  runAt: Date; recurrence: string; status: string; lastRunAt: Date | null; lastError: string | null;
+  runAt: Date; recurrence: string; plan: unknown; timezone: string | null; status: string;
+  lastRunAt: Date | null; lastError: string | null;
   createdByEmail: string | null; createdAt: Date; _count: { devices: number };
 };
 
@@ -210,6 +230,8 @@ function toView(row: RowWithCount): ScheduleView {
     queueWhenOffline: row.queueWhenOffline,
     runAt: row.runAt,
     recurrence: row.recurrence,
+    plan: row.plan,
+    timezone: row.timezone,
     status: row.status,
     lastRunAt: row.lastRunAt,
     lastError: row.lastError,
@@ -217,6 +239,31 @@ function toView(row: RowWithCount): ScheduleView {
     createdByEmail: row.createdByEmail,
     createdAt: row.createdAt,
   };
+}
+
+/** The time block a create request carries, checked against the rule it belongs to. */
+function planOf(dto: CreateScheduleDto): SchedulePlan | null {
+  switch (dto.recurrence) {
+    case 'hourly':
+      if (!Number.isInteger(dto.minute) || dto.minute! < 1 || dto.minute! > 59) {
+        throw new NotFoundException('دقيقة الجدول لازم تكون من 1 إلى 59');
+      }
+      return { minute: dto.minute };
+    case 'daily':
+      if (!dto.time) throw new NotFoundException('وقت الجدول غير صالح');
+      return { time: dto.time };
+    case 'weekly': {
+      const days = (dto.days ?? []).filter((d) => Number.isInteger(d.day) && d.day >= 0 && d.day <= 6 && !!d.time);
+      if (days.length === 0) throw new NotFoundException('اختر يومًا واحدًا على الأقل');
+      return { days };
+    }
+    case 'monthly':
+      if (!dto.time) throw new NotFoundException('وقت الجدول غير صالح');
+      if (!Number.isInteger(dto.day) || dto.day! < 1 || dto.day! > 31) throw new NotFoundException('يوم الشهر غير صالح');
+      return { day: dto.day, time: dto.time };
+    default:
+      return null;
+  }
 }
 
 /** True when the schedule repeats - exported for the tests and for the screen's wording. */
