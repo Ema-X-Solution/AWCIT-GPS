@@ -51,16 +51,18 @@ describe('a forwarded device answer', () => {
     expect(empty.rejected[0]?.reason).toBe('bad-coordinates');
   });
 
-  it('leaves a position that also carries a result as a position', () => {
-    // The map, the trips and the alerts must not lose a fix because the record answered something.
+  it('reads an answer as an answer even when Traccar attached the last fix to it', () => {
+    // What production sends: a codec 12 frame carries no coordinates of its own, and Traccar fills in
+    // the last fix the device reported. Reading that as a position stored a fix the device never sent
+    // and left the answer unread (2026-12-23).
     const both = {
       ...answer,
       position: { ...answer.position, latitude: 24.7139022, longitude: 46.6756658, attributes: { result: 'ok', sat: 9 } },
     };
     const parsed = parseForwardBody(both);
-    expect(parsed.replies).toEqual([]);
-    expect(parsed.records).toHaveLength(1);
-    expect(parsed.records[0].position.latitude).toBe(24.7139022);
+    expect(parsed.replies).toHaveLength(1);
+    expect(parsed.replies[0]).toMatchObject({ identifier: '860000000000003', text: 'ok' });
+    expect(parsed.records).toEqual([]);
   });
 
   it('refuses an answer from a record with no identifier', () => {
