@@ -205,6 +205,14 @@ run('commands', () => {
         data: { deviceId: linked, imei: IMEIS[0], text: 'getinfo: OK', receivedAt: at, rawAttributes: { result: 'getinfo: OK' } },
       });
 
+    // A reply is linked to the newest command still waiting within the window, so a command a
+    // previous case left behind would answer instead of the one built here. Clear those first; the
+    // case that follows still relies on what this one created.
+    const clearPending = () =>
+      prisma.deviceCommand.deleteMany({
+        where: { deviceId: linked, status: { in: ['sent', 'queued', 'delivered'] } },
+      });
+
     it('is linked to the newest command within the window', async () => {
       const older = await command(new Date(Date.now() - 6 * 60 * 1000));
       const newer = await command(new Date(Date.now() - 2 * 60 * 1000));
@@ -221,6 +229,7 @@ run('commands', () => {
     });
 
     it('is kept, and left unlinked, when no command was sent in the window', async () => {
+      await clearPending();
       const stale = await command(new Date(Date.now() - 40 * 60 * 1000));
       const row = await reply(new Date());
       expect(await commands().linkReply(row.id)).toBeNull();
@@ -233,6 +242,7 @@ run('commands', () => {
     });
 
     it('does not answer a command that failed, and does not answer one twice', async () => {
+      await clearPending();
       await command(new Date(Date.now() - 60 * 1000), 'failed');
       const row = await reply(new Date());
       expect(await commands().linkReply(row.id)).toBeNull();
