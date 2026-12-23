@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   description,
   openGraph: { title, description, siteName: 'AWCIT GPS', locale: 'ar_EG', type: 'website' },
   twitter: { card: 'summary_large_image', title, description },
+  // A site-ownership verification tag, read by a crawler from the served HTML head. It belongs in the
+  // root layout's metadata so it renders on every route, not on whichever page happened to have it.
+  other: { 'strix-verification': 'strix-verify-35250e3abbafe5f34e34e1757dc1dbc7' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
