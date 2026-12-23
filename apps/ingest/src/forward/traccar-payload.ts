@@ -100,8 +100,8 @@ export interface ParsedForward {
  * One answer a device gave after a command.
  *
  * Traccar decodes a Teltonika codec 12 frame into a position whose `result` attribute is the text the
- * device sent back. That record has no coordinates, so it is not a position - it is the answer to a
- * command, and it is read here instead of being refused as a bad position.
+ * device sent back. That record carries the last known fix as well, so it looks like a position; it
+ * is the answer to a command, and it is read here instead of being stored as another fix.
  */
 export interface ForwardReply {
   identifier: string;
@@ -114,9 +114,10 @@ export interface ForwardReply {
 /**
  * The reply in a forwarded record, or null when the record is a position.
  *
- * Only a record with a text `result` and no coordinates is a reply. A position that happens to carry a
- * result keeps travelling as a position: the map, trips and alerts must not lose a fix because it also
- * answered something.
+ * A record carrying a text `result` is the answer to a command, whether or not Traccar attached a fix
+ * to it: a codec 12 frame has no coordinates of its own, and Traccar fills in the last one the device
+ * reported. Reading it as a position would store a fix the device never sent, and leave the answer
+ * unread - which is exactly what happened in production on 2026-12-23.
  */
 export function toForwardReply(
   position: TraccarPositionJson,
@@ -128,9 +129,6 @@ export function toForwardReply(
   const attributes = (position.attributes ?? {}) as Record<string, unknown>;
   const text = typeof attributes.result === 'string' ? attributes.result.trim() : '';
   if (text === '') return null;
-  const latitude = num(position.latitude);
-  const longitude = num(position.longitude);
-  if (latitude !== undefined && longitude !== undefined) return null;
   const at = iso(position.serverTime) ?? iso(position.fixTime) ?? iso(position.deviceTime);
   const deviceId = (position as { deviceId?: unknown }).deviceId;
   return {
