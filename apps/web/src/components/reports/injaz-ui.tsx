@@ -88,10 +88,12 @@ export function Field({ label, children, className = '' }: { label: string; chil
 export interface Option { key: string; label: string }
 
 /** The reference's select: a bordered box with a chevron, opening a searchable panel. */
-export function Select({ value, options, onChange, placeholder, searchable = false, disabled = false, width, placeholderColor, invalid = false }: {
+export function Select({ value, options, onChange, onClear, placeholder, searchable = false, disabled = false, width, placeholderColor, invalid = false }: {
   value: string;
   options: Option[];
   onChange: (key: string) => void;
+  /** Given, the box shows a clear button once something is chosen: a pick the operator can undo. */
+  onClear?: () => void;
   placeholder: string;
   searchable?: boolean;
   disabled?: boolean;
@@ -104,13 +106,44 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  // Where the panel is drawn: the list is part of the field, so it must stay inside whatever dialog it
+  // sits in. It opens downward when there is room, upward when there is not, and takes the height the
+  // dialog has left over - so a long list is reached by scrolling the list, not the dialog behind it.
+  const [at, setAt] = useState<{ down: boolean; maxHeight: number } | null>(null);
   const current = options.find((o) => o.key === value);
 
+  const place = () => {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    // The panel is clipped by whatever scrolls it, so measure against that box: a dialog body that
+    // scrolls would otherwise cut the search row off the top of a list opening upward.
+    let frame = box.current?.closest('[role=dialog]')?.getBoundingClientRect();
+    for (let el = box.current?.parentElement; el; el = el.parentElement) {
+      const overflow = getComputedStyle(el).overflowY;
+      if (overflow === 'auto' || overflow === 'scroll') { frame = el.getBoundingClientRect(); break; }
+    }
+    const topLimit = (frame ? frame.top : 0) + 8;
+    const bottomLimit = (frame ? frame.bottom : window.innerHeight) - 8;
+    const below = bottomLimit - rect.bottom - 8;
+    const above = rect.top - topLimit - 8;
+    const down = below >= 200 || below >= above;
+    setAt({ down, maxHeight: Math.max(150, Math.min(420, down ? below : above)) });
+  };
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setAt(null); return; }
+    place();
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    // The dialog can scroll under the panel: the panel follows its field instead of drifting off it.
+    const onScroll = () => place();
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
   }, [open]);
 
   const shown = useMemo(() => {
@@ -134,13 +167,23 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
           flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           fontSize: 12, fontWeight: current ? 500 : 400, color: current ? T.ink : placeholderColor ?? T.placeholder,
         }}>{current?.label ?? placeholder}</span>
+        {onClear && current && (
+          // Undo the pick without opening the list: the value goes, the box stays where it is.
+          <button type="button" aria-label={placeholder} title={placeholder}
+            onClick={(e) => { e.stopPropagation(); onClear(); setOpen(false); }}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 16, height: 16, borderRadius: 999, color: T.dim, flexShrink: 0 }}>
+            ×
+          </button>
+        )}
         <span style={{ display: 'inline-flex', color: T.dim, transform: 'rotate(90deg)' }}><ChevronIcon className="size-2.5" /></span>
       </div>
 
-      {open && (
+      {open && at && (
         <div style={{
-          position: 'absolute', insetInlineStart: 0, top: 36, zIndex: 60, width: '100%', minWidth: 220,
-          background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 10,
+          position: 'absolute', insetInlineStart: 0, zIndex: 60, width: '100%', minWidth: 220,
+          ...(at.down ? { top: 36 } : { bottom: 38 }),
+          background: T.white, borderRadius: 10, boxShadow: '0 5px 18px rgba(0,0,0,0.18)', padding: 8,
+          maxHeight: at.maxHeight, display: 'flex', flexDirection: 'column',
         }}>
           {searchable && (
             <div style={{ display: 'flex', alignItems: 'center', height: 32, borderRadius: 10, border: `1px solid ${T.accent}`, paddingInline: 10, gap: 6 }}>
@@ -151,7 +194,7 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
               <span style={{ display: 'inline-flex', color: T.dim }}><SearchIcon className="size-3" /></span>
             </div>
           )}
-          <div style={{ maxHeight: 260, overflowY: 'auto', marginTop: searchable ? 8 : 0 }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', marginTop: searchable ? 8 : 0 }}>
             {shown.length === 0 && <p style={{ fontSize: 12, color: T.dim, padding: '8px 6px' }}>—</p>}
             {shown.map((option) => {
               const active = option.key === value;
@@ -159,7 +202,7 @@ export function Select({ value, options, onChange, placeholder, searchable = fal
                 <button key={option.key} type="button" onClick={() => { onChange(option.key); setOpen(false); }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'start',
-                    padding: '8px 10px', borderRadius: 10, fontSize: 12, fontWeight: 500, color: T.ink,
+                    padding: '6px 10px', borderRadius: 10, fontSize: 12, fontWeight: 500, color: T.ink,
                     border: `1px solid ${active ? T.accent : 'transparent'}`, background: T.white,
                   }}>
                   <span style={{ flex: 1, minWidth: 0 }}>{option.label}</span>
@@ -193,10 +236,12 @@ export function Check({ checked, onChange, label, disabled }: {
 }
 
 /** The modal frame: 56px header with the icon on the far side, the title, the × on the other. */
-export function ModalShell({ open, title, width, children, footer, onClose, icon }: {
+export function ModalShell({ open, title, width, minHeight, children, footer, onClose, icon }: {
   open: boolean;
   title: string;
   width: number;
+  /** A dialog whose fields open lists needs room to show them: it keeps this height instead of hugging its content. */
+  minHeight?: number;
   children: ReactNode;
   footer: ReactNode;
   onClose: () => void;
@@ -215,7 +260,7 @@ export function ModalShell({ open, title, width, children, footer, onClose, icon
       onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         style={{
-          display: 'flex', flexDirection: 'column', width, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+          display: 'flex', flexDirection: 'column', width, minHeight, maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
           background: T.white, borderRadius: 16, boxShadow: '0 5px 12px rgba(0,0,0,0.3)', overflow: 'hidden', fontFamily: T.font,
         }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, padding: 16, borderBottom: `1px solid ${T.line}` }}>

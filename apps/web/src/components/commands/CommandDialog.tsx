@@ -44,6 +44,9 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const [error, setError] = useState('');
   const [results, setResults] = useState<CommandRow[] | null>(null);
   const [templates, setTemplates] = useState<GprsTemplate[]>([]);
+  // The template the text came from. Held so the box can show its name and offer to undo the pick; the
+  // text itself stays editable, because a template is a starting point, not a lock.
+  const [templateId, setTemplateId] = useState('');
   const [templatesBusy, setTemplatesBusy] = useState(false);
   const devicesBox = useRef<HTMLDivElement>(null);
   const kindBox = useRef<HTMLDivElement>(null);
@@ -57,7 +60,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
     if (!open) return;
     setPicked(selectedRef.current);
     setDeviceQuery(''); setDevicesOpen(false); setKindOpen(false);
-    setKind('custom'); setText(''); setSide('front'); setAutoSend(true);
+    setKind('custom'); setText(''); setSide('front'); setAutoSend(true); setTemplateId('');
     setError(''); setResults(null);
   }, [open]);
 
@@ -124,7 +127,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
       : `${picked.length} ${c.devices}`;
 
   return (
-    <ModalShell open={open} title={c.title} width={640} onClose={onClose}
+    <ModalShell open={open} title={c.title} width={640} minHeight={720} onClose={onClose}
       icon={<span style={{ display: 'inline-flex', color: T.accent }}><SendIcon className="size-4" /></span>}
       footer={results ? (
         <button type="button" onClick={onSent} data-testid="commands-done"
@@ -220,9 +223,11 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
           )}
           {!templatesBusy && templates.length > 0 && (
             <Field label={c.fromTemplate}>
-              <Select value="" width="100%" searchable placeholder={c.chooseTemplate}
+              <Select value={templateId} width="100%" searchable placeholder={c.chooseTemplate}
                 options={templates.map((tpl) => ({ key: tpl.id, label: tpl.title?.trim() || tpl.message.split('\n')[0] }))}
-                onChange={(id) => { const tpl = templates.find((x) => x.id === id); if (tpl) { setText(tpl.message); setResults(null); } }} />
+                onChange={(id) => { const tpl = templates.find((x) => x.id === id); if (tpl) { setText(tpl.message); setTemplateId(id); setResults(null); } }}
+                // Clearing the pick keeps the text that is already in the box: the operator may have edited it.
+                onClear={() => { setTemplateId(''); setResults(null); }} />
             </Field>
           )}
           <Field label={c.text}>
