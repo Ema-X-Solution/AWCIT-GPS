@@ -1,0 +1,216 @@
+import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PrismaService } from '../common/prisma.service';
+import { Actor } from '../common/vehicle-scope';
+import { CreateScheduleDto, SchedulesQuery } from './commands.dto';
+import { CommandsService } from './commands.service';
+import { nextRunAt, repeats } from './schedule.logic';
+
+/** One row of «الجدول», as the screen draws it. */
+export interface ScheduleView {
+  id: string;
+  kind: string;
+  text: string | null;
+  side: string | null;
+  channel: string;
+  queueWhenOffline: boolean;
+  runAt: Date;
+  recurrence: string;
+  status: string;
+  lastRunAt: Date | null;
+  lastError: string | null;
+  deviceCount: number;
+  createdByEmail: string | null;
+  createdAt: Date;
+}
+
+/** How often the runner looks for a due schedule. */
+const TICK_MS = 30_000;
+
+/**
+ * «إضافة الجدول الزمني»: a command saved with a time, sent by the api when that time comes.
+ *
+ * The runner is here rather than in a cron container because a schedule is a command, and the code that
+ * sends a command is the code that must send this one - the queue, the statuses and the gateway call are
+ * already right, and a second path to Traccar is a second place for them to go wrong.
+ *
+ * Two api instances run this. The claim is the lock: only a row that is still `pending` can be moved to
+ * `running`, and the update is atomic, so the second instance finds nothing to claim and moves on.
+ */
+@Injectable()
+export class SchedulesService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(SchedulesService.name);
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private boot: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  private busy = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly commands: CommandsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    // The first pass does not wait half a minute: a restart should not delay a due schedule. Kept so
+    // the shutdown below can cancel it - a pass that fires after the module is gone reaches a Prisma
+    // client that has already been torn down, which is what failed the test run on 2026-12-23.
+    this.boot = setTimeout(() => void this.tick(), 5_000);
+  }
+
+  onModuleDestroy(): void {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    if (this.boot) clearTimeout(this.boot);
+    this.timer = null;
+    this.boot = null;
+  }
+
+  /** One pass over the due schedules. Never throws: a failure here is logged and the next pass retries. */
+  async tick(): Promise<void> {
+    if (this.stopped || this.busy) return;
+    this.busy = true;
+    try {
+      const due = await this.prisma.scheduledCommand.findMany({
+        where: { status: 'pending', runAt: { lte: new Date() } },
+        orderBy: { runAt: 'asc' },
+        take: 20,
+        include: { devices: { select: { deviceId: true } } },
+      });
+      for (const row of due) {
+        // The claim: an update that only succeeds while the row is still pending.
+        const claimed = await this.prisma.scheduledCommand.updateMany({
+          where: { id: row.id, status: 'pending' },
+          data: { status: 'running' },
+        });
+        if (claimed.count === 0) continue;
+        await this.runOne(row);
+      }
+    } catch (error) {
+      this.log.warn(`schedule pass failed: ${(error as Error).message}`);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async runOne(row: {
+    id: string; kind: string; text: string | null; side: string | null; queueWhenOffline: boolean;
+    runAt: Date; recurrence: string; devices: Array<{ deviceId: string }>;
+  }): Promise<void> {
+    const deviceIds = row.devices.map((d) => d.deviceId);
+    let failed = 0;
+    let sent = 0;
+    try {
+      if (deviceIds.length === 0) throw new Error('لا يوجد جهاز على هذا الجدول');
+      const answer = await this.commands.send(
+        {
+          deviceIds,
+          kind: row.kind as 'custom' | 'photo',
+          text: row.text ?? undefined,
+          side: (row.side ?? undefined) as 'front' | 'both' | undefined,
+          queueWhenOffline: row.queueWhenOffline,
+        },
+        {} as Actor,
+      );
+      for (const result of answer.rows) {
+        if (result.status === 'failed') failed++;
+        else sent++;
+      }
+    } catch (error) {
+      failed = deviceIds.length;
+      await this.prisma.scheduledCommand.update({
+        where: { id: row.id },
+        data: { lastError: (error as Error).message.slice(0, 300) },
+      }).catch(() => undefined);
+    }
+
+    const next = nextRunAt(row.runAt, row.recurrence as 'once' | 'daily' | 'weekly' | 'monthly');
+    // A one-off is finished either way; a repeating one goes back to pending at its next time, and keeps
+    // a failure on the row so the operator sees it without the schedule stopping.
+    await this.prisma.scheduledCommand.update({
+      where: { id: row.id },
+      data: next
+        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError: failed > 0 ? 'فشل بعض الأجهزة' : null }
+        : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError: failed > 0 ? 'فشل بعض الأجهزة' : null },
+    }).catch((error: Error) => this.log.warn(`schedule ${row.id} could not be closed: ${error.message}`));
+    if (failed > 0) this.log.warn(`schedule ${row.id}: ${failed} device(s) did not take the command`);
+  }
+
+  /** POST /commands/schedules: the command is resolved and frozen here, exactly as it will be sent. */
+  async create(dto: CreateScheduleDto, actor: Actor) {
+    const email = actor?.sub
+      ? (await this.prisma.user.findUnique({ where: { id: actor.sub }, select: { email: true } }))?.email ?? null
+      : null;
+    const runAt = new Date(dto.runAt);
+    if (Number.isNaN(runAt.getTime())) throw new NotFoundException('وقت الجدول غير صالح');
+    const row = await this.prisma.scheduledCommand.create({
+      data: {
+        kind: dto.kind,
+        text: dto.kind === 'custom' ? (dto.text ?? '').trim() : null,
+        side: dto.kind === 'photo' ? (dto.side ?? null) : null,
+        queueWhenOffline: dto.queueWhenOffline !== false,
+        runAt,
+        recurrence: dto.recurrence,
+        status: 'pending',
+        createdById: actor?.sub ?? null,
+        createdByEmail: email,
+        devices: { create: dto.deviceIds.map((deviceId) => ({ deviceId })) },
+      },
+      include: { _count: { select: { devices: true } } },
+    });
+    return { row: toView(row) };
+  }
+
+  async list(query: SchedulesQuery) {
+    const limit = query.limit ?? 50;
+    const offset = query.offset ?? 0;
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.scheduledCommand.findMany({
+        where: { status: { not: 'cancelled' } },
+        orderBy: [{ runAt: 'asc' }],
+        take: limit,
+        skip: offset,
+        include: { _count: { select: { devices: true } } },
+      }),
+      this.prisma.scheduledCommand.count({ where: { status: { not: 'cancelled' } } }),
+    ]);
+    return { rows: rows.map(toView), total, limit, offset };
+  }
+
+  /** DELETE /commands/schedules/:id: cancelling keeps the row, so the log still says it existed. */
+  async cancel(id: string) {
+    const updated = await this.prisma.scheduledCommand.updateMany({
+      where: { id, status: { in: ['pending', 'failed', 'sent'] } },
+      data: { status: 'cancelled' },
+    });
+    if (updated.count === 0) throw new NotFoundException('الجدول غير موجود');
+    return { id, status: 'cancelled' };
+  }
+}
+
+type RowWithCount = {
+  id: string; kind: string; text: string | null; side: string | null; channel: string; queueWhenOffline: boolean;
+  runAt: Date; recurrence: string; status: string; lastRunAt: Date | null; lastError: string | null;
+  createdByEmail: string | null; createdAt: Date; _count: { devices: number };
+};
+
+function toView(row: RowWithCount): ScheduleView {
+  return {
+    id: row.id,
+    kind: row.kind,
+    text: row.text,
+    side: row.side,
+    channel: row.channel,
+    queueWhenOffline: row.queueWhenOffline,
+    runAt: row.runAt,
+    recurrence: row.recurrence,
+    status: row.status,
+    lastRunAt: row.lastRunAt,
+    lastError: row.lastError,
+    deviceCount: row._count.devices,
+    createdByEmail: row.createdByEmail,
+    createdAt: row.createdAt,
+  };
+}
+
+/** True when the schedule repeats - exported for the tests and for the screen's wording. */
+export { repeats };

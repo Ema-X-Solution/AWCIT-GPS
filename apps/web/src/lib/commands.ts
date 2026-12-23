@@ -64,3 +64,40 @@ export interface GprsTemplate {
   createdAt: string;
   updatedAt: string;
 }
+
+/** When a schedule repeats, in the reference's four words. */
+export type Recurrence = 'once' | 'daily' | 'weekly' | 'monthly';
+
+/** The states a scheduled command can be in, as the schedule table shows them. */
+export type ScheduleStatus = 'pending' | 'running' | 'sent' | 'failed' | 'cancelled';
+
+/** One row of «الجدول»: a command saved with a time. */
+export interface ScheduleRow {
+  id: string;
+  kind: CommandKind;
+  text: string | null;
+  side: PhotoSide | null;
+  channel: string;
+  queueWhenOffline: boolean;
+  runAt: string;
+  recurrence: Recurrence;
+  status: ScheduleStatus;
+  lastRunAt: string | null;
+  lastError: string | null;
+  deviceCount: number;
+  createdByEmail: string | null;
+  createdAt: string;
+}
+
+/** The colour each schedule state gets: amber while it waits, green once it went, red when it failed. */
+export function scheduleStatusColor(status: ScheduleStatus): string {
+  if (status === 'sent') return '#0E8A5F';
+  if (status === 'failed') return '#DF1B41';
+  if (status === 'pending' || status === 'running') return '#B26A00';
+  return '#6B7485';
+}
+
+/** What a schedule will put on the wire, from the row it was saved with. */
+export function schedulePayload(row: Pick<ScheduleRow, 'kind' | 'text' | 'side'>): string {
+  return row.kind === 'photo' ? PHOTO_PAYLOAD[(row.side ?? 'front') as PhotoSide] : (row.text ?? '');
+}

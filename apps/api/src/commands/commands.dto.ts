@@ -1,8 +1,9 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID,
-  Max, MaxLength, Min, MinLength, ValidateIf,
+  ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString,
+  IsUUID, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
+import { RECURRENCES, Recurrence } from './schedule.logic';
 
 /**
  * The two kinds the first phase sends: a free-text command, and the camera request.
@@ -70,6 +71,51 @@ export class CommandsQuery {
   @IsOptional() @IsUUID('all') deviceId?: string;
   @IsOptional() @IsIn(COMMAND_SORT_KEYS as unknown as string[]) sort?: CommandSortKey;
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+}
+
+export const TIME_REQUIRED = 'وقت الجدول مطلوب';
+
+/**
+ * «إضافة الجدول الزمني»: the same command a direct send takes, plus when it is due and how often.
+ *
+ * The command is frozen on the row at creation - the operator sees the exact text on the schedule before
+ * it is saved, and the schedule sends that text and nothing else.
+ */
+export class CreateScheduleDto {
+  @IsArray({ message: DEVICES_REQUIRED })
+  @ArrayNotEmpty({ message: DEVICES_REQUIRED })
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  deviceIds!: string[];
+
+  @IsIn(COMMAND_KINDS as unknown as string[])
+  kind!: CommandKind;
+
+  @ValidateIf((o: CreateScheduleDto) => o.kind === 'custom')
+  @IsString({ message: TEXT_REQUIRED })
+  @MinLength(1, { message: TEXT_REQUIRED })
+  @MaxLength(200)
+  text?: string;
+
+  @ValidateIf((o: CreateScheduleDto) => o.kind === 'photo')
+  @IsIn(PHOTO_SIDES as unknown as string[], { message: SIDE_REQUIRED })
+  side?: PhotoSide;
+
+  @IsOptional() @IsBoolean() queueWhenOffline?: boolean;
+
+  /** The exact time it is first due, as an ISO instant the screen built from the operator's clock. */
+  @IsDateString({}, { message: TIME_REQUIRED })
+  runAt!: string;
+
+  @IsIn(RECURRENCES as unknown as string[])
+  recurrence!: Recurrence;
+}
+
+/** GET /commands/schedules: the schedule table, soonest first. */
+export class SchedulesQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
 }

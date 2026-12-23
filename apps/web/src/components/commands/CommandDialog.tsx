@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n';
 import { CommandDevice, CommandKind, CommandRow, GprsTemplate, PhotoSide, previewPayload, statusColor } from '@/lib/commands';
 import { Check, FooterButtons, ModalShell, Select, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
+import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
 
 interface Props {
   open: boolean;
@@ -265,52 +266,3 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
     </ModalShell>
   );
 }
-
-/** The four kinds the reference lists. The first and the last have no wire format here yet. */
-const KINDS: { key: string; soon?: boolean }[] = [
-  { key: 'serial', soon: true },
-  { key: 'custom' },
-  { key: 'photo' },
-  { key: 'video', soon: true },
-];
-
-/** The four names, in the reference's own words. */
-function kindLabel(c: { kindSerial: string; kindCustom: string; kindPhoto: string; kindVideo: string }, key: string): string {
-  return ({ serial: c.kindSerial, custom: c.kindCustom, photo: c.kindPhoto, video: c.kindVideo } as Record<string, string>)[key] ?? key;
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 12, fontWeight: 500, color: T.ink }}>{label}</span>
-      {children}
-    </div>
-  );
-}
-
-/** The reference's radio pair: one filled dot, and a second option greyed out. */
-function Radio({ checked, disabled, label, onChange }: { checked: boolean; disabled?: boolean; label: string; onChange: () => void }) {
-  return (
-    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: disabled ? T.muted : T.ink, cursor: disabled ? 'not-allowed' : 'pointer' }}>
-      <span style={{
-        display: 'grid', placeItems: 'center', width: 15, height: 15, borderRadius: 999,
-        border: `1px solid ${checked ? T.accent : T.line}`, background: T.white,
-      }}>
-        {checked && <span style={{ width: 7, height: 7, borderRadius: 999, background: T.accent }} />}
-      </span>
-      <input type="radio" checked={checked} disabled={disabled} onChange={onChange} className="sr-only" />
-      {label}
-    </label>
-  );
-}
-
-const boxStyle = {
-  width: '100%', height: 34, borderRadius: 8, paddingInline: 10, fontSize: 12,
-  border: `1px solid ${T.line}`, background: T.field, color: T.ink, outline: 'none',
-} as const;
-
-const panelStyle = {
-  position: 'absolute', insetInlineStart: 0, insetInlineEnd: 0, top: 36, zIndex: 20,
-  background: T.white, borderRadius: 10, border: `1px solid ${T.line}`,
-  boxShadow: '0 10px 30px rgba(10,21,48,0.18)', overflow: 'hidden',
-} as const;

@@ -77,37 +77,37 @@ export function TemplatesTab({ devices }: { devices: CommandDevice[] }) {
           (right in Arabic, left in English) and the + at the other end. Logical properties do the swap
           with the language. */}
       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
-        <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
-          <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+        <div className="relative h-[32px] w-[250px] shrink-0 max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute end-2 top-1/2 size-3 -translate-y-1/2 text-muted" />
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={c.search}
             aria-label={c.search} data-testid="template-search"
-            className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
+            className="h-[32px] w-full rounded-[20px] border border-line bg-shell-2 ps-3 pe-8 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
         </div>
         <button type="button" onClick={() => setEditing({ template: null })} aria-label={c.templateNew} title={c.templateNew}
           data-testid="template-add"
-          className="ms-auto grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+          className="ms-auto grid h-[34px] w-[52px] place-items-center rounded-lg border border-[#0aa5ca] bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
           <PlusIcon className="size-[14px]" />
         </button>
       </div>
 
       <div className="min-w-0 flex-1 overflow-auto">
         {failed && <p role="alert" className="px-3 py-2 text-[12px] text-[#DF1B41]">{t.common.error}</p>}
-        <table className="w-full border-collapse border-b border-line text-[11.5px] text-ink">
+        <table className="w-full border-collapse border-b border-line text-[12px] text-ink">
           <thead className="sticky top-0 z-10">
             <tr>
-              {columns.map((col) => (
-                <th key={col.key} className="h-[32px] whitespace-nowrap border-y border-line bg-shell px-2 text-start text-[11.5px] font-medium">
+              {columns.map((col, index) => (
+                <th key={col.key} className={`h-[35px] whitespace-nowrap border-b border-line bg-shell py-2 text-start text-[12px] font-medium ${index === 0 ? 'ps-4 pe-1' : 'ps-1 pe-1'}`}>
                   <button type="button" onClick={() => order(col.key)} data-testid={`template-sort-${col.key}`}
                     className={`inline-flex items-center gap-1 ${sort.key === col.key ? 'text-brand' : 'text-ink'}`}>
-                    {col.label}
                     <span className="inline-flex flex-col leading-none text-[8px]">
                       <span style={{ opacity: sort.key === col.key && sort.dir === 'asc' ? 1 : 0.35 }}>▲</span>
                       <span style={{ opacity: sort.key === col.key && sort.dir === 'desc' ? 1 : 0.35, marginTop: -2 }}>▼</span>
                     </span>
+                    {col.label}
                   </button>
                 </th>
               ))}
-              <th className="h-[32px] w-[36px] border-y border-line bg-shell px-1">
+              <th className="h-[35px] w-9 border-b border-line bg-shell px-3">
                 <div ref={gearBox} className="relative">
                   <button type="button" onClick={() => setGear((g) => !g)} aria-label={c.columns} title={c.columns}
                     data-testid="template-columns"
@@ -138,17 +138,17 @@ export function TemplatesTab({ devices }: { devices: CommandDevice[] }) {
                   )}
                 </div>
               </th>
-              <th className="h-[32px] w-[40px] border-y border-line bg-shell" />
+              <th className="h-[35px] w-10 border-b border-line bg-shell" />
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={columns.length + 2} className="px-3 py-3 text-[11.5px] text-ink-dim">{c.loading}</td></tr>}
+            {loading && <tr><td colSpan={columns.length + 2} className="px-4 py-3 text-[12px] text-ink-dim">{c.loading}</td></tr>}
             {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={columns.length + 2} className="py-14">
                   {/* The reference's empty state: a lens and one line. */}
-                  <div className="flex flex-col items-center gap-2 text-ink-dim" data-testid="template-empty">
-                    <SearchIcon className="size-8 opacity-40" />
+                  <div className="flex flex-col items-center gap-2 text-[#AAB3C0]" data-testid="template-empty">
+                    <SearchIcon className="size-8" />
                     <span className="text-[12px]">{c.emptyData}</span>
                   </div>
                 </td>
@@ -156,8 +156,8 @@ export function TemplatesTab({ devices }: { devices: CommandDevice[] }) {
             )}
             {rows.map((row) => (
               <tr key={row.id} className="h-[30px] hover:bg-shell-2" data-testid="template-row">
-                {columns.map((col) => (
-                  <td key={col.key} className="whitespace-nowrap px-2">
+                {columns.map((col, index) => (
+                  <td key={col.key} className={`whitespace-nowrap pe-1 ${index === 0 ? 'ps-4' : 'ps-1'}`}>
                     {col.key === 'title'
                       ? (row.title?.trim() || row.message.split('\n')[0])
                       : (row.scope === 'all' ? c.scopeAll : `${c.scopeDevices} (${row.deviceIds.length})`)}

@@ -1,5 +1,7 @@
 'use client';
+import { useState } from 'react';
 import { useT } from '@/lib/i18n';
+import { ReplyDetailsDialog } from './ReplyDetailsDialog';
 
 /** What a device answered, as the socket delivered it. */
 export interface CommandReplyToast {
@@ -21,6 +23,8 @@ export interface CommandReplyToast {
  */
 export function CommandReplyToaster({ toasts, dismiss }: { toasts: CommandReplyToast[]; dismiss: (id: string) => void }) {
   const t = useT();
+  // The card shows two lines; clicking it opens the whole answer in the same dialog the log uses.
+  const [open, setOpen] = useState<CommandReplyToast | null>(null);
   return (
     <div className="pointer-events-none fixed inset-x-0 top-4 z-[30001] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((r) => {
@@ -33,13 +37,19 @@ export function CommandReplyToaster({ toasts, dismiss }: { toasts: CommandReplyT
                 <div className="font-bold text-ink">{t.commands.replyToast}</div>
                 {/* Who answered and when: two replies from two devices look alike without it. */}
                 <div className="text-[12px] text-ink-dim">{r.device} · {new Date(r.at).toLocaleTimeString()}</div>
-                <p className="mt-1 whitespace-pre-wrap break-words text-[12px] text-ink" dir="auto">{lines}</p>
+                <button type="button" onClick={() => setOpen(r)} data-testid="command-reply-open"
+                  className="mt-1 block w-full whitespace-pre-wrap break-words text-start text-[12px] text-ink hover:underline" dir="auto">
+                  {lines}
+                </button>
               </div>
               <button onClick={() => dismiss(r.id)} className="grid size-6 shrink-0 place-items-center rounded-md text-ink-dim hover:bg-shell-2 hover:text-ink" aria-label={t.commands.cancel}>×</button>
             </div>
           </div>
         );
       })}
+
+      <ReplyDetailsDialog open={open !== null} reply={open ? { device: open.device, at: open.at, text: open.text } : null}
+        onClose={() => setOpen(null)} />
     </div>
   );
 }
