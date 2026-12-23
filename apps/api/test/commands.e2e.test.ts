@@ -186,6 +186,15 @@ run('commands', () => {
   describe('an answer from the device', () => {
     const commands = () => new CommandsService(prisma as any, {} as any);
 
+    // The suites above leave their own commands on the same device, some of them sent moments ago.
+    // A reply is linked to the newest command within the window, so those leftovers would answer
+    // instead of the ones built here. Clear this device's commands and replies first; the chain of
+    // cases inside this describe still depends on each other.
+    beforeAll(async () => {
+      await prisma.commandReply.deleteMany({ where: { deviceId: linked } });
+      await prisma.deviceCommand.deleteMany({ where: { deviceId: linked } });
+    });
+
     const command = async (at: Date, status = 'sent') =>
       prisma.deviceCommand.create({
         data: { deviceId: linked, kind: 'custom', payload: 'getinfo', channel: 'gprs', status, createdAt: at },
