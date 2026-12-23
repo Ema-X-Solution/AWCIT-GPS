@@ -446,6 +446,7 @@ export const hi: Strings = {
     save: 'सहेजें', edit: 'संपादित करें', delete: 'हटाएँ', deleteConfirm: 'इस टेम्पलेट को हटाएँ?', rowActions: 'टेम्पलेट विकल्प',
     emptyData: 'कोई डेटा नहीं मिला।',
     fromTemplate: 'टेम्पलेट से', chooseTemplate: 'टेम्पलेट चुनें...',
+    noGroup: 'कोई समूह नहीं',
   },
   summary: {
     title: 'सारांश', devicesActivity: 'उपकरण (प्रतिशत)', alertsCount: 'अलर्ट गिनती',

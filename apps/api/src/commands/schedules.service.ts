@@ -99,6 +99,9 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     const deviceIds = row.devices.map((d) => d.deviceId);
     let failed = 0;
     let sent = 0;
+    // The first device's own refusal, kept on the row: «فشل بعض الأجهزة» tells an operator nothing they
+    // can act on, and the gateway's answer is usually the whole story.
+    const reasons: string[] = [];
     try {
       if (deviceIds.length === 0) throw new Error('لا يوجد جهاز على هذا الجدول');
       const answer = await this.commands.send(
@@ -112,25 +115,29 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
         {} as Actor,
       );
       for (const result of answer.rows) {
-        if (result.status === 'failed') failed++;
-        else sent++;
+        if (result.status === 'failed') {
+          failed++;
+          if (result.traccarResponse && reasons.length === 0) reasons.push(result.traccarResponse);
+        } else sent++;
       }
     } catch (error) {
       failed = deviceIds.length;
-      await this.prisma.scheduledCommand.update({
-        where: { id: row.id },
-        data: { lastError: (error as Error).message.slice(0, 300) },
-      }).catch(() => undefined);
+      reasons.push((error as Error).message);
     }
 
+    // What the row carries after this run: nothing when every device took it, otherwise the count and
+    // the reason the gateway gave.
+    const lastError = failed > 0
+      ? `${failed} من ${deviceIds.length}: ${(reasons[0] ?? 'لم يقبل الأمر').slice(0, 240)}`
+      : null;
     const next = nextRunAt(row.runAt, row.recurrence as 'once' | 'daily' | 'weekly' | 'monthly');
     // A one-off is finished either way; a repeating one goes back to pending at its next time, and keeps
     // a failure on the row so the operator sees it without the schedule stopping.
     await this.prisma.scheduledCommand.update({
       where: { id: row.id },
       data: next
-        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError: failed > 0 ? 'فشل بعض الأجهزة' : null }
-        : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError: failed > 0 ? 'فشل بعض الأجهزة' : null },
+        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError }
+        : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError },
     }).catch((error: Error) => this.log.warn(`schedule ${row.id} could not be closed: ${error.message}`));
     if (failed > 0) this.log.warn(`schedule ${row.id}: ${failed} device(s) did not take the command`);
   }

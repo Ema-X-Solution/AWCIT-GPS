@@ -447,6 +447,7 @@ export const en: Strings = {
     save: 'Save', edit: 'Edit', delete: 'Delete', deleteConfirm: 'Delete this template?', rowActions: 'Template options',
     emptyData: 'No data found.',
     fromTemplate: 'From a template', chooseTemplate: 'Choose a template...',
+    noGroup: 'No group',
   },
   summary: {
     title: 'Summary', devicesActivity: 'Devices (percentages)', alertsCount: 'Alert counts',

@@ -86,7 +86,10 @@ export function CommandsPage() {
         const carsById = new Map((cars ?? []).map((v) => [v.id, v]));
         setDevices((list.rows ?? []).map((d) => {
           const car = d.vehicleId ? carsById.get(d.vehicleId) : undefined;
-          return { id: d.id, imei: d.imei, label: car ? `${car.name} · ${d.imei}` : d.imei, online: Boolean(car?.online) };
+          return {
+            id: d.id, imei: d.imei, label: car ? `${car.name} · ${d.imei}` : d.imei,
+            online: Boolean(car?.online), group: car?.groupName ?? null,
+          };
         }));
       } catch {
         if (alive) setFailed(true);
@@ -177,12 +180,13 @@ export function CommandsPage() {
         <h1 className="text-[14px] font-medium text-ink">{c.title}</h1>
       </div>
 
-      {/* The tabs, on the reference's own strip. */}
-      <div className="flex h-12 shrink-0 items-stretch bg-shell-2">
+      {/* The tabs, on the reference's own strip. On a phone the three do not fit side by side, so the
+          strip scrolls on its own instead of widening the page and dragging every dialog off-centre. */}
+      <div className="flex h-12 shrink-0 items-stretch overflow-x-auto bg-shell-2">
         {([['table', c.tabTable], ['log', c.tabLog], ['templates', c.tabTemplates]] as ['table' | 'log' | 'templates', string][]).map(([key, text]) => (
           <button key={key} type="button" onClick={() => setTab(key)} role="tab" aria-selected={tab === key}
             data-testid={`commands-tab-${key}`}
-            className={`relative flex h-12 min-w-[169px] items-center justify-center border-y border-line px-4 text-[12px] font-medium transition ${
+            className={`relative flex h-12 shrink-0 min-w-[140px] items-center justify-center whitespace-nowrap border-y border-line px-4 text-[12px] font-medium transition sm:min-w-[169px] ${
               tab === key ? 'bg-shell text-[#1CB4D9]' : 'text-[#6B7485] hover:text-ink'}`}>
             {text}
             {tab === key && <span className="absolute inset-x-0 bottom-0 h-[5px] bg-[#0aa5ca]" />}
@@ -221,7 +225,9 @@ export function CommandsPage() {
 
       <div className="relative min-w-0 flex-1 overflow-auto">
         {(failed || scheduleFailed) && <p role="alert" className="px-3 py-2 text-[12px] text-[#DF1B41]">{t.common.error}</p>}
-        <table className="w-full border-collapse border-b border-line text-[12px] text-ink">
+        {/* `min-w-max`: the columns keep the width their content needs and the box scrolls sideways on a
+            phone, instead of the last columns being cut off at the screen's edge with nothing to scroll. */}
+        <table className="w-full min-w-max border-collapse border-b border-line text-[12px] text-ink">
           <thead className="sticky top-0 z-10">
             <tr>
               {tab === 'table'
@@ -313,8 +319,13 @@ export function CommandsPage() {
                         {key === 'devices' && <span className="text-ink-dim">{row.deviceCount}</span>}
                         {key === 'status' && (
                           <span className="font-medium" style={{ color: scheduleStatusColor(row.status) }}
-                            title={row.lastError ?? undefined}>
+                            title={row.lastError ?? undefined} data-testid={`schedule-status-${row.id}`}>
                             {c.scheduleStatus[row.status] ?? row.status}
+                            {/* The reason it failed, on the row itself: a tooltip is not visible to someone
+                                reading the table, and the schedule keeps running either way. */}
+                            {row.lastError && (
+                              <span className="ms-1 text-[10.5px] font-normal text-[#DF1B41]">· {row.lastError}</span>
+                            )}
                           </span>
                         )}
                       </td>

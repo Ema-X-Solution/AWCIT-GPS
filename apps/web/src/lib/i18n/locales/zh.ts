@@ -446,6 +446,7 @@ export const zh: Strings = {
     save: '保存', edit: '编辑', delete: '删除', deleteConfirm: '要删除这个模板吗？', rowActions: '模板选项',
     emptyData: '没有找到任何数据。',
     fromTemplate: '从模板', chooseTemplate: '选择模板...',
+    noGroup: '无分组',
   },
   summary: {
     title: '汇总', devicesActivity: '设备（百分比）', alertsCount: '告警计数',

@@ -50,6 +50,8 @@ export interface CommandDevice {
   imei: string;
   label: string;
   online: boolean;
+  /** The vehicle group the car belongs to; null when it is in none, and the picker says so. */
+  group: string | null;
 }
 
 /** A saved command text, as the templates tab and the send dialog read it. */
