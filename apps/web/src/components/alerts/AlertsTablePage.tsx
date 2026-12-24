@@ -10,6 +10,8 @@ import type { PageSize, Vehicle } from '@/lib/types';
 import { ChevronIcon, CloseIcon, FilterIcon, GearIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
 import { TablePagination } from '@/components/ui/TablePagination';
+import { useAlertsTablePrefs } from '@/lib/use-table-prefs';
+import { AlertsTableSettings } from './AlertsTableSettings';
 
 /** The api's own sort keys. A column is named for what a person reads; the query needs the key the
  *  DTO accepts, and sending the column's own name is what made the whole table fail silently. */
@@ -20,6 +22,16 @@ const SORT_KEYS: Record<EventColumn, string> = {
   type: 'type',
   message: 'message',
   speed: 'speed',
+};
+
+/** A cell's own class per column, so a hidden or moved column takes its look with it. */
+const CELL_CLASS: Record<EventColumn, string> = {
+  time: 'whitespace-nowrap border-b border-line px-2 py-2 text-ink',
+  device: 'border-b border-line px-2 py-2 text-ink',
+  alert: 'border-b border-line px-2 py-2 text-ink',
+  type: 'border-b border-line px-2 py-2 text-ink-dim',
+  message: 'border-b border-line px-2 py-2 text-ink-dim',
+  speed: 'border-b border-line px-2 py-2 tabular-nums text-ink-dim',
 };
 
 interface Props {
@@ -41,16 +53,28 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   const isAdmin = tokenRole() === 'admin';
   const [rows, setRows] = useState<AlertEventRow[]>([]);
   const [total, setTotal] = useState(0);
+  // The settings the gear opens: which columns show, in what order, the default sort and the page
+  // size, kept in the user's profile the way the vehicles table keeps its own.
+  const { prefs, ready, save } = useAlertsTablePrefs();
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(20);
+  const [pageSize, setPageSize] = useState<PageSize | null>(null);
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [vehicleIds, setVehicleIds] = useState<string[]>([]);
-  const [sort, setSort] = useState<EventColumn>('time');
-  const [dir, setDir] = useState<'asc' | 'desc'>('desc');
+  const [sort, setSort] = useState<EventColumn | null>(null);
+  const [dir, setDir] = useState<'asc' | 'desc' | null>(null);
+
+  // A choice made on this screen wins; otherwise the saved preference decides.
+  const sortKey = sort ?? prefs.sort;
+  const dirKey = dir ?? prefs.dir;
+  const size = pageSize ?? prefs.pageSize;
+  const shownColumns = prefs.columns.filter((c) => (EVENT_COLUMNS as readonly string[]).includes(c));
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  // Until the saved settings arrive the table would draw the defaults and then jump; hold it.
+  const busy = loading || !ready;
   // A failed read is a failure the operator can see and retry, never an empty table: a swallowed
   // error is how a rejected query looked like «no data» for a day.
   const [failed, setFailed] = useState(false);
@@ -59,7 +83,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort: SORT_KEYS[sort], dir });
+      const q = new URLSearchParams({ page: String(page), pageSize: String(size), sort: SORT_KEYS[sortKey], dir: dirKey });
       if (query.trim()) q.set('q', query.trim());
       if (from) q.set('from', from);
       if (to) q.set('to', to);
@@ -75,16 +99,33 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, sort, dir, query, from, to, vehicleIds]);
+  }, [page, size, sortKey, dirKey, query, from, to, vehicleIds]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const totalPages = Math.max(1, Math.ceil(total / size));
   const allChecked = rows.length > 0 && rows.every((r) => selected.includes(r.id));
 
   const sortBy = (column: EventColumn) => {
-    if (column === sort) setDir(dir === 'asc' ? 'desc' : 'asc');
+    if (column === sortKey) setDir(dirKey === 'asc' ? 'desc' : 'asc');
     else { setSort(column); setDir('asc'); }
+  };
+
+  /** One cell of a row, by the column it belongs to; the set the settings dialog turns on and off. */
+  const cellOf = (event: AlertEventRow, column: EventColumn) => {
+    switch (column) {
+      case 'time': return formatTime(event.occurredAt, t.dateLocale);
+      case 'device': return event.vehicle.name;
+      case 'alert': return (
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: event.rule?.color ?? '#7d7d7d' }} />
+          <span className="truncate">{eventTitle(t, event)}</span>
+        </span>
+      );
+      case 'type': return typeLabel(t, event.type);
+      case 'message': return event.message ?? '';
+      case 'speed': return event.speedKmh == null ? '' : Math.round(event.speedKmh);
+    }
   };
 
   async function removeSelected() {
@@ -109,11 +150,11 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
     return items;
   };
 
-  const arrow = (column: EventColumn) => (sort === column ? (dir === 'asc' ? '▲' : '▼') : '');
-  const head = (column: EventColumn, label: string) => (
+  const arrow = (column: EventColumn) => (sortKey === column ? (dirKey === 'asc' ? '▲' : '▼') : '');
+  const head = (column: EventColumn) => (
     <th key={column} className="border-b border-line px-2 py-2 text-start font-medium">
       <button type="button" onClick={() => sortBy(column)} className="flex items-center gap-1">
-        {label}<span className="text-[9px]">{arrow(column)}</span>
+        {a[column]}<span className="text-[9px]">{arrow(column)}</span>
       </button>
     </th>
   );
@@ -149,9 +190,10 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
               <TrashIcon className="size-4" />
             </button>
           )}
-          <span className="inline-flex items-center gap-1 text-[11px] text-ink-dim" title={a.columns}>
-            <GearIcon className="size-3.5" />
-          </span>
+          <button type="button" onClick={() => setColumnsOpen(true)} aria-label={t.table.settings} title={t.table.settings}
+            className="grid h-[34px] w-[34px] place-items-center rounded-[8px] border border-line text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+            <GearIcon className="size-4" />
+          </button>
         </div>
       </div>
 
@@ -163,19 +205,14 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
                 <input type="checkbox" aria-label={a.selectAll} checked={allChecked}
                   onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} />
               </th>
-              {head('time', a.time)}
-              {head('device', a.device)}
-              {head('alert', a.alert)}
-              {head('type', a.type)}
-              {head('message', a.message)}
-              {head('speed', a.speed)}
+              {shownColumns.map((column) => head(column))}
               <th className="w-10 border-b border-line px-2 py-2" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center">
+                <td colSpan={2 + shownColumns.length} className="px-4 py-12 text-center">
                   {failed ? (
                     <>
                       <p className="mb-2 font-medium text-danger" role="alert">{t.common.error}</p>
@@ -187,7 +224,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
                   ) : (
                     <>
                       <SearchIcon className="mx-auto mb-2 size-8 text-[#C9D1DC]" />
-                      <p className="text-ink-dim">{loading ? '…' : a.empty}</p>
+                      <p className="text-ink-dim">{busy ? '…' : a.empty}</p>
                     </>
                   )}
                 </td>
@@ -199,17 +236,9 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
                   <input type="checkbox" aria-label={eventTitle(t, event)} checked={selected.includes(event.id)}
                     onChange={() => setSelected((s) => (s.includes(event.id) ? s.filter((id) => id !== event.id) : [...s, event.id]))} />
                 </td>
-                <td className="whitespace-nowrap border-b border-line px-2 py-2 text-ink">{formatTime(event.occurredAt, t.dateLocale)}</td>
-                <td className="border-b border-line px-2 py-2 text-ink">{event.vehicle.name}</td>
-                <td className="border-b border-line px-2 py-2 text-ink">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: event.rule?.color ?? '#7d7d7d' }} />
-                    <span className="truncate">{eventTitle(t, event)}</span>
-                  </span>
-                </td>
-                <td className="border-b border-line px-2 py-2 text-ink-dim">{typeLabel(t, event.type)}</td>
-                <td className="border-b border-line px-2 py-2 text-ink-dim">{event.message ?? ''}</td>
-                <td className="border-b border-line px-2 py-2 tabular-nums text-ink-dim">{event.speedKmh == null ? '' : Math.round(event.speedKmh)}</td>
+                {shownColumns.map((column) => (
+                  <td key={column} className={CELL_CLASS[column]}>{cellOf(event, column)}</td>
+                ))}
                 <td className="border-b border-line px-2 py-2">
                   <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)} />
                 </td>
@@ -219,13 +248,20 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
         </table>
       </div>
 
-      <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} showJump={false}
-        onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+      <TablePagination page={page} totalPages={totalPages} total={total} pageSize={size} showJump={false}
+        onPage={setPage} onPageSize={(next) => { setPageSize(next); setPage(1); save({ ...prefs, pageSize: next }); }} />
 
       {pending && (
         <ConfirmBulk title={a.deleteTitle} body={a.deleteBody} confirmLabel={a.confirm} cancelLabel={a.cancel}
           count={pending.length} onConfirm={removeSelected} onCancel={() => setPending(null)} />
       )}
+
+      <AlertsTableSettings open={columnsOpen} prefs={prefs} onClose={() => setColumnsOpen(false)}
+        onSave={(next) => {
+          save(next);
+          setSort(next.sort); setDir(next.dir); setPageSize(next.pageSize); setPage(1);
+          setColumnsOpen(false);
+        }} />
     </div>
   );
 }

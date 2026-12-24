@@ -5,6 +5,7 @@ import {
   type AlertRuleType, type RuleSchedule,
 } from '@awcit/core/browser';
 import type { Strings } from '@/lib/i18n';
+import type { PageSize } from '@/lib/types';
 
 /** A rule as the api returns it. */
 export interface AlertRule {
@@ -52,8 +53,8 @@ export interface AlertEventRow {
   vehicle: { id: string; name: string; plate: string | null };
   rule: {
     id: string; name: string; color: string;
-    /** The rule's own type and parameters: the value line shows what the rule was set to, not what the
-     *  vehicle did, which is what the platform shows. */
+    /** The rule's own type and parameters, which the value line falls back to when an event carries no
+     *  reading of its own. */
     type?: AlertRuleType;
     params?: Record<string, number | string | string[] | undefined> | null;
   } | null;
@@ -71,7 +72,7 @@ export const EVENT_COLUMNS = ['time', 'device', 'alert', 'type', 'message', 'spe
 export type EventColumn = (typeof EVENT_COLUMNS)[number];
 
 /** The grid the «جدول» tab draws: seven days, eight three-hour slots from 00:00. */
-export const SLOT_LABELS = ['00', '03', '06', '09', '12', '15', '18', '21'] as const;
+export const SLOT_LABELS = ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'] as const;
 
 /** What the form holds while it is open: everything a rule has except the ids and the timestamps. */
 export type RuleDraft = Omit<AlertRule, 'id' | 'createdAt' | 'updatedAt'>;
@@ -163,10 +164,9 @@ export function eventTitle(t: Strings, event: AlertEventRow): string {
 }
 
 /**
- * The value a row shows under the device name. The platform shows the rule's own setting there - the
- * limit an overspeed rule was armed with, the minutes a stop rule waits for - not the reading the
- * vehicle happened to send, so this reads the rule's parameters and only falls back to the event's
- * own message when the type carries no number.
+ * The value a row shows under the device name. For an overspeed event that is the speed the vehicle
+ * was doing, as the platform shows it, falling back to the rule's limit only when the event carries no
+ * speed; the duration and count types show the rule's own number.
  */
 export function eventValue(t: Strings, event: AlertEventRow): string {
   const params = event.rule?.params ?? {};
@@ -187,7 +187,10 @@ export function eventValue(t: Strings, event: AlertEventRow): string {
 
   switch (type) {
     case 'overspeed': {
-      const limit = num('speedLimitKmh');
+      // The reading that raised it, as the platform shows it; the rule's limit only stands in when the
+      // event carries no speed of its own.
+      const measured = event.speedKmh == null ? null : Math.round(event.speedKmh);
+      const limit = measured ?? num('speedLimitKmh');
       return limit == null ? '' : unit(String(limit), t.alerts.params.kph);
     }
     case 'stop_duration':
@@ -300,3 +303,16 @@ export const ruleSchema = z.object({
 
 /** What the form holds: the draft, with the type's parameters as free values while they are typed. */
 export type RuleFormValues = RuleDraft & { params: Record<string, unknown> };
+
+/** The events table's settings, kept in the user's profile the way the vehicles table's are. */
+export interface AlertsTablePrefs {
+  columns: EventColumn[];
+  sort: EventColumn;
+  dir: 'asc' | 'desc';
+  pageSize: PageSize;
+}
+
+/** Until the operator saves their own: every column, the platform's order, newest first, twenty rows. */
+export const DEFAULT_ALERT_PREFS: AlertsTablePrefs = {
+  columns: [...EVENT_COLUMNS], sort: 'time', dir: 'desc', pageSize: 20,
+};
