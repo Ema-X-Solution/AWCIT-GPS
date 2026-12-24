@@ -974,6 +974,7 @@ model UserPreference {
   userId        String   @id @map("user_id") @db.Uuid
   vehiclesTable Json     @default("{}") @map("vehicles_table")
   widgets       Json     @default("{}") @map("widgets")
+  alertsTable   Json     @default("{}") @map("alerts_table")
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
