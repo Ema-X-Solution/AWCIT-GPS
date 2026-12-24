@@ -41,6 +41,8 @@ export function AlertsPage() {
   const [selected, setSelected] = useState<AlertEventRow | null>(null);
   const [folded, setFolded] = useState(false);
   const [loading, setLoading] = useState(false);
+  // A failed read is a failure the panel shows and can retry, never an empty list.
+  const [failed, setFailed] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [zones, setZones] = useState<Geofence[]>([]);
   const [drivers, setDrivers] = useState<DriverChoice[]>([]);
@@ -70,8 +72,10 @@ export function AlertsPage() {
     try {
       const data = await api<AlertEventsPage>('/alerts/events?pageSize=20&sort=occurredAt&dir=desc');
       setEvents(data.rows);
+      setFailed(false);
     } catch {
       setEvents([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -171,7 +175,7 @@ export function AlertsPage() {
           hangs it under the map's own controls. */}
       <div className="pointer-events-none absolute inset-y-0 start-3 top-3 z-[1100] flex max-h-[calc(100%-1.5rem)] flex-col">
         <AlertsPanel events={shown} query={query} onQuery={setQuery} selectedId={selected?.id ?? null}
-          onSelect={(event) => setSelected(event)} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
+          onSelect={(event) => setSelected(event)} failed={failed} onRetry={() => { void loadEvents(); }} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
           onTable={() => setView('table')} onRules={() => setView('rules')} menuFor={menuFor}
           folded={folded} onFold={setFolded} loading={loading} />
         {/* The panel column's foot, where the platform keeps its gear: the widget-apps chooser. */}

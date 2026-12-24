@@ -1,7 +1,7 @@
 import type { AlertRuleType } from '@awcit/core/browser';
 import {
   ActivityIcon, ClipboardListIcon, ClipboardPlusIcon, ClockIcon, FuelIcon, GaugeIcon, HourglassIcon,
-  MapPinCheckIcon, MapPinIcon, MapPinMinusIcon, MapPinOffIcon, MapPinnedIcon, NavigationIcon, PoiIcon,
+  MapPinCheckIcon, MapPinIcon, MapPinMinusIcon, MapPinOffIcon, MapPinnedIcon, NavigationIcon, OverspeedIcon, PoiIcon,
   PowerIcon, PowerOffIcon, RefreshIcon, RouteIcon, SirenIcon, TimerIcon, UserCheckIcon, UserCogIcon,
   WifiOffIcon,
 } from '@/components/ui/icons';
@@ -19,7 +19,7 @@ import {
  * platform draws for it; ours used to be a half arc.
  */
 export const ALERT_TYPE_ICONS: Record<AlertRuleType, (props: { className?: string }) => React.JSX.Element> = {
-  overspeed: GaugeIcon,
+  overspeed: OverspeedIcon,
   stop_duration: ClockIcon,
   offline_duration: WifiOffIcon,
   move_duration: ActivityIcon,

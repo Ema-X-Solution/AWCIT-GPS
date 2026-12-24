@@ -38,6 +38,9 @@ const GATEWAY = '860000000000922';
 const UNDECIDED = '860000000000923';
 const STALE = '860000000000924';
 const created = [];
+// The devices these tests create are cleaned up too, but they are kept in their own list: `created` is
+// indexed by position in the tests below, and a device pushed in front of them moves every index.
+const createdHere = [];
 
 test('a missing --db is refused instead of being read as the next flag', () => {
   // No --db and no DATABASE_URL: the point is that the flag is not invented out of the next argument.
@@ -84,6 +87,66 @@ test('the verdicts: gateway from Traccar, undecided for the rest', () => {
   );
 });
 
+test('a stored binding that already matches Traccar is not proposed again', () => {
+  // The regression in #97: the gateway verdict handed back setTraccarId/setTraccarUniqueId whatever
+  // the row already held, so an applied run kept proposing the correction it had just written and the
+  // runbook that reads proposedCorrections could not tell "applied" from "not applied yet".
+  const settled = classify(
+    { protocol: 'gt06', imei: GATEWAY, traccarDeviceId: 12, traccarUniqueId: GATEWAY },
+    new Map([[GATEWAY, 12]]),
+  );
+  assert.equal(settled.route, 'gateway');
+  assert.equal(settled.setTraccarId, undefined);
+  assert.equal(settled.setTraccarUniqueId, undefined);
+
+  // Half a binding is still a correction, and only for the half that is missing.
+  const noUniqueId = classify(
+    { protocol: 'gt06', imei: GATEWAY, traccarDeviceId: 12, traccarUniqueId: null },
+    new Map([[GATEWAY, 12]]),
+  );
+  assert.equal(noUniqueId.setTraccarId, undefined);
+  assert.equal(noUniqueId.setTraccarUniqueId, GATEWAY);
+
+  const noDeviceId = classify(
+    { protocol: 'gt06', imei: GATEWAY, traccarDeviceId: null, traccarUniqueId: GATEWAY },
+    new Map([[GATEWAY, 12]]),
+  );
+  assert.equal(noDeviceId.setTraccarId, 12);
+  assert.equal(noDeviceId.setTraccarUniqueId, undefined);
+});
+
+test('a dry run after --apply-bindings has nothing left to propose for that device', async () => {
+  const imei = '860000000000925';
+  await prisma.deviceIdentifier.deleteMany({ where: { device: { imei } } });
+  await prisma.device.deleteMany({ where: { imei } });
+  const device = await prisma.device.create({ data: { imei, protocol: 'gt06', route: 'direct' } });
+  createdHere.push(device.id);
+
+  const traccar = new Map([[imei, 41]]);
+  const verdict = classify(device, traccar);
+  assert.equal(verdict.route, 'gateway');
+  assert.equal(verdict.setTraccarId, 41);
+  assert.equal(verdict.setTraccarUniqueId, imei);
+
+  const applied = await applyVerdicts(
+    prisma,
+    [{ id: device.id, imei, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: null, traccarUniqueId: null, ...verdict }],
+    { bindings: true },
+  );
+  assert.equal(applied.applied, 1, JSON.stringify(applied));
+  assert.equal(applied.bindingsApplied, 1);
+
+  const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+  assert.equal(after.traccarDeviceId, 41);
+  assert.equal(after.traccarUniqueId, imei);
+
+  // The second read is the second dry run: the same verdict, and nothing left to correct.
+  const again = classify(after, traccar);
+  assert.equal(again.route, 'gateway');
+  assert.equal(again.setTraccarId, undefined);
+  assert.equal(again.setTraccarUniqueId, undefined);
+});
+
 test('--apply writes the route only; a binding moves only with --apply-bindings', async () => {
   for (const imei of [IMEI, GATEWAY, UNDECIDED, STALE]) {
     await prisma.deviceIdentifier.deleteMany({ where: { device: { imei } } });
@@ -128,6 +191,30 @@ test('--apply writes the route only; a binding moves only with --apply-bindings'
   assert.equal(cleared.traccarDeviceId, null);
 });
 
+test('a verdict that corrects only the unique id writes only the unique id', async () => {
+  const imei = '860000000000926';
+  await prisma.deviceIdentifier.deleteMany({ where: { device: { imei } } });
+  await prisma.device.deleteMany({ where: { imei } });
+  const device = await prisma.device.create({ data: { imei, protocol: 'gt06', route: 'direct', traccarDeviceId: 51 } });
+  createdHere.push(device.id);
+
+  const verdict = classify(device, new Map([[imei, 51]]));
+  assert.equal(verdict.setTraccarId, undefined);
+  assert.equal(verdict.setTraccarUniqueId, imei);
+
+  const applied = await applyVerdicts(
+    prisma,
+    [{ id: device.id, imei, protocol: 'gt06', routeNow: 'direct', traccarDeviceId: 51, traccarUniqueId: null, ...verdict }],
+    { bindings: true },
+  );
+  assert.equal(applied.applied, 1, JSON.stringify(applied));
+  assert.equal(applied.bindingsApplied, 1);
+
+  const after = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+  assert.equal(after.traccarDeviceId, 51, 'the id it did not name is untouched');
+  assert.equal(after.traccarUniqueId, imei);
+});
+
 test('a device that changed between the check and the write is skipped', async () => {
   const rows = [
     { id: created[3], imei: STALE, protocol: 'teltonika', routeNow: 'direct', traccarDeviceId: 6, traccarUniqueId: null, route: 'gateway', verdict: 'gateway' },
@@ -143,7 +230,7 @@ test('a device that changed between the check and the write is skipped', async (
 });
 
 test.after(async () => {
-  for (const id of created) {
+  for (const id of [...created, ...createdHere]) {
     await prisma.deviceIdentifier.deleteMany({ where: { deviceId: id } });
     await prisma.device.deleteMany({ where: { id } });
   }
