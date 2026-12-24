@@ -63,6 +63,8 @@ export interface RuleState {
   pausedSince?: number | null;
   /** Distance rules: the instant the current period ends, so one period alerts once. */
   periodEnd?: string | null;
+  /** The sweeper's episode identity: the instant a vehicle went quiet, or a SIM date and its state. */
+  key?: string | null;
 }
 
 /** What the engine says when a rule fires. The publisher writes it, the web reads it as it stands. */

@@ -12,6 +12,7 @@ import { VehicleState } from './persistence/vehicle-state.service';
 import { Geocoder } from './geocode/geocoder.service';
 import { FrameHandler } from './processing/frame-handler.service';
 import { AlertPublisher } from './processing/alert-publisher.service';
+import { AlertSweep } from './processing/alert-rules/alert-sweep.service';
 import { AlertRuleCache } from './processing/alert-rules/rule-cache.service';
 import { AlertRuleEngine } from './processing/alert-rules/rule-engine.service';
 import { RuleStateStore } from './processing/alert-rules/rule-state.store';
@@ -56,6 +57,8 @@ import { ElectronForwarderService } from './electron/electron-forwarder.service'
     AlertRuleCache,
     RuleStateStore,
     AlertRuleEngine,
+    // The two types no position can decide (a vehicle gone quiet, a SIM about to expire), on a timer.
+    AlertSweep,
     Maintenance,
     TcpListener,
     // The Traccar forward path: the endpoint the forwarder posts to, and the replay job that reads

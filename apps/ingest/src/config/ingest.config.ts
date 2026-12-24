@@ -33,4 +33,10 @@ export const ingestConfig = {
    * client are; a fleet elsewhere sets ALERT_SCHEDULE_UTC_OFFSET_MINUTES.
    */
   alertScheduleUtcOffsetMinutes: int('ALERT_SCHEDULE_UTC_OFFSET_MINUTES', 180),
+  /**
+   * How often the alert sweeper runs. The two rules no position can decide - a vehicle that has gone
+   * quiet, and a SIM that is about to expire - are asked of the database on this interval, not on the
+   * position path. A minute is the granularity of both questions.
+   */
+  alertSweepSeconds: int('ALERT_SWEEP_SECONDS', 60),
 };

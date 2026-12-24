@@ -24,6 +24,19 @@ export class RuleStateStore {
     return new Map(rows.map((row) => [row.ruleId, (row.state ?? {}) as RuleState]));
   }
 
+  /**
+   * The states of several vehicles in one read, keyed `vehicleId:ruleId`, for the sweeper, which looks at
+   * the whole fleet at once and must not ask per vehicle.
+   */
+  async loadMany(vehicleIds: string[]): Promise<Map<string, RuleState>> {
+    if (vehicleIds.length === 0) return new Map();
+    const rows = await this.prisma.alertRuleState.findMany({
+      where: { vehicleId: { in: [...new Set(vehicleIds)] } },
+      select: { vehicleId: true, ruleId: true, state: true },
+    });
+    return new Map(rows.map((row) => [`${row.vehicleId}:${row.ruleId}`, (row.state ?? {}) as RuleState]));
+  }
+
   /** Writes back the states that changed. */
   async save(vehicleId: string, entries: Array<{ ruleId: string; state: RuleState }>): Promise<void> {
     for (const entry of entries) {

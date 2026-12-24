@@ -29,6 +29,10 @@ export interface MessageValues {
   days?: number;
   /** The distance limit the rule was armed with, in km. */
   limitKm?: number;
+  /** A date the alert is about, already formatted dd/mm/yyyy. */
+  date?: string;
+  /** Whether that date is behind us (an expiry that has already happened) or ahead of us. */
+  expired?: boolean;
 }
 
 const speed = (v: number): string => `${Math.round(v)} كم/س`;
@@ -65,7 +69,14 @@ export function alertMessage(type: AlertRuleType, v: MessageValues): string {
     case 'poi_idle_duration':
       return `POI - مدة الخمول: خامل عند ${v.poi ?? ''} لمدة ${mins(v.minutes ?? 0)}`;
     case 'distance':
-      return `مسافة: قطع ${v.km ?? 0} كم خلال ${v.days ?? 0} يوم (الحد ${v.limitKm ?? 0} كم)`;
+      return `مسافة: قطع ${v.km ?? 0} كم خلال ${v.days ?? 0} يوم (الحد ${v.limitKm} كم)`;
+    // The two the sweeper raises: there is no position to read, so the message says what the sweep saw.
+    case 'offline_duration':
+      return `المدة الغير متصلة: لا توجد بيانات منذ ${mins(v.minutes ?? 0)}`;
+    case 'device_expiry':
+      return v.expired
+        ? `انتهاء صلاحية الجهاز: شريحة السيارة انتهت في ${v.date ?? ''}`.trim()
+        : `انتهاء صلاحية الجهاز: شريحة السيارة تنتهي في ${v.date ?? ''}`.trim();
     default:
       return '';
   }
