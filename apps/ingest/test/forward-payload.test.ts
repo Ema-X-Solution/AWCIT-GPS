@@ -189,9 +189,11 @@ describe('validity on the forward path', () => {
   });
 
   it('does not accept the (0, 0) placeholder as a position', () => {
-    const { records } = parseForwardBody(position({ latitude: 0, longitude: 0 }));
-    expect(records[0].position.gpsValid).toBe(false);
-    expect(records[0].position.speedKmh).toBe(0);
+    // A tracker without a fix reports 0/0; it is not a place on the map, so the record is refused
+    // with the same reason as a latitude off the earth instead of being stored as a flagged row.
+    const { records, rejected } = parseForwardBody(position({ latitude: 0, longitude: 0 }));
+    expect(records).toEqual([]);
+    expect(rejected[0].reason).toBe('bad-coordinates');
   });
 
   it('rejects a coordinate that is not on earth before any of this', () => {

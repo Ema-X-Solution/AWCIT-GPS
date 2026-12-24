@@ -1,5 +1,6 @@
 'use client';
 import { LoadError } from '@/components/ui/LoadError';
+import { tokenRole } from '@/lib/auth';
 import { useSharing } from './useSharing';
 import { useMemo, useState } from 'react';
 
@@ -89,6 +90,18 @@ export function SharingPage() {
     failed, accountStore, shareSubmitting,
   } = useSharing();
   const accountForm = accountStore;
+  // The links and the account permissions are an admin screen: the api refuses a viewer's writes and
+  // hides the data behind that, so the screen says so instead of showing an error box.
+  if (tokenRole() !== 'admin') {
+    return (
+      <div className="flex h-full min-h-0 items-center justify-center bg-shell p-6">
+        <div role="alert" className="max-w-sm rounded-2xl bg-shell p-6 text-center shadow-sm ring-1 ring-line">
+          <h1 className="text-[17px] font-bold text-ink">{t.share.title}</h1>
+          <p className="mt-2 text-sm text-ink-dim">{t.share.noAccess}</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
       {failed && <LoadError />}

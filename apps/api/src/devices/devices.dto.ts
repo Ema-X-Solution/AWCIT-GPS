@@ -26,6 +26,14 @@ export class CreateDeviceDto extends SimApnDto {
   @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/, {
     message: 'identifier must be 1-64 letters, digits, ".", "_", ":" or "-", and start with a letter or digit',
   })
+  /**
+   * A value made only of digits is an IMEI, and an IMEI is fifteen digits: a fourteen-digit number is
+   * a typo, not a serial, and it must not become a device. A gateway tracker that answers to a serial
+   * carries a letter, so it keeps the looser rule above and still registers.
+   */
+  @Matches(/^(?:\d{15}|(?=.*[^0-9])[\s\S]+)$/, {
+    message: 'a numeric identifier must be a 15-digit IMEI',
+  })
   imei!: string;
   @IsOptional() @IsString() model?: string;
   /**

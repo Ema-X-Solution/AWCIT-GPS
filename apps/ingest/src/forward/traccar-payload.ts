@@ -240,6 +240,9 @@ export function toForwardRecord(
   const longitude = num(position.longitude);
   if (latitude === undefined || longitude === undefined) return 'bad-coordinates';
   if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return 'bad-coordinates';
+  // 0/0 is what a tracker sends when it has no fix at all, not a place on the map: it is the same
+  // "no reading" as a latitude of 999, and it must not be stored as a position either.
+  if (latitude === 0 && longitude === 0) return 'bad-coordinates';
 
   const speedKnots = num(position.speed) ?? 0;
   if (speedKnots < 0 || speedKnots > 1000) return 'bad-speed';

@@ -43,6 +43,7 @@ export const en: Strings = {
  },
   share: {
     title: 'Sharing', chooseDevice: 'Choose a device...', search: 'Search', add: 'New share',
+    noAccess: 'Sharing is for an admin account. Your account cannot open it.',
     active: 'Active', name: 'Name', link: 'Link', ended: 'Ended', expires: 'Expiry date',
     empty: 'No data found.', copy: 'Copy link', copied: 'Copied',
     revoke: 'End share', addTitle: 'Share a vehicle', device: 'Vehicle', nameLabel: 'Name',
@@ -171,6 +172,7 @@ export const en: Strings = {
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
+    more: (n: number) => `+${n} more alerts`,
     type: {
       overspeed: 'Speeding', stop_duration: 'Stop duration', offline_duration: 'Offline duration',
       move_duration: 'Move duration', ignition_duration: 'Ignition duration', idle_duration: 'Idle duration',
