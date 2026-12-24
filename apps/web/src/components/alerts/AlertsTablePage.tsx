@@ -5,7 +5,7 @@ import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { notify } from '@/components/ui/toast';
 import { formatTime } from '@/lib/format';
-import { EVENT_COLUMNS, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type EventColumn } from '@/lib/alerts';
+import { ALERT_ACCENT, EVENT_COLUMNS, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type EventColumn } from '@/lib/alerts';
 import type { PageSize, Vehicle } from '@/lib/types';
 import { ChevronIcon, CloseIcon, FilterIcon, GearIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
@@ -34,8 +34,8 @@ const CELL_CLASS: Record<EventColumn, string> = {
   speed: 'px-2 py-[6px] leading-[18px] tabular-nums text-ink-dim',
 };
 
-/** The hairline under a row: light, inset, and drawn as a shadow so it costs the row no height. */
-const ROW_RULE = 'shadow-[inset_0_-1px_0_#EEF2F6]';
+/** The hairline under a row: light, inset, theme-aware, and drawn as a shadow so it costs no height. */
+const ROW_RULE = 'row-rule';
 
 interface Props {
   vehicles: Vehicle[];
@@ -121,7 +121,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
       case 'device': return event.vehicle.name;
       case 'alert': return (
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: event.rule?.color ?? '#7d7d7d' }} />
+          <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: event.rule?.color ?? ALERT_ACCENT }} />
           <span className="truncate">{eventTitle(t, event)}</span>
         </span>
       );
@@ -246,7 +246,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
                   {/* The reference keeps the row's own menu out of the way: it appears on hover, and
                       stays reachable by keyboard through focus-within. A touch screen has no hover,
                       so there it is always drawn. */}
-                  <span className="row-hover-menu inline-flex">
+                  <span className="row-hover-menu flex">
                     <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)}
                       triggerClassName="grid size-[18px] place-items-center rounded-[6px] text-ink-dim transition hover:bg-shell-3 hover:text-ink"
                       iconClassName="size-[13px]" />

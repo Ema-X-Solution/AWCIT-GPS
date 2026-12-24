@@ -68,6 +68,13 @@ export interface AlertEventsPage {
 }
 
 /** The events table's own columns, in the platform's order. */
+/**
+ * The colour an alert draws in when the event carries no rule of its own. The platform paints every
+ * type in the one accent, so an event without a rule (overspeed arrives that way) takes the accent
+ * rather than a grey that reads as a disabled row.
+ */
+export const ALERT_ACCENT = '#0AA5CA';
+
 export const EVENT_COLUMNS = ['time', 'device', 'alert', 'type', 'message', 'speed'] as const;
 export type EventColumn = (typeof EVENT_COLUMNS)[number];
 
