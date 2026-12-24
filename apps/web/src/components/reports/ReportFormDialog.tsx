@@ -83,7 +83,9 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
    * schema being rebuilt from outside.
    */
   const rules = useMemo(() => z.object({
-    title: z.string(), typeId: z.number(), format: z.string(), from: z.string(), to: z.string(),
+    // `format` carries the shared union rather than `string`: the picker only offers REPORT_FORMATS, and
+    // the report payload is typed by that union, so the store has to hold the type it hands over.
+    title: z.string(), typeId: z.number(), format: z.custom<ReportFormat>(), from: z.string(), to: z.string(),
     weekdays: z.array(z.number()), dayFrom: z.string(), dayTo: z.string(),
     vehicleIds: z.array(z.string()), speedLimit: z.string(), stops: z.string(),
     metas: z.array(z.string()), skipEmpty: z.boolean(),

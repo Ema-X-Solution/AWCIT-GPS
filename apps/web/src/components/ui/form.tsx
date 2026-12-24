@@ -21,15 +21,21 @@ export type { Control, UseFormReturn };
 /**
  * `useForm` with a zod schema, and the submitting flag the buttons read.
  *
- * The schema is typed with its input left open (`ZodType<T, any, any>`), not `ZodType<T>`. A zod 4
- * schema whose input differs from its output - a field with a default, an optional field - has
- * `input = unknown` when only the output is named, and `zodResolver` then returns a
- * `Resolver<FieldValues, any, unknown>` that `useForm<T>` cannot take. Leaving the input open keeps
- * the resolver on `Resolver<any, any, T>` while the form's values stay `T`, so `watch` and `setValue`
- * are still checked against the schema's output.
+ * The schema is typed with its input left open (`ZodType<T, any>`), not `ZodType<T>`. A zod 4 schema
+ * whose input differs from its output - a field with a default, an optional field - has `input =
+ * unknown` when only the output is named, and `zodResolver` then returns a `Resolver<FieldValues, any,
+ * unknown>` that `useForm<T>` cannot take. Opening the input keeps the resolver on `Resolver<any, any,
+ * T>` while the form's values stay `T`, so `watch` and `setValue` are still checked against the
+ * schema's output.
+ *
+ * The third argument is left at its default, and that is not cosmetic: writing `ZodType<T, any, any>`
+ * silences the `Internals` link to `Output`, and TypeScript then cannot infer `T` from a plain
+ * `z.object({...})` at all - it falls back to the `FieldValues` constraint. Every store in the app was
+ * quietly untyped that way, which only showed where a callback named a concrete type (the devices
+ * dialog) and as `any` leaking into `.filter`/`.map` callbacks.
  */
 export function useZodForm<T extends FieldValues>(
-  schema: ZodType<T, any, any>,
+  schema: ZodType<T, any>,
   /**
    * `NoInfer` is the point of this signature: the values type comes from the schema, never from the
    * defaults. Without it the two arguments are inferred together and the defaults win - an empty
