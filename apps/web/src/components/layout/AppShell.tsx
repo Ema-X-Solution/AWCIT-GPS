@@ -13,6 +13,11 @@ import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
 import { MapSurface } from '@/components/map/MapSurface';
 
 const TOAST_MS = 8000;
+/** An alert card lives four seconds. With three hundred vehicles a rule can fire dozens at once, so
+ * the rest wait in a queue behind a "+N" chip instead of covering the screen. */
+const ALERT_TOAST_MS = 4000;
+/** How many alert cards are on screen at the same time. */
+const ALERT_TOASTS_SHOWN = 3;
 
 /**
  * Screens that draw a map under the rail. They keep the shut rail's 65px inset so the map holds its
@@ -34,6 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
   const [toasts, setToasts] = useState<Alert[]>([]);
+  /** Alerts that arrived while three cards were already up. They wait here, newest last. */
+  const [queued, setQueued] = useState<Alert[]>([]);
   // The answers devices gave, kept apart from the alerts: a reply is not an alarm, and it has its own
   // card and its own timeout.
   const [replies, setReplies] = useState<CommandReplyToast[]>([]);
@@ -57,7 +64,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const dismiss = useCallback((id: string) => setToasts((p) => p.filter((a) => a.id !== id)), []);
+  // A card leaving makes room for the next one in the queue, so the queue drains on its own.
+  const dismiss = useCallback((id: string) => {
+    setToasts((p) => p.filter((a) => a.id !== id));
+    setQueued((q) => {
+      if (q.length === 0) return q;
+      const [next, ...rest] = q;
+      setToasts((p) => (p.some((a) => a.id === next.id) ? p : [next, ...p].slice(0, ALERT_TOASTS_SHOWN)));
+      setTimeout(() => dismiss(next.id), ALERT_TOAST_MS);
+      return rest;
+    });
+  }, []);
+
+  /** The "+N" chip: put the waiting alerts on screen now, three at a time. */
+  const showQueued = useCallback(() => {
+    setQueued((q) => {
+      const shown = q.slice(0, ALERT_TOASTS_SHOWN);
+      setToasts((p) => [...shown, ...p].slice(0, ALERT_TOASTS_SHOWN));
+      shown.forEach((a) => setTimeout(() => dismiss(a.id), ALERT_TOAST_MS));
+      return q.slice(ALERT_TOASTS_SHOWN);
+    });
+  }, [dismiss]);
 
   const dismissReply = useCallback((id: string) => setReplies((p) => p.filter((r) => r.id !== id)), []);
 
@@ -74,8 +101,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // The rule's own choice of tone travels with the event once the engine writes rules into alerts
     // (phase 2); until then every incoming alert uses the platform's default chime.
     playAlertSound('hint');
-    setToasts((p) => [m.alert, ...p].slice(0, 4));
-    setTimeout(() => dismiss(m.alert.id), TOAST_MS);
+    // Three cards at most; the rest queue behind the "+N" chip.
+    setToasts((p) => {
+      if (p.length >= ALERT_TOASTS_SHOWN) {
+        setQueued((q) => (q.some((a) => a.id === m.alert.id) ? q : [...q, m.alert]));
+        return p;
+      }
+      setTimeout(() => dismiss(m.alert.id), ALERT_TOAST_MS);
+      return [m.alert, ...p].slice(0, ALERT_TOASTS_SHOWN);
+    });
   });
 
   if (!ready) return null;
@@ -85,7 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       style={{ ['--rail' as string]: collapsed ? '65px' : '273px', ['--nav-extra' as string]: collapsed ? '0px' : '208px' }}
     >
       <Sidebar collapsed={collapsed} onToggle={toggleRail} />
-      <AlertToaster toasts={toasts} dismiss={dismiss} />
+      <AlertToaster toasts={toasts} dismiss={dismiss} queued={queued.length} onShowQueued={showQueued} />
       <AppToaster />
       <CommandReplyToaster toasts={replies} dismiss={dismissReply} />
       <MapSurface>

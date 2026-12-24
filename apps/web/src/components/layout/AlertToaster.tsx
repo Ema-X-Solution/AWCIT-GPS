@@ -2,7 +2,13 @@
 import { useT } from '@/lib/i18n';
 import { Alert } from '@/lib/types';
 
-export function AlertToaster({ toasts, dismiss }: { toasts: Alert[]; dismiss: (id: string) => void }) {
+export function AlertToaster({ toasts, dismiss, queued = 0, onShowQueued }: {
+  toasts: Alert[];
+  dismiss: (id: string) => void;
+  /** Alerts waiting behind the three cards on screen. */
+  queued?: number;
+  onShowQueued?: () => void;
+}) {
   const t = useT();
   return (
     <div className="pointer-events-none fixed inset-x-0 top-20 z-[30000] mx-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
@@ -18,6 +24,13 @@ export function AlertToaster({ toasts, dismiss }: { toasts: Alert[]; dismiss: (i
           </div>
         </div>
       ))}
+      {/* The queue: one chip instead of a stack of cards over the screen. */}
+      {queued > 0 && (
+        <button type="button" onClick={onShowQueued}
+          className="pointer-events-auto self-center rounded-full bg-brand px-3 py-1.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110">
+          {t.alerts.more(queued)}
+        </button>
+      )}
     </div>
   );
 }

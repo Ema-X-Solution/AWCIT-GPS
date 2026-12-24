@@ -43,6 +43,7 @@ export const zh: Strings = {
  },
   share: {
     title: '分享', chooseDevice: '选择设备...', search: '搜索', add: '新建分享',
+    noAccess: '分享仅限管理员账户，当前账户无权打开。',
     active: '有效', name: '名称', link: '链接', ended: '已结束', expires: '到期日期',
     empty: '未找到任何数据。', copy: '复制链接', copied: '已复制',
     revoke: '结束分享', addTitle: '分享车辆', device: '车辆', nameLabel: '名称',
@@ -170,6 +171,7 @@ export const zh: Strings = {
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
     title: '提醒', empty: '暂无提醒', markAll: '全部标为已读',
+    more: (n: number) => `+${n} 条提醒`,
     type: {
       overspeed: '超速', stop_duration: '停车时长', offline_duration: '离线时长',
       move_duration: '行驶时长', ignition_duration: '点火时长', idle_duration: '怠速时长',

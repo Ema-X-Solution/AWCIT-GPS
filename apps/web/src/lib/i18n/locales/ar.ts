@@ -47,6 +47,7 @@ export const ar = {
  },
   share: {
     title: 'مشاركة', chooseDevice: 'يختار جهاز...', search: 'بحث', add: 'مشاركة جديدة',
+    noAccess: 'شاشة المشاركة للأدمن بس. الحساب ده مش معاه صلاحية يفتحها.',
     active: 'فعال', name: 'الاسم', link: 'الرابط', ended: 'انتهت', expires: 'تاريخ انتهاء الصلاحية',
     empty: 'لم يتم العثور على أي بيانات.', copy: 'نسخ الرابط', copied: 'تم النسخ',
     revoke: 'إنهاء المشاركة', addTitle: 'مشاركة عربية', device: 'الجهاز', nameLabel: 'الاسم',
@@ -174,6 +175,7 @@ export const ar = {
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',
+    more: (n: number) => `+${n} تنبيه`,
     type: {
       overspeed: 'تجاوز السرعه', stop_duration: 'مدة التوقف', offline_duration: 'المدة الغير متصلة',
       move_duration: 'مدة التحرك', ignition_duration: 'مدة الاشتعال', idle_duration: 'مدة الخمول',

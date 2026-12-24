@@ -43,6 +43,7 @@ export const hi: Strings = {
  },
   share: {
     title: 'साझा करना', chooseDevice: 'डिवाइस चुनें...', search: 'खोज', add: 'नई साझेदारी',
+    noAccess: 'साझा करना सिर्फ़ एडमिन खाते के लिए है, आपका खाता इसे नहीं खोल सकता।',
     active: 'सक्रिय', name: 'नाम', link: 'लिंक', ended: 'समाप्त', expires: 'समाप्ति तिथि',
     empty: 'कोई डेटा नहीं मिला।', copy: 'लिंक कॉपी करें', copied: 'कॉपी हो गया',
     revoke: 'साझेदारी समाप्त करें', addTitle: 'वाहन साझा करें', device: 'वाहन', nameLabel: 'नाम',
@@ -170,6 +171,7 @@ export const hi: Strings = {
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
     title: 'अलर्ट', empty: 'कोई अलर्ट नहीं', markAll: 'सभी को पढ़ा हुआ करें',
+    more: (n: number) => `+${n} और अलर्ट`,
     type: {
       overspeed: 'ओवरस्पीड', stop_duration: 'रुकने की अवधि', offline_duration: 'ऑफ़लाइन अवधि',
       move_duration: 'चलने की अवधि', ignition_duration: 'इग्निशन अवधि', idle_duration: 'आइडल अवधि',
