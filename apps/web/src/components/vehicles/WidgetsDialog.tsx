@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n';
 import { CloseIcon, WidgetsIcon } from '../ui/icons';
 
@@ -79,15 +80,19 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
   const [draft, setDraft] = useState<WidgetsState>(value);
   const [dragKey, setDragKey] = useState<WidgetKey | null>(null);
   useEffect(() => { if (open) { setDraft(value); setDragKey(null); } }, [open, value]);
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const labels = t.widgets as unknown as Record<string, string>;
   /** The reference names the camera box by the device, while the card it draws says cameras. */
   const boxLabel = (key: WidgetKey) => (key === 'cameras' ? labels.deviceCamera : labels[key]) ?? key;
   const order = draft.order.length ? draft.order : [...WIDGET_KEYS];
 
+  // Ticking a box is the operator choosing his own set, so it also releases افتراضي: with it still
+  // ticked the grid is ignored and the strip keeps the reference's four, which reads as a save that
+  // did nothing.
   const toggle = (key: WidgetKey) => setDraft((d) => ({
     ...d,
+    isDefault: false,
     picked: d.picked.includes(key) ? d.picked.filter((k) => k !== key) : [...d.picked, key],
   }));
 
@@ -104,8 +109,11 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
   /** What gets stored is the grid's order, cut down to the boxes that are ticked. */
   const save = () => onSave({ ...draft, order, picked: order.filter((k) => draft.picked.includes(k)) });
 
-  return (
-    <div className="fixed inset-0 z-[3000] grid place-items-center bg-black/30"
+  // Through the body, on the app's dialog layer: the map screen makes its own stacking context, so a
+  // dialog drawn inside it sits under the header, the rail and the toasts whatever its z-index says.
+  // Modal and Popover already work this way; this one was left inside the map.
+  const dialog = (
+    <div className="fixed inset-0 z-[20000] grid place-items-center bg-black/30"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={t.widgets.apps}
         className="flex h-[474px] w-[690px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
@@ -170,4 +178,5 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
       </div>
     </div>
   );
+  return createPortal(dialog, document.body);
 }
