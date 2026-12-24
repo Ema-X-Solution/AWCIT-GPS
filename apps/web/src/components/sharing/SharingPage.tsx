@@ -8,6 +8,7 @@ import { shareDate, shareUrl } from '@/lib/shares';
 import { CheckIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
+import { FormActions } from '@/components/ui/form';
 
 const field =
   'w-full rounded-xl bg-shell-2 px-3 py-2.5 text-sm text-ink outline-none ring-1 ring-line transition placeholder:text-ink-dim focus:ring-2 focus:ring-brand';
@@ -84,8 +85,9 @@ export function SharingPage() {
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
     newAccount, setNewAccount, accountError, createAccount, changeRole,
-    failed,
+    failed, accountStore, shareSubmitting,
   } = useSharing();
+  const accountForm = accountStore;
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
       {failed && <LoadError />}
@@ -188,7 +190,13 @@ export function SharingPage() {
         <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <p className="text-[12.5px] text-ink-dim">{t.share.accountsHint}</p>
-            <button type="button" onClick={() => setNewAccount(newAccount ? null : { email: '', password: '', role: 'viewer' })}
+            <button type="button"
+              onClick={() => {
+                if (newAccount) { setNewAccount(null); return; }
+                // Opening the block starts on an empty account, not on whatever was typed last time.
+                accountForm.reset({ email: '', password: '', role: 'viewer' });
+                setNewAccount({ email: '', password: '', role: 'viewer' });
+              }}
               className="ms-auto rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
               {t.share.newAccount}
             </button>
@@ -197,23 +205,21 @@ export function SharingPage() {
             <form onSubmit={(e) => { e.preventDefault(); void createAccount(); }}
               className="mb-3 flex flex-wrap items-end gap-2 rounded-xl bg-shell-2 p-3 ring-1 ring-line">
               <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountEmail}
-                <input required type="email" dir="ltr" autoComplete="off" value={newAccount.email}
-                  onChange={(e) => setNewAccount({ ...newAccount, email: e.target.value })}
+                <input required type="email" dir="ltr" autoComplete="off" {...accountForm.register('email')}
                   className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand" />
               </label>
               <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountPassword}
-                <input required type="password" minLength={8} dir="ltr" autoComplete="new-password" value={newAccount.password}
-                  onChange={(e) => setNewAccount({ ...newAccount, password: e.target.value })}
+                <input required type="password" minLength={8} dir="ltr" autoComplete="new-password" {...accountForm.register('password')}
                   className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand" />
               </label>
               <label className="flex flex-col gap-1 text-xs text-ink-dim">{t.share.accountRole}
-                <select value={newAccount.role} onChange={(e) => setNewAccount({ ...newAccount, role: e.target.value as 'admin' | 'viewer' })}
+                <select {...accountForm.register('role')}
                   className="h-9 rounded-lg bg-shell px-2 text-[13px] text-ink outline-none ring-1 ring-line focus:ring-brand">
                   <option value="viewer">{t.share.viewerRole}</option>
                   <option value="admin">{t.share.adminRole}</option>
                 </select>
               </label>
-              <button type="submit" disabled={busy}
+              <button type="submit" disabled={accountForm.formState.isSubmitting}
                 className="h-9 rounded-lg bg-brand px-4 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
                 {t.share.createAccount}
               </button>
@@ -258,7 +264,7 @@ export function SharingPage() {
       )}
 
       <Modal open={!!dialog} title={t.share.addTitle} onClose={() => setDialog(null)} closeLabel={t.share.cancel} width="max-w-xl">
-        <div className="space-y-3">
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void saveShare(); }}>
           <div className="flex items-center gap-1 border-b border-line">
             {dialogTabs.map((d) => (
               <button key={d.key} type="button" onClick={() => setDialogTab(d.key)} aria-pressed={dialogTab === d.key}
@@ -273,26 +279,26 @@ export function SharingPage() {
             <label className="flex items-center justify-end gap-2">
               <span className={label}>{t.share.active}</span>
               <input type="checkbox" className="size-4 accent-brand" checked={form.active}
-                onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />
+                onChange={(e) => setForm({ active: e.target.checked })} />
             </label>
             <label className="block space-y-1">
               <span className={label}>{t.share.expiresLabelPlain}</span>
-              <input type="date" value={form.expiresAt} onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
+              <input type="date" value={form.expiresAt} onChange={(e) => setForm({ expiresAt: e.target.value })}
                 className={field} dir="ltr" />
             </label>
             <label className="block space-y-1">
               <span className={label}>{t.share.nameLabel}</span>
-              <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className={field} />
+              <input value={form.name} onChange={(e) => setForm({ name: e.target.value })} className={field} />
             </label>
             <label className="block space-y-1">
               <span className={label}>{t.share.description}</span>
               <textarea rows={3} value={form.description} placeholder={t.share.descriptionPlaceholder}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className={field} />
+                onChange={(e) => setForm({ description: e.target.value })} className={field} />
             </label>
             <label className="block space-y-1">
               <span className={label}>{t.share.emails}</span>
               <input value={form.emails} placeholder={t.share.emailsPlaceholder} dir="ltr"
-                onChange={(e) => setForm((f) => ({ ...f, emails: e.target.value }))} className={field} />
+                onChange={(e) => setForm({ emails: e.target.value })} className={field} />
               <span className="block text-[11.5px] text-ink-dim">{t.share.emailsHint}</span>
             </label>
           </>)}
@@ -325,14 +331,12 @@ export function SharingPage() {
               empty={t.share.empty} />
           )}
 
-          {/* Save at the start edge, cancel at the end: the row follows the reading direction. */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <button type="button" disabled={busy || !form.name.trim()} onClick={saveShare}
-              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t.share.save}</button>
-            <button type="button" onClick={() => setDialog(null)}
-              className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
+          {/* Save at the start edge, cancel at the end: the shared row, in the dialog's own padding. */}
+          <div className="pt-1">
+            <FormActions submitLabel={t.share.save} cancelLabel={t.share.cancel} onCancel={() => setDialog(null)}
+              submitting={shareSubmitting} />
           </div>
-        </div>
+        </form>
       </Modal>
 
       <Modal open={!!deleting} title={t.share.deleteTitle} onClose={() => setDeleting(null)} closeLabel={t.share.cancel}>
@@ -358,11 +362,9 @@ export function SharingPage() {
               </label>
             ))}
           </div>
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setEditing(null)}
-              className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
-            <button type="button" disabled={busy} onClick={saveAccount}
-              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t.share.saveAccounts}</button>
+          <div className="pt-1">
+            <FormActions submitLabel={t.share.saveAccounts} cancelLabel={t.share.cancel}
+              onCancel={() => setEditing(null)} submitting={busy} />
           </div>
         </div>
       </Modal>
