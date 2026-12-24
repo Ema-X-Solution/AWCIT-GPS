@@ -170,39 +170,42 @@ export function TasksTablePage() {
         </Link>
       </div>
 
+      {/* The filters open the row at its start edge and the actions that change something close it
+          at the other end, the way the platform's own table pages lay it out - the alerts rules page
+          has drawn it this way since it was matched to the reference. */}
       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-3">
-        {tab === 'tasks' && isAdmin && (
-          <button type="button" onClick={() => { setImportOpen(true); setImportResult(null); setFileName(''); resetImport({ csv: '', hasHeader }); }}
-            aria-label={t.tasks.import} title={t.tasks.import} data-testid="task-import"
-            className="grid h-[34px] w-[52px] place-items-center rounded-lg border border-[#0aa5ca] text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
-            <UploadIcon className="size-[15px]" />
-          </button>
-        )}
-        {isAdmin && (
-          <button type="button" onClick={() => { resetGroup({ name: '' }); setGroupDialog({ group: null }); }}
-            aria-label={tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupDialogTitle} data-testid="task-table-add"
-            className="grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
-            <PlusIcon className="size-[14px]" />
-          </button>
-        )}
-
-        <div className="ms-auto flex flex-wrap items-center gap-2">
-          <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
-            <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
-              className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
-          </div>
-          {tab === 'tasks' && (
-            <>
-              <FilterMenu label={t.tasks.devicePlaceholder} options={deviceOptions} selected={vehicleIds} onApply={(v) => { setVehicleIds(v); setPage(1); }} />
-              <FilterMenu label={t.tasks.statusPlaceholder} options={statusOptions} selected={statuses} onApply={(v) => { setStatuses(v as TaskStatus[]); setPage(1); }} />
-            </>
-          )}
-          <button type="button" aria-label={t.tasks.filter} title={t.tasks.filter}
-            className="grid h-[34px] w-[36px] place-items-center rounded-[8px] border border-line text-ink-dim hover:bg-shell-2">
-            <FilterIcon className="size-4" />
-          </button>
+        <div className="relative h-[34px] w-[250px] shrink-0 max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute start-[11px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
+            className="h-[34px] w-full rounded-[10px] bg-shell-2 ps-[30px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-muted" />
         </div>
+        {tab === 'tasks' && (
+          <>
+            <FilterMenu label={t.tasks.devicePlaceholder} options={deviceOptions} selected={vehicleIds} onApply={(v) => { setVehicleIds(v); setPage(1); }} />
+            <FilterMenu label={t.tasks.statusPlaceholder} options={statusOptions} selected={statuses} onApply={(v) => { setStatuses(v as TaskStatus[]); setPage(1); }} />
+          </>
+        )}
+        <button type="button" aria-label={t.tasks.filter} title={t.tasks.filter}
+          className="grid h-[34px] w-[36px] place-items-center rounded-[8px] border border-line text-ink-dim hover:bg-shell-2">
+          <FilterIcon className="size-4" />
+        </button>
+
+        {isAdmin && (
+          <div className="ms-auto flex items-center gap-2">
+            {tab === 'tasks' && (
+              <button type="button" onClick={() => { setImportOpen(true); setImportResult(null); setFileName(''); resetImport({ csv: '', hasHeader }); }}
+                aria-label={t.tasks.import} title={t.tasks.import} data-testid="task-import"
+                className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-lg border border-[#0aa5ca] text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
+                <UploadIcon className="size-[15px]" />
+              </button>
+            )}
+            <button type="button" onClick={() => { resetGroup({ name: '' }); setGroupDialog({ group: null }); }}
+              aria-label={tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupDialogTitle} data-testid="task-table-add"
+              className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+              <PlusIcon className="size-[14px]" />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="min-w-0 flex-1 overflow-auto">
