@@ -58,31 +58,31 @@ export function AlertsPanel({
 
   return (
     <div className="pointer-events-auto flex h-[484px] max-h-full w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-[0_6px_24px_rgba(10,21,48,0.18)] ring-1 ring-black/5">
-      <div className="flex h-[57px] shrink-0 items-center gap-1.5 border-b border-line px-3">
+      <div className="flex h-[57px] shrink-0 items-center gap-2 border-b border-line px-3">
         <button type="button" onClick={() => onFold(true)} title={t.alerts.panel.fold} aria-label={t.alerts.panel.fold}
-          className="grid size-8 shrink-0 place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2">
+          className="grid size-8 shrink-0 place-items-center rounded-[8px] border border-line bg-shell text-[#6B7485] transition hover:bg-shell-2">
           <ChevronIcon className="size-[18px] rtl:rotate-180" />
         </button>
-        <BellIcon className="size-4 shrink-0 text-brand" />
-        <h1 className="min-w-0 flex-1 truncate text-[16px] font-medium text-ink">{t.alerts.title}</h1>
+        <BellIcon className="size-3.5 shrink-0 text-brand" />
+        <h1 className="min-w-0 shrink-0 truncate text-[16px] font-medium text-ink">{t.alerts.title}</h1>
         <button type="button" role="switch" aria-checked={!muted} aria-label={muted ? t.alerts.table.soundOff : t.alerts.table.soundOn}
           title={muted ? t.alerts.table.soundOff : t.alerts.table.soundOn}
           onClick={() => setMuted(!muted)}
-          className={`relative grid size-8 shrink-0 place-items-center rounded-[8px] transition hover:bg-shell-2 ${muted ? 'text-ink-dim' : 'text-brand'}`}>
+          className={`relative ms-auto grid size-8 shrink-0 place-items-center rounded-[8px] transition hover:bg-shell-2 ${muted ? 'text-ink-dim' : 'text-brand'}`}>
           <BellIcon className="size-[15px]" />
           {muted && <span aria-hidden className="pointer-events-none absolute h-[1.5px] w-[15px] rotate-45 bg-current" />}
         </button>
       </div>
 
-      <div className="flex h-14 shrink-0 items-center gap-1.5 px-2">
+      <div className="flex h-14 shrink-0 items-center gap-2 px-2">
         {/* The search sits at the start edge of the row, and the three commands at the end: the table,
             the rules and the blue plus, last. */}
-        {/* The dashboard's own search field: the same 34px pill, border and icon placement as every
-            other search box in the app. */}
-        <div className="relative h-[30px] w-[138px] shrink-0 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
+        {/* The search takes whatever the three commands leave, the way the reference's own group
+            fills the row, with its magnifier at the far end of the field. */}
+        <div className="relative h-[32px] min-w-0 flex-1 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.alerts.panel.search} aria-label={t.alerts.panel.search}
-            className="h-full w-full border-0 bg-[#F3F5F7] ps-[30px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-          <SearchIcon className="pointer-events-none absolute start-[10px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+            className="h-full w-full border-0 bg-[#F3F5F7] ps-2 pe-[30px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <SearchIcon className="pointer-events-none absolute end-[10px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
         <div className="ms-auto flex items-center gap-1.5">
           <button type="button" onClick={onRules} aria-label={t.alerts.panel.rules} title={t.alerts.panel.rules}
@@ -111,23 +111,26 @@ export function AlertsPanel({
         ) : (
           <ul className="py-1">
             {events.map((event) => (
-              <li key={event.id}>
+              <li key={event.id} className="shadow-[inset_0_-1px_0_#EEF2F6] last:shadow-none">
                 <div role="button" tabIndex={0}
                   onClick={() => onSelect(event)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(event); } }}
-                  className={`flex min-h-[87px] cursor-pointer items-start gap-2 rounded-[10px] px-1 py-[9px] transition ${selectedId === event.id ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
+                  className={`flex min-h-[69px] cursor-pointer items-center gap-2 rounded-[10px] px-1 py-[9px] transition ${selectedId === event.id ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
                   {/* The type's own glyph, from the one map that will take Injaz's artwork later. */}
-                  <span className="mt-0.5 grid w-[20px] shrink-0 place-items-start" style={{ color: event.rule?.color ?? '#7d7d7d' }}>
+                  <span className="grid w-[20px] shrink-0 place-items-center" style={{ color: event.rule?.color ?? '#7d7d7d' }}>
                     <AlertTypeIcon type={event.type} className="size-[20px]" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12px] font-medium leading-[18px] text-ink">{eventTitle(t, event)}</div>
                     <div className="truncate text-[12px] font-medium leading-[18px] text-ink">{event.vehicle.name}</div>
-                    <div className="truncate text-[12px] font-medium leading-[18px] text-ink tabular-nums">{eventValue(t, event)}</div>
+                    {eventValue(t, event) && (
+                      <div className="truncate text-[12px] font-medium leading-[18px] text-ink tabular-nums">{eventValue(t, event)}</div>
+                    )}
                     <div className="truncate text-[10px] leading-[15px] text-ink-dim tabular-nums">{formatTime(event.occurredAt, t.dateLocale)}</div>
                   </div>
                   <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)}
-                    triggerClassName="grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink" />
+                    triggerClassName="grid size-5 shrink-0 place-items-center rounded-[6px] text-ink-dim transition hover:bg-shell-3 hover:text-ink"
+                    iconClassName="size-3.5" />
                 </div>
               </li>
             ))}

@@ -26,13 +26,16 @@ const SORT_KEYS: Record<EventColumn, string> = {
 
 /** A cell's own class per column, so a hidden or moved column takes its look with it. */
 const CELL_CLASS: Record<EventColumn, string> = {
-  time: 'whitespace-nowrap border-b border-line px-2 py-2 text-ink',
-  device: 'border-b border-line px-2 py-2 text-ink',
-  alert: 'border-b border-line px-2 py-2 text-ink',
-  type: 'border-b border-line px-2 py-2 text-ink-dim',
-  message: 'border-b border-line px-2 py-2 text-ink-dim',
-  speed: 'border-b border-line px-2 py-2 tabular-nums text-ink-dim',
+  time: 'whitespace-nowrap px-2 py-[6px] leading-[18px] text-ink',
+  device: 'px-2 py-[6px] leading-[18px] text-ink',
+  alert: 'px-2 py-[6px] leading-[18px] text-ink',
+  type: 'px-2 py-[6px] leading-[18px] text-ink-dim',
+  message: 'px-2 py-[6px] leading-[18px] text-ink-dim',
+  speed: 'px-2 py-[6px] leading-[18px] tabular-nums text-ink-dim',
 };
+
+/** The hairline under a row: light, inset, and drawn as a shadow so it costs the row no height. */
+const ROW_RULE = 'shadow-[inset_0_-1px_0_#EEF2F6]';
 
 interface Props {
   vehicles: Vehicle[];
@@ -171,9 +174,9 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
       </div>
 
       {/* The filters: the devices, then the two dates. */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-2 py-2">
         {/* The search sits at the start edge of the filter row, the way the platform keeps it there. */}
-        <div className="relative h-[34px] w-[212px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+        <div className="relative h-[32px] w-[250px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={a.search} aria-label={a.search}
             className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
           <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
@@ -232,15 +235,22 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
             )}
             {rows.map((event) => (
               <tr key={event.id} className="hover:bg-shell-2">
-                <td className="border-b border-line px-2 py-2">
+                <td className="px-2 py-[6px]">
                   <input type="checkbox" aria-label={eventTitle(t, event)} checked={selected.includes(event.id)}
                     onChange={() => setSelected((s) => (s.includes(event.id) ? s.filter((id) => id !== event.id) : [...s, event.id]))} />
                 </td>
                 {shownColumns.map((column) => (
-                  <td key={column} className={CELL_CLASS[column]}>{cellOf(event, column)}</td>
+                  <td key={column} className={`${CELL_CLASS[column]} ${ROW_RULE}`}>{cellOf(event, column)}</td>
                 ))}
-                <td className="border-b border-line px-2 py-2">
-                  <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)} />
+                <td className="px-2 py-[6px]">
+                  {/* The reference keeps the row's own menu out of the way: it appears on hover, and
+                      stays reachable by keyboard through focus-within. A touch screen has no hover,
+                      so there it is always drawn. */}
+                  <span className="row-hover-menu inline-flex">
+                    <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)}
+                      triggerClassName="grid size-[18px] place-items-center rounded-[6px] text-ink-dim transition hover:bg-shell-3 hover:text-ink"
+                      iconClassName="size-[13px]" />
+                  </span>
                 </td>
               </tr>
             ))}
