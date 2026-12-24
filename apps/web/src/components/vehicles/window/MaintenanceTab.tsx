@@ -1,7 +1,10 @@
 'use client';
 import { useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { FormActions, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { formatTableDate, formatTableTime } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
@@ -15,28 +18,63 @@ interface Service {
   createdAt: string; updatedAt: string;
 }
 
-type Draft = Partial<Service> & { name: string };
+type Draft = {
+  name: string; expiresAt: string; expiryType: 'odometer' | 'date' | 'engineHours'; period: number | null;
+  lastServiceAt: string; email: string; description: string;
+  departureEventCapture: boolean; renewAfterExpiry: boolean; allowExpiredValue: boolean;
+};
+
+const EMPTY: Draft = {
+  name: '', expiresAt: '', expiryType: 'date', period: null, lastServiceAt: '', email: '', description: '',
+  departureEventCapture: false, renewAfterExpiry: false, allowExpiredValue: false,
+};
 
 /** «الصيانة»: one row per service, with the platform's own fields. Odometer and engine hours read only. */
 export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
   const t = useT();
   const [query, setQuery] = useState('');
   const { rows, page, setPage, loading, failed, reload } = usePaged<Service>(`/vehicles/${vehicleId}/services`, query);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // The service dialog is a form of its own; the name is the one rule the screen enforced.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const schema = z.object({
+    name: z.string().trim().min(1, t.common.nameRequired),
+    expiresAt: z.string(), expiryType: z.enum(['date', 'odometer', 'engineHours']), period: z.number().nullable(),
+    lastServiceAt: z.string(), email: z.string(), description: z.string(),
+    departureEventCapture: z.boolean(), renewAfterExpiry: z.boolean(), allowExpiredValue: z.boolean(),
+  });
+  const form = useZodForm(schema, { defaultValues: EMPTY });
+  const { register, setValue, watch, reset, handleSubmit, formState } = form;
+  const draft = watch();
 
-  const save = async () => {
-    if (!draft || !draft.name.trim()) return;
-    const body = {
-      name: draft.name.trim(), expiresAt: draft.expiresAt || undefined, expiryType: draft.expiryType ?? 'date',
-      period: draft.period ?? undefined, lastServiceAt: draft.lastServiceAt || undefined,
-      departureEventCapture: draft.departureEventCapture ?? false, renewAfterExpiry: draft.renewAfterExpiry ?? false,
-      allowExpiredValue: draft.allowExpiredValue ?? false, description: draft.description || undefined, email: draft.email || undefined,
-    };
-    if (draft.id) await api(`/vehicles/${vehicleId}/services/${draft.id}`, { method: 'PATCH', body: JSON.stringify(body) });
-    else await api(`/vehicles/${vehicleId}/services`, { method: 'POST', body: JSON.stringify(body) });
-    setDraft(null);
-    reload();
+  const openCreate = () => { reset({ ...EMPTY }); setEditingId(null); setOpen(true); };
+  const openEdit = (s: Service) => {
+    reset({
+      name: s.name, expiresAt: s.expiresAt ?? '', expiryType: s.expiryType, period: s.period,
+      lastServiceAt: s.lastServiceAt ?? '', email: s.email ?? '', description: s.description ?? '',
+      departureEventCapture: s.departureEventCapture, renewAfterExpiry: s.renewAfterExpiry, allowExpiredValue: s.allowExpiredValue,
+    });
+    setEditingId(s.id);
+    setOpen(true);
   };
+
+  const save = handleSubmit(async (values) => {
+    const body = {
+      name: values.name.trim(), expiresAt: values.expiresAt || undefined, expiryType: values.expiryType,
+      period: values.period ?? undefined, lastServiceAt: values.lastServiceAt || undefined,
+      departureEventCapture: values.departureEventCapture, renewAfterExpiry: values.renewAfterExpiry,
+      allowExpiredValue: values.allowExpiredValue, description: values.description || undefined, email: values.email || undefined,
+    };
+    try {
+      if (editingId) await api(`/vehicles/${vehicleId}/services/${editingId}`, { method: 'PATCH', body: JSON.stringify(body) });
+      else await api(`/vehicles/${vehicleId}/services`, { method: 'POST', body: JSON.stringify(body) });
+      notify.success(t.common.saved);
+      setOpen(false);
+      reload();
+    } catch (e) {
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+    }
+  });
 
   const remove = async (s: Service) => {
     await api(`/vehicles/${vehicleId}/services/${s.id}`, { method: 'DELETE' });
@@ -54,7 +92,7 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.list.searchShort}
             className="h-8 w-full rounded-full bg-[#F3F5F7] ps-3 pe-8 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
         </div>
-        <button type="button" onClick={() => setDraft({ name: '', expiryType: 'date' })}
+        <button type="button" onClick={openCreate}
           className="ms-auto h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12px] font-semibold text-white hover:opacity-90">
           {t.window.add}
         </button>
@@ -86,7 +124,7 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
               <td className="px-3 tabular-nums">{s.currentOdometer ?? dash}</td>
               <td className="px-3 tabular-nums">{s.currentEngineHours ?? dash}</td>
               <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                <button type="button" onClick={() => setDraft({ ...s })} aria-label={t.window.edit}
+                <button type="button" onClick={() => openEdit(s)} aria-label={t.window.edit}
                   className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(s)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
@@ -115,54 +153,63 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
         </div>
       )}
 
-      {draft && (
-        <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={() => setDraft(null)}>
+      {open && (
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={() => setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={t.window.tabs.maintenance} onMouseDown={(e) => e.stopPropagation()}
             className="w-[560px] max-w-[calc(100vw-1rem)] rounded-2xl bg-shell p-4 shadow-2xl ring-1 ring-line">
-            <h3 className="mb-3 text-[14px] font-bold text-ink">{draft.id ? t.window.edit : t.window.add}</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.name}
-                <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.expiresAt}
-                <input type="date" value={draft.expiresAt ?? ''} onChange={(e) => setDraft({ ...draft, expiresAt: e.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.expiryType}
-                <select value={draft.expiryType ?? 'date'} onChange={(e) => setDraft({ ...draft, expiryType: e.target.value as Service['expiryType'] })} className={field}>
-                  {(['date', 'odometer', 'engineHours'] as const).map((k) => <option key={k} value={k}>{t.window.expiryTypes[k]}</option>)}
-                </select>
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.period}
-                <input type="number" value={draft.period ?? ''} onChange={(e) => setDraft({ ...draft, period: e.target.value === '' ? null : Number(e.target.value) })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.lastServiceAt}
-                <input type="date" value={(draft.lastServiceAt ?? '').slice(0, 10)} onChange={(e) => setDraft({ ...draft, lastServiceAt: e.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.email}
-                <input type="email" value={draft.email ?? ''} onChange={(e) => setDraft({ ...draft, email: e.target.value })} className={field} />
-              </label>
-              <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.description}
-                <input value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={field} />
-              </label>
-              <label className="flex items-center gap-2 text-[12px] text-ink">
-                <input type="checkbox" checked={draft.departureEventCapture ?? false} onChange={(e) => setDraft({ ...draft, departureEventCapture: e.target.checked })} />
-                {t.window.departureEventCapture}
-              </label>
-              <label className="flex items-center gap-2 text-[12px] text-ink">
-                <input type="checkbox" checked={draft.renewAfterExpiry ?? false} onChange={(e) => setDraft({ ...draft, renewAfterExpiry: e.target.checked })} />
-                {t.window.renewAfterExpiry}
-              </label>
-              <label className="flex items-center gap-2 text-[12px] text-ink">
-                <input type="checkbox" checked={draft.allowExpiredValue ?? false} onChange={(e) => setDraft({ ...draft, allowExpiredValue: e.target.checked })} />
-                {t.window.allowExpiredValue}
-              </label>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setDraft(null)}
-                className="h-[34px] rounded-lg border border-line px-3 text-[12.5px] font-semibold text-ink hover:bg-shell-2">{t.common.cancel}</button>
-              <button type="button" onClick={() => void save()}
-                className="h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12.5px] font-semibold text-white hover:opacity-90">{t.common.save}</button>
-            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <h3 className="mb-3 text-[14px] font-bold text-ink">{editingId ? t.window.edit : t.window.add}</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.name}
+                  <input {...register('name')} className={field} />
+                  {formState.errors.name?.message && (
+                    <span className="mt-1 block text-[11px] font-medium text-danger">{formState.errors.name.message}</span>
+                  )}
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.expiresAt}
+                  <input type="date" {...register('expiresAt')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.expiryType}
+                  <select value={draft.expiryType}
+                    onChange={(e) => setValue('expiryType', e.target.value as Draft['expiryType'], { shouldDirty: true })} className={field}>
+                    {(['date', 'odometer', 'engineHours'] as const).map((k) => <option key={k} value={k}>{t.window.expiryTypes[k]}</option>)}
+                  </select>
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.period}
+                  <input type="number" value={draft.period ?? ''}
+                    onChange={(e) => setValue('period', e.target.value === '' ? null : Number(e.target.value), { shouldDirty: true })} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.lastServiceAt}
+                  <input type="date" value={draft.lastServiceAt.slice(0, 10)}
+                    onChange={(e) => setValue('lastServiceAt', e.target.value, { shouldDirty: true })} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.email}
+                  <input type="email" {...register('email')} className={field} />
+                </label>
+                <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.description}
+                  <input {...register('description')} className={field} />
+                </label>
+                <label className="flex items-center gap-2 text-[12px] text-ink">
+                  <input type="checkbox" checked={draft.departureEventCapture}
+                    onChange={(e) => setValue('departureEventCapture', e.target.checked, { shouldDirty: true })} />
+                  {t.window.departureEventCapture}
+                </label>
+                <label className="flex items-center gap-2 text-[12px] text-ink">
+                  <input type="checkbox" checked={draft.renewAfterExpiry}
+                    onChange={(e) => setValue('renewAfterExpiry', e.target.checked, { shouldDirty: true })} />
+                  {t.window.renewAfterExpiry}
+                </label>
+                <label className="flex items-center gap-2 text-[12px] text-ink">
+                  <input type="checkbox" checked={draft.allowExpiredValue}
+                    onChange={(e) => setValue('allowExpiredValue', e.target.checked, { shouldDirty: true })} />
+                  {t.window.allowExpiredValue}
+                </label>
+              </div>
+              <div className="mt-4">
+                <FormActions submitLabel={t.common.save} cancelLabel={t.common.cancel} onCancel={() => setOpen(false)}
+                  submitting={formState.isSubmitting} />
+              </div>
+            </form>
           </div>
         </div>
       )}
