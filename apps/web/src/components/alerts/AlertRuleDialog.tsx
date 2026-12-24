@@ -164,9 +164,10 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
   const { register, watch, setValue } = useFormContext();
   const selected = (watch('deviceIds') as string[] | undefined) ?? [];
   const [query, setQuery] = useState('');
-  // The group the box is showing: the platform's own default is the devices that belong to no group,
-  // with «كل الأجهزة» and each group a pick away.
-  const [group, setGroup] = useState('none');
+  // The group the box is showing. It starts on «كل الأجهزة» rather than the platform's «ليست في مجموعة»:
+  // a device that sits in a group would otherwise be missing from the list an operator opens, which
+  // reads as lost devices rather than as a filter.
+  const [group, setGroup] = useState('all');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
 
@@ -198,8 +199,8 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
         <span className="mb-1.5 block text-[12px] font-medium text-ink-dim">{t.alerts.form.tabs.devices}</span>
         <select value={group} onChange={(e) => { setGroup(e.target.value); setPage(1); }} aria-label={t.alerts.form.tabs.devices}
           className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand">
-          <option value="none">{t.alerts.form.notInGroup}</option>
           <option value="all">{t.alerts.rules.allDevices}</option>
+          <option value="none">{t.alerts.form.notInGroup}</option>
           {groups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </div>
