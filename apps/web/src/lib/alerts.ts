@@ -52,8 +52,8 @@ export interface AlertEventRow {
   vehicle: { id: string; name: string; plate: string | null };
   rule: {
     id: string; name: string; color: string;
-    /** The rule's own type and parameters: the value line shows what the rule was set to, not what the
-     *  vehicle did, which is what the platform shows. */
+    /** The rule's own type and parameters, which the value line falls back to when an event carries no
+     *  reading of its own. */
     type?: AlertRuleType;
     params?: Record<string, number | string | string[] | undefined> | null;
   } | null;
@@ -163,10 +163,9 @@ export function eventTitle(t: Strings, event: AlertEventRow): string {
 }
 
 /**
- * The value a row shows under the device name. The platform shows the rule's own setting there - the
- * limit an overspeed rule was armed with, the minutes a stop rule waits for - not the reading the
- * vehicle happened to send, so this reads the rule's parameters and only falls back to the event's
- * own message when the type carries no number.
+ * The value a row shows under the device name. For an overspeed event that is the speed the vehicle
+ * was doing, as the platform shows it, falling back to the rule's limit only when the event carries no
+ * speed; the duration and count types show the rule's own number.
  */
 export function eventValue(t: Strings, event: AlertEventRow): string {
   const params = event.rule?.params ?? {};
@@ -187,7 +186,10 @@ export function eventValue(t: Strings, event: AlertEventRow): string {
 
   switch (type) {
     case 'overspeed': {
-      const limit = num('speedLimitKmh');
+      // The reading that raised it, as the platform shows it; the rule's limit only stands in when the
+      // event carries no speed of its own.
+      const measured = event.speedKmh == null ? null : Math.round(event.speedKmh);
+      const limit = measured ?? num('speedLimitKmh');
       return limit == null ? '' : unit(String(limit), t.alerts.params.kph);
     }
     case 'stop_duration':
