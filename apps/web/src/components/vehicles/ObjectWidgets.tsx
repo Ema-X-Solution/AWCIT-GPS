@@ -107,7 +107,7 @@ function Column({ icon, title, children, width, actions, order }: {
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>
         {actions}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-0.5">{children}</div>
+      <div className="flex-1 px-2.5 py-0.5">{children}</div>
     </section>
   );
 }

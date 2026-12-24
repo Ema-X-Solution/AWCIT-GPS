@@ -39,7 +39,9 @@ export function GeofenceTable({ fences, query, onQuery, onBack, onAdd, onEdit, o
   const arrow = (key: GeofenceSortKey) => (sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : '');
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-shell">
+    // Above the shell's map, which sits at z-1 over the route frame: this is a whole page, not a panel
+    // floating on the map, so without a layer of its own it would be drawn underneath it.
+    <div className="relative z-[1100] flex h-full min-h-0 flex-col bg-shell">
       <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
         <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
           <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{g.title}</button>

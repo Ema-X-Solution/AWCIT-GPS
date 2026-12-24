@@ -92,7 +92,8 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
   const paged = rules.slice((current - 1) * pageSize, current * pageSize);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-shell">
+    // The same layer as the events table, and for the same reason: a full page over the shell's map.
+    <div className="relative z-[1100] flex h-full min-h-0 flex-col bg-shell">
       <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
         <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
           <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{t.alerts.title}</button>
