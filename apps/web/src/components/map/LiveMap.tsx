@@ -1,72 +1,44 @@
 'use client';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import type L from 'leaflet';
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
-import { useTrail } from '@/lib/use-trail';
-import { useVehicles } from '@/lib/use-vehicles';
 import { useT } from '@/lib/i18n';
-import { Geofence } from '@/lib/types';
-import { LanguageSwitcher } from '../ui/LanguageSwitcher';
-import { FullscreenIcon } from '../ui/icons';
-import { ThemeToggle } from '../ui/ThemeToggle';
-import { VehicleDialog } from '../vehicles/VehicleDialog';
-import { ObjectWidgets } from '../vehicles/ObjectWidgets';
-import { VehicleWindow } from '../vehicles/window/VehicleWindow';
-import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
-import { GroupDialog } from '../vehicles/groups/GroupDialog';
-import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
+import { VehicleDialog } from '../vehicles/VehicleDialog';
+import { ObjectWidgets } from '../vehicles/ObjectWidgets';
+import { WidgetsDialog, WIDGETS_INITIAL, WidgetsState } from '../vehicles/WidgetsDialog';
+import { VehicleListPanel } from '../vehicles/list/VehicleListPanel';
+import { ActivationPanel } from '../devices/ActivationPanel';
+import { GroupDialog } from '../vehicles/groups/GroupDialog';
+import { applyFilter } from '../vehicles/filter/vehicleFilter';
 import { CarIcon, ChevronIcon, KebabIcon, WidgetsIcon } from '../ui/icons';
-import { MAP_TOOL_BUTTON } from './LayerToggle';
-import { MapRail } from './MapRail';
-import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
+import { useMapSurface } from './MapSurface';
 
-/** Where the rail's switches are kept between visits. */
-const TOOLS_KEY = 'awcit.map-tools';
-import { DEFAULT_MAP_LAYER, MapLayer } from './layer-options';
-
-// Leaflet touches `window`, so it only loads in the browser.
-const MapView = dynamic(() => import('./MapView'), { ssr: false });
+/** Where the widgets are kept between visits. */
+const WIDGETS_KEY = 'awcit.widgets';
 
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 
 /**
- * The vehicles screen: the map fills the area, the vehicle panel floats beside the sidebar,
- * the tools sit on the inline-end edge and the selected vehicle's cards at the bottom.
- * Everything is positioned with logical properties, so Arabic mirrors the whole layout.
+ * The vehicles screen: the shell's map is already there, and this draws the panel that floats beside
+ * the sidebar and the selected vehicle's cards along the foot. The map itself - the tiles, the cars,
+ * the clusters, the tool rail - belongs to the shell, so opening alerts or tasks and coming back
+ * finds the same map in the same place.
+ *
+ * `activation` turns the list column into the activation panel; the map under it is the same map.
  */
-export function LiveMap() {
+export function LiveMap({ variant = 'map' }: { variant?: 'map' | 'activation' } = {}) {
   const t = useT();
   const params = useSearchParams();
-  const { vehicles, loading, reload } = useVehicles();
-  const { filter, setFilter } = useVehicleFilter();
+  const { vehicles, loading, reload, filter, setFilter, selectedId, select, hiddenVehicles, toggleVehicle, setGroupVisible, editingVehicleId, setEditingVehicleId } = useMapSurface();
   const { groups } = useGroups(filter);
-  // A group's switch writes the per-vehicle switches below, all of its rows at once; this list stays
-  // for the feed's own filter and is not written by the list any more.
-  const [offGroups] = useState<string[]>([]);
-  // The per-vehicle switch: a vehicle unchecked in the list stays off the map. Everything starts
-  // visible, the way the reference opens.
-  const [hiddenVehicles, setHiddenVehicles] = useState<string[]>([]);
-  const [groupDialog, setGroupDialog] = useState(false);
   // The search box narrows the list only; the filter panel decides which of the list and the map it touches.
   const [query, setQuery] = useState('');
   const listVehicles = useMemo(() => applyFilter(vehicles, { ...filter, q: query.trim() }, 'list'), [vehicles, filter, query]);
-  const mapVehicles = useMemo(
-    () => applyFilter(vehicles, filter, 'map')
-      .filter((v) => !v.groupId || !offGroups.includes(v.groupId))
-      .filter((v) => !hiddenVehicles.includes(v.id)),
-    [vehicles, filter, offGroups, hiddenVehicles],
-  );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // The name bubble belongs to a real tap on the marker's arrow. Selecting from the list, the
-  // follow link or the locate button sets the selection and opens the cards without raising it.
-  const [bubbleId, setBubbleId] = useState<string | null>(null);
-  const [followId, setFollowId] = useState<string | null>(null);
+  const [groupDialog, setGroupDialog] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [canAdd, setCanAdd] = useState(false);
   const [listOpen, setListOpen] = useState(true);
@@ -74,39 +46,33 @@ export function LiveMap() {
   const listRef = useRef<HTMLElement | null>(null);
   const [listMaxH, setListMaxH] = useState<number | null>(null);
   const [stripOpen, setStripOpen] = useState(true);
+  // The operator's widget apps: the master switch hides the strip and its gear, and the default set
+  // keeps the four the reference opens with. Kept across reloads, as the reference keeps them.
+  const [widgets, setWidgets] = useState<WidgetsState>(WIDGETS_INITIAL);
+  // The widget choices live on the user's profile, like the table's own settings; localStorage is the
+  // fallback for a profile call that fails, so the map still opens the way he left it.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const saved = await api<WidgetsState>('/preferences/widgets');
+        if (alive) setWidgets({ ...WIDGETS_INITIAL, ...saved });
+      } catch {
+        try {
+          const raw = window.localStorage.getItem(WIDGETS_KEY);
+          if (raw && alive) setWidgets({ ...WIDGETS_INITIAL, ...(JSON.parse(raw) as Partial<WidgetsState>) });
+        } catch { /* first run */ }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [stripPinned, setStripPinned] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  /** The vehicle whose device window is open, from a marker double-click. */
-  const [windowId, setWindowId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
-  const [layer, setLayer] = useState<MapLayer>(DEFAULT_MAP_LAYER);
-  // The rail's switches: cluster, vehicles, geofences, routes, POI, names, trail and traffic.
-  const [tools, setTools] = useState<MapTools>(DEFAULT_MAP_TOOLS);
-  // The rail's switches survive a reload: read once on mount (never during render, so the server and
-  // the first client render agree) and write on every change. Per browser, not per account.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(TOOLS_KEY);
-      if (raw) setTools({ ...DEFAULT_MAP_TOOLS, ...(JSON.parse(raw) as Partial<MapTools>) });
-    } catch { /* a blocked or full store just means the defaults */ }
-  }, []);
-  useEffect(() => {
-    try { window.localStorage.setItem(TOOLS_KEY, JSON.stringify(tools)); } catch { /* nothing to do */ }
-  }, [tools]);
-  const [fitSignal, setFitSignal] = useState(0);
-  const [fences, setFences] = useState<Geofence[]>([]);
-  const mapRef = useRef<L.Map | null>(null);
-  const selected = vehicles.find((v) => v.id === selectedId) ?? null;
-  // The bubble only ever sits on the vehicle that is selected, so a selection made another way
-  // cannot leave it behind on the one it was raised for.
-  const bubble = bubbleId === selectedId ? bubbleId : null;
-  const following = vehicles.find((v) => v.id === followId) ?? null;
-  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
-  const trail = useTrail(selected);
 
-  useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
+  const selected = vehicles.find((v) => v.id === selectedId) ?? null;
 
   // The vehicles list stops above the cards instead of guessing where they are. Both edges are read
   // from the layout: the panel's own top and the cards' own top, so a short window, a folded card
@@ -135,64 +101,31 @@ export function LiveMap() {
   }, [listOpen, selectedId, stripOpen, stripPinned]);
   useEffect(() => { if (isPhone()) setListOpen(false); setCanAdd(tokenRole() === 'admin'); }, []);
 
-  // "Follow" from the vehicles page arrives as ?follow=<id>.
-  useEffect(() => {
-    const id = params.get('follow');
-    if (id) { setSelectedId(id); setFollowId(id); }
-  }, [params]);
-
-  /**
-   * A row or a marker selects the vehicle; choosing it again closes the card.
-   * `from` says which control asked: only the marker's own tap raises the name bubble.
-   */
-  function select(id: string, from: 'marker' | 'cluster' | 'list' = 'list') {
-    const closing = selectedId === id;
-    setSelectedId((prev) => (prev === id ? null : id));
-    setBubbleId(from === 'marker' && !closing ? id : null);
+  /** A row or a marker selects the vehicle; choosing it again closes the card. */
+  function selectFromList(id: string, from: 'marker' | 'cluster' | 'list' = 'list') {
+    select(id, from);
     setStripOpen(true); // a new selection brings the cards back if they were folded away
-    // Picking a vehicle is the same act as following it, as the reference does: one click on the car
-    // in the list or on the map starts the tracking, and the right-click menu's follow is no longer
-    // the only way in. Choosing a vehicle that is already open lets go of it.
-    setFollowId(closing ? null : id);
     if (isPhone()) setListOpen(false); // the detail card takes the bottom of a phone screen
   }
-  const editing = editingId ? vehicles.find((v) => v.id === editingId) ?? null : null;
-  function fullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen();
-  }
+
+  // "Follow" from the vehicles page arrives as ?follow=<id>; the shell's map already read it. The
+  // row's follow link only has to select it here, so the cards come with it.
+  useEffect(() => {
+    const id = params.get('follow');
+    if (id) setStripOpen(true);
+  }, [params]);
+
+  const editing = editingVehicleId ? vehicles.find((v) => v.id === editingVehicleId) ?? null : null;
 
   return (
     <div className="relative h-full overflow-hidden">
-      <MapView vehicles={mapVehicles} selectedId={selectedId} bubbleId={bubble} onSelect={select} onOpen={setWindowId}
-        onMapClick={() => { setBubbleId(null); setSelectedId(null); }} layer={layer}
-        onReady={(m) => { mapRef.current = m; }} fitSignal={fitSignal} fences={fences} trail={trail} trailColor={selected?.trailColor} followId={followId} tools={tools} />
-
-      {/* The screen's top corner, in the reference's own order: full screen beside the language and
-          the light/dark switch, on the page's inline-end edge. */}
-      <div className="absolute end-[60px] top-3 z-[1000] flex items-center gap-2">
-        <button type="button" onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
-          className={MAP_TOOL_BUTTON}>
-          <FullscreenIcon className="size-4" />
-        </button>
-        <ThemeToggle className={MAP_TOOL_BUTTON} />
-        <LanguageSwitcher variant="pill" />
-      </div>
-
-      {/* Tool rail on the inline-end edge of the map. */}
-      <MapRail tools={tools}
-        onToggle={(key) => setTools((s) => {
-          const next = { ...s, [key]: !s[key] };
-          // The bubble switch decides the bubbles: off takes every one of them away, the tapped
-          // one included, so a tap on the rail closes what it opened.
-          if (key === 'names' && !next.names) setBubbleId(null);
-          return next;
-        })}
-        onFit={() => setFitSignal((n) => n + 1)}
-        onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
-        onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
-
-      {listOpen ? (
+      {variant === 'activation' ? (
+        // The column itself: the map keeps its place and the list is not drawn at all, so nothing sits
+        // half covered behind the panel and the back button brings the list back as it was.
+        <aside className="absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[304px] max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-4.5rem)] max-md:w-auto max-md:rounded-b-2xl">
+          <ActivationPanel />
+        </aside>
+      ) : listOpen ? (
         <aside ref={listRef} style={listMaxH === null ? undefined : { maxHeight: listMaxH }} className={`absolute start-3 md:start-[calc(0.75rem+var(--nav-extra))] top-3 z-[1000] flex w-[330px] flex-col overflow-hidden rounded-[12px] bg-shell shadow-2xl ring-1 ring-line max-md:inset-x-0 max-md:top-0 max-md:bottom-auto max-md:h-auto max-md:max-h-[calc(100dvh-1rem)] max-md:w-auto max-md:rounded-b-2xl ${
           stripOpen && stripPinned && selected ? 'max-h-[calc(100dvh-14.75rem)]' : 'max-h-[calc(100dvh-1.5rem)]'}`}>
           <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3">
@@ -220,21 +153,23 @@ export function LiveMap() {
                   style={{ top: menuPos.top, left: menuPos.left }}>
                   <Link href="/vehicles/groups" onClick={() => setMenuOpen(false)}
                     className="flex h-[34px] items-center rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.list.groupsItem}</Link>
+                  {/* The way back in: with the widget apps switched off nothing widget-shaped is drawn on
+                      the map, so the dialog has to be reachable from the menu, as the reference's route is. */}
+                  <button type="button" onClick={() => { setMenuOpen(false); setWidgetsOpen(true); }}
+                    className="flex h-[34px] items-center rounded-lg px-2 text-start text-[12px] text-ink hover:bg-shell-2">{t.widgets.apps}</button>
                 </div>
               )}
             </div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
             <VehicleListPanel vehicles={listVehicles} total={vehicles.length} groups={groups} filter={filter} onFilter={setFilter}
-              query={query} onQuery={setQuery} selectedId={selectedId} onSelect={select} loading={loading}
+              query={query} onQuery={setQuery} selectedId={selectedId} onSelect={selectFromList} loading={loading}
               onAdd={canAdd ? () => setAddOpen(true) : undefined}
-              onFollow={(id) => { setSelectedId(id); setFollowId(id); }}
-              onEdit={(id) => setEditingId(id)}
-              onToggleGroupMap={(ids, visible) => setHiddenVehicles((h) => (visible
-                ? h.filter((x) => !ids.includes(x))
-                : [...new Set([...h, ...ids])]))}
+              onFollow={(id) => { select(id); setStripOpen(true); }}
+              onEdit={(id) => setEditingVehicleId(id)}
+              onToggleGroupMap={(ids, visible) => setGroupVisible(ids, visible)}
               hiddenVehicles={hiddenVehicles}
-              onToggleVehicle={(id) => setHiddenVehicles((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]))}
+              onToggleVehicle={toggleVehicle}
               onAddGroup={() => setGroupDialog(true)} />
           </div>
         </aside>
@@ -247,34 +182,32 @@ export function LiveMap() {
         </button>
       )}
 
-      {following && (
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-shell px-3 py-2 text-[12.5px] font-semibold text-ink shadow-xl ring-1 ring-line">
-            <CarIcon className="size-4 shrink-0 text-brand" />
-            <span className="truncate">{t.follow.on(following.name)}</span>
-            <button onClick={() => setFollowId(null)} className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-medium text-ink-dim transition hover:bg-shell-2 hover:text-ink">{t.follow.stop}</button>
-          </div>
-        </div>
-      )}
-
       <GroupDialog open={groupDialog} group={null}
         devices={vehicles.map((v) => ({ id: v.id, name: v.name, groupId: v.groupId ?? null }))}
         groups={groups} onClose={() => setGroupDialog(false)} onSaved={() => { setGroupDialog(false); reload(); }} />
-      <VehicleDialog open={addOpen || !!editingId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingId(null); }}
-        onSaved={async (v) => { await reload(); setSelectedId(v.id); }} />
+      <VehicleDialog open={addOpen || !!editingVehicleId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingVehicleId(null); }}
+        onSaved={async (v) => { await reload(); select(v.id); }} />
 
-      {windowVehicle && (
-        <VehicleWindow vehicle={windowVehicle} onClose={() => setWindowId(null)}
-          onLocate={() => { setSelectedId(windowVehicle.id); setFollowId(windowVehicle.id); }} />
-      )}
-
-      {selected && stripOpen && (
+      {selected && stripOpen && widgets.enabled && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}
           onTogglePin={() => setStripPinned((p) => !p)}
           onCollapse={() => setStripOpen(false)}
-          onLocate={() => setFollowId(selected.id)} />
+          onLocate={() => select(selected.id)}
+          onOpenWidgets={() => setWidgetsOpen(true)}
+          isDefault={widgets.isDefault} picked={widgets.picked} />
       )}
-      {selected && !stripOpen && (
+      <WidgetsDialog open={widgetsOpen} value={widgets}
+        onSave={(next) => {
+          setWidgets(next);
+          try { window.localStorage.setItem(WIDGETS_KEY, JSON.stringify(next)); } catch { /* nothing to do */ }
+          // What the server stores is what the strip draws, so the screen takes its answer, not the draft.
+          api<WidgetsState>('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) })
+            .then((saved) => setWidgets({ ...WIDGETS_INITIAL, ...saved }))
+            .catch(() => {});
+          setWidgetsOpen(false);
+        }}
+        onClose={() => setWidgetsOpen(false)} />
+      {selected && !stripOpen && widgets.enabled && (
         <button onClick={() => setStripOpen(true)} title={t.widgets.show} aria-label={t.widgets.show}
           className="absolute bottom-3 end-16 z-[1100] grid size-11 place-items-center rounded-full bg-shell text-brand shadow-2xl ring-1 ring-line transition hover:bg-shell-2">
           <WidgetsIcon className="size-5" />

@@ -15,7 +15,7 @@ export interface PopupStrings {
   weight: string; satellites: string; count: string; location: string; altitude: string;
   course: string; driver: string; model: string; plate: string; protocol: string;
   running: string; stopped: string; close: string; expand: string; collapse: string;
-  showOnMap: string; countUnit: string; metre: string; details: string;
+  showOnMap: string; countUnit: string; metre: string; details: string; options: string;
   /** The platform writes a duration with no space between a number and its unit. */
   duration: (h: number, m: number, s: number) => string;
 }
@@ -114,7 +114,7 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     row(s.location, escapeHtml(coordinates(vehicle))),
     row(s.altitude, altitudeOf === null || altitudeOf === undefined ? DASH : `${Math.round(altitudeOf)} ${s.metre}`),
     row(s.course, escapeHtml(course)),
-    row(s.driver, DASH),
+    row(s.driver, vehicle.driver?.name ? escapeHtml(vehicle.driver.name) : DASH),
     row(s.model, model),
     row(s.plate, plate),
     row(s.protocol, protocol),
@@ -132,6 +132,7 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     + tab('main', !state.expanded, 'menu', s.details)
     + tab('more', state.expanded, 'dots', state.expanded ? s.collapse : s.expand)
     + '</div>'
+    + `<button type="button" class="map-popup__kebab" data-popup-menu aria-label="${escapeHtml(s.options)}" title="${escapeHtml(s.options)}"></button>`
     + `<button type="button" class="map-popup__close" data-popup-close aria-label="${escapeHtml(s.close)}">${CROSS}</button>`
     + '</div>'
     + '<div class="map-popup__body">'

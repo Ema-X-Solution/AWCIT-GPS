@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -11,6 +12,7 @@ import { GroupChip } from './GroupChip';
 import { VehicleRow } from './VehicleRow';
 import { VehicleListToolbar } from './VehicleListToolbar';
 import { buildSections } from './groupSections';
+import { ListSkeleton } from '../../ui/Skeleton';
 import { useCollapsedGroups } from './useCollapsedGroups';
 
 interface Props {
@@ -43,6 +45,7 @@ export function VehicleListPanel({
   onToggleGroupMap, hiddenVehicles, onToggleVehicle, onAddGroup,
 }: Props) {
   const t = useT();
+  const router = useRouter();
   const { collapsed, toggle } = useCollapsedGroups();
   // The folder chip groups the list or flattens it; the platform keeps it on by default.
   const [grouped, setGrouped] = useState(true);
@@ -52,7 +55,7 @@ export function VehicleListPanel({
     // for the rows until the search box narrows the list further.
     useServerCounts: query.trim() === '' && (filter.states.length > 0 || filter.online !== null || filter.offline !== null),
   }), [vehicles, groups, filter, query]);
-  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow });
+  const menuFor = (v: Vehicle) => vehicleMenuItems(v, t, { onEdit, onFollow, onAlerts: () => router.push('/alerts') });
   const clear = () => {
     onFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' });
     onQuery('');
@@ -74,7 +77,7 @@ export function VehicleListPanel({
       <div className="border-b border-line" />
 
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-        {loading && <li className="p-6 text-center text-[12.5px] text-ink-dim">{t.common.loading}</li>}
+        {loading && <ListSkeleton rows={6} />}
         {!loading && vehicles.length === 0 && (
           <li className="flex flex-col items-center gap-2 p-6 text-center">
             <span className="text-[12.5px] text-ink-dim">{filtered ? t.list.emptyFiltered : t.list.empty}</span>

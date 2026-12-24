@@ -1,5 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { RefObject } from 'react';
 import { useDismissable } from '@/lib/use-dismissable';
 
@@ -36,11 +37,13 @@ export function Popover({ open, onClose, anchor, label, width = 420, children }:
     return () => window.removeEventListener('resize', place);
   }, [open, anchor, width]);
 
-  if (!open || !pos) return null;
-  return (
+  if (!open || !pos || typeof document === 'undefined') return null;
+  // On the body, above the dialogs: a panel opened from inside a card, a rail or the map is never
+  // clipped by it and never stacked under it.
+  return createPortal((
     <div ref={box} role="dialog" aria-label={label} style={{ top: pos.top, left: pos.left, width }}
-      className="fixed z-[2000] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
+      className="fixed z-[21000] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-shell shadow-2xl ring-1 ring-line">
       {children}
     </div>
-  );
+  ), document.body);
 }

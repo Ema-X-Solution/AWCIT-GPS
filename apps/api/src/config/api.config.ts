@@ -14,6 +14,27 @@ export function parsePublishedPorts(raw: string | undefined): number[] {
     .filter((port) => Number.isInteger(port) && port > 0);
 }
 
+/**
+ * A vehicle with no update for this long shows as offline.
+ *
+ * A parked Teltonika reports every ten minutes, so a window of one report (600 s, the old default)
+ * made a healthy vehicle read offline for the minute between the cutoff and the next record - and a
+ * single late or lost packet kept it offline for a whole period. Three reporting periods is the
+ * shortest window that survives one missing record, and it is still far inside the platform's own
+ * behaviour, where a tracker silent for over an hour still counts as connected.
+ */
+const OFFLINE_AFTER_SECONDS = Number(process.env.OFFLINE_AFTER_SECONDS ?? 1800);
+
+/**
+ * How long a device still counts as connected after its last packet.
+ *
+ * Never shorter than the offline window: when presence was 900 s and offline 600 s, one screen could
+ * call a vehicle connected while another called the same vehicle offline, which is the contradiction
+ * the list and the device window showed. The two are one window now, and a deployment that wants a
+ * stricter connection light sets both through the same value.
+ */
+const PRESENCE_SECONDS = Math.max(Number(process.env.PRESENCE_SECONDS ?? OFFLINE_AFTER_SECONDS), OFFLINE_AFTER_SECONDS);
+
 export const apiConfig = {
   port: Number(process.env.API_PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? '',
@@ -46,13 +67,13 @@ export const apiConfig = {
    *
    * The API runs in its own container, so `127.0.0.1` is the API container, not the host and not the
    * listener: a readiness check against it would measure nothing. This names the address that really
-   * answers - the compose service that owns the port (`ingest` for Teltonika, `traccar` for GT06) -
+   * answers - the compose service that owns the port (`traccar` for both, since 2026-12-22) -
    * as `protocol=host` pairs. A protocol with no entry here is not configured, and readiness refuses
    * it rather than probing a default nobody chose.
    *
    * Never taken from a request: an operator cannot make the API connect somewhere by asking it to.
    */
-  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=ingest,gt06=traccar').trim(),
+  deviceProbeHosts: (process.env.DEVICE_PROBE_HOSTS ?? 'teltonika=traccar,gt06=traccar').trim(),
   /**
    * The device ports this deployment actually publishes to the outside, comma separated.
    *
@@ -74,5 +95,15 @@ export const apiConfig = {
   traccarToken: (process.env.TRACCAR_TOKEN ?? '').trim(),
   traccarAccountId: Number(process.env.TRACCAR_ACCOUNT_ID ?? '') || null,
   /** A vehicle with no update for this long shows as offline. */
-  offlineAfterSeconds: Number(process.env.OFFLINE_AFTER_SECONDS ?? 600),
+  offlineAfterSeconds: OFFLINE_AFTER_SECONDS,
+  /**
+   * How long a device still counts as connected after its last packet. "Connected" in the table,
+   * the vehicle panel and the filters is device presence, not the age of its last position: a
+   * tracker that stopped calling stays green for this window and then turns red, where the old
+   * rule kept it green for the whole offline window on the strength of its last position.
+   * The same window as offline by default, so the connection light and the state word can never
+   * disagree. A device's own socket is the honest source for this, and it is not something the api
+   * can see today.
+   */
+  presenceSeconds: PRESENCE_SECONDS,
 };

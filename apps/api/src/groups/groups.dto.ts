@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, MinLength, Min } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, MinLength, Min } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
 import { STATE_KEYS } from '../vehicles/status-options';
 
@@ -11,6 +11,18 @@ export class CreateVehicleGroupDto {
 
 export class RenameVehicleGroupDto {
   @IsString() @MinLength(1) @MaxLength(60) name!: string;
+}
+
+/**
+ * The group's forwarding settings: «الجهة/الشركة» and the switch that sends its vehicles to PB.
+ *
+ * Both are optional so the screen can save one without the other - the switch is a single tap and must
+ * not have to resend the label. `entity: null` clears the label; an empty string is treated the same
+ * way rather than stored as a blank that looks like a value.
+ */
+export class UpdateVehicleGroupSettingsDto {
+  @IsOptional() @IsString() @MaxLength(60) entity?: string | null;
+  @IsOptional() @IsBoolean() electronEnabled?: boolean;
 }
 
 export class SetGroupMembersDto {

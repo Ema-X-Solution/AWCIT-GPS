@@ -17,7 +17,7 @@ const WEB_PORT = Number(process.env.STUB_WEB_PORT ?? 3120);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /(activation-(screen|mobile)|device-states|history-panel)\.spec\.ts/,
+  testMatch: /(activation-(screen|mobile)|device-states|history-panel|tasks-(screens|mobile)|summary|map-shell)\.spec\.ts/,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -31,8 +31,13 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testMatch: /(activation-screen|device-states|history-panel)\.spec\.ts/,
+      testMatch: /(activation-screen|device-states|history-panel|tasks-screens|summary|map-shell)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL ?? 'chrome' },
+    },
+    {
+      name: 'mobile-tasks',
+      testMatch: /tasks-mobile\.spec\.ts/,
+      use: { ...devices['Pixel 7'], channel: process.env.PW_CHANNEL ?? 'chrome' },
     },
     {
       // The screen has to work in an installer's hand, not only on a desk: the catalog list, the

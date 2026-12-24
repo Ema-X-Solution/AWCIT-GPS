@@ -55,6 +55,79 @@ With both database variables unset, database suites are skipped. Record that lim
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
 
+### 2026-12-22 — Teltonika decoded by Traccar, on the same port 5027 (requested by the owner)
+
+- **Decision (owner, 2026-12-22, via the main agent):** Teltonika stops being decoded by our own socket
+  listener and is decoded by the Traccar gateway, **on the same TCP port 5027**. The client's devices
+  keep the address and the port they were configured with; nothing is sent to a device. The ingest stops
+  publishing 5027 in the same release, so exactly one process binds it, and Traccar forwards each
+  position to the ingest endpoint exactly as it does for GT06 on 5023. The Teltonika decoder stays
+  compiled into `apps/ingest` as the rollback path, and the manifest is what decides whether it listens.
+- **Affected workspaces:** `packages/protocols` (the Teltonika manifest: `decoder: traccar`,
+  `route: gateway`, port unchanged), `apps/ingest` (a build with no protocol of its own opens no
+  listener instead of refusing to start; the socket stays testable), `apps/api` (the readiness probe
+  asks Traccar for 5027), `docker-compose.yml` (no device port on the ingest),
+  `deploy/traccar` (5027 published; the one-shot init enables `teltonika:5027,gt06:5023`),
+  `docs/TELTONIKA-VIA-TRACCAR.md` (deployment, comparison and rollback).
+- **Alternatives considered:** a second port for Teltonika (the client's devices are already configured
+  for 5027 and reconfiguring them is a field visit per vehicle); keeping both decoders reachable (two
+  processes cannot bind one port, and the second to start would fail silently for the devices);
+  deleting the socket decoder once Traccar carries the protocol (it is the rollback, and the owner's
+  condition is that it stays until the two production cars have reported through the gateway and the
+  before/after comparison is accepted).
+- **Migration:** none. No schema change, no row rewritten: the route of an existing device is flipped by
+  `scripts/db/classify-device-routes.mjs`, which is a deployment step with its own dry run.
+- **Verification:** `apps/ingest/test/adapter-registry.test.ts` (a build whose protocols are all
+  Traccar's opens nothing, and the socket rules still hold for a protocol we decode),
+  `apps/api/test/protocol-catalog.test.ts` (5027 is Traccar's, the port does not move),
+  `deploy/test/init-protocols.test.mjs` and `scripts/db/test/check-ports.test.mjs` (both device ports
+  are published by the Traccar file and by nothing else), and the lab run recorded in
+  `docs/TELTONIKA-VIA-TRACCAR.md` (a simulated Codec 8 device through a real Traccar 6.18.1 and the
+  ingest endpoint, compared field by field with the direct decoder).
+- **Rollback:** three steps, in `docs/TELTONIKA-VIA-TRACCAR.md`: restore the Traccar compose file
+  without 5027, redeploy the previous image (the reverted manifest makes Teltonika `direct` again), and
+  flip the routes back. No position, trip or alert is deleted by any of them.
+
+### 2026-12-22 — Forwarding to Electron AVL (PB), on a branch only (requested by the owner)
+
+- **Decision (owner, 2026-12-22, via the main agent):** AWCIT pushes the positions of chosen vehicles to
+  Electron AVL, the partner platform PB reads its trucks on, following the partner's own guide
+  (Electron AVL Provider API v1.1). Which vehicles are forwarded is decided by their **group**: a group
+  carries the entity it belongs to and an `electron_enabled` switch, so a car added to a switched-on
+  group reports and a car taken out of it stops, with no second step. One nullable per-car exception,
+  `vehicles.electron_unit_id`, overrides the IMEI as the partner's unit id. The partner's rate rule is
+  applied where the queue is written (one event per 30 s while the vehicle is working, one per hour
+  while it is off, measured between event times), and a report it skips leaves no row at all. The event is written
+  to a new queue, `electron_outbox`, in the same transaction as the position, and drained by a worker
+  behind two switches (`ELECTRON_ENABLED`, and `ELECTRON_DRY_RUN` which is on by default). Branch
+  `feat/pb-electron-avl` only: nothing merges, nothing deploys, and no request is sent to the partner -
+  the review is the dry run.
+- **Affected workspaces:** `packages/db` (migration 0049: two columns on `vehicle_groups`, one on
+  `vehicles`, and the queue table), `apps/ingest` (`src/electron/*`, the position write, the module),
+  `docs/ELECTRON-AVL.md`.
+- **Alternatives considered:** a per-vehicle mapping table (owner decision, 2026-12-22 03:08: the fleet
+  list changes far more often than the decision to report it, and marking cars one by one is a step
+  somebody forgets; the group is what the dashboard already organises cars by); sending straight from the position write (a
+  partner outage would then slow the ack that devices wait for, and a failed send would have to be
+  invented a queue after the fact); a retry that ignores the 24 hour window (the partner refuses those
+  events whatever we do, so the retry only takes batch slots from positions that could still arrive).
+- **Migration:** additive. A nullable `entity`, a boolean that defaults to off, a nullable
+  `electron_unit_id`, and the queue table. No existing column or row is rewritten and `positions` is not
+  touched. Rollback is dropping the three columns and the queue table, or reverting the branch: nothing
+  else reads them.
+- **Verification:** `apps/ingest/test/electron-payload.test.ts` (the guide's example reproduced field by
+  field; a field we do not hold is absent, not 0), `electron-client.test.ts` (every status code in the
+  guide against a real HTTP server, and the retry rule for each), `electron-forwarder.test.ts` (the
+  pass, the dry run, the retry schedule, expiry), `electron-enqueue.test.ts` (the queue write happens
+  inside the positions transaction, and not at all with the switch off), `electron-outbox.e2e.test.ts`
+  (a real PostgreSQL: a car in a switched-on group is queued, a car in a switched-off group or in none
+  is not, taking a car out of the group stops it, the per-car unit id override, the rate rule's four
+  cases (10 s apart keeps one, 31 s keeps both, 30 min stopped keeps one, 61 min stopped keeps both),
+  the unique key, the leased claim, the backfill). The dry run was executed against a migrated database and produced the events in
+  `docs/ELECTRON-AVL.md`'s table, with no request sent.
+- **Rollback:** revert the branch; `ELECTRON_ENABLED` stays unset, so no queue row is written and the
+  worker never starts.
+
 ### 2026-12-16 — Position attributes: the standard map, and a frozen identity (approved by the owner)
 
 - **Decision (owner, 2026-12-16):** a forwarded record is read through Traccar's standard attribute

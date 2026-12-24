@@ -44,10 +44,10 @@ interface Props {
   bubbleId?: string | null;
   /** `from` names the control that asked, so the caller decides what may raise the bubble. */
   onSelect: (id: string, from?: 'marker' | 'cluster') => void;
-  /** A double-click on a marker opens that vehicle's device window. */
-  onOpen?: (id: string) => void;
   /** A tap on the map itself, away from any marker: the tapped bubble is put away. */
   onMapClick?: () => void;
+  /** The bubble's own three-dot menu: the caller draws the vehicle menu under that button. */
+  onMenu?: (id: string, rect: { top: number; right: number; bottom: number; left: number }) => void;
   layer?: MapLayer; onReady?: (map: L.Map) => void; fitSignal?: number; fences?: Geofence[]; trail?: TrailPoint[];
   /** The trail tab's colour for the selected vehicle. */
   trailColor?: string;
@@ -62,11 +62,10 @@ interface Props {
 }
 
 /** Map with one marker per vehicle that has a position. Satellite tiles by default. */
-export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onOpen, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto' }: Props) {
+export default function MapView({ vehicles, selectedId, bubbleId = null, onSelect, onMapClick, layer = DEFAULT_MAP_LAYER, onReady, fitSignal = 0, fences = NO_FENCES, trail = NO_TRAIL, trailColor = DEFAULT_TRAIL_COLOR, followId = null, tools = DEFAULT_MAP_TOOLS, poi = NO_POI, routes = NO_ROADS, attributionPlacement = 'auto', onMenu }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | undefined>(undefined);
   const markers = useRef(new Map<string, L.Marker>());
-  const fitted = useRef(false);
   const tiles = useRef<L.FeatureGroup | undefined>(undefined);
   const cluster = useRef<MarkerClusterGroup | undefined>(undefined);
   /** The same markers with no clustering: what the cluster switch shows when it is off. */
@@ -97,11 +96,9 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
   const openPopup = useRef<(id: string) => void>(() => {});
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
-  const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
-  /** Fits the map to the vehicles, but only once the container has a real size. */
+  /** Fits the map to the vehicles when the operator asks for it, never on its own. */
   const fitToMarkers = useRef<() => boolean>(() => false);
 
   const t = useT();
@@ -170,7 +167,6 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       // is corrected after it, for the layouts where the frame insets itself instead of narrowing.
       m.invalidateSize({ pan: true, animate: false });
       if (dx || dy) m.panBy([dx, dy], { animate: false });
-      if (!fitted.current) fitted.current = fitToMarkers.current();
     });
     observer.observe(el.current);
     return () => { observer.disconnect(); trailLine.current = undefined; map.current?.remove(); map.current = undefined; markers.current.clear(); cluster.current = undefined; plain.current = undefined; };
@@ -202,6 +198,13 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       event.stopPropagation();
       const target = event.target as HTMLElement;
       if (target.closest('[data-popup-close]')) { closePopup.current(); return; }
+      if (target.closest('[data-popup-menu]')) {
+        const id = popupId.current;
+        const btn = target.closest('[data-popup-menu]') as HTMLElement | null;
+        const r = btn?.getBoundingClientRect();
+        if (id && r) onMenu?.(id, { top: r.top, right: r.right, bottom: r.bottom, left: r.left });
+        return;
+      }
       if (target.closest('[data-popup-more]') || target.closest('[data-popup-tab="more"]')) {
         popupExpanded.current = !popupExpanded.current;
         drawPopup.current();
@@ -435,7 +438,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
         markers.current.set(v.id, L.marker([v.lat, v.lon], { icon, vehicleId: v.id } as L.MarkerOptions)
           // Both halves of the tap: the platform selects the vehicle from the arrow and opens its card.
           .on('click', () => { onSelectRef.current(v.id, 'marker'); openPopup.current(v.id); })
-          .on('dblclick', () => onOpenRef.current?.(v.id)));
+          );
         const marker = markers.current.get(v.id)!;
         (tools.cluster ? cluster.current : plain.current)?.addLayer(marker);
       }
@@ -444,10 +447,8 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     if (popupId.current && !live.has(popupId.current)) closePopup.current();
     if (popupId.current) drawPopup.current();
 
-    if (!fitted.current && live.size > 0) {
-      // The panel and rail take part of the map, and the container may still be settling on first paint.
-      requestAnimationFrame(() => { m.invalidateSize(); fitted.current = fitToMarkers.current(); });
-    }
+    // The map keeps the Saudi zone it opens on, as the platform does, until the operator asks for a
+    // fit: a fleet arriving must not pull the view into itself on login.
   }, [vehicles, selectedId, bubbleId, unit, tools.names, tools.cluster]);
 
   /**

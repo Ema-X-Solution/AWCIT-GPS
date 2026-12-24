@@ -88,8 +88,7 @@ export function GeofencePanel({
             <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
               <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.geofences.search}
                 aria-label={t.geofences.search}
-                className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-              <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+                className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
             </div>
             <button type="button" onClick={onTableView} aria-label={t.geofences.list} title={t.geofences.list}
               className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">

@@ -29,7 +29,7 @@ export const SearchIcon = ({ className }: P) => <svg {...base} className={classN
 export const SlidersIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 8h10M18 8h2M4 16h4M12 16h8" /><circle cx="16" cy="8" r="2" /><circle cx="10" cy="16" r="2" /></svg>;
 export const FunnelIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 5h16l-6 7v6l-4 2v-8z" /></svg>;
 export const KebabIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="5" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="12" cy="19" r="1.4" /></svg>;
-export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 14 4-4" /></svg>;
+export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8.3 19.6a8.6 8.6 0 1 1 7.4 0" /><path d="m12 12 3.2-3.8" /></svg>;
 export const ClockIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>;
 export const FolderIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z" /></svg>;
 export const SendIcon = ({ className }: P) => <svg {...base} className={className}><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m10 13 5-5" /></svg>;
@@ -61,3 +61,53 @@ export const RefreshIcon = ({ className }: P) => <svg {...base} className={class
 export const DownloadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14" /></svg>;
 export const PencilIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" /></svg>;
 export const TrashIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>;
+
+/**
+ * The glyph the platform's object form puts before its title: the filled device arrow from the
+ * platform's own icon font (drawn here from that font's outline, so the shape is the same).
+ */
+export const ObjectArrowIcon = ({ className }: P) => <svg className={className} viewBox="0 0 1024 1024" fill="currentColor" stroke="none" aria-hidden="true">
+  <g transform="translate(0 1024) scale(1 -1)">
+    <path d="M510 448H128Q138 448 115 448Q107 448 102 448Q94 449 89 451Q82 452 78 456Q62 469 51 482Q37 499 34 514Q34 515 34 516V517Q34 529 43 547Q49 559 60 576Q64 583 75 588Q82 592 94 596Q352 702 481 755Q697 843 870 912Q874 914 882 917Q890 920 894 922Q900 924 906 925Q912 926 918 926Q932 926 945 920Q957 915 968 904Q979 892 984 881Q990 868 990 855Q990 849 988 842Q987 835 984 828Q971 793 953 749Q942 722 920 668Q877 564 792 355Q707 146 664 42Q662 38 656 26Q652 16 649 11Q644 2 640 -4Q629 -17 615 -24Q600 -30 585 -30Q563 -30 545 -19Q526 -7 518 14Q514 25 512 39Q510 51 510 64Z" />
+  </g>
+</svg>;
+export const CalendarIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></svg>;
+export const UploadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>;
+export const FilterIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3.5 5.5h17l-6.5 8v6l-4 2v-8z" /></svg>;
+
+/** A device that lost its link: the same waves as the signal glyph, struck through. */
+export const WifiOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 4l20 16" /><path d="M5.5 9.5a13 13 0 0 1 4.2-2.1M18.5 9.5a13 13 0 0 0-3.2-1.7" /><path d="M8.5 13.2a7.5 7.5 0 0 1 3-1.2M15.5 13.2a7.5 7.5 0 0 0-1.6-.9" /><circle cx="12" cy="17.5" r="1" fill="currentColor" stroke="none" /></svg>;
+/** A heartbeat line: movement while it lasts. */
+export const ActivityIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" /></svg>;
+/** A stopwatch: the duration of something that is running. */
+export const TimerIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 10v3.5l2.4 1.6M9 2.5h6M12 2.5v3" /></svg>;
+/** An hourglass: time passing with nothing happening. */
+export const HourglassIcon = ({ className }: P) => <svg {...base} className={className}><path d="M7 3h10M7 21h10M8 3v3.2c0 1.6 1.2 2.6 4 5.8 2.8-3.2 4-4.2 4-5.8V3M8 21v-3.2c0-1.6 1.2-2.6 4-5.8 2.8 3.2 4 4.2 4 5.8V21" /></svg>;
+/** The ignition, on. */
+export const PowerIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 3v9" /><path d="M7.1 6.3a7.5 7.5 0 1 0 9.8 0" /></svg>;
+/** The ignition, off: the same ring broken at the top. */
+export const PowerOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 3v6" /><path d="M6.8 6.6a7.5 7.5 0 1 0 10.4 0" strokeDasharray="2.4 2.2" /></svg>;
+/** A heading arrow: the moment a vehicle starts moving. */
+export const NavigationIcon = ({ className }: P) => <svg {...base} className={className}><path d="m12 3 6.5 17-6.5-4.2L5.5 20z" /></svg>;
+/** A driver with the cog beside them: the driver changed. */
+export const UserCogIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="9" cy="7.5" r="3.5" /><path d="M3 20.5c0-3.3 2.7-5.5 6-5.5 1 0 1.9.2 2.7.6" /><circle cx="17.5" cy="16.5" r="2.2" /><path d="M17.5 12.6v1.7M17.5 18.7v1.7M13.6 16.5h1.7M19.7 16.5h1.7" /></svg>;
+/** A driver with a tick: the driver is authorised. */
+export const UserCheckIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="9" cy="7.5" r="3.5" /><path d="M3 20.5c0-3.3 2.7-5.5 6-5.5 1.3 0 2.5.3 3.5 1M15.5 18l2 2 4-4.5" /></svg>;
+/** A fuel pump: the nozzle beside the body. */
+export const FuelIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20.5V5.5A1.5 1.5 0 0 1 5.5 4h5A1.5 1.5 0 0 1 12 5.5v15M3 20.5h10" /><path d="M4 10h8" /><path d="M15 8.5h2.2a1.8 1.8 0 0 1 1.8 1.8v6.2a1.6 1.6 0 0 0 3.2 0V9.8l-2.4-2.4" /></svg>;
+/** A pin: inside the zone. */
+export const MapPinIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" /><circle cx="12" cy="11" r="1.6" /></svg>;
+/** The same pin, struck through: outside the zone. */
+export const MapPinOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21s-6-5.4-6-10a6 6 0 0 1 9.5-4.9" /><path d="M18 10.2c0 4.4-6 10.8-6 10.8" /><path d="M4 3l16 18" /></svg>;
+/** Two pins with the line between them: in and out. */
+export const MapPinnedIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8 14s-3.5-3.2-3.5-6a3.5 3.5 0 1 1 7 0c0 2.8-3.5 6-3.5 6z" /><circle cx="8" cy="8" r="1.1" /><path d="M16 21s-3.5-3.2-3.5-6a3.5 3.5 0 1 1 7 0c0 2.8-3.5 6-3.5 6z" /><circle cx="16" cy="15" r="1.1" /></svg>;
+/** A pin with a tick: the vehicle stopped at a landmark. */
+export const MapPinCheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10.5 20.5s-5-4.6-5-8.5a5 5 0 0 1 8.6-3.5" /><circle cx="10.5" cy="12" r="1.3" /><path d="M15 18.5l2 2 4-4.5" /></svg>;
+/** A pin with a dash: the vehicle idled at a landmark. */
+export const MapPinMinusIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10.5 20.5s-5-4.6-5-8.5a5 5 0 0 1 8.6-3.5" /><circle cx="10.5" cy="12" r="1.3" /><path d="M15.5 18.5h5" /></svg>;
+/** A siren: the SOS. */
+export const SirenIcon = ({ className }: P) => <svg {...base} className={className}><path d="M6 20.5V12a6 6 0 0 1 12 0v8.5M4 20.5h16" /><path d="M12 3V1.5M4.5 6 3.3 4.8M19.5 6l1.2-1.2" /></svg>;
+/** A clipboard with lines: the task's status. */
+export const ClipboardListIcon = ({ className }: P) => <svg {...base} className={className}><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="M9 10h6M9 14h6M9 18h3" /></svg>;
+/** A clipboard with a plus: a new task. */
+export const ClipboardPlusIcon = ({ className }: P) => <svg {...base} className={className}><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="M12 9.5v6M9 12.5h6" /></svg>;

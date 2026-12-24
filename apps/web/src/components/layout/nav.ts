@@ -1,5 +1,5 @@
 import {
-  BellIcon, CasesIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
+  BellIcon, CarIcon, CameraIcon, ClockIcon, DeviceIcon, DriversIcon, FenceIcon, GearIcon,
   PoiIcon, ReportIcon, RoadIcon, SendIcon, ShareIcon, SummaryIcon, TasksIcon, WrenchIcon,
 } from '../ui/icons';
 import type { Strings } from '@/lib/i18n';
@@ -25,21 +25,23 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'alerts', Icon: BellIcon, href: '/alerts' },
   { key: 'history', Icon: ClockIcon, href: '/history' },
   { key: 'reports', Icon: ReportIcon, href: '/reports' },
-  { key: 'commands', Icon: SendIcon },
+  { key: 'commands', Icon: SendIcon, href: '/commands' },
   { key: 'camera', Icon: CameraIcon },
   { key: 'sharing', Icon: ShareIcon, href: '/sharing', adminOnly: true },
-  { key: 'activation', Icon: DeviceIcon, href: '/devices' },
+  // «تفعيل جهاز GPS» is a route of its own that turns the map's list column into the panel; the devices
+  // table is reached from the icon in that panel's header.
+  { key: 'activation', Icon: DeviceIcon, href: '/activation' },
   { key: 'maintenance', Icon: WrenchIcon },
-  { key: 'tasks', Icon: TasksIcon },
-  { key: 'drivers', Icon: DriversIcon },
+  { key: 'tasks', Icon: TasksIcon, href: '/tasks' },
+  { key: 'drivers', Icon: DriversIcon, href: '/drivers' },
   { key: 'geofences', Icon: FenceIcon, href: '/geofences' },
-  { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
+  // «الطرق» sits above «المعالم المهمة», the order the platform AWCIT compares us with keeps.
   { key: 'roads', Icon: RoadIcon, href: '/roads', adminOnly: true },
-  { key: 'cases', Icon: CasesIcon },
+  { key: 'landmarks', Icon: PoiIcon, href: '/landmarks', adminOnly: true },
 ];
 
 /** Pinned to the bottom of the list, after a divider. */
-export const NAV_FOOTER: NavItem[] = [{ key: 'summary', Icon: SummaryIcon }];
+export const NAV_FOOTER: NavItem[] = [{ key: 'summary', Icon: SummaryIcon, href: '/summary' }];
 
 /** Small screens keep the five screens that exist today. */
 export const NAV_MOBILE: NavItem[] = NAV_ITEMS.filter((i) => ['vehicles', 'alerts', 'history', 'reports', 'geofences'].includes(i.key));

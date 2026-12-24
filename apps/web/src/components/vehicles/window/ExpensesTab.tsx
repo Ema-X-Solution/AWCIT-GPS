@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { formatTableDate } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
@@ -14,7 +18,7 @@ interface Expense {
 }
 
 type Draft = {
-  id?: string; name: string; spentAt: string; typeId: string; quantity: string; unitCost: string;
+  name: string; spentAt: string; typeId: string; quantity: string; unitCost: string;
   supplier: string; buyer: string; invoiceNumber: string; notes: string;
 };
 
@@ -27,8 +31,33 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
   const { rows, page, setPage, loading, failed, reload } = usePaged<Expense>(`/vehicles/${vehicleId}/expenses`, query);
   const [types, setTypes] = useState<ExpenseType[]>([]);
   const [currency, setCurrency] = useState('SAR');
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
+  // The expense dialog is a form of its own: the name is the rule the screen enforced, and the rest
+  // are the strings the api takes.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const schema = z.object({
+    name: z.string().trim().min(1, t.common.nameRequired),
+    spentAt: z.string(), typeId: z.string(), quantity: z.string(), unitCost: z.string(),
+    supplier: z.string(), buyer: z.string(), invoiceNumber: z.string(), notes: z.string(),
+  });
+  const form = useZodForm(schema, {
+    defaultValues: { name: '', spentAt: today(), typeId: '', quantity: '1.00', unitCost: '0.00', supplier: '', buyer: '', invoiceNumber: '', notes: '' },
+  });
+  const { register, handleSubmit, reset, formState } = form;
+
+  const openCreate = () => {
+    reset({ name: '', spentAt: today(), typeId: '', quantity: '1.00', unitCost: '0.00', supplier: '', buyer: '', invoiceNumber: '', notes: '' });
+    setEditingId(null);
+    setOpen(true);
+  };
+  const openEdit = (e: Expense) => {
+    reset({
+      name: e.name, spentAt: e.spentAt?.slice(0, 10) ?? '', typeId: e.typeId ?? '', quantity: e.quantity, unitCost: e.unitCost,
+      supplier: e.supplier ?? '', buyer: e.buyer ?? '', invoiceNumber: e.invoiceNumber ?? '', notes: e.notes ?? '',
+    });
+    setEditingId(e.id);
+    setOpen(true);
+  };
 
   useEffect(() => {
     api<ExpenseType[] | { items: ExpenseType[] }>('/expense-types')
@@ -37,22 +66,23 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
     api<{ currency: string }>('/settings/currency').then((r) => setCurrency(r.currency)).catch(() => undefined);
   }, []);
 
-  const save = async () => {
-    if (!draft || !draft.name.trim()) return;
-    setBusy(true);
+  const save = handleSubmit(async (values) => {
+    const body = {
+      name: values.name.trim(), quantity: Number(values.quantity || 0), unitCost: Number(values.unitCost || 0),
+      spentAt: values.spentAt || undefined, typeId: values.typeId || undefined,
+      supplier: values.supplier || undefined, buyer: values.buyer || undefined,
+      invoiceNumber: values.invoiceNumber || undefined, notes: values.notes || undefined,
+    };
     try {
-      const body = {
-        name: draft.name.trim(), quantity: Number(draft.quantity || 0), unitCost: Number(draft.unitCost || 0),
-        spentAt: draft.spentAt || undefined, typeId: draft.typeId || undefined,
-        supplier: draft.supplier || undefined, buyer: draft.buyer || undefined,
-        invoiceNumber: draft.invoiceNumber || undefined, notes: draft.notes || undefined,
-      };
-      if (draft.id) await api(`/vehicles/${vehicleId}/expenses/${draft.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+      if (editingId) await api(`/vehicles/${vehicleId}/expenses/${editingId}`, { method: 'PATCH', body: JSON.stringify(body) });
       else await api(`/vehicles/${vehicleId}/expenses`, { method: 'POST', body: JSON.stringify(body) });
-      setDraft(null);
+      notify.success(t.common.saved);
+      setOpen(false);
       reload();
-    } finally { setBusy(false); }
-  };
+    } catch (e) {
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+    }
+  });
 
   const remove = async (e: Expense) => {
     await api(`/vehicles/${vehicleId}/expenses/${e.id}`, { method: 'DELETE' });
@@ -70,8 +100,7 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
             className="h-8 w-full rounded-full bg-[#F3F5F7] ps-3 pe-8 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
         </div>
         <span className="ms-2 text-[12px] text-ink-dim">{currency}</span>
-        <button type="button"
-          onClick={() => setDraft({ name: '', spentAt: today(), typeId: '', quantity: '1.00', unitCost: '0.00', supplier: '', buyer: '', invoiceNumber: '', notes: '' })}
+        <button type="button" onClick={openCreate}
           className="ms-auto h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12px] font-semibold text-white hover:opacity-90">
           {t.window.add}
         </button>
@@ -99,8 +128,7 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
               <td className="truncate px-3 tabular-nums">{e.unitCost}</td>
               <td className="truncate px-3 tabular-nums font-semibold">{e.total}</td>
               <td className="px-2"><div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                <button type="button"
-                  onClick={() => setDraft({ id: e.id, name: e.name, spentAt: e.spentAt?.slice(0, 10) ?? '', typeId: e.typeId ?? '', quantity: e.quantity, unitCost: e.unitCost, supplier: e.supplier ?? '', buyer: e.buyer ?? '', invoiceNumber: e.invoiceNumber ?? '', notes: e.notes ?? '' })}
+                <button type="button" onClick={() => openEdit(e)}
                   className="me-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-brand hover:bg-shell-2">{t.window.edit}</button>
                 <button type="button" onClick={() => void remove(e)} aria-label={t.groups.menuDelete}
                   className="rounded-md px-1 py-0.5 text-red-600 hover:bg-shell-2"><TrashIcon className="size-3.5" /></button>
@@ -110,6 +138,10 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
           ))}
         </tbody>
       </table>
+
+      {loading && (
+        <table className="w-full border-collapse text-[12px]"><tbody><TableSkeleton columns={4} rows={4} rowHeight={30} /></tbody></table>
+      )}
 
       {!loading && (rows?.items.length ?? 0) === 0 && (
         <p className="py-8 text-center text-[12.5px] text-ink-dim">{failed ? t.common.error : t.groups.empty}</p>
@@ -125,50 +157,53 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
         </div>
       )}
 
-      {draft && (
-        <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={() => setDraft(null)}>
+      {open && (
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={() => setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={t.window.tabs.expenses} onMouseDown={(ev) => ev.stopPropagation()}
             className="w-[560px] max-w-[calc(100vw-1rem)] rounded-2xl bg-shell p-4 shadow-2xl ring-1 ring-line">
-            <h3 className="mb-3 text-[14px] font-bold text-ink">{draft.id ? t.window.edit : t.window.add}</h3>
-            <div className="grid grid-cols-3 gap-3">
-              <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.name}
-                <input value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.date}
-                <input type="date" value={draft.spentAt} onChange={(ev) => setDraft({ ...draft, spentAt: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.expenseType}
-                <select value={draft.typeId} onChange={(ev) => setDraft({ ...draft, typeId: ev.target.value })} className={field}>
-                  <option value="">-</option>
-                  {types.map((ty) => <option key={ty.id} value={ty.id}>{ty.name}</option>)}
-                </select>
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.quantity}
-                <input inputMode="decimal" value={draft.quantity} onChange={(ev) => setDraft({ ...draft, quantity: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.unitCost} ({currency})
-                <input inputMode="decimal" value={draft.unitCost} onChange={(ev) => setDraft({ ...draft, unitCost: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.supplier}
-                <input value={draft.supplier} onChange={(ev) => setDraft({ ...draft, supplier: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.buyer}
-                <input value={draft.buyer} onChange={(ev) => setDraft({ ...draft, buyer: ev.target.value })} className={field} />
-              </label>
-              <label className="block text-[12px] text-ink-dim">{t.window.invoiceNumber}
-                <input value={draft.invoiceNumber} onChange={(ev) => setDraft({ ...draft, invoiceNumber: ev.target.value })} className={field} />
-              </label>
-              <label className="col-span-3 block text-[12px] text-ink-dim">{t.window.notes}
-                <textarea value={draft.notes} onChange={(ev) => setDraft({ ...draft, notes: ev.target.value })} rows={2}
-                  className="mt-1 w-full rounded-lg bg-[#F3F5F7] px-2.5 py-1.5 text-[12px] text-ink outline-none" />
-              </label>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setDraft(null)}
-                className="h-[34px] rounded-lg border border-line px-3 text-[12.5px] font-semibold text-ink hover:bg-shell-2">{t.common.cancel}</button>
-              <button type="button" disabled={busy} onClick={() => void save()}
-                className="h-[34px] rounded-lg bg-[#0AA5CA] px-3 text-[12.5px] font-semibold text-white hover:opacity-90 disabled:opacity-50">{t.common.save}</button>
-            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <h3 className="mb-3 text-[14px] font-bold text-ink">{editingId ? t.window.edit : t.window.add}</h3>
+              <div className="grid grid-cols-3 gap-3">
+                <label className="col-span-2 block text-[12px] text-ink-dim">{t.window.name}
+                  <input {...register('name')} className={field} />
+                  {readError(formState.errors, 'name') && (
+                    <span className="mt-1 block text-[11px] font-medium text-danger">{readError(formState.errors, 'name')}</span>
+                  )}
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.date}
+                  <input type="date" {...register('spentAt')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.expenseType}
+                  <select {...register('typeId')} className={field}>
+                    <option value="">-</option>
+                    {types.map((ty) => <option key={ty.id} value={ty.id}>{ty.name}</option>)}
+                  </select>
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.quantity}
+                  <input inputMode="decimal" {...register('quantity')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.unitCost} ({currency})
+                  <input inputMode="decimal" {...register('unitCost')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.supplier}
+                  <input {...register('supplier')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.buyer}
+                  <input {...register('buyer')} className={field} />
+                </label>
+                <label className="block text-[12px] text-ink-dim">{t.window.invoiceNumber}
+                  <input {...register('invoiceNumber')} className={field} />
+                </label>
+                <label className="col-span-3 block text-[12px] text-ink-dim">{t.window.notes}
+                  <textarea {...register('notes')} rows={2}
+                    className="mt-1 w-full rounded-lg bg-[#F3F5F7] px-2.5 py-1.5 text-[12px] text-ink outline-none" />
+                </label>
+              </div>
+              <div className="mt-4">
+                <FormActions submitLabel={t.common.save} cancelLabel={t.common.cancel} onCancel={() => setOpen(false)}
+                  submitting={formState.isSubmitting} />
+              </div>
+            </form>
           </div>
         </div>
       )}

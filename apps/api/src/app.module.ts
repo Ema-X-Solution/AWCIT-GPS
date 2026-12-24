@@ -4,8 +4,11 @@ import { Module } from '@nestjs/common';
 import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './common/prisma.module';
+import { CommandsModule } from './commands/commands.module';
 import { DevicesModule } from './devices/devices.module';
+import { DriversModule } from './drivers/drivers.module';
 import { GeofencesModule } from './geofences/geofences.module';
+import { TasksModule } from './tasks/tasks.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthController } from './health.controller';
 import { HistoryModule } from './history/history.module';
@@ -15,12 +18,13 @@ import { PositionsModule } from './positions/positions.module';
 import { PreferencesModule } from './preferences/preferences.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReportsModule } from './reports/reports.module';
+import { OverviewModule } from './overview/overview.module';
 import { SharesModule } from './shares/shares.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, CommandsModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule, OverviewModule],
   controllers: [HealthController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
 })

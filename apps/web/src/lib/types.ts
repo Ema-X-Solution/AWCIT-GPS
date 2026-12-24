@@ -16,6 +16,11 @@ export interface PowerState {
   batteryLevelPct: number | null;
 }
 
+/** The driver a vehicle's cards name: the first car assignment the drivers screen made. */
+export interface VehicleDriver {
+  id: string; name: string; rfid: string | null; phone: string | null; email: string | null;
+}
+
 export interface Vehicle {
   id: string; name: string; plate: string | null; type: string | null; speedLimitKmh: number;
   lat: number | null; lon: number | null; speedKmh: number | null; heading: number | null;
@@ -33,6 +38,8 @@ export interface Vehicle {
   stoppedSince?: string | null;
   /** The io values the card's sensor rows read (io_16, io_199, io_21, io_67, io_113, io_239). */
   io?: Record<string, number | boolean | string> | null;
+  /** The driver this car is assigned to on the drivers screen; null until one is assigned. */
+  driver?: VehicleDriver | null;
   // Dialog tabs (present once the vehicle is saved with them).
   groupName?: string | null; phone?: string | null;
   installDate?: string | null; simActivatedAt?: string | null; simExpiresAt?: string | null;
@@ -55,6 +62,8 @@ export interface Alert {
 
 export interface Device {
   id: string; imei: string; model: string | null; protocol: string; vehicleId: string | null;
+  /** The catalog row this device is known to be; its manufacturer is the catalog's own. */
+  modelId?: string | null;
   lastSeenAt: string | null; enabled: boolean; vehicle: { id: string; name: string } | null;
   /** The Traccar device id once the linker has one; null while the link is pending or failed. */
   traccarDeviceId?: number | null;
@@ -68,6 +77,19 @@ export interface Device {
   hasValidFix?: boolean;
   /** The last time a record was refused because the device's own clock was ahead of ours. */
   futureRejectedAt?: string | null;
+}
+
+/** A driver on the drivers screen, with the cars it is assigned to. */
+export interface Driver {
+  id: string; name: string; rfid: string | null; phone: string | null; email: string | null;
+  description: string | null;
+  /** «هوية شخصية»: the platform's column with no form field; null until an import fills it. */
+  nationalId: string | null;
+  /** «الجهاز الحالي»: always null today, because the platform's control for it is disabled. */
+  currentVehicleId: string | null; currentVehicleName: string | null;
+  /** «الاجهزة»: the cars the driver is assigned to. */
+  vehicles: { id: string; name: string }[];
+  createdAt: string; updatedAt: string;
 }
 
 /** One entry of the server's protocol registry, as the activation screen needs it. */
@@ -163,7 +185,7 @@ export interface GeofenceGroup {
 
 /** The sort keys the table endpoint accepts, mapped to its own columns. */
 export type TableSortKey = 'name' | 'plate' | 'status' | 'speedKmh' | 'lastSeen' | 'simExpires' | 'group' | 'imei';
-export type PageSize = 20 | 100 | 200;
+export type PageSize = 10 | 20 | 50 | 100 | 200;
 
 /** One row of GET /vehicles/table: only the fields that endpoint fills. */
 export interface VehicleTableRow {

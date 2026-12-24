@@ -1,39 +1,199 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { LoadError } from '@/components/ui/LoadError';
 import { useMapLayers, type Kind } from './useMapLayers';
-import dynamic from 'next/dynamic';
 
 import type { Landmark, Road } from '@/lib/types';
-import { ICONS_PER_PAGE, LANDMARK_ICONS } from '@/lib/maplayers';
+import { ICONS_PER_PAGE, LANDMARK_ICONS, type LandmarkDraft, type RoadDraft } from '@/lib/maplayers';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/geofences/ConfirmDialog';
 import { EyeIcon, EyeOffIcon, PlusIcon, SearchIcon, RoadIcon, PoiIcon, CloseIcon } from '@/components/ui/icons';
+import { FormActions, FormProvider, readError, useFormContext } from '@/components/ui/form';
 import { LandmarkGlyph } from './LandmarkGlyph';
+import type { useT } from '@/lib/i18n';
 
-const MapLayersMap = dynamic(() => import('./MapLayersMap'), { ssr: false });
+// Leaflet touches `window`, so the drawing only loads in the browser.
+const MapLayersLayer = dynamic(() => import('./MapLayersLayer').then((m) => m.MapLayersLayer), { ssr: false });
 
 export type { MapGroup } from './useMapLayers';
+
+type M = ReturnType<typeof useT>['maplayers'];
+type MapGroupRow = { id: string; name: string };
+
+/** The group field, shared by the two forms: the account's groups of this kind, and a + to add one. */
+function GroupSelect({ m, groups, value, onChange, onAdd }: {
+  m: M; groups: MapGroupRow[]; value: string | null; onChange: (id: string | null) => void; onAdd: () => void;
+}) {
+  return (
+    <div>
+      <span className="mb-1 block text-[12px] font-medium text-ink">{m.group}</span>
+      <div className="flex items-center gap-1.5">
+        <select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} aria-label={m.group}
+          className="h-[34px] min-w-0 flex-1 rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
+          <option value="">{m.chooseGroup}</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+        <button type="button" onClick={onAdd} aria-label={m.addGroup} title={m.addGroup}
+          className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
+          <PlusIcon className="size-[13px]" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const inputClass = 'h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]';
+const fieldLabel = 'mb-1 block text-[12px] font-medium text-ink';
+
+/**
+ * The landmark's own fields. The point comes from the map, so this form never asks for it: it shows
+ * the hint until one is placed, and the store's error line says the same thing if a save is tried
+ * without one. The icon grid and its pager are the platform's, unchanged.
+ */
+function LandmarkForm({ m, groups, onAddGroup, onCancel, onSave, iconPage, setIconPage, iconPageCount }: {
+  m: M; groups: MapGroupRow[]; onAddGroup: () => void; onCancel: () => void; onSave: () => void;
+  iconPage: number; setIconPage: (next: number) => void; iconPageCount: number;
+}) {
+  const { register, setValue, watch, formState } = useFormContext<LandmarkDraft>();
+  const draft = watch();
+  const shapeError = readError(formState.errors, 'lat');
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <label className="block">
+          <span className={fieldLabel}>{m.name}</span>
+          <input {...register('name')} placeholder={m.namePlaceholder} aria-label={m.name} className={inputClass} />
+        </label>
+
+        <label className="block">
+          <span className={fieldLabel}>{m.description}</span>
+          <textarea value={draft.description} onChange={(e) => setValue('description', e.target.value, { shouldDirty: true })}
+            placeholder={m.descriptionPlaceholder} rows={3} aria-label={m.description}
+            className="w-full rounded-[8px] border border-line bg-shell px-2 py-1.5 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]" />
+        </label>
+
+        <GroupSelect m={m} groups={groups} value={draft.groupId} onAdd={onAddGroup}
+          onChange={(id) => setValue('groupId', id, { shouldDirty: true })} />
+
+        <div>
+          <span className={fieldLabel}>{m.icon}</span>
+          <div className="grid grid-cols-4 justify-items-center gap-2 rounded-[10px] border border-line p-2">
+            {LANDMARK_ICONS.slice(iconPage * ICONS_PER_PAGE, (iconPage + 1) * ICONS_PER_PAGE).map((key) => (
+              <button key={key} type="button" onClick={() => setValue('icon', key, { shouldDirty: true })}
+                aria-label={key} title={key} aria-pressed={draft.icon === key}
+                className={`grid size-[42px] place-items-center rounded-full border transition ${draft.icon === key ? 'border-2 border-brand bg-brand-soft text-brand' : 'border-line text-[#6B7485] hover:bg-shell-2'}`}>
+                <LandmarkGlyph name={key} className="size-[20px]" />
+              </button>
+            ))}
+          </div>
+          {/* The pager under the grid, laid out like the platform's own icon picker. */}
+          <div dir="ltr" className="mt-1.5 flex items-center justify-center gap-1 text-[11.5px] text-[#6B7485]">
+            <button type="button" onClick={() => setIconPage(Math.max(0, iconPage - 1))} disabled={iconPage === 0}
+              aria-label="prev" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'‹'}</button>
+            {Array.from({ length: iconPageCount }, (_, i) => (
+              <button key={i} type="button" onClick={() => setIconPage(i)} aria-pressed={iconPage === i} aria-label={`page-${i + 1}`}
+                className={`grid size-6 place-items-center rounded-[6px] text-[11.5px] ${iconPage === i ? 'bg-brand font-bold text-white' : 'hover:bg-shell-2'}`}>{i + 1}</button>
+            ))}
+            <button type="button" onClick={() => setIconPage(Math.min(iconPageCount - 1, iconPage + 1))} disabled={iconPage >= iconPageCount - 1}
+              aria-label="next" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'›'}</button>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[#6B7485]">
+            <span>{m.perPage(ICONS_PER_PAGE)}</span>
+            <label className="flex items-center gap-1">
+              <span>{m.jumpToPage}</span>
+              <input type="number" min={1} max={iconPageCount} value={iconPage + 1} aria-label="jump"
+                onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 1 && v <= iconPageCount) setIconPage(v - 1); }}
+                className="h-6 w-12 rounded-[6px] border border-line bg-shell px-1 text-center text-[11px] text-ink" />
+            </label>
+          </div>
+        </div>
+
+        {draft.lat == null && (
+          <p className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5 text-[11.5px] text-[#6B7485]">{m.pickPoint}</p>
+        )}
+        {shapeError && <p className="text-[12px] text-danger">{shapeError}</p>}
+      </div>
+
+      <div className="flex shrink-0 items-center border-t border-line p-3">
+        <FormActions submitLabel={m.save} cancelLabel={m.cancel} onCancel={onCancel} submitting={formState.isSubmitting} />
+      </div>
+    </form>
+  );
+}
+
+/** The road's own fields: its colour, its group, and the corners the map is collecting. */
+function RoadForm({ m, groups, onAddGroup, onCancel, onSave, swatch }: {
+  m: M; groups: MapGroupRow[]; onAddGroup: () => void; onCancel: () => void; onSave: () => void; swatch: string;
+}) {
+  const { register, setValue, watch, formState } = useFormContext<RoadDraft>();
+  const draft = watch();
+  const shapeError = readError(formState.errors, 'points');
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <label className="block">
+          <span className={fieldLabel}>{m.name}</span>
+          <input {...register('name')} placeholder={m.namePlaceholder} aria-label={m.name} className={inputClass} />
+        </label>
+
+        <div>
+          <span className={fieldLabel}>{m.color}</span>
+          <div className="flex h-[34px] items-center gap-2 rounded-[8px] border border-line bg-shell px-2" dir="ltr">
+            <input value={draft.color} onChange={(e) => setValue('color', e.target.value, { shouldDirty: true })}
+              aria-label={m.color} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none" />
+            <label className="relative grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-full border border-line"
+              style={{ background: swatch }}>
+              <input type="color" value={swatch} onChange={(e) => setValue('color', e.target.value, { shouldDirty: true })}
+                aria-label={m.colorSwatch} className="absolute inset-0 cursor-pointer opacity-0" />
+            </label>
+          </div>
+        </div>
+
+        <GroupSelect m={m} groups={groups} value={draft.groupId} onAdd={onAddGroup}
+          onChange={(id) => setValue('groupId', id, { shouldDirty: true })} />
+
+        <div className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5">
+          <p className="text-[11.5px] text-[#6B7485]">{draft.points.length === 0 ? m.pickLine : m.points(draft.points.length)}</p>
+          {draft.points.length > 0 && (
+            <button type="button" onClick={() => setValue('points', draft.points.slice(0, -1), { shouldDirty: true })}
+              className="mt-1 text-[11.5px] font-bold text-brand-ink underline">{m.undoPoint}</button>
+          )}
+        </div>
+        {shapeError && <p className="text-[12px] text-danger">{shapeError}</p>}
+      </div>
+
+      <div className="flex shrink-0 items-center border-t border-line p-3">
+        <FormActions submitLabel={m.save} cancelLabel={m.cancel} onCancel={onCancel} submitting={formState.isSubmitting} />
+      </div>
+    </form>
+  );
+}
 
 /**
  * The landmarks screen and the roads screen: the map fills the screen, the layer's panel floats over
  * it with the search and the +, the form opens inside that panel, and the drawn item lands on the map.
+ *
+ * Each of the two forms is its own store, owned by the hook; the form's body reads that store through
+ * the context, and the map's clicks write into the same one.
  */
 export function MapLayersPage({ kind }: { kind: Kind }) {
   const {
     t, m, isLandmark, landmarks, roads, query,
-    setQuery, form, landmark, setLandmark, road, setRoad,
-    saving, error, confirm, setConfirm, selectedId, setSelectedId,
+    setQuery, form, landmarkForm, roadForm, landmark, road,
+    confirm, setConfirm, selectedId, setSelectedId,
     showOnMap, setShowOnMap, groupOpen, setGroupOpen, groupName, setGroupName,
-    toast, iconPage, setIconPage, iconPageCount, swatch, rows,
+    iconPage, setIconPage, iconPageCount, swatch, rows,
     myGroups, openCreate, closeForm, pick, save, remove,
-    addGroup, menuFor, canSave, failed,
+    addGroup, menuFor, failed,
   } = useMapLayers({ kind });
   const header = (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
       {isLandmark ? <PoiIcon className="size-4 shrink-0 text-brand" /> : <RoadIcon className="size-4 shrink-0 text-brand" />}
       <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{isLandmark ? m.landmarks : m.roads}</h1>
-      <button type="button" role="switch" aria-checked={showOnMap} onClick={() => setShowOnMap((v) => !v)}
+      <button type="button" role="switch" aria-checked={showOnMap} onClick={() => setShowOnMap(!showOnMap)}
         title={m.showOnMap} aria-label={m.showOnMap}
         className={`grid size-8 shrink-0 place-items-center rounded-[8px] transition hover:bg-shell-2 ${showOnMap ? 'text-brand' : 'text-ink-dim'}`}>
         {showOnMap ? <EyeIcon className="size-[18px]" /> : <EyeOffIcon className="size-[18px]" />}
@@ -45,8 +205,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
     <div className="flex h-[58px] shrink-0 items-center gap-2 px-2 py-3">
       <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={m.search} aria-label={m.search}
-          className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+          className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
       </div>
       {!form && (
         <button type="button" onClick={openCreate} aria-label={isLandmark ? m.addLandmark : m.addRoad}
@@ -55,23 +214,6 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
           <PlusIcon className="size-[14px]" />
         </button>
       )}
-    </div>
-  );
-
-  const groupSelect = (value: string | null, onPick: (id: string | null) => void) => (
-    <div>
-      <span className="mb-1 block text-[12px] font-medium text-ink">{m.group}</span>
-      <div className="flex items-center gap-1.5">
-        <select value={value ?? ''} onChange={(e) => onPick(e.target.value || null)} aria-label={m.group}
-          className="h-[34px] min-w-0 flex-1 rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none">
-          <option value="">{m.chooseGroup}</option>
-          {myGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-        <button type="button" onClick={() => setGroupOpen(true)} aria-label={m.addGroup} title={m.addGroup}
-          className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
-          <PlusIcon className="size-[13px]" />
-        </button>
-      </div>
     </div>
   );
 
@@ -87,98 +229,17 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        <label className="block">
-          <span className="mb-1 block text-[12px] font-medium text-ink">{m.name}</span>
-          <input value={isLandmark ? landmark.name : road.name}
-            onChange={(e) => (isLandmark ? setLandmark((d) => ({ ...d, name: e.target.value })) : setRoad((d) => ({ ...d, name: e.target.value })))}
-            placeholder={m.namePlaceholder}
-            className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]" />
-        </label>
-
-        {isLandmark ? (
-          <>
-            <label className="block">
-              <span className="mb-1 block text-[12px] font-medium text-ink">{m.description}</span>
-              <textarea value={landmark.description} onChange={(e) => setLandmark((d) => ({ ...d, description: e.target.value }))}
-                placeholder={m.descriptionPlaceholder} rows={3}
-                className="w-full rounded-[8px] border border-line bg-shell px-2 py-1.5 text-[12px] text-ink outline-none placeholder:text-[#C5CAD3]" />
-            </label>
-            {groupSelect(landmark.groupId, (id) => setLandmark((d) => ({ ...d, groupId: id })))}
-            <div>
-              <span className="mb-1 block text-[12px] font-medium text-ink">{m.icon}</span>
-              <div className="grid grid-cols-4 justify-items-center gap-2 rounded-[10px] border border-line p-2">
-                {LANDMARK_ICONS.slice(iconPage * ICONS_PER_PAGE, (iconPage + 1) * ICONS_PER_PAGE).map((key) => (
-                  <button key={key} type="button" onClick={() => setLandmark((d) => ({ ...d, icon: key }))}
-                    aria-label={key} title={key} aria-pressed={landmark.icon === key}
-                    className={`grid size-[42px] place-items-center rounded-full border transition ${landmark.icon === key ? 'border-2 border-brand bg-brand-soft text-brand' : 'border-line text-[#6B7485] hover:bg-shell-2'}`}>
-                    <LandmarkGlyph name={key} className="size-[20px]" />
-                  </button>
-                ))}
-              </div>
-              {/* The pager under the grid, laid out like the platform's own icon picker. */}
-              <div dir="ltr" className="mt-1.5 flex items-center justify-center gap-1 text-[11.5px] text-[#6B7485]">
-                <button type="button" onClick={() => setIconPage((p) => Math.max(0, p - 1))} disabled={iconPage === 0}
-                  aria-label="prev" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'‹'}</button>
-                {Array.from({ length: iconPageCount }, (_, i) => (
-                  <button key={i} type="button" onClick={() => setIconPage(i)} aria-pressed={iconPage === i} aria-label={`page-${i + 1}`}
-                    className={`grid size-6 place-items-center rounded-[6px] text-[11.5px] ${iconPage === i ? 'bg-brand font-bold text-white' : 'hover:bg-shell-2'}`}>{i + 1}</button>
-                ))}
-                <button type="button" onClick={() => setIconPage((p) => Math.min(iconPageCount - 1, p + 1))} disabled={iconPage >= iconPageCount - 1}
-                  aria-label="next" className="grid size-6 place-items-center rounded-[6px] hover:bg-shell-2 disabled:opacity-40">{'›'}</button>
-              </div>
-              <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[#6B7485]">
-                <span>{m.perPage(ICONS_PER_PAGE)}</span>
-                <label className="flex items-center gap-1">
-                  <span>{m.jumpToPage}</span>
-                  <input type="number" min={1} max={iconPageCount} value={iconPage + 1} aria-label="jump"
-                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 1 && v <= iconPageCount) setIconPage(v - 1); }}
-                    className="h-6 w-12 rounded-[6px] border border-line bg-shell px-1 text-center text-[11px] text-ink" />
-                </label>
-              </div>
-            </div>
-            {landmark.lat == null && (
-              <p className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5 text-[11.5px] text-[#6B7485]">{m.pickPoint}</p>
-            )}
-          </>
-        ) : (
-          <>
-            <label className="block">
-              <span className="mb-1 block text-[12px] font-medium text-ink">{m.color}</span>
-              <div className="flex h-[34px] items-center gap-2 rounded-[8px] border border-line bg-shell px-2" dir="ltr">
-                <input value={road.color} onChange={(e) => setRoad((d) => ({ ...d, color: e.target.value }))}
-                  aria-label={m.color} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none" />
-                <label className="relative grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-full border border-line"
-                  style={{ background: swatch }}>
-                  <input type="color" value={swatch} onChange={(e) => setRoad((d) => ({ ...d, color: e.target.value }))}
-                    aria-label={m.colorSwatch} className="absolute inset-0 cursor-pointer opacity-0" />
-                </label>
-              </div>
-            </label>
-            {groupSelect(road.groupId, (id) => setRoad((d) => ({ ...d, groupId: id })))}
-            <div className="rounded-[8px] bg-[#F3F5F7] px-2 py-1.5">
-              <p className="text-[11.5px] text-[#6B7485]">{road.points.length === 0 ? m.pickLine : m.points(road.points.length)}</p>
-              {road.points.length > 0 && (
-                <button type="button" onClick={() => setRoad((d) => ({ ...d, points: d.points.slice(0, -1) }))}
-                  className="mt-1 text-[11.5px] font-bold text-brand-ink underline">{m.undoPoint}</button>
-              )}
-            </div>
-          </>
-        )}
-
-        {error && <p className="text-[12px] text-danger">{error}</p>}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2 border-t border-line p-3">
-        <button type="button" onClick={closeForm}
-          className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink transition hover:bg-brand-soft">
-          {m.cancel}
-        </button>
-        <button type="button" onClick={() => void save()} disabled={!canSave || saving}
-          className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
-          {m.save}
-        </button>
-      </div>
+      {isLandmark ? (
+        <FormProvider {...landmarkForm}>
+          <LandmarkForm m={m} groups={myGroups} onAddGroup={() => setGroupOpen(true)} onCancel={closeForm}
+            onSave={save} iconPage={iconPage} setIconPage={setIconPage} iconPageCount={iconPageCount} />
+        </FormProvider>
+      ) : (
+        <FormProvider {...roadForm}>
+          <RoadForm m={m} groups={myGroups} onAddGroup={() => setGroupOpen(true)} onCancel={closeForm}
+            onSave={save} swatch={swatch} />
+        </FormProvider>
+      )}
     </div>
   );
 
@@ -230,7 +291,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
   return (
     <div className="relative h-full w-full">
       {failed && <LoadError />}
-      <MapLayersMap
+      <MapLayersLayer
         landmarks={showOnMap ? landmarks : []}
         roads={showOnMap ? roads : []}
         draftPin={form && isLandmark && landmark.lat != null && landmark.lon != null ? { lat: landmark.lat, lon: landmark.lon } : null}
@@ -277,13 +338,6 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
               className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink transition hover:bg-brand-soft">{m.cancel}</button>
           </div>
         </Modal>
-      )}
-
-      {toast && (
-        <div role="status"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
       )}
     </div>
   );

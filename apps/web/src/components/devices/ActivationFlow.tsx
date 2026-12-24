@@ -1,10 +1,14 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { ApiError, api } from '@/lib/api';
 import { activationPhase, contactState } from '@/lib/activation-phase';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { SkeletonBar } from '@/components/ui/Skeleton';
 import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
+import { useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 
 const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
 const chip = 'rounded-full px-2 py-0.5 text-[11px] font-semibold';
@@ -67,14 +71,26 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
   // The row and the protocol are one choice: a name published twice has a row per protocol, and the
   // id that travels with the registration has to be the row of the protocol that was chosen.
   const [picked, setPicked] = useState<{ item: CatalogItem; protocol: string; modelId: string } | null>(null);
-  const [imei, setImei] = useState('');
-  const [vehicleId, setVehicleId] = useState('');
   // Optional, and collapsed by default: an installer who does not have the SIM to hand must not be
   // blocked from finishing the activation.
   const [simOpen, setSimOpen] = useState(false);
-  const [sim, setSim] = useState({ simNumber: '', simIccid: '', simCarrier: '', simCountry: '', apn: '', apnUsername: '', apnPassword: '' });
-  const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  // The registration step's own form: the IMEI the device will report under, the car it belongs to,
+  // and the SIM's details, which stay optional. The pattern is the one the input carried before.
+  const step2 = useMemo(() => z.object({
+    imei: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$/, t.activation.imei),
+    vehicleId: z.string(),
+    simNumber: z.string(), simIccid: z.string(), simCarrier: z.string(), simCountry: z.string(),
+    apn: z.string(), apnUsername: z.string(), apnPassword: z.string(),
+  }), [t.activation.imei]);
+  const form = useZodForm(step2, {
+    defaultValues: {
+      imei: '', vehicleId: '', simNumber: '', simIccid: '', simCarrier: '', simCountry: '', apn: '', apnUsername: '', apnPassword: '',
+    },
+  });
+  const { register: field2, watch: watch2, handleSubmit: submit2, formState: state2 } = form;
+  const imeiValue = watch2('imei');
   const [device, setDevice] = useState<Device | null>(resumeDevice ?? null);
   const [contact, setContact] = useState<FirstContact | null>(null);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -141,21 +157,25 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
     setPicked({ item, protocol, modelId });
   }
 
-  async function register() {
+  const register = submit2(async (values) => {
     if (!picked) return;
-    setBusy(true);
     setSaveError('');
     try {
+      const sim = {
+        simNumber: values.simNumber, simIccid: values.simIccid, simCarrier: values.simCarrier,
+        simCountry: values.simCountry, apn: values.apn, apnUsername: values.apnUsername, apnPassword: values.apnPassword,
+      };
       const created = await api<Device>('/devices', {
         method: 'POST',
         body: JSON.stringify({
-          imei: imei.trim(),
+          imei: values.imei.trim(),
           protocol: picked.protocol,
           modelId: picked.modelId,
           ...Object.fromEntries(Object.entries(sim).filter(([, v]) => v.trim() !== '')),
-          vehicleId: vehicleId || undefined,
+          vehicleId: values.vehicleId || undefined,
         }),
       });
+      notify.success(t.activation.registered);
       setDevice(created);
       setStep(3);
       onRegistered();
@@ -166,10 +186,8 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
       poll.current = setInterval(() => void refreshContact(created.id), 20000);
     } catch (error) {
       setSaveError(serverMessage(error) ?? t.activation.saveError);
-    } finally {
-      setBusy(false);
     }
-  }
+  });
 
   const chosenProtocol = picked ? protocolOf(picked.protocol) : undefined;
   // The address a device is pointed at. The deployment names it when it differs from the dashboard's
@@ -231,9 +249,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
             </label>
           </div>
 
-          <p className="text-[11.5px] text-ink-dim" data-testid="catalog-count">
-            {page ? t.activation.shown(page.items.length, page.total) : t.activation.loading}
-          </p>
+          <div className="text-[11.5px] text-ink-dim" data-testid="catalog-count">
+            {page ? t.activation.shown(page.items.length, page.total) : <SkeletonBar className="h-2.5 w-28" />}
+          </div>
 
           {loadError && (
             <div className="rounded-lg bg-shell-2 p-3 text-[12.5px] text-ink">
@@ -317,12 +335,11 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
           <p className="text-[12.5px] text-ink" dir="ltr">{picked.item.displayName} · {picked.protocol}</p>
           <label className="block space-y-1">
             <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.imei}</span>
-            <input className={field} dir="ltr" data-testid="activation-imei" value={imei} onChange={(e) => setImei(e.target.value)}
-              pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}" required />
+            <input className={field} dir="ltr" data-testid="activation-imei" {...field2('imei')} required />
           </label>
           <label className="block space-y-1">
             <span className="text-[11.5px] font-semibold text-ink-dim">{t.activation.vehicle}</span>
-            <select className={field} data-testid="activation-vehicle" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+            <select className={field} data-testid="activation-vehicle" {...field2('vehicleId')}>
               <option value="">{t.activation.unassigned}</option>
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
@@ -341,15 +358,13 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
               ] as const).map(([key, label]) => (
                 <label key={key} className="block space-y-1">
                   <span className="text-[11px] font-semibold text-ink-dim">{label}</span>
-                  <input className={field} dir="ltr" data-testid={`activation-${key}`} value={sim[key]}
-                    onChange={(e) => setSim((s) => ({ ...s, [key]: e.target.value }))} />
+                  <input className={field} dir="ltr" data-testid={`activation-${key}`} {...field2(key)} />
                 </label>
               ))}
               <label className="block space-y-1">
                 <span className="text-[11px] font-semibold text-ink-dim">{t.activation.apnPassword}</span>
                 <input className={field} dir="ltr" type="password" autoComplete="new-password"
-                  data-testid="activation-apnPassword" value={sim.apnPassword}
-                  onChange={(e) => setSim((s) => ({ ...s, apnPassword: e.target.value }))} />
+                  data-testid="activation-apnPassword" {...field2('apnPassword')} />
                 <span className="block text-[10.5px] text-ink-dim">{t.activation.apnPasswordHint}</span>
               </label>
             </div>
@@ -361,9 +376,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
               className="rounded-lg bg-shell-2 px-3 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line hover:bg-shell-3">
               {t.activation.back}
             </button>
-            <button type="button" disabled={busy || !imei.trim()} onClick={() => void register()} data-testid="activation-save"
+            <button type="button" disabled={state2.isSubmitting || !imeiValue.trim()} onClick={() => void register()} data-testid="activation-save"
               className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
-              {busy ? t.activation.saving : t.activation.save}
+              {state2.isSubmitting ? t.activation.saving : t.activation.save}
             </button>
           </div>
         </div>

@@ -259,6 +259,13 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
   border: 1px solid #dde3e8; border-radius: 8px; background: #fff; color: #4c4e61; cursor: pointer;
 }
 .map-popup__close:hover { background: #f3f5f7; }
+/* The bubble's own three-dot menu button: the same 23px box as the close mark beside it. */
+.map-popup__kebab {
+  width: 23px; height: 23px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 1px solid #dde3e8; border-radius: 8px; background: #fff; color: #4c4e61; cursor: pointer;
+}
+.map-popup__kebab::before { content: '\22EE'; font-size: 15px; line-height: 1; }
+.map-popup__kebab:hover { background: #f3f5f7; }
 .map-popup__tabs { display: flex; flex: none; width: 160px; direction: ltr; justify-content: center; }
 .map-popup__tab {
   position: relative; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
@@ -308,3 +315,19 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
   padding: 0; border: 0; background: none; color: #aab3c0; cursor: pointer;
 }
 .map-popup__more:hover { color: #4c4e61; }
+
+/* The drivers table wears the card's width instead of scrolling sideways: its columns keep the
+   platform's proportions and shrink to fit the frame. Under the md breakpoint it keeps its platform
+   width and the frame scrolls, with the horizontal bar hidden the way the platform hides it. */
+.drivers-table { width: 100%; }
+@media (max-width: 767px) { .drivers-table { min-width: var(--drivers-table-min, 720px); } }
+.scroll-x-hidden::-webkit-scrollbar:horizontal { height: 0; }
+
+/* A table row's own menu waits for the pointer: hidden until the row is pointed at, and kept
+   reachable by keyboard through focus-within. Written as plain CSS because "can this device hover"
+   is the only honest test, and a touch screen would otherwise lose the menu entirely. */
+@media (hover: hover) {
+  .row-hover-menu { opacity: 0; transition: opacity 120ms linear; }
+  tr:hover .row-hover-menu,
+  .row-hover-menu:focus-within { opacity: 1; }
+}

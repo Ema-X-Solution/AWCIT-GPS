@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useT } from '@/lib/i18n';
-import { ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
+import { ListIcon, PlusIcon } from '@/components/ui/icons';
 import { VehicleFilterButton } from '../filter/VehicleFilterButton';
 import type { VehicleFilter } from '../filter/vehicleFilter';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -24,16 +24,16 @@ export function VehicleListToolbar({ groups, filter, onFilter, query, onQuery, o
   const t = useT();
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-      {/* One box, as the platform draws it: the lens and the funnel sit inside it, no divider. */}
+      {/* One box, as the platform draws it: the funnel sits inside its far end, no divider. The field
+          is the search, so it carries no lens of its own. */}
       <div className="relative h-[34px] w-[193px] shrink-0 overflow-hidden rounded-[20px] border border-field-line bg-field">
         <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.list.searchShort}
-          className="h-full w-full border-0 bg-field ps-[33px] pe-[49px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-muted" />
+          className="h-full w-full border-0 bg-field ps-3 pe-[49px] text-[12px] text-ink outline-none placeholder:text-ink-dim" />
         <div className="absolute inset-y-0 end-0 flex items-center">
           <VehicleFilterButton bare filter={filter} groups={groups} onChange={onFilter} />
         </div>
       </div>
-      <Link href="/vehicles/table" title={t.table.open} aria-label={t.list.fullView}
+      <Link href="/vehicles" title={t.table.open} aria-label={t.list.fullView}
         className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
         <ListIcon className="size-[15px]" />
       </Link>

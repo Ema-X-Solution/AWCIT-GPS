@@ -1,10 +1,12 @@
 # Traccar as the decode-and-forward gateway for protocols we do not decode ourselves.
 #
 # This file is the SERVER configuration. It differs from the local test one on purpose:
-#   - only 5023 (GT06) is published. Nothing else.
-#   - the Teltonika listener is DISABLED here. Teltonika devices keep reporting to our own ingest on
-#     5027, which is unchanged, and must not be pulled into Traccar. A Teltonika port in this file
-#     exists for local testing only; it is not published on the server.
+#   - two device ports are published, and only two: 5027 (Teltonika) and 5023 (GT06).
+#   - since 2026-12-22 Teltonika is decoded HERE, not by our own ingest. 5027 is the port the client
+#     was promised and it does not move: the devices keep the address and the port they already have,
+#     and our ingest stops publishing it in the same change. Teltonika devices are registered in
+#     Traccar before the port moves (docs/TELTONIKA-VIA-TRACCAR.md), because Traccar closes the
+#     connection of an unknown IMEI (database.registerUnknown=false).
 #   - the web API is not published at all. Other containers reach it on the internal network.
 #   - the JVM heap, the container memory limits and Traccar's retention window are set explicitly,
 #     sized against the host: 3916 MB RAM, 2571 MB available, and no swap.
@@ -23,8 +25,10 @@ services:
       - ./traccar.xml:/opt/traccar/conf/traccar.xml:ro
       - traccar-logs:/opt/traccar/logs
     ports:
-      # GT06 only. One protocol, one port, as agreed. 5027 belongs to our ingest and is not mentioned
-      # here at all, so nothing can take a Teltonika device away from it.
+      # One protocol, one port. 5027 is Teltonika's (the port the client was promised, unchanged);
+      # 5023 is GT06's. No other protocol is published, and the ingest no longer publishes 5027, so
+      # exactly one process listens on each of these numbers.
+      - "5027:5027/tcp"
       - "5023:5023/tcp"
     environment:
       TZ: UTC
@@ -61,8 +65,9 @@ services:
     networks: [awcit]
 
   # One-shot: Traccar 6 keeps protocol ports in its own table and opens every protocol's port by
-  # default (5001-5269). This leaves GT06 on 5023 and switches every other protocol off, Teltonika
-  # included, because on this server Teltonika is our ingest's job.
+  # default (5001-5269). This leaves exactly the two protocols we serve open - Teltonika on 5027 and
+  # GT06 on 5023 - and switches every other protocol off. It is idempotent: running it again after a
+  # Traccar restart or an image change re-asserts the same two rows and changes nothing else.
   traccar-init:
     image: node:24-alpine
     depends_on: { traccar: { condition: service_healthy } }
@@ -70,9 +75,8 @@ services:
       TRACCAR_URL: http://traccar:8082
       TRACCAR_ADMIN_EMAIL: ${TRACCAR_ADMIN_EMAIL}
       TRACCAR_ADMIN_PASSWORD: ${TRACCAR_ADMIN_PASSWORD}
-      TRACCAR_ENABLED_PROTOCOL: gt06
-      TRACCAR_ENABLED_PORT: "5023"
-      TRACCAR_ENABLE_TELTONIKA: "false"
+      # protocol:port, comma separated. Every protocol not named here is switched off.
+      TRACCAR_ENABLED_PROTOCOLS: "teltonika:5027,gt06:5023"
     volumes:
       - ./init-protocols.mjs:/init-protocols.mjs:ro
     command: ["node", "/init-protocols.mjs"]

@@ -5,7 +5,7 @@ import { createTestPrisma } from './support/test-database';
 import { AppModule } from '../src/app.module';
 import { VehicleProcessor } from '../src/processing/vehicle-processor.service';
 import { TcpListener } from '../src/tcp/tcp-listener.service';
-import { buildPacket, loginPacket } from './helpers';
+import { DIRECT_TELTONIKA, buildPacket, loginPacket } from './helpers';
 
 // Needs DATABASE_URL pointing at a migrated database. Skipped otherwise.
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -71,6 +71,9 @@ run('ingest end to end', () => {
     await prisma.device.create({ data: { imei: IMEI, vehicleId: v.id } });
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const app = await mod.init();
+    // The shipped manifests decode nothing here (every protocol is Traccar's now), so the suite
+    // opens the socket it tests with the direct manifest explicitly.
+    await app.get(TcpListener).start(0, [DIRECT_TELTONIKA]);
     port = app.get(TcpListener).boundPort();
     processor = app.get(VehicleProcessor);
     close = () => app.close();

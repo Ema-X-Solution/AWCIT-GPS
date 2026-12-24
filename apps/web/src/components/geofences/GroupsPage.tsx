@@ -1,5 +1,6 @@
 'use client';
 import { LoadError } from '@/components/ui/LoadError';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { useGeofenceGroups } from './useGeofenceGroups';
 
 import Link from 'next/link';
@@ -74,6 +75,10 @@ export function GroupsPage() {
             ))}
           </tbody>
         </table>
+
+        {loading && (
+          <table className="w-full border-collapse text-[12px]"><tbody><TableSkeleton columns={4} rows={5} rowHeight={30} /></tbody></table>
+        )}
 
         {!loading && rows.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-16 text-center text-ink-dim">

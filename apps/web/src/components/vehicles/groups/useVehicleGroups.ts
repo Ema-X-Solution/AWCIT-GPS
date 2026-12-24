@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useT } from '@/lib/i18n';
+import type { PageSize } from '@/lib/types';
 import { api } from '@/lib/api';
 import { useDismissable } from '@/lib/use-dismissable';
 
@@ -17,7 +18,7 @@ export function useVehicleGroups() {
   const [query, setQuery] = useState('');
   const [members, setMembers] = useState<'' | 'with' | 'without'>('');
   const [size, setSize] = useState<'' | 'small' | 'large'>('');
-  const [perPage, setPerPage] = useState(20);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<VehicleGroup | null>(null);
@@ -26,6 +27,7 @@ export function useVehicleGroups() {
   const [removing, setRemoving] = useState<VehicleGroup | null>(null);
   const [showing, setShowing] = useState<VehicleGroup | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
@@ -72,9 +74,9 @@ export function useVehicleGroups() {
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   const allChecked = groups.length > 0 && groups.every((g) => selected.includes(g.id));
-  const pages = Math.max(1, Math.ceil(groups.length / perPage));
+  const pages = Math.max(1, Math.ceil(groups.length / pageSize));
   const current = Math.min(page, pages);
-  const slice = groups.slice((current - 1) * perPage, current * perPage);
+  const slice = groups.slice((current - 1) * pageSize, current * pageSize);
 
   const openMenu = (group: VehicleGroup, button: HTMLElement) => {
     const r = button.getBoundingClientRect();
@@ -82,6 +84,33 @@ export function useVehicleGroups() {
     const left = Math.min(Math.max(8, r.right - width), Math.max(8, window.innerWidth - width - 8));
     setMenu({ group, top: r.bottom + 6, left, arrow: r.left + r.width / 2 - left - 5 });
   };
+
+  /**
+   * Saves the two forwarding fields. The switch is one tap, so it updates the row at once and rolls
+   * back if the api refuses - a switch that waits for a round trip before moving reads as broken.
+   */
+  const saveSettings = async (group: VehicleGroup, patch: { entity?: string | null; electronEnabled?: boolean }) => {
+    const before = groups;
+    setGroups((rows) => rows.map((g) => (g.id === group.id ? { ...g, ...patch } : g)));
+    setSavingId(group.id);
+    try {
+      const saved = await api<VehicleGroup>(`/vehicles/groups/${group.id}/settings`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      setGroups((rows) => rows.map((g) => (g.id === group.id ? { ...g, ...saved } : g)));
+      setToast(t.groups.forwardingSaved);
+      return true;
+    } catch {
+      setGroups(before);
+      setToast(t.groups.forwardingFailed);
+      return false;
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const toggleForwarding = (group: VehicleGroup) => saveSettings(group, { electronEnabled: !group.electronEnabled });
 
   const remove = async () => {
     if (!removing) return;
@@ -95,11 +124,11 @@ export function useVehicleGroups() {
 
   return {
     failed, t, groups, devices, query, setQuery,
-    members, setMembers, size, setSize, perPage, setPerPage,
-    setPage, selected, setSelected, editing, setEditing, dialogOpen,
+    members, setMembers, size, setSize, pageSize, setPageSize,
+    setPage, page, selected, setSelected, editing, setEditing, dialogOpen,
     setDialogOpen, menu, setMenu, removing, setRemoving, showing,
     setShowing, toast, setToast, loading, menuBox, refresh,
     allChecked, pages, current, slice, openMenu, remove,
-    memberDevices,
+    memberDevices, saveSettings, toggleForwarding, savingId,
   };
 }

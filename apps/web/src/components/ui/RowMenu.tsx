@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { KebabIcon } from './icons';
 import { MENU_ICONS, type MenuIconKey } from './menu-icons';
@@ -14,6 +15,8 @@ export interface MenuAction {
   soon?: boolean;
   /** The command's glyph, from the shared map. */
   icon?: MenuIconKey;
+  /** A destructive command, drawn in the danger colour the platform uses for «حذف». */
+  danger?: boolean;
 }
 
 /**
@@ -24,12 +27,16 @@ const MENU_WIDTH = 182;
 const ITEM_HEIGHT = 34;
 const GAP = 4;
 
-export function RowMenu({ label, soonLabel, items, className = '' }: { label: string; soonLabel: string; items: MenuAction[]; className?: string }) {
+export function RowMenu({ label, soonLabel, items, className = '', triggerClassName, iconClassName }: { label: string; soonLabel: string; items: MenuAction[]; className?: string;
+  /** A tighter trigger for the table's 31px rows, where the platform draws a bare 12px mark. */
+  triggerClassName?: string; iconClassName?: string }) {
   const [open, setOpen] = useState(false);
   /** Where the menu sits, worked out from the button so it never leaves the screen. */
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  /** The menu itself, which lives on the body rather than inside the row. */
+  const menu = useRef<HTMLDivElement>(null);
 
   const place = () => {
     const r = button.current?.getBoundingClientRect();
@@ -46,7 +53,10 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !menu.current?.contains(t)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -55,11 +65,11 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
 
   const rowClass = 'flex h-[34px] w-full items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink transition hover:bg-shell-2';
   // A fixed 16px column holds every glyph, so they all sit on one line however long the label is.
-  const glyph = (key?: MenuIconKey) => {
+  const glyph = (key?: MenuIconKey, danger?: boolean) => {
     const Glyph = key ? MENU_ICONS[key] : null;
     return (
-      <span className="grid w-4 shrink-0 place-items-center">
-        {Glyph ? <Glyph className="size-3 text-ink-dim" /> : null}
+      <span className={`grid w-4 shrink-0 place-items-center ${danger ? 'text-danger' : ''}`}>
+        {Glyph ? <Glyph className={`size-3 ${danger ? '' : 'text-ink-dim'}`} /> : null}
       </span>
     );
   };
@@ -71,13 +81,14 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
     <div ref={box} className={`relative shrink-0 ${className}`}>
       <button ref={button} type="button" onClick={(e) => { e.stopPropagation(); if (!open) place(); setOpen((o) => !o); }}
         aria-label={label} title={label} aria-expanded={open} aria-haspopup="menu"
-        className={`grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
-        <KebabIcon className="size-3.5" />
+        className={triggerClassName ?? `grid size-7 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-3 hover:text-ink ${open ? 'bg-shell-3 text-ink' : ''}`}>
+        <KebabIcon className={iconClassName ?? 'size-3.5'} />
       </button>
-      {open && pos && (
-        <div role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
+      {/* On the body, so the card, the panel and the map around the row can never clip it or stack over it. */}
+      {open && pos && typeof document !== 'undefined' && createPortal((
+        <div ref={menu} role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
           style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
-          className="fixed z-[2500] flex flex-col rounded-lg bg-shell p-1 shadow-lg ring-1 ring-line">
+          className="fixed z-[22000] flex flex-col rounded-lg bg-shell p-1 shadow-lg ring-1 ring-line">
           {items.map((item) => item.soon ? (
             <span key={item.key} role="menuitem" aria-disabled="true"
               className="flex h-[34px] w-full cursor-not-allowed items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink-dim/60">
@@ -88,12 +99,13 @@ export function RowMenu({ label, soonLabel, items, className = '' }: { label: st
               {glyph(item.icon)}{text(item.label)}
             </Link>
           ) : (
-            <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }} className={rowClass}>
-              {glyph(item.icon)}{text(item.label)}
+            <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }}
+              className={`${rowClass} ${item.danger ? 'text-danger hover:bg-danger/5' : ''}`}>
+              {glyph(item.icon, item.danger)}{text(item.label)}
             </button>
           ))}
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }

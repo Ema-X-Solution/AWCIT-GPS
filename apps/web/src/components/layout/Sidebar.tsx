@@ -27,7 +27,7 @@ const ACCENTS = [
 const accentFor = (i: number) => ACCENTS[i % ACCENTS.length];
 
 /** One sidebar row: a link for a screen that exists, a marked-up label for one that does not yet. */
-function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; collapsed: boolean; accent: (typeof ACCENTS)[number] }) {
+function Row({ item, path, collapsed, accent, onNavigate }: { item: NavItem; path: string; collapsed: boolean; accent: (typeof ACCENTS)[number]; onNavigate?: () => void }) {
   const t = useT();
   const label = t.nav[item.key];
   const active = item.href ? isActive(path, item.href) : false;
@@ -52,7 +52,7 @@ function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; c
     );
   }
   return (
-    <Link href={item.href} title={label} aria-current={active ? 'page' : undefined}
+    <Link href={item.href} title={label} onClick={onNavigate} aria-current={active ? 'page' : undefined}
       className={`${shared} ${active
         ? `bg-rail-active font-semibold text-rail-ink-strong ${accent.bar}`
         : 'border-transparent text-rail-ink hover:bg-rail-hover'}`}>
@@ -67,7 +67,7 @@ function Row({ item, path, collapsed, accent }: { item: NavItem; path: string; c
  * its width. Shut, it is a 64px rail of glyphs with the logo gone and the fold arrow replaced by
  * a menu button; open and shut are a click apart, never a hover.
  */
-export function Sidebar({ unread, collapsed, onToggle }: { unread: number; collapsed: boolean; onToggle: () => void }) {
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const t = useT();
   const path = usePathname();
   const router = useRouter();
@@ -79,22 +79,53 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     clearToken();
     router.replace('/login');
   };
-  const badge = unread > 0 && (
-    <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
-  );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
-  // The phone's menu: one floating button, one drawer. The phone has no bottom bar.
+  // The phone's menu: one floating button, one drawer, and the drawer draws this same rail.
   const [navOpen, setNavOpen] = useState(false);
-  const fold = collapsed ? t.nav.expand : t.nav.collapse;
 
   return (
     <>
       <aside data-app-nav style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
-        {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
-        <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
-          {!collapsed && <Logo className="rail-logo h-10 max-w-[11rem]" />}
-          <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
+        <RailBody collapsed={collapsed} isAdmin={isAdmin} path={path} onToggle={onToggle}
+          onLogout={logout} email={me?.email} role={me?.role} initial={initial} />
+      </aside>
+
+      <MobileNav open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
+        isAdmin={isAdmin} initial={initial} email={me?.email} role={me?.role} onLogout={logout} />
+
+    </>
+  );
+}
+
+/**
+ * The rail itself: the head, the rows and the foot, with no opinion about where it is drawn.
+ *
+ * The desktop column and the phone's drawer both draw exactly this - same accents, same active bar, same
+ * hover - because a second copy of the rows is how the two shapes drifted apart in the first place. The
+ * only difference is `onNavigate`: in a drawer a tap has to close the drawer.
+ */
+export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLogout, email, role, initial }: {
+  collapsed: boolean;
+  isAdmin: boolean;
+  path: string;
+  /** Absent in the drawer: the drawer is always open, so there is nothing to fold. */
+  onToggle?: () => void;
+  onNavigate?: () => void;
+  onLogout: () => void;
+  email?: string;
+  role?: string;
+  initial: string;
+}) {
+  const t = useT();
+  const fold = collapsed ? t.nav.expand : t.nav.collapse;
+  return (
+    <>
+      {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
+      <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
+        {!collapsed && <Logo className="rail-logo h-10 max-w-[11rem]" />}
+        {onToggle ? (
+          <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed} data-nav-toggle
             className={collapsed
               ? 'grid size-[34px] place-items-center rounded-[8px] text-muted transition hover:bg-rail-hover'
               : 'ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink'}>
@@ -102,55 +133,56 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
               ? <MenuIcon className="size-[18px]" />
               : <ChevronIcon className="size-[23px] rotate-180 rtl:rotate-0" />}
           </button>
-        </div>
+        ) : onNavigate && (
+          <button onClick={onNavigate} title={t.nav.collapse} aria-label={t.nav.collapse}
+            className="ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+            <ChevronIcon className="size-[23px] rotate-180 rtl:rotate-0" />
+          </button>
+        )}
+      </div>
 
-        <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          <ul className="space-y-px">
-            {NAV_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((item, i) => (
-              <li key={item.key} className="relative">
-                <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} />
-                {item.key === 'alerts' && !collapsed && badge}
-                {item.key === 'alerts' && collapsed && unread > 0 && (
-                  <span className="pointer-events-none absolute start-1/2 top-1.5 ms-[9px] size-2 rounded-full bg-danger" />
-                )}
-              </li>
-            ))}
-          </ul>
-          <div className="rail-divider my-1 border-t border-line" />
-          <ul className="space-y-px">
-            {NAV_FOOTER.map((item, i) => <li key={item.key}><Row item={item} path={path} collapsed={collapsed} accent={accentFor(NAV_ITEMS.length + i)} /></li>)}
-          </ul>
-        </nav>
+      <nav className="rail-nav min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <ul className="space-y-px">
+          {NAV_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((item, i) => (
+            <li key={item.key} className="relative">
+              <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} onNavigate={onNavigate} />
+            </li>
+          ))}
+        </ul>
+        <div className="rail-divider my-1 border-t border-line" />
+        <ul className="space-y-px">
+          {NAV_FOOTER.map((item, i) => (
+            <li key={item.key}>
+              <Row item={item} path={path} collapsed={collapsed} accent={accentFor(NAV_ITEMS.length + i)} onNavigate={onNavigate} />
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-        <div className="rail-foot border-t border-line p-1">
-          {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
-          {collapsed ? (
-            <div className="rail-foot-group flex flex-col items-center gap-1">
-              <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={me?.email}>{initial}</span>
-              <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
-                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-                <LogoutIcon className="size-[18px]" />
-              </button>
+      <div className="rail-foot border-t border-line p-1">
+        {/* Shut, the foot icons start on the same line as the rail's glyphs, not centred in the rail. */}
+        {collapsed ? (
+          <div className="rail-foot-group flex flex-col items-center gap-1">
+            <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={email}>{initial}</span>
+            <button onClick={onLogout} title={t.nav.logout} aria-label={t.nav.logout}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <LogoutIcon className="size-[18px]" />
+            </button>
+          </div>
+        ) : (
+          <div className="rail-foot-group flex items-center gap-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={email}>{email ?? t.account.title}</div>
+              <div className="truncate text-[10.5px] text-ink-dim">{role ? t.account[role as 'admin' | 'viewer'] : ''}</div>
             </div>
-          ) : (
-            <div className="rail-foot-group flex items-center gap-2">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok text-sm font-bold text-white">{initial}</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={me?.email}>{me?.email ?? t.account.title}</div>
-                <div className="truncate text-[10.5px] text-ink-dim">{me ? t.account[me.role] : ''}</div>
-              </div>
-              <button onClick={logout} title={t.nav.logout} aria-label={t.nav.logout}
-                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
-                <LogoutIcon className="size-[18px]" />
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      <MobileNav open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
-        unread={unread} isAdmin={isAdmin} initial={initial} email={me?.email} onLogout={logout} />
-
+            <button onClick={onLogout} title={t.nav.logout} aria-label={t.nav.logout}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <LogoutIcon className="size-[18px]" />
+            </button>
+          </div>
+        )}
+      </div>
     </>
   );
 }

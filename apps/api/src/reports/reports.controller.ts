@@ -1,10 +1,25 @@
-import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { REPORT_TYPES, reportFileName, reportFormat, reportTypeById } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
+import { GenerateReportDto, SavedReportDto } from './reports.dto';
+import { ReportsService } from './reports.service';
+import { renderReportHtml } from './render/html';
+import { renderReportPdf } from './render/pdf';
+import { renderJson, renderXls, renderXlsx } from './render/spreadsheet';
 
 /** The signed-in account, set by the auth guard. */
 type Authed = { user: Actor };
+
+/**
+ * The parts of the response this route uses, declared here so the api needs no express types: a
+ * report is written straight to the socket, and nothing else about the response is touched.
+ */
+interface FileResponse {
+  setHeader(name: string, value: string): void;
+  end(body: Buffer): void;
+}
 
 function isoDate(value: string | undefined, name: string): Date {
   if (!value) throw new BadRequestException(`${name} is required`);
@@ -31,13 +46,18 @@ export interface DailySummaryRow {
 }
 
 /**
- * Report totals, added up in the database. The reports page used to fetch every trip of every
- * vehicle and total them in the browser, so a busy fleet quietly lost rows once the page limit was
- * reached. Days are cut in the caller's timezone, the same way the page used to group them.
+ * Reports: the daily summary the page used to compute in the browser, the generator behind the
+ * report form, and the saved rows the reports screen lists.
+ *
+ * Generation is a POST that answers with the file itself, so the browser downloads it in one round
+ * trip and the token never rides in a URL.
  */
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly service: ReportsService,
+  ) {}
 
   @Get('summary')
   async summary(
@@ -120,5 +140,130 @@ export class ReportsController {
       ORDER BY day DESC, "vehicleId"
     `);
     return rows;
+  }
+
+  /** The catalog, so a client can show the picker without carrying its own copy. */
+  @Get('types')
+  types() {
+    return REPORT_TYPES;
+  }
+
+  /** Generates one report and answers with the file itself. */
+  @Post('generate')
+  async generate(@Req() req: Authed, @Body() dto: GenerateReportDto, @Res() res: FileResponse): Promise<void> {
+    const type = reportTypeById(dto.typeId);
+    const format = reportFormat(dto.format);
+    if (!type || !format) throw new BadRequestException('unknown report type or format');
+    const doc = await this.service.build({
+      typeId: dto.typeId,
+      from: dto.from ? new Date(dto.from) : null,
+      to: dto.to ? new Date(dto.to) : null,
+      vehicleIds: dto.vehicleIds,
+      speedLimit: dto.speedLimit ?? null,
+      skipEmpty: dto.skipEmpty ?? false,
+      addresses: dto.addresses ?? true,
+      zonesInstead: dto.zonesInstead ?? false,
+      lang: dto.lang ?? 'ar',
+      weekdays: dto.weekdays ?? [],
+      tz: dto.tz && dto.tz.length <= 64 ? dto.tz : 'UTC',
+      title: dto.title ?? null,
+      geofenceIds: dto.geofenceIds ?? [],
+      minStopMinutes: dto.minStopMinutes ?? null,
+      metaColumns: dto.metaColumns ?? [],
+    }, req.user);
+
+    const name = reportFileName(type, format, doc.from, doc.to, Date.now());
+    let body: Buffer;
+    switch (format.key) {
+      case 'json':
+        body = Buffer.from(renderJson(doc), 'utf8');
+        break;
+      case 'xls':
+        body = Buffer.from(renderXls(doc), 'utf8');
+        break;
+      case 'xlsx':
+        body = renderXlsx(doc);
+        break;
+      case 'pdf':
+      case 'pdf-landscape':
+        body = await renderReportPdf(doc, !!format.landscape);
+        break;
+      default:
+        body = Buffer.from(renderReportHtml(doc), 'utf8');
+    }
+
+    await this.service.logGeneration(
+      {
+        name, typeId: doc.typeId, format: format.key, sizeBytes: body.length,
+        contentType: format.mime, bytes: body, savedReportId: dto.savedReportId ?? null,
+      },
+      req.user,
+    );
+
+    res.setHeader('Content-Type', format.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Content-Length', String(body.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(body);
+  }
+
+  /**
+   * The stored name is one the generator built, so it is already plain ASCII; this is the header's
+   * own rule rather than a guess about the name, and it keeps a quote out of the Content-Disposition
+   * value if the name ever stops being ours.
+   */
+  private static downloadName(name: string): string {
+    return name.replace(/[^\w.\-]/g, '_') || 'report';
+  }
+
+  @Get('saved')
+  saved() {
+    return this.service.listSaved();
+  }
+
+  @Post('saved')
+  createSaved(@Req() req: Authed, @Body() dto: SavedReportDto) {
+    return this.service.createSaved({
+      ...dto,
+      fromAt: dto.fromAt ? new Date(dto.fromAt) : null,
+      toAt: dto.toAt ? new Date(dto.toAt) : null,
+    }, req.user);
+  }
+
+  @Patch('saved/:id')
+  updateSaved(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SavedReportDto) {
+    return this.service.updateSaved(id, {
+      ...dto,
+      fromAt: dto.fromAt ? new Date(dto.fromAt) : null,
+      toAt: dto.toAt ? new Date(dto.toAt) : null,
+    });
+  }
+
+  /** Injaz has no delete at all; ours does, because a saved row that cannot go is a trap. */
+  @Delete('saved/:id') @HttpCode(204)
+  deleteSaved(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.deleteSaved(id);
+  }
+
+  @Get('logs')
+  logs(@Req() req: Authed) {
+    return this.service.listLogs(req.user);
+  }
+
+  /** The file this log line is about, exactly as it was generated: never a second render. */
+  @Get('logs/:id/file')
+  async logFile(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string, @Res() res: FileResponse): Promise<void> {
+    const file = await this.service.logFile(id, req.user);
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${ReportsController.downloadName(file.name)}"`);
+    res.setHeader('Content-Length', String(file.bytes.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(file.bytes);
+  }
+
+  /** One line of the log, and the file it holds. */
+  @Delete('logs/:id') @HttpCode(204)
+  deleteLog(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.deleteLog(id, req.user);
   }
 }

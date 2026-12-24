@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
-import { MapIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
+import { CarIcon, ChevronIcon } from '@/components/ui/icons';
 import { useVehicles } from '@/lib/use-vehicles';
+import { VehicleDialog } from '../VehicleDialog';
 import { vehicleMenuItems } from '../menu/vehicleMenuItems';
-import { VehicleWindow } from '../window/VehicleWindow';
+import { FollowWindow } from './FollowWindow';
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
 import { useTablePrefs } from '@/lib/use-table-prefs';
@@ -16,7 +17,7 @@ import type { PageSize, TableSortKey } from '@/lib/types';
 import { exportKeys, visibleColumns } from './vehicleColumns';
 import { VehiclesTable } from './VehiclesTable';
 import { VehiclesTableToolbar } from './VehiclesTableToolbar';
-import { TablePagination } from './TablePagination';
+import { TablePagination } from '@/components/ui/TablePagination';
 import { TableSettingsDialog } from './TableSettingsDialog';
 
 /** The table screen: the server pages, sorts and filters; the profile keeps how it looks. */
@@ -32,13 +33,18 @@ export function VehiclesTablePage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  /** The object form the toolbar's + opens, the same one the map's + opens. */
+  const [addOpen, setAddOpen] = useState(false);
+  /** The row menu's تعديل opens the same form on that vehicle, with its data loaded. */
+  const [editId, setEditId] = useState<string | null>(null);
+  /** The row menu's إتبع opens the platform's small floating map over this screen. */
+  const [followId, setFollowId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState(filter.q);
   const router = useRouter();
   const { vehicles } = useVehicles();
   /** The vehicle whose device window is open. */
-  const [windowId, setWindowId] = useState<string | null>(null);
-  const windowVehicle = windowId ? vehicles.find((v) => v.id === windowId) ?? null : null;
+  const followVehicle = followId ? vehicles.find((v) => v.id === followId) ?? null : null;
 
   // A choice made on this screen wins; otherwise the saved preference decides.
   const sortKey = sort ?? prefs.sort;
@@ -96,15 +102,23 @@ export function VehiclesTablePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{t.table.title}</h1>
-        <Link href="/" className="flex h-9 items-center gap-1.5 rounded-lg bg-shell px-3 text-[12px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-2">
-          <MapIcon className="size-3.5 text-ink-dim" />{t.table.back}
+      {/* The screen's own head, the same 48px strip the drivers screen wears: the icon and the name
+          the sidebar gives it, closed by the platform's hairline, so the toolbar starts where it does
+          on every other table. */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3">
+        <CarIcon className="size-3.5 shrink-0 text-brand" />
+        <h1 className="text-[14px] font-semibold text-ink">{t.nav.vehicles}</h1>
+        {/* The map is still the home screen and the sidebar's «السيارات» opens it. This is the way
+            back for someone who arrived here from the map's vehicle panel: the same button the old
+            list page carried, so folding that page into the table takes nothing away. */}
+        <Link href="/" title={t.list.backToMap} aria-label={t.list.backToMap}
+          className="ms-auto flex items-center gap-1.5 rounded-[10px] border border-[#dde3e8] bg-shell px-3 py-2 text-[12px] font-semibold text-ink transition hover:bg-shell-2">
+          <ChevronIcon className="size-3.5 rotate-180 rtl:rotate-0" />{t.list.backToMap}
         </Link>
       </div>
 
       <VehiclesTableToolbar filter={filter} onFilter={setFilter} groups={groups} query={search} onQuery={setSearch}
-        onRefresh={refresh} onExport={() => void onExport()} onOpenSettings={() => setColumnsOpen(true)} exporting={exporting} />
+        onAdd={() => setAddOpen(true)} />
 
       <VehiclesTable rows={data?.rows ?? []} columns={columns} sort={sortKey} dir={dirKey} onSort={onSort} onHide={onHide}
         loading={loading || !ready} onOpenSettings={() => setColumnsOpen(true)} onClearFilter={() => setFilter({ ...filter, states: [], online: null, offline: null, group: null, q: '' })}
@@ -113,10 +127,12 @@ export function VehiclesTablePage() {
           if (!vehicle) return null;
           return (
             <RowMenu label={t.menu.options} soonLabel={t.nav.soon}
+              triggerClassName="grid h-3 w-3 place-items-center text-[#30313d] hover:text-[#0aa5ca]"
+              iconClassName="size-3"
               items={vehicleMenuItems(vehicle, t, {
-                onEdit: (id) => setWindowId(id),
-                onFollow: (id) => router.push(`/?follow=${id}`),
-                onAlerts: (id) => router.push(`/alerts?vehicle=${id}`),
+                onEdit: (id) => setEditId(id),
+                onFollow: (id) => setFollowId(id),
+                onAlerts: () => router.push('/alerts'),
               })} />
           );
         }} />
@@ -124,10 +140,12 @@ export function VehiclesTablePage() {
       <TablePagination page={data?.page ?? page} totalPages={data?.totalPages ?? 1} total={data?.total ?? 0} pageSize={size}
         onPage={setPage} onPageSize={(next) => { setPageSize(next); save({ ...prefs, pageSize: next }); }} />
 
-      {windowVehicle && (
-        <VehicleWindow vehicle={windowVehicle} initialTab="advanced" onClose={() => setWindowId(null)}
-          onLocate={() => router.push(`/?follow=${windowVehicle.id}`)} />
-      )}
+      {followId && followVehicle && <FollowWindow vehicle={followVehicle} onClose={() => setFollowId(null)} />}
+
+      <VehicleDialog open={addOpen || !!editId} vehicle={editId ? vehicles.find((v) => v.id === editId) ?? null : null}
+        onClose={() => { setAddOpen(false); setEditId(null); }}
+        onSaved={() => { setAddOpen(false); setEditId(null); void refresh(); }} />
+
 
       <TableSettingsDialog open={columnsOpen} prefs={prefs} onClose={() => setColumnsOpen(false)}
         onSave={(next) => { save(next); setSort(next.sort); setDir(next.dir); setPageSize(next.pageSize); setColumnsOpen(false); }} />

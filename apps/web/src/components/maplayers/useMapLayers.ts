@@ -4,7 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import type { Landmark, Road } from '@/lib/types';
-import { EMPTY_LANDMARK, EMPTY_ROAD, ICONS_PER_PAGE, LANDMARK_ICONS, canSaveLandmark, canSaveRoad, landmarkBody, landmarkDraft, roadBody, roadDraft, type LandmarkDraft, type Point, type RoadDraft } from '@/lib/maplayers';
+import {
+  EMPTY_LANDMARK, EMPTY_ROAD, ICONS_PER_PAGE, LANDMARK_ICONS,
+  landmarkBody, landmarkDraft, landmarkSchema, roadBody, roadDraft, roadSchema,
+  type Point,
+} from '@/lib/maplayers';
+import { useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import { type MenuAction } from '@/components/ui/RowMenu';
 
 export interface MapGroup { id: string; name: string; kind: string }
@@ -12,28 +18,39 @@ export interface MapGroup { id: string; name: string; kind: string }
 export type Kind = 'landmark' | 'road';
 type FormState = { mode: 'create' | 'edit'; id?: string } | null;
 
+/**
+ * The landmarks/roads screen's state: the rows, the list's own filters, and the two form stores.
+ *
+ * There is one store per shape of item - a landmark's fields are not a road's - and only the store
+ * for the kind this screen shows is ever opened. The map and the form both write into the same
+ * store: `pick` puts the point or the next corner in, the form's controls read it back, and the save
+ * sends what the store holds.
+ */
 export function useMapLayers({ kind }: { kind: Kind }) {
   const t = useT();
-  const [failed, setFailed] = useState(false);
   const m = t.maplayers;
   const isLandmark = kind === 'landmark';
+  const [failed, setFailed] = useState(false);
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
   const [roads, setRoads] = useState<Road[]>([]);
   const [groups, setGroups] = useState<MapGroup[]>([]);
   const [query, setQuery] = useState('');
   const [form, setForm] = useState<FormState>(null);
-  const [landmark, setLandmark] = useState<LandmarkDraft>(EMPTY_LANDMARK);
-  const [road, setRoad] = useState<RoadDraft>(EMPTY_ROAD);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showOnMap, setShowOnMap] = useState(true);
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
   const [iconPage, setIconPage] = useState(0);
   const iconPageCount = Math.ceil(LANDMARK_ICONS.length / ICONS_PER_PAGE);
+
+  const incomplete = m.incomplete;
+  const landmarkRules = useMemo(() => landmarkSchema(incomplete), [incomplete]);
+  const roadRules = useMemo(() => roadSchema(incomplete), [incomplete]);
+  const landmarkForm = useZodForm(landmarkRules, { defaultValues: EMPTY_LANDMARK });
+  const roadForm = useZodForm(roadRules, { defaultValues: EMPTY_ROAD });
+  const landmark = landmarkForm.watch();
+  const road = roadForm.watch();
   const swatch = /^#[0-9a-fA-F]{6}$/.test(road.color) ? road.color : '#1938ff';
 
   const load = useCallback(async () => {
@@ -48,12 +65,6 @@ export function useMapLayers({ kind }: { kind: Kind }) {
 
   useEffect(() => { void load().catch(() => setFailed(true)); void loadGroups().catch(() => setFailed(true)); }, [load, loadGroups]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(id);
-  }, [toast]);
-
   const rows = useMemo(() => {
     const needle = query.trim();
     if (isLandmark) return landmarks.filter((x) => !needle || x.name.includes(needle));
@@ -63,56 +74,66 @@ export function useMapLayers({ kind }: { kind: Kind }) {
   const myGroups = useMemo(() => groups.filter((g) => g.kind === kind), [groups, kind]);
 
   const openCreate = () => {
-    setError('');
     setIconPage(0);
-    if (isLandmark) setLandmark({ ...EMPTY_LANDMARK }); else setRoad({ ...EMPTY_ROAD });
+    if (isLandmark) landmarkForm.reset({ ...EMPTY_LANDMARK });
+    else roadForm.reset({ ...EMPTY_ROAD });
     setForm({ mode: 'create' });
   };
   const openEdit = (id: string) => {
-    setError('');
     if (isLandmark) {
       const row = landmarks.find((x) => x.id === id);
       if (!row) return;
-      setLandmark(landmarkDraft(row));
+      landmarkForm.reset(landmarkDraft(row));
     } else {
       const row = roads.find((x) => x.id === id);
       if (!row) return;
-      setRoad(roadDraft(row));
+      roadForm.reset(roadDraft(row));
     }
     setSelectedId(id);
     setForm({ mode: 'edit', id });
   };
-  const closeForm = () => { setForm(null); setError(''); };
+  const closeForm = () => setForm(null);
 
   /** A map click: the landmark's point, or the next corner of the road being drawn. */
   const pick = (p: Point) => {
     if (!form) return;
-    if (isLandmark) setLandmark((d) => ({ ...d, lat: p.lat, lon: p.lon }));
-    else setRoad((d) => ({ ...d, points: [...d.points, p] }));
+    if (isLandmark) {
+      landmarkForm.setValue('lat', p.lat, { shouldDirty: true });
+      landmarkForm.setValue('lon', p.lon, { shouldDirty: true });
+    } else {
+      roadForm.setValue('points', [...roadForm.getValues().points, p], { shouldDirty: true });
+    }
   };
 
-  async function save() {
+  const saveLandmark = landmarkForm.handleSubmit(async (values) => {
     if (!form) return;
-    setSaving(true); setError('');
     try {
-      if (isLandmark) {
-        const body = JSON.stringify(landmarkBody(landmark));
-        if (form.mode === 'edit' && form.id) await api(`/landmarks/${form.id}`, { method: 'PATCH', body });
-        else await api('/landmarks', { method: 'POST', body });
-      } else {
-        const body = JSON.stringify(roadBody(road));
-        if (form.mode === 'edit' && form.id) await api(`/roads/${form.id}`, { method: 'PATCH', body });
-        else await api('/roads', { method: 'POST', body });
-      }
+      const body = JSON.stringify(landmarkBody(values));
+      if (form.mode === 'edit' && form.id) await api(`/landmarks/${form.id}`, { method: 'PATCH', body });
+      else await api('/landmarks', { method: 'POST', body });
       await load();
-      setToast(m.saved);
+      notify.success(m.saved);
       closeForm();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setSaving(false);
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
+
+  const saveRoad = roadForm.handleSubmit(async (values) => {
+    if (!form) return;
+    try {
+      const body = JSON.stringify(roadBody(values));
+      if (form.mode === 'edit' && form.id) await api(`/roads/${form.id}`, { method: 'PATCH', body });
+      else await api('/roads', { method: 'POST', body });
+      await load();
+      notify.success(m.saved);
+      closeForm();
+    } catch (e) {
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+    }
+  });
+
+  const save = () => { void (isLandmark ? saveLandmark() : saveRoad()); };
 
   async function remove(id: string) {
     try {
@@ -122,7 +143,7 @@ export function useMapLayers({ kind }: { kind: Kind }) {
     if (form?.id === id) closeForm();
     if (selectedId === id) setSelectedId(null);
     await load();
-    setToast(m.deleted);
+    notify.success(m.deleted);
   }
 
   async function addGroup() {
@@ -133,8 +154,8 @@ export function useMapLayers({ kind }: { kind: Kind }) {
     setGroupOpen(false);
     if (!created) return;
     await loadGroups();
-    if (isLandmark) setLandmark((d) => ({ ...d, groupId: created.id }));
-    else setRoad((d) => ({ ...d, groupId: created.id }));
+    if (isLandmark) landmarkForm.setValue('groupId', created.id, { shouldDirty: true });
+    else roadForm.setValue('groupId', created.id, { shouldDirty: true });
   }
 
   const menuFor = (id: string): MenuAction[] => [
@@ -142,17 +163,13 @@ export function useMapLayers({ kind }: { kind: Kind }) {
     { key: 'delete', label: m.remove, onSelect: () => setConfirm(id) },
   ];
 
-  const canSave = form?.mode === 'edit' || form?.mode === 'create'
-    ? (isLandmark ? canSaveLandmark(landmark) : canSaveRoad(road))
-    : false;
-
   return {
     t, m, isLandmark, landmarks, roads, query,
-    setQuery, form, landmark, setLandmark, road, setRoad,
-    saving, error, confirm, setConfirm, selectedId, setSelectedId,
+    setQuery, form, landmarkForm, roadForm, landmark, road,
+    confirm, setConfirm, selectedId, setSelectedId,
     showOnMap, setShowOnMap, groupOpen, setGroupOpen, groupName, setGroupName,
-    toast, iconPage, setIconPage, iconPageCount, swatch, rows,
-    myGroups, openCreate, closeForm, pick, save, remove,
-    addGroup, menuFor, canSave, failed,
+    iconPage, setIconPage, iconPageCount, swatch, rows,
+    myGroups, openCreate, openEdit, closeForm, pick, save, remove,
+    addGroup, menuFor, failed,
   };
 }

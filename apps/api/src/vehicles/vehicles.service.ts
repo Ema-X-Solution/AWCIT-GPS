@@ -15,6 +15,7 @@ import { ListVehiclesQuery, MAX_EXPORT_ROWS, VehicleExportQuery, VehicleTableQue
 type VehicleRow = Vehicle & {
   group?: { id: string; name: string } | null;
   devices?: { imei: string; enabled: boolean; lastSeenAt: Date | null }[];
+  drivers?: { driver: { id: string; name: string; rfid: string | null; phone: string | null; email: string | null } }[];
 };
 
 /** One row of the table SQL. */
@@ -45,13 +46,23 @@ function pickIo(attrs: unknown): Record<string, number | boolean | string> | nul
   return Object.keys(out).length ? out : null;
 }
 
+/** The driver facts the vehicle's cards name: its name, and the three the driver column shows. */
+const DRIVER_FIELDS = { id: true, name: true, rfid: true, phone: true, email: true } as const;
+
 const RELATIONS_INCLUDE = {
   group: { select: { id: true, name: true } },
   devices: { select: { imei: true, enabled: true, lastSeenAt: true }, orderBy: { createdAt: 'asc' as const } },
+  // The driver the cards name («السائق»). The drivers screen assigns cars many-to-many, but a card
+  // has room for one name, so the vehicle carries the first assignment made, not the whole list.
+  drivers: {
+    select: { driver: { select: DRIVER_FIELDS } },
+    orderBy: { createdAt: 'asc' as const },
+    take: 1,
+  },
 };
 
 /** The fields the map draws, for GET /vehicles?fields=live. */
-const LIVE_FIELDS = ['id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading', 'ignition', 'status', 'lastPositionAt', 'groupId'] as const;
+const LIVE_FIELDS = ['id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading', 'ignition', 'status', 'lastPositionAt', 'groupId', 'driver'] as const;
 
 @Injectable()
 export class VehiclesService {
@@ -62,6 +73,7 @@ export class VehiclesService {
       scope,
       now,
       offlineCutoff: new Date(now.getTime() - apiConfig.offlineAfterSeconds * 1000),
+      presenceCutoff: new Date(now.getTime() - apiConfig.presenceSeconds * 1000),
       today: startOfDay(now),
     };
   }
@@ -102,6 +114,7 @@ export class VehiclesService {
     const attrs = (v.lastAttributes ?? {}) as Record<string, unknown>;
     const devices = v.devices ?? [];
     const primary = devices[0] ?? null;
+    const driver = v.drivers?.[0]?.driver ?? null;
     const deviceEnabled = devices.length ? devices.some((d) => d.enabled) : null;
     const lastSeenAt = devices.reduce<Date | null>(
       (latest, d) => (d.lastSeenAt && (!latest || d.lastSeenAt > latest) ? d.lastSeenAt : latest),
@@ -116,7 +129,12 @@ export class VehiclesService {
       io: pickIo(attrs),
       address: v.lastAddress,
       // The three facts the platform sends as their own columns beside the badge.
-      online: !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
+      // Connected is the device's own last packet, not the age of its last position: a tracker that
+      // went quiet is offline even while its last position is still inside the offline window. A
+      // vehicle whose devices never reported has no presence to read, so its last position decides.
+      online: devices.some((d) => d.lastSeenAt)
+        ? !!lastSeenAt && lastSeenAt.getTime() >= ctx.presenceCutoff.getTime()
+        : !!v.lastPositionAt && v.lastPositionAt.getTime() >= ctx.offlineCutoff.getTime(),
       engineStatus: v.ignition === true ? 'on' : v.ignition === false ? 'off' : null,
       isExpired: simExpired(v.simExpiresAt, ctx.now),
       active: deviceEnabled !== false,
@@ -128,6 +146,10 @@ export class VehiclesService {
         apiConfig.offlineAfterSeconds,
         ctx.now,
       ),
+      // The driver the cards name, when the drivers screen assigned this car to one.
+      driver: driver
+        ? { id: driver.id, name: driver.name, rfid: driver.rfid, phone: driver.phone, email: driver.email }
+        : null,
       // Group, device and SIM facts the list and the table columns show.
       groupId: v.groupId, groupName: v.group?.name ?? null,
       imei: primary?.imei ?? null, deviceEnabled, simExpiresAt: v.simExpiresAt, lastSeenAt,

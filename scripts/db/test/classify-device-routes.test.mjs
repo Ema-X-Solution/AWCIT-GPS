@@ -58,11 +58,18 @@ test('--apply-bindings means nothing without --apply', () => {
   assert.match(res.stderr, /only means something with --apply/);
 });
 
-test('the verdicts: direct from the protocol, gateway from Traccar, undecided for the rest', () => {
-  const teltonika = classify({ protocol: 'teltonika', imei: IMEI, traccarDeviceId: 5 }, new Map());
-  assert.equal(teltonika.route, 'direct');
-  // A stored id on a device we decode ourselves is a correction, and it is proposed, not written.
-  assert.equal(teltonika.clearTraccarId, 5);
+test('the verdicts: gateway from Traccar, undecided for the rest', () => {
+  // Since 2026-12-22 Teltonika is a gateway protocol, so the classifier asks Traccar about it like
+  // any other: no device there means no verdict, never a route invented from the protocol alone.
+  const noTraccarRow = classify({ protocol: 'teltonika', imei: IMEI, traccarDeviceId: 5 }, new Map());
+  assert.equal(noTraccarRow.route, null);
+  assert.equal(noTraccarRow.verdict, 'undecided');
+  assert.match(noTraccarRow.reason, /gateway protocol/);
+
+  const linked = classify({ protocol: 'teltonika', imei: IMEI, traccarDeviceId: null }, new Map([[IMEI, 31]]));
+  assert.equal(linked.route, 'gateway');
+  assert.equal(linked.setTraccarId, 31);
+  assert.equal(linked.setTraccarUniqueId, IMEI);
 
   const gt06 = classify({ protocol: 'gt06', imei: GATEWAY, traccarDeviceId: null }, new Map([[GATEWAY, 12]]));
   assert.equal(gt06.route, 'gateway');

@@ -11,6 +11,7 @@ import { useT } from '@/lib/i18n';
 import { Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
+import { TableSkeleton } from '../ui/Skeleton';
 import { MenuAction, RowMenu } from '../ui/RowMenu';
 import { ActivationFlow } from './ActivationFlow';
 import { DeviceDialog } from './DeviceDialog';
@@ -133,6 +134,9 @@ export function DevicesPage() {
   }
 
   const menu = (d: Device): MenuAction[] => [
+    // Unlinking keeps the device and its history and only takes the vehicle off it, which is what an
+    // operator wants when a tracker moves to another car.
+    ...(d.vehicleId ? [{ key: 'unlink', label: t.settings.unlink, onSelect: () => void assign(d.id, '') }] : []),
     // The activation is unfinished until a valid fix arrives, not until the first record does: a
     // device that called but has no position yet is still an installation somebody has to finish.
     ...(d.hasValidFix ? [] : [{ key: 'resume', label: t.activation.resume, onSelect: () => { setResuming(d); setActivating(true); } }]),
@@ -147,8 +151,8 @@ export function DevicesPage() {
         <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
         {isAdmin && (
           <button type="button" data-testid="device-activate" onClick={() => setActivating(true)}
-            className="ms-auto flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[12.5px] font-bold text-white transition hover:bg-brand-strong">
-            <PlusIcon className="size-4" />{t.activation.title}
+            className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold text-brand-ink ring-1 ring-line transition hover:bg-shell-2">
+            {t.activation.title}
           </button>
         )}
         {isAdmin && (
@@ -195,9 +199,7 @@ export function DevicesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {loading && (
-                <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.common.loading}</td></tr>
-              )}
+              {loading && <TableSkeleton columns={4} rows={4} />}
               {!loading && devices.length === 0 && (
                 <tr><td colSpan={5} className="px-2 py-8 text-center text-ink-dim">{t.settings.noDevices}</td></tr>
               )}

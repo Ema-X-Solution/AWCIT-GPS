@@ -12,6 +12,10 @@ import { VehicleState } from './persistence/vehicle-state.service';
 import { Geocoder } from './geocode/geocoder.service';
 import { FrameHandler } from './processing/frame-handler.service';
 import { AlertPublisher } from './processing/alert-publisher.service';
+import { AlertSweep } from './processing/alert-rules/alert-sweep.service';
+import { AlertRuleCache } from './processing/alert-rules/rule-cache.service';
+import { AlertRuleEngine } from './processing/alert-rules/rule-engine.service';
+import { RuleStateStore } from './processing/alert-rules/rule-state.store';
 import { TripStore } from './processing/trip-store.service';
 import { VehicleProcessor } from './processing/vehicle-processor.service';
 import { Maintenance } from './processing/maintenance.service';
@@ -19,11 +23,14 @@ import { TcpListener } from './tcp/tcp-listener.service';
 import { forwardConfig } from './forward/forward.config';
 import { ForwardIngest } from './forward/forward-ingest.service';
 import { ForwardListener } from './forward/forward-listener.service';
+import { CommandReplyWriter } from './forward/command-reply-writer.service';
 import { ReplayService } from './forward/replay.service';
 import { DeviceLinker } from './forward/device-linker.service';
 import { TraccarDirectory } from './forward/traccar-directory';
 import { TraccarClient } from './forward/traccar-client';
 import { TraccarPositionsSql } from './forward/traccar-positions-sql';
+import { PrismaElectronOutboxStore } from './electron/prisma-electron-outbox.store';
+import { ElectronForwarderService } from './electron/electron-forwarder.service';
 
 @Module({
   providers: [ProtocolStatus, 
@@ -33,6 +40,10 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
     PositionWriter,
     PrismaOutboxStore,
     OutboxWorkerService,
+    // Forwarding to Electron AVL (PB): the queue the position write fills, and the worker that drains
+    // it. Off unless ELECTRON_ENABLED=1, and transmitting nothing unless ELECTRON_DRY_RUN=0.
+    PrismaElectronOutboxStore,
+    ElectronForwarderService,
     VehicleState,
     Geocoder,
     Notifier,
@@ -41,6 +52,13 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
     VehicleProcessor,
     TripStore,
     AlertPublisher,
+    // The alert rules engine: the cache of the rules an operator wrote, the episode each rule keeps per
+    // vehicle, and the evaluation itself, which runs on every live position a vehicle sends.
+    AlertRuleCache,
+    RuleStateStore,
+    AlertRuleEngine,
+    // The two types no position can decide (a vehicle gone quiet, a SIM about to expire), on a timer.
+    AlertSweep,
     Maintenance,
     TcpListener,
     // The Traccar forward path: the endpoint the forwarder posts to, and the replay job that reads
@@ -53,6 +71,7 @@ import { TraccarPositionsSql } from './forward/traccar-positions-sql';
     ReplayService,
     DeviceLinker,
     ForwardListener,
+    CommandReplyWriter,
   ],
 })
 export class AppModule {}

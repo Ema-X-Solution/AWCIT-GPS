@@ -1,4 +1,5 @@
 import { advanceTrip, emptyTripState, Point, TripState } from '../src/processing/trip-tracker';
+import { distanceMeters } from '@awcit/core';
 import { checkOverspeed, emptyOverspeedState } from '../src/processing/overspeed-detector';
 import { detectGeofence } from '../src/processing/geofence-detector';
 import { rules as defaultRules } from '../src/processing/rules.config';
@@ -36,6 +37,54 @@ describe('trips', () => {
     expect(events).toEqual(['started']);
     expect(state.trip!.distanceM).toBeGreaterThan(850);
     expect(state.trip!.maxSpeedKmh).toBe(60);
+  });
+
+  /**
+   * The minute before a trip is declared used to be counted as one straight line between the streak's
+   * first point and the point that declared the trip. On a curve that is far shorter than the road:
+   * measured on a real trip (AWCIT_2, 2026-12-23 04:40:57-04:52:49 UTC) it lost 196.8 m of 5,168 m.
+   * The streak now sums its steps, the same way an open trip does.
+   */
+  test('the streak that opens a trip is counted step by step, not as a straight line', () => {
+    const curve: Point[] = Array.from({ length: 13 }, (_, i) => {
+      const angle = (i * 12 * Math.PI) / 180;
+      return {
+        ts: T0 + i * 5000,
+        lat: 31.2 + (380 * Math.cos(angle)) / 111_320,
+        lon: 29.9 + (380 * Math.sin(angle)) / (111_320 * Math.cos((31.2 * Math.PI) / 180)),
+        speedKmh: 50, ignition: true,
+      };
+    });
+    const { state, events } = run(curve);
+    expect(events).toEqual(['started']);
+    const steps = curve.slice(1).reduce((sum, p, i) => sum + distanceMeters(curve[i].lat, curve[i].lon, p.lat, p.lon), 0);
+    const chord = distanceMeters(curve[0].lat, curve[0].lon, curve.at(-1)!.lat, curve.at(-1)!.lon);
+    // The case is only worth testing if the two answers really differ.
+    expect(chord).toBeLessThan(steps * 0.85);
+    expect(state.trip!.distanceM).toBeCloseTo(steps, 6);
+    // Everything else about the opening is unchanged: it starts where the movement started, it carries
+    // the streak's own maximum, and it is stamped at the point that declared it.
+    expect(state.trip!.startedAt).toBe(curve[0].ts);
+    expect(state.trip!.lastMovingAt).toBe(curve.at(-1)!.ts);
+    expect(state.trip!.maxSpeedKmh).toBe(50);
+  });
+
+  test('a streak that stops before a minute leaves no distance behind', () => {
+    const { state, events } = run([pt(0, 40), pt(20, 40), pt(40, 0), pt(100, 0)]);
+    expect(events).toEqual([]);
+    expect(state.trip).toBeNull();
+    expect(state.pendingDistanceM ?? 0).toBe(0);
+  });
+
+  test('a streak after a stop starts its own distance, not the one before it', () => {
+    const before = [pt(0, 40, 31.2), pt(20, 40, 31.201)];
+    const stop = [pt(40, 0, 31.201), pt(200, 0, 31.201)];
+    const after = Array.from({ length: 8 }, (_, i) => pt(220 + i * 10, 40, 31.202 + i * 0.001));
+    const { state } = run([...before, ...stop, ...after]);
+    const second = after.slice(1).reduce((sum, p, i) => sum + distanceMeters(after[i].lat, after[i].lon, p.lat, p.lon), 0);
+    // The trip opens on the second streak, and its distance is that streak's steps only.
+    expect(state.trip!.startedAt).toBe(after[0].ts);
+    expect(state.trip!.distanceM).toBeCloseTo(second, 6);
   });
 
   test('out-of-order points are ignored', () => {

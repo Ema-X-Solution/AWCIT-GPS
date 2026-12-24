@@ -8,7 +8,9 @@ export type RealtimeMessage =
   | { type: 'vehicle'; vehicle: Vehicle }
   | { type: 'alert'; alert: Alert }
   /** Devices that just reported. Sent to admins only, at most once a second. */
-  | { type: 'device'; devices: DeviceSeenUpdate[] };
+  | { type: 'device'; devices: DeviceSeenUpdate[] }
+  /** A device answered a command, and the answer was matched to it. Admins only. */
+  | { type: 'command.reply'; commandId: string; device: { id: string; name: string }; reply: { text: string; at: string } };
 
 function wsBase(): string {
   return process.env.NEXT_PUBLIC_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;

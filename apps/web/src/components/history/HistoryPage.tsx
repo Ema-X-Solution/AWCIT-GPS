@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fetchHistory, HistoryDay } from '@/lib/history';
@@ -9,13 +10,29 @@ import type { Vehicle } from '@/lib/types';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
 import { HistoryDock } from './HistoryDock';
 
-// Leaflet touches `window`, so it only loads in the browser.
-const HistoryMap = dynamic(() => import('./HistoryMap'), { ssr: false });
+// Leaflet touches `window`, so the day only draws in the browser.
+const HistoryLayer = dynamic(() => import('./HistoryLayer').then((m) => m.HistoryLayer), { ssr: false });
 
 const today = () => {
   const now = new Date();
   return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0), to: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59) };
 };
+
+/**
+ * The window the row menu asks for: the platform's own history link carries a template (today,
+ * yesterday, the last hour), so the screen opens on that day without the operator picking it.
+ */
+function windowOf(template: string | null): { from: Date; to: Date } {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0);
+  if (template === 'hour') return { from: new Date(now.getTime() - 3_600_000), to: now };
+  if (template === 'yesterday') {
+    const from = new Date(startOfToday); from.setDate(from.getDate() - 1);
+    const to = new Date(startOfToday.getTime() - 60_000);
+    return { from, to };
+  }
+  return today();
+}
 
 /**
  * The history screen: the panel over the map.
@@ -28,8 +45,15 @@ const today = () => {
 export function HistoryPage() {
   const t = useT();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [vehicleId, setVehicleId] = useState('');
-  const [range, setRange] = useState(today);
+  const params = useSearchParams();
+  const wantedDevice = params.get('device') ?? params.get('vehicle');
+  const [vehicleId, setVehicleId] = useState(() => wantedDevice ?? '');
+  const [range, setRange] = useState(() => {
+    const from = params.get('from');
+    const to = params.get('to');
+    if (from && to) return { from: new Date(from), to: new Date(to) };
+    return windowOf(params.get('template'));
+  });
   const [stopSec, setStopSec] = useState(DEFAULT_STOP_SEC);
   const [includeInvalid, setIncludeInvalid] = useState(true);
   const [data, setData] = useState<HistoryDay | null>(null);
@@ -49,7 +73,10 @@ export function HistoryPage() {
   const [playing, setPlaying] = useState(false);
   const request = useRef(0);
 
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
+  // Load vehicle choices only. A URL-provided device stays selected from initial state; without one, the operator chooses.
+  useEffect(() => {
+    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
+  }, []);
 
   const backwards = range.to < range.from;
 
@@ -83,10 +110,16 @@ export function HistoryPage() {
   }, [data]);
 
   useEffect(() => {
-    if (!vehicleId) return;
-    if (backwards) { setError(t.history.backwards); return; }
-    setError(null);
     const id = ++request.current;
+    if (!vehicleId) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      setPlaying(false);
+      return;
+    }
+    if (backwards) { setError(t.history.backwards); setLoading(false); return; }
+    setError(null);
     setLoading(true);
     fetchHistory(vehicleId, range.from, range.to, stopSec, includeInvalid)
       .then((day) => { if (request.current === id) setData(day); })
@@ -102,11 +135,23 @@ export function HistoryPage() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
+      {/* The day, drawn on the shell's own map: the fleet's tiles, centre and cars are the ones the
+          vehicles screen left, and the route is laid over them. */}
+      <HistoryLayer day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}
-        onVehicle={(id) => { setVehicleId(id); setNoDevice(false); if (!id) setData(null); }}
+        onVehicle={(id) => {
+          setVehicleId(id);
+          setNoDevice(false);
+          if (!id) {
+            setData(null);
+            setSelected(null);
+            setPlaying(false);
+            setCursor(0);
+            setStripAway(false);
+          }
+        }}
         from={range.from}
         to={range.to}
         onRange={(from, to) => setRange({ from, to })}
@@ -128,14 +173,14 @@ export function HistoryPage() {
       />
       {/* The strip is put away by hiding it, not by unmounting it: the player's clock lives inside the
           dock, so destroying the dock stopped the playback. */}
-      {data && data.segments.length > 0 && (
+      {vehicleId && data && data.segments.length > 0 && (
         <div className={stripAway ? 'hidden' : undefined} data-history-dock-host>
           <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} onAway={() => setStripAway(true)} panelCollapsed={panelCollapsed} />
         </div>
       )}
       {/* The strip is put away: one button in the bottom-left corner, clear of the map's compass and its
           credit line, brings it back. Its glyph is the strip itself, not the screen's clock. */}
-      {stripAway && data && data.segments.length > 0 && (
+      {stripAway && vehicleId && data && data.segments.length > 0 && (
         <button type="button" onClick={() => setStripAway(false)} title={t.history.open} aria-label={t.history.open}
           data-history-strip-away
           className="absolute end-3 bottom-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)]">

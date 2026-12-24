@@ -17,6 +17,25 @@ enum AlertType {
   overspeed
   geofence_enter
   geofence_exit
+  // The seventeen codes migration 0058 added beside the three the fixed checks still raise. One entry
+  // per type the alerts form offers, in the platform's order (see packages/core/src/alert-rules.ts).
+  stop_duration
+  offline_duration
+  move_duration
+  ignition_duration
+  idle_duration
+  ignition_change
+  movement_start
+  driver_change
+  driver_change_permission
+  fuel
+  geofence_both
+  sos
+  distance
+  poi_stop_duration
+  poi_idle_duration
+  task_status
+  device_expiry
 }
 
 model User {
@@ -29,8 +48,189 @@ model User {
   preference    UserPreference?
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
+  deviceConfigs DeviceConfig[]
+  deviceCommands DeviceCommand[]
+  gprsTemplates  GprsTemplate[]
+  scheduledCommands ScheduledCommand[]
 
   @@map("users")
+}
+
+/// One «تهيئة»: the APN configuration an operator prepared a device with.
+///
+/// Kept as its own row rather than overwriting the device's own SIM/APN columns: preparing a device is
+/// an event (who did it, when, with which configuration), and the history of those events is what tells
+/// an installer what was last sent. The password is stored the same way the device's own is: AES-256-GCM
+/// under APN_SECRET, never in the clear, and never returned by the api.
+model DeviceConfig {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId          String   @map("device_id") @db.Uuid
+  /// The APN configuration the operator picked (the carrier preset's key). Optional: a device can be
+  /// prepared without one, because the vehicles already run without an APN change.
+  configId          String?  @map("config_id")
+  apnName           String?  @map("apn_name")
+  apnUsername       String?  @map("apn_username")
+  apnPasswordCipher String?  @map("apn_password_cipher")
+  /// Who prepared it. Null once that account is gone; the row and its time stay.
+  createdById       String?  @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([deviceId])
+  @@map("device_configs")
+}
+
+/// One command an operator sent to a device, and what the gateway answered (migration 0052).
+///
+/// Kept here rather than read from Traccar because Traccar's queue and events are its own storage and
+/// its buffer is temporary: the operator's log has to survive a Traccar reinstall. The four statuses
+/// are `sent`, `queued`, `delivered` and `failed`; `queued_command_id` is Traccar's id for a command
+/// still waiting for its device, which is how its delivery event is matched back to this row.
+model DeviceCommand {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId        String   @map("device_id") @db.Uuid
+  /// `custom` (free text) or `photo` (the camera request).
+  kind            String
+  /// What travels on the wire, as Traccar's Teltonika encoder will put it in codec 12.
+  payload         String
+  channel         String   @default("gprs")
+  status          String
+  attempts        Int      @default(0)
+  queuedCommandId BigInt?  @map("queued_command_id")
+  /// What the device answered, once a reply was matched to this command (migration 0054).
+  replyText       String?  @map("reply_text")
+  replyAt         DateTime? @map("reply_at") @db.Timestamptz(3)
+  traccarResponse String?  @map("traccar_response")
+  createdById     String?  @map("created_by_id") @db.Uuid
+  createdByEmail  String?  @map("created_by_email")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  device    Device @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  replies   CommandReply[]
+
+  // Both names are stated: the migrations create these indexes by hand, and a default Prisma name that
+  // differs by one underscore reads as a missing index and an extra one at the same time.
+  @@index([deviceId, createdAt(sort: Desc)], map: "device_commands_device_id_created_at_idx")
+  @@index([status, createdAt(sort: Desc)], map: "device_commands_status_created_at_idx")
+  @@map("device_commands")
+}
+
+/// One answer a device gave after a command (migration 0054).
+///
+/// Traccar decodes the device's codec 12 frame into a position whose `result` attribute is the text; the
+/// ingest keeps that text here instead of refusing a record with no coordinates. `command_id` is the
+/// command the answer was matched to, by device and time - a codec 12 frame carries no command id - and
+/// NULL means it arrived unmatched and was kept as it came.
+model CommandReply {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId       String    @map("device_id") @db.Uuid
+  imei           String?
+  text           String
+  rawAttributes  Json?     @map("raw_attributes")
+  receivedAt     DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  commandId      String?   @map("command_id") @db.Uuid
+  linkedAt       DateTime? @map("linked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device  Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  command DeviceCommand? @relation(fields: [commandId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([deviceId, receivedAt(sort: Desc)], map: "command_replies_device_received_idx")
+  @@index([commandId], map: "command_replies_command_id_idx")
+  @@map("command_replies")
+}
+
+/// «إضافة الجدول الزمني»: a command an operator schedules, and when it should go (migration 0055).
+///
+/// The command is frozen at creation (`kind`, `text`, `side`, `queue_when_offline`), because a schedule
+/// that read its text from a template could send something the operator never saw. `run_at` is the next
+/// time it is due; a repeating schedule moves it forward after each send, a one-off keeps the time it ran.
+/// `status` is `pending`, `running` (claimed by one api instance), `sent`, `failed` or `cancelled`.
+model ScheduledCommand {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// `custom` or `photo`, the same two kinds a direct send offers.
+  kind             String
+  text             String?
+  side             String?
+  channel          String    @default("gprs")
+  queueWhenOffline Boolean   @default(true) @map("queue_when_offline")
+  /// The next time it is due. A one-off keeps the time it ran; a repeating one moves forward.
+  runAt            DateTime  @map("run_at") @db.Timestamptz(3)
+  /// `exact`, `hourly`, `daily`, `weekly` or `monthly` (`once` on rows saved before the five existed).
+  recurrence       String    @default("exact")
+  /// The time block the rule reads: `{minute}` hourly, `{time}` daily, `{days:[{day,time}]}` weekly,
+  /// `{day,time}` monthly. Null for «الوقت بالضبط», whose single instant is `run_at`.
+  plan             Json?
+  /// The zone the plan's wall-clock times are written in. Null on older rows, which ran on UTC.
+  timezone         String?
+  status           String    @default("pending")
+  lastRunAt        DateTime? @map("last_run_at") @db.Timestamptz(3)
+  lastError        String?   @map("last_error")
+  createdById      String?   @map("created_by_id") @db.Uuid
+  createdByEmail   String?   @map("created_by_email")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  devices ScheduledCommandDevice[]
+
+  @@index([status, runAt], map: "scheduled_commands_due_idx")
+  @@map("scheduled_commands")
+}
+
+/// The devices a schedule sends to. A table of its own, so a deleted device takes its row with it.
+model ScheduledCommandDevice {
+  scheduledId String @map("scheduled_id") @db.Uuid
+  deviceId    String @map("device_id") @db.Uuid
+
+  scheduled ScheduledCommand @relation(fields: [scheduledId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  device    Device           @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([scheduledId, deviceId])
+  @@index([deviceId], map: "scheduled_command_devices_device_idx")
+  @@map("scheduled_command_devices")
+}
+
+/// «قوالب جي بي آر إس»: a saved command text, and the devices it is meant for (migration 0053).
+///
+/// `scope` is `all` or `devices`; the chosen set lives in `gprs_template_devices` so a deleted device
+/// takes its row with it. A title is optional, as the reference's own form has it.
+model GprsTemplate {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String?
+  scope           String   @default("all")
+  message         String
+  createdById     String?  @map("created_by_id") @db.Uuid
+  createdByEmail  String?  @map("created_by_email")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User?                 @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  devices   GprsTemplateDevice[]
+
+  // Named, because the migration creates it by hand and a default name that differs by a character
+  // reads as drift.
+  @@index([createdAt(sort: Desc)], map: "gprs_templates_created_at_idx")
+  @@map("gprs_templates")
+}
+
+/// Which devices a template is for, when its scope is `devices`.
+model GprsTemplateDevice {
+  templateId String @map("template_id") @db.Uuid
+  deviceId   String @map("device_id") @db.Uuid
+
+  template GprsTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  device   Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([templateId, deviceId])
+  @@index([deviceId], map: "gprs_template_devices_device_id_idx")
+  @@map("gprs_template_devices")
 }
 
 model Vehicle {
@@ -91,11 +291,23 @@ model Vehicle {
   devices   Device[]
   trips     Trip[]
   alerts    Alert[]
+  /// The episodes the alert rules are timing for this vehicle. Migration 0059.
+  alertRuleStates AlertRuleState[]
   geofences GeofenceVehicle[]
+  alertRules AlertRuleDevice[]
   group     VehicleGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
   shares    VehicleShareDevice[]
   overspeed OverspeedState?
+  /// The drivers assigned to this car, from the drivers screen. Migration 0048.
+  drivers          DriverVehicle[]
+  /// The drivers whose «الجهاز الحالي» names this car.
+  currentForDrivers Driver[]        @relation("DriverCurrentVehicle")
+  /// The identifier Electron AVL knows this car by, when it is not the device's IMEI. Nullable on
+  /// purpose: the default is the IMEI, so a fleet needs no per-car work. Migration 0049.
+  electronUnitId    String?         @map("electron_unit_id")
+  /// The tasks recorded against this car, from the tasks screen. Migration 0050.
+  tasks             Task[]
 
   @@index([groupId])
   @@index([lastPositionAt])
@@ -156,6 +368,11 @@ model Device {
   sweepStates      DeviceSweepState[]
   replayRejections ReplayRejection[]
   receipts         TraccarReceipt[]
+  configs          DeviceConfig[]
+  commands         DeviceCommand[]
+  commandReplies   CommandReply[]
+  templateRows     GprsTemplateDevice[]
+  scheduledCommands ScheduledCommandDevice[]
 
   @@index([vehicleId])
   // The linker's work list is ordered by link_attempted_at (migration 0021), so the index is part of
@@ -218,6 +435,38 @@ model OutboxDeviceLease {
   token       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
   @@map("outbox_device_leases")
+}
+
+/// One position waiting to be sent to Electron AVL.
+///
+/// Written in the same transaction as the position itself, so a stored position is never missing from
+/// the queue and a queued event never describes a position that was rolled back. The unique key is the
+/// position's own identity, which is what makes a replay, a backfill and a live record one row.
+///
+/// `deviceId` is the identifier Electron receives (our device IMEI as text), not the internal uuid:
+/// this table is the Electron-side record of what was sent, and their key is the IMEI. `unitId` is
+/// frozen at enqueue time so a later rename cannot rewrite an event that was already queued.
+model ElectronOutbox {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId    String    @map("device_id")
+  ts          DateTime  @db.Timestamptz(3)
+  fingerprint String
+  vehicleId   String?   @map("vehicle_id") @db.Uuid
+  unitId      String    @map("unit_id")
+  /// pending | sent | duplicate | failed | expired | dry_run
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  httpStatus  Int?      @map("http_status")
+  lastError   String?   @map("last_error")
+  eventId     String?   @map("electron_event_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([deviceId, ts, fingerprint])
+  @@index([status, ts])
+  @@map("electron_outbox")
 }
 
 /// The protocol registry as the database sees it: a projection of packages/protocols, written by
@@ -397,6 +646,7 @@ model Geofence {
 
   group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
+  alertRules AlertRuleZone[]
 
   shareLinks VehicleShareGeofence[]
 
@@ -437,6 +687,13 @@ model Alert {
   lat        Float?
   lon        Float?
   data       Json?
+  /// The rule that produced this alert. Null on the alerts the fixed overspeed and geofence checks
+  /// raised before rules existed, and on any they still raise. Migration 0058.
+  ruleId     String?   @map("rule_id") @db.Uuid
+  /// What the rule said, written when it fired so the events table reads after the rule is edited.
+  message    String?
+  /// The vehicle's speed at the moment it fired, in km/h.
+  speedKmh   Float?    @map("speed_kmh")
   /**
    * Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`.
    */
@@ -444,14 +701,23 @@ model Alert {
 
   /// An alert is identified by the rule that fired, the vehicle and the position that fired it. Two
   /// runs over the same position produce one alert, which is what makes the rules pass repeatable.
-  @@unique([vehicleId, type, occurredAt], map: "alerts_vehicle_type_occurred_key")
+  ///
+  /// The key is two partial unique indexes rather than one constraint, because a ruleless alert (the
+  /// fixed checks) and a rule's alert must each dedupe within their own kind and not collide with the
+  /// other: `alerts_vehicle_rule_position_key` over rows with a rule_id and
+  /// `alerts_vehicle_type_occurred_key` over rows without one. Prisma cannot express a partial index,
+  /// so both live in migration 0059 and this model declares neither.
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rule    AlertRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
   reads   AlertRead[]
 
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
+  /// The events table's own query asks for one rule's events; migration 0058 creates this index and
+  /// this line is what makes the schema agree with it.
+  @@index([ruleId])
   @@map("alerts")
 }
 
@@ -618,12 +884,110 @@ model AlertRead {
   @@map("alert_reads")
 }
 
+/// «التنبيهات»: a rule the operator writes. One row per rule; the type's own fields live in `params`,
+/// validated against packages/core/src/alert-rules.ts, so a new type is a code change and not a
+/// migration. The notification settings are per rule, the way the platform's own form asks for them.
+model AlertRule {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String
+  type                AlertType
+  /// «فعال»: off keeps the rule and its history and stops it firing.
+  enabled             Boolean   @default(true)
+  /// That type's fields: { speedLimitKmh: 90, durationSeconds: 60 } for an overspeed rule.
+  params              Json      @default("{}")
+  /// Whether the weekly grid below applies at all. Off means the rule runs all the time.
+  scheduleEnabled     Boolean   @default(false) @map("schedule_enabled")
+  /// The grid: { enabled, days: boolean[7][8] }, Sunday 00:00 first, three-hour slots.
+  schedule            Json?
+  color               String    @default("#000000")
+  colorEnabled        Boolean   @default(true) @map("color_enabled")
+  notifyRepeatEnabled Boolean   @default(false) @map("notify_repeat_enabled")
+  notifyRepeatMinutes Int?      @map("notify_repeat_minutes")
+  /// `hint` or `beepbeep`.
+  sound               String    @default("hint")
+  soundEnabled        Boolean   @default(true) @map("sound_enabled")
+  popupEnabled        Boolean   @default(true) @map("popup_enabled")
+  popupSeconds        Int       @default(10) @map("popup_seconds")
+  pushEnabled         Boolean   @default(true) @map("push_enabled")
+  emailEnabled        Boolean   @default(false) @map("email_enabled")
+  /// Several addresses in one field, separated by semicolons.
+  emails              String?
+  webhookEnabled      Boolean   @default(false) @map("webhook_enabled")
+  webhookUrl          String?   @map("webhook_url")
+  webhookTitle        String?   @map("webhook_title")
+  shareEmailEnabled   Boolean   @default(false) @map("share_email_enabled")
+  shareEmails         String?   @map("share_emails")
+  /// «أمر»: the command sent to the device when the rule fires.
+  commandEnabled      Boolean   @default(false) @map("command_enabled")
+  commandType         String?   @map("command_type")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  devices AlertRuleDevice[]
+  zones   AlertRuleZone[]
+  alerts  Alert[]
+  states  AlertRuleState[]
+
+  @@index([type])
+  @@map("alert_rules")
+}
+
+/// What one rule remembers about one vehicle between positions: the episode it is timing, the zones it
+/// last saw the vehicle inside, the ignition bit it last saw. Kept in the database rather than in the
+/// ingest's memory so a restart, or a second ingest instance, continues the same episode instead of
+/// raising the same alert twice. Migration 0059.
+model AlertRuleState {
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  ruleId    String   @map("rule_id") @db.Uuid
+  state     Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rule    AlertRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([vehicleId, ruleId])
+  @@index([ruleId])
+  @@map("alert_rule_state")
+}
+
+/// The vehicles a rule watches. No row for a rule means the whole fleet.
+model AlertRuleDevice {
+  ruleId    String @map("rule_id") @db.Uuid
+  vehicleId String @map("vehicle_id") @db.Uuid
+
+  rule    AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  vehicle Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, vehicleId])
+  @@index([vehicleId])
+  @@map("alert_rule_devices")
+}
+
+/// The zones a rule watches (the geofence types only).
+model AlertRuleZone {
+  ruleId     String @map("rule_id") @db.Uuid
+  geofenceId String @map("geofence_id") @db.Uuid
+
+  rule     AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  geofence Geofence   @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, geofenceId])
+  @@index([geofenceId])
+  @@map("alert_rule_zones")
+}
+
 // A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
 model VehicleGroup {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// «الجهة/الشركة»: whose vehicles these are on the partner's side. Text rather than an enum, so a
+  /// second entity needs a row, not a migration. Migration 0049.
+  entity    String?
+  /// The switch that sends every vehicle in this group to Electron AVL. Off by default: a group
+  /// exists for the dashboard long before anyone reports it to a partner.
+  electronEnabled Boolean @default(false) @map("electron_enabled")
 
   vehicles Vehicle[]
 
@@ -635,6 +999,8 @@ model VehicleGroup {
 model UserPreference {
   userId        String   @id @map("user_id") @db.Uuid
   vehiclesTable Json     @default("{}") @map("vehicles_table")
+  widgets       Json     @default("{}") @map("widgets")
+  alertsTable   Json     @default("{}") @map("alerts_table")
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -779,4 +1145,163 @@ model ProtocolStatusAudit {
 
   @@index([protocolId, createdAt])
   @@map("protocol_status_audit")
+}
+
+/// A report saved from the reports form: what it shows, over which period, for which vehicles, and
+/// how it is scheduled. The generated files themselves are not kept (migration 0046).
+model SavedReport {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String
+  /// The reference platform's own type id, so a saved row keeps its meaning if the catalog is reordered.
+  typeId       Int       @map("type_id")
+  format       String
+  fromAt       DateTime? @map("from_at") @db.Timestamptz(3)
+  toAt         DateTime? @map("to_at") @db.Timestamptz(3)
+  vehicleIds   String[]  @default([]) @map("vehicle_ids") @db.Uuid
+  speedLimit   Int?      @map("speed_limit")
+  skipEmpty    Boolean   @default(false) @map("skip_empty")
+  addresses    Boolean   @default(true)
+  zonesInstead Boolean   @default(false) @map("zones_instead")
+  emails       String[]  @default([])
+  /// none | daily | weekly | monthly. Nothing sends yet; the row records the choice.
+  schedule     String    @default("none")
+  /// HH:MM for daily, weekly and monthly.
+  scheduleTime String?   @map("schedule_time")
+  /// 0-6 for weekly, 1-31 for monthly.
+  scheduleDay  Int?      @map("schedule_day")
+  createdBy    String?   @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  logs         ReportLog[]
+
+  @@index([createdAt(sort: Desc)])
+  @@map("saved_reports")
+}
+
+/// One line of the reports log: a file that was generated, when, by whom, and whether it went out.
+/// The file itself is kept beside the line, so the log's download hands back what was generated
+/// rather than rendering the report again: a re-render today is not the file that was sent then.
+model ReportLog {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  savedReportId String?     @map("saved_report_id") @db.Uuid
+  name          String
+  typeId        Int         @map("type_id")
+  format        String
+  sizeBytes     Int         @map("size_bytes")
+  /// The content type the file was sent with; null on a line written before the file was kept.
+  contentType   String?     @map("content_type")
+  /// The bytes that went to the socket. Cleared on a file older than the retention window, and
+  /// never written for a file over the size ceiling: the line stays, the download answers 410.
+  fileBytes     Bytes?      @map("file_bytes")
+  sent          Boolean     @default(false)
+  generatedBy   String?     @map("generated_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  saved         SavedReport? @relation(fields: [savedReportId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("report_logs")
+}
+
+/// A driver, as the platform AWCIT compares with keeps them: a name, the device (the car it sits in)
+/// it is assigned to, an RFID card, a phone, an email and a note. A driver has no login of its own.
+///
+/// The assignment is many-to-many on purpose: the platform's form takes a list of devices, and its
+/// table draws that list in the «الاجهزة» column. In this product a car carries one tracker, and the
+/// car is what a person recognises, so the list holds vehicles. Migration 0048.
+model Driver {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Required, and the only required field: the platform refuses an empty one with «حقل الاسم مطلوب».
+  name        String
+  /// The card a driver taps on the device (بطاقة السائق RFID). Optional, and not unique in the
+  /// platform's own screen: nothing there refuses a second driver holding the same card.
+  rfid        String?
+  phone       String?
+  email       String?
+  description String?
+  /// The platform's column «هوية شخصية», which its own form never fills: kept so an import can, and
+  /// hidden in the table until someone turns it on.
+  nationalId  String?  @map("national_id")
+  /// «الجهاز الحالي»: the one vehicle of the list this driver is currently on. The platform's control
+  /// for it («تعيين كا حالي») is disabled, so nothing writes this yet and the column stays empty; the
+  /// field is here so the screen has the platform's shape and turning the control on needs no
+  /// migration.
+  currentVehicleId String? @map("current_vehicle_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  currentVehicle Vehicle?        @relation("DriverCurrentVehicle", fields: [currentVehicleId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  vehicles       DriverVehicle[]
+
+  @@index([name])
+  @@map("drivers")
+}
+
+/// One driver on one vehicle. The pair is the key, so a form that sends the same car twice still
+/// leaves one row, and deleting either side removes the link. Migration 0048.
+model DriverVehicle {
+  driverId  String   @map("driver_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([driverId, vehicleId])
+  @@index([vehicleId])
+  @@map("driver_vehicles")
+}
+
+/// A group tasks are filed under, as the platform's «مجموعات المهام» tab keeps them: one field, the
+/// title, and a table that counts the tasks in it. Migration 0050.
+model TaskGroup {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// «العنوان», the group's only field.
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tasks Task[]
+
+  @@index([name])
+  @@map("task_groups")
+}
+
+/// One task of the tasks screen. Migration 0050.
+///
+/// The platform's form fills «جهاز» (the car), «العنوان», «رقم الفاتورة», «أفضلية», «مجموعة المهام»,
+/// a segmented «Location / Pick up–Delivery» control, «عنوان الاستلام» with its point from the map
+/// picker, «وقت الاستلام», «تغيير الحالة التلقائية», «عنوان التسليم» with «موعد التسليم», and
+/// «تعليق». Only the pickup address is required, exactly as the platform refuses only that one.
+model Task {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String?
+  vehicleId       String?  @map("vehicle_id") @db.Uuid
+  groupId         String?  @map("group_id") @db.Uuid
+  invoiceNo       String?  @map("invoice_no")
+  /// low | normal | high, drawn as «أولوية منخفضة / عادية / عالية».
+  priority        String   @default("normal")
+  /// pickup_delivery | location, the segmented control's two modes.
+  kind            String   @default("pickup_delivery")
+  pickupAddress   String   @map("pickup_address")
+  pickupAt        DateTime? @map("pickup_at") @db.Timestamptz(3)
+  pickupLat       Float?   @map("pickup_lat")
+  pickupLon       Float?   @map("pickup_lon")
+  /// «تغيير الحالة التلقائية».
+  autoStatus      Boolean  @default(false) @map("auto_status")
+  deliveryAddress String?  @map("delivery_address")
+  deliveryAt      DateTime? @map("delivery_at") @db.Timestamptz(3)
+  comment         String?
+  /// new | in_progress | done | failed.
+  status          String   @default("new")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  group   TaskGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([vehicleId])
+  @@index([groupId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("tasks")
 }

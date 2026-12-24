@@ -1,23 +1,25 @@
 // One-shot setup for a fresh Traccar 6 container.
 //
 // Traccar 6 keeps each protocol's port and transport in its own database and opens every protocol's
-// port on first start (5001-5269). For us that means: the Teltonika port has to be set to the one the
-// devices use, and the other 268 protocols have to be switched off.
+// port on first start (5001-5269). For us that means: the two protocols we serve have to be set to the
+// ports the devices use, and the other 267 have to be switched off.
 //
 // Runs against the API only: no Traccar file is patched, no source is forked.
 const base = process.env.TRACCAR_URL ?? 'http://127.0.0.1:8082';
 const email = process.env.TRACCAR_ADMIN_EMAIL ?? '';
 const password = process.env.TRACCAR_ADMIN_PASSWORD ?? '';
-// The port Traccar listens on inside its container, which is the port the compose file publishes
-// (5028:5028). The default has to be that number: a default of 5027 would leave Traccar listening on
-// a port nothing publishes, and every device would fail to connect with no error on our side.
-// Which protocol this deployment serves, and on which port. On the server that is GT06 on 5023 and
-// nothing else. Teltonika stays with our own ingest and is switched off here unless a local test asks
-// for it explicitly.
-// A list, not one protocol: `TRACCAR_ENABLED_PROTOCOLS=gt06:5023,gl200:5004`. Every entry is opened on
-// its own port with the TCP transport, and every protocol not named here is switched off - including
-// Teltonika, which on this deployment belongs to our own ingest. The single-protocol variables are
-// still read so an existing compose file keeps working, but a list wins when both are set.
+
+/**
+ * The protocols this deployment serves, as `protocol:port` pairs.
+ *
+ * A list, not one protocol: `TRACCAR_ENABLED_PROTOCOLS=teltonika:5027,gt06:5023`. Every entry is
+ * opened on its own port with the TCP transport, and every protocol not named here is switched off.
+ * Since 2026-12-22 that list carries Teltonika as well: 5027 is Traccar's port now, and the ingest
+ * stops publishing it in the same release (docs/TELTONIKA-VIA-TRACCAR.md).
+ *
+ * The single-protocol variables are still read so an existing compose file keeps working, but a list
+ * wins when both are set.
+ */
 export const parseEnabledList = (raw, single = {}) => {
   const text = (raw ?? '').trim();
   const entries = text
@@ -43,6 +45,10 @@ export const parseEnabledList = (raw, single = {}) => {
   }
   return entries;
 };
+
+/** The list as the map the update loop reads: protocol id -> port. */
+export const wantedPorts = (entries) => new Map(entries.map((entry) => [entry.protocol, entry.port]));
+
 export const enabled = parseEnabledList(process.env.TRACCAR_ENABLED_PROTOCOLS, {
   protocol: process.env.TRACCAR_ENABLED_PROTOCOL,
   port: process.env.TRACCAR_ENABLED_PORT,
@@ -56,8 +62,33 @@ export const enabled = parseEnabledList(process.env.TRACCAR_ENABLED_PROTOCOLS, {
  * off the air.
  */
 export const missingProtocols = (wanted, known) => [...wanted].filter((id) => !known.has(id));
-const enableTeltonika = process.env.TRACCAR_ENABLE_TELTONIKA === 'true';
-const teltonikaPort = Number(process.env.TRACCAR_TELTONIKA_PORT ?? 5028);
+
+/**
+ * What Traccar says it is serving, against what was asked for.
+ *
+ * The PUTs answer 200 and Traccar re-creates a listener from its own row, so "the script ran" is not
+ * the same statement as "the port is open". On 2026-12-22 a server ran an older copy of this script
+ * against the new compose file: the list asked for teltonika:5027, the old code ignored it, Teltonika
+ * stayed DISABLED, and 5027 had no listener for two minutes while nothing failed. This is the check
+ * that turns that silence into an error: after the writes, the same table is read back and every
+ * requested protocol has to be on the port it was asked for, over TCP.
+ *
+ * `wanted` is a Map of protocol -> port, `protocols` is what GET /api/protocols answered.
+ */
+export const verifyApplied = (wanted, protocols) => {
+  const byName = new Map(protocols.map((entry) => [entry.protocol, entry]));
+  const problems = [];
+  for (const [name, port] of wanted) {
+    const row = byName.get(name);
+    if (!row) {
+      problems.push(`${name} is not in Traccar's protocol table at all`);
+      continue;
+    }
+    if (row.transport !== 'TCP') problems.push(`${name} is ${row.transport}, not TCP`);
+    if (row.port !== port) problems.push(`${name} is on ${row.port}, not ${port}`);
+  }
+  return problems;
+};
 
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -104,6 +135,7 @@ async function main() {
   const server = await waitForTraccar();
   await ensureAdmin(server);
   const session = await login();
+  const wanted = wantedPorts(enabled);
 
   const list = await fetch(`${base}/api/protocols`, { headers: { cookie: session } });
   const protocols = await list.json();
@@ -117,13 +149,10 @@ async function main() {
   if (missing.length > 0) {
     throw new Error(`Traccar has no protocol named: ${missing.join(', ')}; nothing was changed`);
   }
-  const found = new Set();
   for (const protocol of protocols) {
     const isEnabled = wanted.has(protocol.protocol);
-    if (isEnabled) found.add(protocol.protocol);
-    const isTeltonika = protocol.protocol === 'teltonika';
-    const transport = isEnabled ? 'TCP' : isTeltonika && enableTeltonika ? 'ALL' : 'DISABLED';
-    const port = isEnabled ? wanted.get(protocol.protocol) : isTeltonika ? teltonikaPort : protocol.port;
+    const transport = isEnabled ? 'TCP' : 'DISABLED';
+    const port = isEnabled ? wanted.get(protocol.protocol) : protocol.port;
     const body = { ...protocol, port, transport };
     if (protocol.transport === transport && protocol.port === port) continue;
     const res = await fetch(`${base}/api/protocols/${protocol.id}`, {
@@ -135,7 +164,15 @@ async function main() {
     if (isEnabled) enabledCount++;
     else disabled++;
   }
-  console.log(`${enabled.map((e) => `${e.protocol} on ${e.port}`).join(', ')}, ${disabled} protocol(s) disabled, teltonika ${enableTeltonika ? `on ${teltonikaPort} for local testing` : 'disabled'}`);
+  // Read back what Traccar says it is serving. A PUT that answered 200 is not a listener; this is.
+  const after = await fetch(`${base}/api/protocols`, { headers: { cookie: session } }).then((r) => r.json());
+  const notServing = verifyApplied(wanted, after);
+  if (notServing.length > 0) {
+    throw new Error(`Traccar is not serving what was asked for: ${notServing.join('; ')}`);
+  }
+
+  console.log(`${enabled.map((e) => `${e.protocol} on ${e.port}`).join(', ')}, ${disabled} protocol(s) disabled`);
+  console.log('verified: every requested protocol is enabled on its port over TCP');
   // No restart: Traccar re-creates a protocol's listener as soon as its row changes. Measured on
   // 6.18.1, disabling closed the socket and enabling reopened it within three seconds.
   console.log('listeners are re-created by Traccar itself; no restart needed');

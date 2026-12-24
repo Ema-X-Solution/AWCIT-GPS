@@ -6,7 +6,11 @@ import { isSignedIn } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
+import { AppToaster } from '@/components/ui/toast';
+import { armAlertSound, playAlertSound } from '@/lib/alert-sound';
+import { CommandReplyToast, CommandReplyToaster } from '@/components/commands/CommandReplyToaster';
 import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
+import { MapSurface } from '@/components/map/MapSurface';
 
 const TOAST_MS = 8000;
 
@@ -16,15 +20,23 @@ const TOAST_MS = 8000;
  * reserves the rail's full width instead, so its own header and controls are never hidden behind
  * the panel - the rail is only meant to float over the map.
  */
-const FULL_BLEED = new Set(['/', '/landmarks', '/roads']);
+const FULL_BLEED = new Set(['/', '/activation', '/landmarks', '/roads']);
 
-/** Page frame for logged-in screens: side navigation, unread counter and on-screen alert toasts. */
+
+/**
+ * Page frame for logged-in screens: side navigation and the on-screen alert toasts.
+ *
+ * There is no unread counter and no read state: the alerts screen this dashboard mirrors has none, so
+ * an alert is an event that happened, not a message waiting for someone.
+ */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
-  const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState<Alert[]>([]);
+  // The answers devices gave, kept apart from the alerts: a reply is not an alarm, and it has its own
+  // card and its own timeout.
+  const [replies, setReplies] = useState<CommandReplyToast[]>([]);
   // The rail floats over the screen. The page frame only ever reserves the shut rail's 65px, so a
   // screen under it (the map) keeps its width and its centre when the panel opens or shuts; the
   // opened panel draws over the content, and the controls that sit on that edge step aside by
@@ -34,10 +46,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isSignedIn()) { router.replace('/login'); return; }
     setReady(true);
-    api<Alert[]>('/alerts?unread=true').then((a) => setUnread(a.length)).catch(() => undefined);
   }, [router]);
 
   useEffect(() => { setCollapsed(localStorage.getItem(NAV_COLLAPSED_KEY) === '1'); }, []);
+  // Browsers refuse to start audio before the page has been touched, so the chime is armed on the
+  // first click or keypress and plays from the next alert on.
+  useEffect(() => { armAlertSound(); }, []);
   const toggleRail = useCallback(
     () => setCollapsed((c) => { localStorage.setItem(NAV_COLLAPSED_KEY, c ? '0' : '1'); return !c; }),
     [],
@@ -45,9 +59,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const dismiss = useCallback((id: string) => setToasts((p) => p.filter((a) => a.id !== id)), []);
 
+  const dismissReply = useCallback((id: string) => setReplies((p) => p.filter((r) => r.id !== id)), []);
+
   useRealtime((m) => {
+    if (m.type === 'command.reply') {
+      // Keyed by the command it answers, so a repeated push for the same answer replaces its card
+      // instead of stacking a second one.
+      const id = m.commandId;
+      setReplies((p) => [{ id, device: m.device.name, at: m.reply.at, text: m.reply.text }, ...p.filter((r) => r.id !== id)].slice(0, 3));
+      setTimeout(() => dismissReply(id), TOAST_MS);
+      return;
+    }
     if (m.type !== 'alert') return;
-    setUnread((n) => n + 1);
+    // The rule's own choice of tone travels with the event once the engine writes rules into alerts
+    // (phase 2); until then every incoming alert uses the platform's default chime.
+    playAlertSound('hint');
     setToasts((p) => [m.alert, ...p].slice(0, 4));
     setTimeout(() => dismiss(m.alert.id), TOAST_MS);
   });
@@ -58,17 +84,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       className="h-dvh"
       style={{ ['--rail' as string]: collapsed ? '65px' : '273px', ['--nav-extra' as string]: collapsed ? '0px' : '208px' }}
     >
-      <Sidebar unread={unread} collapsed={collapsed} onToggle={toggleRail} />
+      <Sidebar collapsed={collapsed} onToggle={toggleRail} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
-      <main
-        className={
-          FULL_BLEED.has(pathname ?? '')
-            ? 'h-full min-h-0 min-w-0 md:ps-[65px]'
-            : 'h-full min-h-0 min-w-0 transition-[padding] duration-200 md:ps-[var(--rail)]'
-        }
-      >
-        {children}
-      </main>
+      <AppToaster />
+      <CommandReplyToaster toasts={replies} dismiss={dismissReply} />
+      <MapSurface>
+        <main
+          className={`relative ${
+            FULL_BLEED.has(pathname ?? '')
+              ? 'h-full min-h-0 min-w-0 md:ps-[65px]'
+              : 'h-full min-h-0 min-w-0 transition-[padding] duration-200 md:ps-[var(--rail)]'
+          }`}
+        >
+          {children}
+        </main>
+      </MapSurface>
     </div>
   );
 }
