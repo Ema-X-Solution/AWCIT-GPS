@@ -16,7 +16,6 @@ interface Props {
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
-  unread: number;
   isAdmin: boolean;
   initial: string;
   email?: string;
@@ -44,7 +43,7 @@ function useCloseOnEscape(open: boolean, onClose: () => void) {
   }, [open, onClose]);
 }
 
-export function MobileNav({ open, onOpen, onClose, unread, isAdmin, initial, email, role, onLogout }: Props) {
+export function MobileNav({ open, onOpen, onClose, isAdmin, initial, email, role, onLogout }: Props) {
   const t = useT();
   const path = usePathname();
   useCloseOnEscape(open, onClose);
@@ -55,7 +54,7 @@ export function MobileNav({ open, onOpen, onClose, unread, isAdmin, initial, ema
         <div className="fixed inset-0 z-[1500] md:hidden" role="dialog" aria-modal="true" aria-label={t.nav.expand}>
           <button className="absolute inset-0 bg-black/45" aria-label={t.nav.collapse} onClick={onClose} />
           <aside className="absolute inset-y-0 start-0 flex w-[82vw] max-w-[300px] flex-col border-e border-line bg-rail shadow-2xl">
-            <RailBody collapsed={false} unread={unread} isAdmin={isAdmin} path={path} onNavigate={onClose}
+            <RailBody collapsed={false} isAdmin={isAdmin} path={path} onNavigate={onClose}
               onLogout={onLogout} email={email} role={role} initial={initial} />
           </aside>
         </div>

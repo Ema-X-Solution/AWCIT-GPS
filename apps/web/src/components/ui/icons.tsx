@@ -74,3 +74,40 @@ export const ObjectArrowIcon = ({ className }: P) => <svg className={className} 
 export const CalendarIcon = ({ className }: P) => <svg {...base} className={className}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></svg>;
 export const UploadIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>;
 export const FilterIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3.5 5.5h17l-6.5 8v6l-4 2v-8z" /></svg>;
+
+/** A device that lost its link: the same waves as the signal glyph, struck through. */
+export const WifiOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M2 4l20 16" /><path d="M5.5 9.5a13 13 0 0 1 4.2-2.1M18.5 9.5a13 13 0 0 0-3.2-1.7" /><path d="M8.5 13.2a7.5 7.5 0 0 1 3-1.2M15.5 13.2a7.5 7.5 0 0 0-1.6-.9" /><circle cx="12" cy="17.5" r="1" fill="currentColor" stroke="none" /></svg>;
+/** A heartbeat line: movement while it lasts. */
+export const ActivityIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" /></svg>;
+/** A stopwatch: the duration of something that is running. */
+export const TimerIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="13.5" r="7.5" /><path d="M12 10v3.5l2.4 1.6M9 2.5h6M12 2.5v3" /></svg>;
+/** An hourglass: time passing with nothing happening. */
+export const HourglassIcon = ({ className }: P) => <svg {...base} className={className}><path d="M7 3h10M7 21h10M8 3v3.2c0 1.6 1.2 2.6 4 5.8 2.8-3.2 4-4.2 4-5.8V3M8 21v-3.2c0-1.6 1.2-2.6 4-5.8 2.8 3.2 4 4.2 4 5.8V21" /></svg>;
+/** The ignition, on. */
+export const PowerIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 3v9" /><path d="M7.1 6.3a7.5 7.5 0 1 0 9.8 0" /></svg>;
+/** The ignition, off: the same ring broken at the top. */
+export const PowerOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 3v6" /><path d="M6.8 6.6a7.5 7.5 0 1 0 10.4 0" strokeDasharray="2.4 2.2" /></svg>;
+/** A heading arrow: the moment a vehicle starts moving. */
+export const NavigationIcon = ({ className }: P) => <svg {...base} className={className}><path d="m12 3 6.5 17-6.5-4.2L5.5 20z" /></svg>;
+/** A driver with the cog beside them: the driver changed. */
+export const UserCogIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="9" cy="7.5" r="3.5" /><path d="M3 20.5c0-3.3 2.7-5.5 6-5.5 1 0 1.9.2 2.7.6" /><circle cx="17.5" cy="16.5" r="2.2" /><path d="M17.5 12.6v1.7M17.5 18.7v1.7M13.6 16.5h1.7M19.7 16.5h1.7" /></svg>;
+/** A driver with a tick: the driver is authorised. */
+export const UserCheckIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="9" cy="7.5" r="3.5" /><path d="M3 20.5c0-3.3 2.7-5.5 6-5.5 1.3 0 2.5.3 3.5 1M15.5 18l2 2 4-4.5" /></svg>;
+/** A fuel pump: the nozzle beside the body. */
+export const FuelIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 20.5V5.5A1.5 1.5 0 0 1 5.5 4h5A1.5 1.5 0 0 1 12 5.5v15M3 20.5h10" /><path d="M4 10h8" /><path d="M15 8.5h2.2a1.8 1.8 0 0 1 1.8 1.8v6.2a1.6 1.6 0 0 0 3.2 0V9.8l-2.4-2.4" /></svg>;
+/** A pin: inside the zone. */
+export const MapPinIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" /><circle cx="12" cy="11" r="1.6" /></svg>;
+/** The same pin, struck through: outside the zone. */
+export const MapPinOffIcon = ({ className }: P) => <svg {...base} className={className}><path d="M12 21s-6-5.4-6-10a6 6 0 0 1 9.5-4.9" /><path d="M18 10.2c0 4.4-6 10.8-6 10.8" /><path d="M4 3l16 18" /></svg>;
+/** Two pins with the line between them: in and out. */
+export const MapPinnedIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8 14s-3.5-3.2-3.5-6a3.5 3.5 0 1 1 7 0c0 2.8-3.5 6-3.5 6z" /><circle cx="8" cy="8" r="1.1" /><path d="M16 21s-3.5-3.2-3.5-6a3.5 3.5 0 1 1 7 0c0 2.8-3.5 6-3.5 6z" /><circle cx="16" cy="15" r="1.1" /></svg>;
+/** A pin with a tick: the vehicle stopped at a landmark. */
+export const MapPinCheckIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10.5 20.5s-5-4.6-5-8.5a5 5 0 0 1 8.6-3.5" /><circle cx="10.5" cy="12" r="1.3" /><path d="M15 18.5l2 2 4-4.5" /></svg>;
+/** A pin with a dash: the vehicle idled at a landmark. */
+export const MapPinMinusIcon = ({ className }: P) => <svg {...base} className={className}><path d="M10.5 20.5s-5-4.6-5-8.5a5 5 0 0 1 8.6-3.5" /><circle cx="10.5" cy="12" r="1.3" /><path d="M15.5 18.5h5" /></svg>;
+/** A siren: the SOS. */
+export const SirenIcon = ({ className }: P) => <svg {...base} className={className}><path d="M6 20.5V12a6 6 0 0 1 12 0v8.5M4 20.5h16" /><path d="M12 3V1.5M4.5 6 3.3 4.8M19.5 6l1.2-1.2" /></svg>;
+/** A clipboard with lines: the task's status. */
+export const ClipboardListIcon = ({ className }: P) => <svg {...base} className={className}><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="M9 10h6M9 14h6M9 18h3" /></svg>;
+/** A clipboard with a plus: a new task. */
+export const ClipboardPlusIcon = ({ className }: P) => <svg {...base} className={className}><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="M12 9.5v6M9 12.5h6" /></svg>;
