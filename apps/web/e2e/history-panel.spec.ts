@@ -132,8 +132,13 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   // The card carries the alert's own text, not the rule's name, and its own moment.
   await expect(page.locator('[data-history-event="e-2"]')).toContainText('مدة التوقف: توقف لمدة 20 دقيقه');
   await expect(page.locator('[data-history-event="e-2"]')).toContainText('Events');
-  // One red pin per place: the two alerts that fired in the same spot share the stop's pin.
+  // One red pin per place: the two alerts that fired in the same spot share the stop's pin, and the
+  // shared pin says how many it stands for.
   await expect(page.locator('[data-history-map] .history-event-pin')).toHaveCount(2);
+  await expect(page.locator('[data-history-map] [data-history-event-count="2"]')).toHaveCount(1);
+  // The screen as the operator sees it, kept as an artifact of the run: the cards beside the records
+  // and the pins on the map, the merged one carrying its count.
+  await page.screenshot({ path: 'test-results/history-events.png' });
 
   // Selecting a record opens its own pin popup.
   // The card sits in the panel's own scroll area under the summary; the click is forced because the

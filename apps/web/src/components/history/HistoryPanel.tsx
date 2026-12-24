@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n';
 import { LinesSkeleton, SkeletonBar } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, HistoryEvent, PresetKey } from '@/lib/history';
-import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
+import { BellIcon, CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 import { HistoryDatePicker } from './HistoryDatePicker';
 import { downloadText, historyCsv, historyGpx, historyKml } from '@/lib/history-export';
@@ -284,6 +284,12 @@ export function HistoryPanel(props: Props) {
         )}
         {props.data && props.data.segments.length === 0 && (props.data.events ?? []).length === 0 && (
           <p data-history-empty className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-dim"><SearchIcon className="size-4" />{t.history.empty}</p>
+        )}
+        {/* A day with records but no alerts says so as a status line, not as a switch that does nothing. */}
+        {props.data && props.data.segments.length > 0 && (props.data.events ?? []).length === 0 && (
+          <p data-history-events-status role="status" className="flex items-center gap-1.5 px-1 pb-1 pt-0.5 text-[12px] text-ink-dim">
+            <BellIcon className="size-3.5" />{t.history.map.noEvents}
+          </p>
         )}
       </div>
 

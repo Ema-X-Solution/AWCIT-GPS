@@ -127,6 +127,15 @@ run('vehicle history', () => {
     expect(withInvalid.route.some((p: { valid: boolean }) => p.valid === false)).toBe(true);
   });
 
+  it('makes the records add up to the day', async () => {
+    const body = await history(`from=2026-12-19T08:00:00Z&to=2026-12-19T09:15:00Z`);
+    // Two numbers that are meant to be the same number: the day's distance is the sum of its records,
+    // computed once, so a step from a moving reading into the stop it came to belongs to the drive and
+    // never shows up as a day longer than its own records.
+    const sum = body.segments.reduce((total: number, s: { distanceM: number }) => total + s.distanceM, 0);
+    expect(sum).toBe(body.totals.distanceM);
+  });
+
   it("lists the day's alerts beside the records, in the order they fired, and leaves out the ones outside the range", async () => {
     await prisma.alert.deleteMany({ where: { vehicleId } });
     const alert = (fields: { at: string; message: string; lat?: number | null; lon?: number | null; speedKmh?: number | null }) =>
