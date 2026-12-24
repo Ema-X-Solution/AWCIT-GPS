@@ -56,9 +56,9 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
   const { register, handleSubmit, reset, watch, setValue, formState } = form;
   const type = watch('type') as AlertRuleType;
   const lists = useMemo<RuleLists>(() => ({
-    drivers: drivers.map((d) => ({ key: d.id, label: d.name })),
-    zones: zones.map((z) => ({ key: z.id, label: z.name })),
-    poi: pois.map((p) => ({ key: p.id, label: p.name })),
+    drivers: (Array.isArray(drivers) ? drivers : []).map((d) => ({ key: d.id, label: d.name })),
+    zones: (Array.isArray(zones) ? zones : []).map((z) => ({ key: z.id, label: z.name })),
+    poi: (Array.isArray(pois) ? pois : []).map((p) => ({ key: p.id, label: p.name })),
   }), [drivers, zones, pois]);
 
   // A type whose list is empty cannot be saved: the platform leaves the field empty and refuses, and
