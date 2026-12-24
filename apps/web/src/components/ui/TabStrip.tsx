@@ -1,0 +1,70 @@
+'use client';
+import type { ReactNode } from 'react';
+
+/** One cell of a tab strip: the key the dialog switches on, the word it shows, and whether it can be chosen. */
+export interface TabCell<K extends string = string> {
+  key: K;
+  label: ReactNode;
+  /**
+   * A tab that holds nothing yet keeps its place on the strip, switched off, as the platform draws it
+   * rather than disappearing from the row.
+   */
+  disabled?: boolean;
+}
+
+interface Props<K extends string> {
+  tabs: readonly TabCell<K>[];
+  /** The key of the tab whose body is on screen. */
+  active: K;
+  onChange: (key: K) => void;
+  /** Cells to a row; the rest wrap onto the next row, starting at the inline-start edge. */
+  columns?: number;
+  /**
+   * Cells to a row on a phone. A strip of long Arabic words needs the width there, so a dialog may
+   * split its row; it is the same strip either way. Defaults to `columns`.
+   */
+  phoneColumns?: number;
+  className?: string;
+}
+
+/** Tailwind only keeps the classes it can see, so every count the app uses is written out. */
+const COLUMNS: Record<number, string> = {
+  1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5',
+  6: 'grid-cols-6', 7: 'grid-cols-7', 8: 'grid-cols-8', 9: 'grid-cols-9', 10: 'grid-cols-10',
+};
+const PHONE_COLUMNS: Record<number, string> = {
+  1: 'max-sm:grid-cols-1', 2: 'max-sm:grid-cols-2', 3: 'max-sm:grid-cols-3', 4: 'max-sm:grid-cols-4',
+  5: 'max-sm:grid-cols-5',
+};
+
+/**
+ * The platform's tab strip, drawn once for every dialog that has one: a band of bordered cells under
+ * the header, the chosen cell filled with the dialog's own surface and underlined with the brand, a
+ * tab with nothing behind it still in place and switched off. The add/edit vehicle form is the
+ * reference; the alert form and the share form draw this same strip, so the tabs of one dialog are
+ * the tabs of the next.
+ *
+ * The cells are buttons, so the keyboard reaches each of them and Enter or Space chooses one, which is
+ * how the vehicle form has always behaved. A strip that wraps never scrolls sideways: no tab is ever
+ * outside it.
+ */
+export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6, phoneColumns, className = '' }: Props<K>) {
+  const wide = COLUMNS[columns] ?? COLUMNS[6];
+  const phone = phoneColumns && phoneColumns !== columns ? PHONE_COLUMNS[phoneColumns] : '';
+  return (
+    <div role="tablist" className={`grid border-b border-line bg-shell-2 ${wide} ${phone} ${className}`}>
+      {tabs.map((tab) => (
+        <button key={tab.key} type="button" role="tab" disabled={tab.disabled}
+          aria-selected={active === tab.key} onClick={() => !tab.disabled && onChange(tab.key)}
+          className={`relative h-11 min-w-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
+            active === tab.key
+              ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
+              : tab.disabled
+                ? 'cursor-not-allowed bg-shell-3/40 text-ink-dim/60'
+                : 'text-ink hover:bg-shell/70'}`}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
