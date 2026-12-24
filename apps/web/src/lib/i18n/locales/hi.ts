@@ -467,7 +467,7 @@ export const hi: Strings = {
     pickupRequired: 'पिकअप पता आवश्यक है',
     addressTitle: 'पता', addressSearch: 'पता दर्ज करें...', addressApply: 'लागू करें',
     tableView: 'सूची', tableTab: 'कार्य', groupsTab: 'कार्य समूह',
-    import: 'आयात', importFile: 'CSV फ़ाइल', importDrop: 'फ़ाइलें खींचें और छोड़ें या ब्राउज़ करें',
+    import: 'आयात', importFile: 'CSV फ़ाइल', importFileRequired: 'पहले एक CSV फ़ाइल चुनें', importDrop: 'फ़ाइलें खींचें और छोड़ें या ब्राउज़ करें',
     importHint: 'example.csv, example.xls', importMapColumns: 'तालिका मैप करें',
     imported: (n: number) => `${n} कार्य आयात हुए`,
     filter: 'फ़िल्टर', settings: 'सेटिंग्स',

@@ -479,7 +479,7 @@ export const ar = {
     pickupRequired: 'عنوان الاستلام مطلوب',
     addressTitle: 'العنوان', addressSearch: 'إدراج عنوان...', addressApply: 'تطبيق',
     tableView: 'قائمة', tableTab: 'مهام', groupsTab: 'مجموعات المهام',
-    import: 'استيراد', importFile: 'ملف CSV', importDrop: 'اسحب وأفلت الملفات أو تصفحها',
+    import: 'استيراد', importFile: 'ملف CSV', importFileRequired: 'اختر ملف CSV أولًا', importDrop: 'اسحب وأفلت الملفات أو تصفحها',
     importHint: 'example.csv, example.xls', importMapColumns: 'خريطة الجدول',
     imported: (n: number) => `تم استيراد ${n} مهمة`,
     filter: 'فلتر', settings: 'الاعدادات',

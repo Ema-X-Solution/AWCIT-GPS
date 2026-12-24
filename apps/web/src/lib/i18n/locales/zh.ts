@@ -467,7 +467,7 @@ export const zh: Strings = {
     pickupRequired: '取货地址为必填项',
     addressTitle: '地址', addressSearch: '输入地址...', addressApply: '应用',
     tableView: '列表', tableTab: '任务', groupsTab: '任务组',
-    import: '导入', importFile: 'CSV 文件', importDrop: '拖放文件或浏览',
+    import: '导入', importFile: 'CSV 文件', importFileRequired: '请先选择一个 CSV 文件', importDrop: '拖放文件或浏览',
     importHint: 'example.csv, example.xls', importMapColumns: '映射表格',
     imported: (n: number) => `已导入 ${n} 个任务`,
     filter: '筛选', settings: '设置',

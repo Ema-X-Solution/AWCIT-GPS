@@ -468,7 +468,7 @@ export const en: Strings = {
     pickupRequired: 'The pickup address is required',
     addressTitle: 'Address', addressSearch: 'Enter an address...', addressApply: 'Apply',
     tableView: 'List', tableTab: 'Tasks', groupsTab: 'Task groups',
-    import: 'Import', importFile: 'CSV file', importDrop: 'Drag and drop the files or browse',
+    import: 'Import', importFile: 'CSV file', importFileRequired: 'Choose a CSV file first.', importDrop: 'Drag and drop the files or browse',
     importHint: 'example.csv, example.xls', importMapColumns: 'Map the table',
     imported: (n: number) => `${n} tasks imported`,
     filter: 'Filter', settings: 'Settings',
