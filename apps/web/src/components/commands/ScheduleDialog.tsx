@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CommandDevice, CommandKind, PhotoSide, previewPayload, Recurrence, ScheduleRow } from '@/lib/commands';
@@ -7,6 +8,7 @@ import { Check, FooterButtons, ModalShell, T } from '@/components/reports/injaz-
 import { CheckIcon, ChevronIcon, ClockIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
 import { DevicePicker } from './DevicePicker';
+import { useZodForm } from '@/components/ui/form';
 
 interface Props {
   open: boolean;
@@ -36,40 +38,59 @@ function localInput(ms: number): string {
 export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
   const t = useT();
   const c = t.commands;
-  const [picked, setPicked] = useState<string[]>([]);
-  const [kindOpen, setKindOpen] = useState(false);
-  const [kind, setKind] = useState<CommandKind>('custom');
-  const [text, setText] = useState('');
-  const [side, setSide] = useState<PhotoSide>('front');
-  const [autoSend, setAutoSend] = useState(true);
-  // A quarter of an hour from now, rounded to the minute: far enough to finish the form, near enough
-  // that the operator usually only adjusts it.
-  const [when, setWhen] = useState(() => localInput(Date.now() + 15 * 60_000));
-  const [recurrence, setRecurrence] = useState<Recurrence>('exact');
-  // The block the chosen rule reads. Kept for all five at once, so switching between them does not lose
-  // what the operator already typed.
-  const [minute, setMinute] = useState(() => {
-    const m = new Date().getMinutes();
-    return m === 0 ? 1 : m;
+  // The schedule's values live in one store: the command on the right column and the rule on the left.
+  const schema = z.object({
+    deviceIds: z.array(z.string()),
+    kind: z.enum(['custom', 'photo']),
+    text: z.string(),
+    side: z.enum(['front', 'both']),
+    autoSend: z.boolean(),
+    when: z.string(),
+    recurrence: z.enum(['exact', 'hourly', 'daily', 'weekly', 'monthly']),
+    // The block the chosen rule reads. Kept for all five at once, so switching between them does not
+    // lose what the operator already typed.
+    minute: z.number(),
+    time: z.string(),
+    day: z.number(),
+    week: z.array(z.object({ on: z.boolean(), time: z.string() })),
   });
-  const [time, setTime] = useState('08:00');
-  const [day, setDay] = useState(1);
-  const [week, setWeek] = useState<Array<{ on: boolean; time: string }>>(
-    () => Array.from({ length: 7 }, () => ({ on: false, time: '08:00' })),
-  );
-  const [busy, setBusy] = useState(false);
+  const blankWeek = () => Array.from({ length: 7 }, () => ({ on: false, time: '08:00' }));
+  const form = useZodForm(schema, {
+    defaultValues: {
+      deviceIds: [], kind: 'custom' as const, text: '', side: 'front' as const, autoSend: true,
+      // A quarter of an hour from now, rounded to the minute: far enough to finish the form, near
+      // enough that the operator usually only adjusts it.
+      when: localInput(Date.now() + 15 * 60_000),
+      recurrence: 'exact' as const,
+      minute: new Date().getMinutes() || 1, time: '08:00', day: 1, week: blankWeek(),
+    },
+  });
+  const { setValue, watch, reset, handleSubmit, formState } = form;
+  const values = watch();
+  const picked = values.deviceIds;
+  const kind = values.kind;
+  const text = values.text;
+  const side = values.side;
+  const when = values.when;
+  const recurrence = values.recurrence;
+  const minute = values.minute;
+  const time = values.time;
+  const day = values.day;
+  const week = values.week;
+  const [kindOpen, setKindOpen] = useState(false);
   const [error, setError] = useState('');
   const kindBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setPicked([]); setKindOpen(false);
-    setKind('custom'); setText(''); setSide('front'); setAutoSend(true);
-    setWhen(localInput(Date.now() + 15 * 60_000)); setRecurrence('exact');
-    setMinute(new Date().getMinutes() || 1); setTime('08:00'); setDay(1);
-    setWeek(Array.from({ length: 7 }, () => ({ on: false, time: '08:00' })));
-    setError(''); setBusy(false);
-  }, [open]);
+    reset({
+      deviceIds: [], kind: 'custom', text: '', side: 'front', autoSend: true,
+      when: localInput(Date.now() + 15 * 60_000), recurrence: 'exact',
+      minute: new Date().getMinutes() || 1, time: '08:00', day: 1, week: blankWeek(),
+    });
+    setKindOpen(false);
+    setError('');
+  }, [open, reset]);
 
   useEffect(() => {
     if (!kindOpen) return;
@@ -89,45 +110,42 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
         : true;
   const canSave = picked.length > 0 && ruleFilled && (kind === 'photo' || payload.length > 0);
 
-  async function save() {
-    setBusy(true);
+  const save = handleSubmit(async (values) => {
     setError('');
     try {
       const answer = await api<{ row: ScheduleRow }>('/commands/schedules', {
         method: 'POST',
         body: JSON.stringify({
-          deviceIds: picked,
-          kind,
-          text: kind === 'custom' ? text : undefined,
-          side: kind === 'photo' ? side : undefined,
-          queueWhenOffline: autoSend,
-          recurrence,
+          deviceIds: values.deviceIds,
+          kind: values.kind,
+          text: values.kind === 'custom' ? values.text : undefined,
+          side: values.kind === 'photo' ? values.side : undefined,
+          queueWhenOffline: values.autoSend,
+          recurrence: values.recurrence,
           // «الوقت بالضبط» is one instant, built from the screen's own clock. The other four are wall-clock
           // times, so they travel with the zone they were written in and the api works out the first one.
-          ...(recurrence === 'exact' ? { runAt: new Date(when).toISOString() } : {}),
-          ...(recurrence === 'hourly' ? { minute } : {}),
-          ...(recurrence === 'daily' ? { time } : {}),
-          ...(recurrence === 'monthly' ? { time, day } : {}),
-          ...(recurrence === 'weekly'
-            ? { days: week.flatMap((d, index) => (d.on ? [{ day: index, time: d.time }] : [])) }
+          ...(values.recurrence === 'exact' ? { runAt: new Date(values.when).toISOString() } : {}),
+          ...(values.recurrence === 'hourly' ? { minute: values.minute } : {}),
+          ...(values.recurrence === 'daily' ? { time: values.time } : {}),
+          ...(values.recurrence === 'monthly' ? { time: values.time, day: values.day } : {}),
+          ...(values.recurrence === 'weekly'
+            ? { days: values.week.flatMap((d, index) => (d.on ? [{ day: index, time: d.time }] : [])) }
             : {}),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       onSaved(answer.row);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setBusy(false);
+      setError(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
 
   return (
     <ModalShell open={open} title={c.scheduleTitle} width={900} onClose={onClose}
       icon={<span style={{ display: 'inline-flex', color: T.accent }}><ClockIcon className="size-4" /></span>}
       footer={(
         <FooterButtons onCancel={onClose} onSave={() => void save()} cancelLabel={c.cancel} saveLabel={c.save}
-          busy={busy ? 'save' : null} disabled={!canSave} />
+          busy={formState.isSubmitting ? 'save' : null} disabled={!canSave} />
       )}>
       <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         {/* The right column in Arabic, the first in the DOM: channel, waiting, devices. */}
@@ -139,10 +157,10 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
             </div>
           </Field>
 
-          <Check checked={autoSend} onChange={setAutoSend} label={c.autoSend} />
+          <Check checked={values.autoSend} onChange={(next) => setValue('autoSend', next, { shouldDirty: true })} label={c.autoSend} />
 
           <Field label={c.devices}>
-            <DevicePicker devices={devices} picked={picked} onChange={setPicked} testId="schedule-devices-box" />
+            <DevicePicker devices={devices} picked={picked} onChange={(next) => setValue('deviceIds', next, { shouldDirty: true })} testId="schedule-devices-box" />
           </Field>
 
           {picked.length > 0 && (
@@ -158,7 +176,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
                 <div style={panelStyle} data-testid="schedule-kind-panel">
                   {KINDS.map((option) => (
                     <button key={option.key} type="button" disabled={option.soon} data-testid={`schedule-kind-${option.key}`}
-                      onClick={() => { if (option.soon) return; setKind(option.key as CommandKind); setKindOpen(false); }}
+                      onClick={() => { if (option.soon) return; setValue('kind', option.key as CommandKind, { shouldDirty: true }); setKindOpen(false); }}
                       style={{
                         display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 30, paddingInline: 10,
                         fontSize: 12, textAlign: 'start', color: option.soon ? T.muted : T.ink,
@@ -176,7 +194,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
 
           {kind === 'custom' ? (
             <Field label={c.text}>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={c.textPlaceholder}
+              <textarea value={text} onChange={(e) => setValue('text', e.target.value, { shouldDirty: true })} placeholder={c.textPlaceholder}
                 data-testid="schedule-text" rows={2}
                 style={{ ...boxStyle, height: 'auto', paddingBlock: 8, resize: 'vertical', fontFamily: 'monospace', direction: 'ltr' }} />
             </Field>
@@ -184,7 +202,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
             <Field label={c.camera}>
               <div style={{ display: 'flex', gap: 8 }}>
                 {(['front', 'both'] as PhotoSide[]).map((key) => (
-                  <button key={key} type="button" data-testid={`schedule-camera-${key}`} onClick={() => setSide(key)}
+                  <button key={key} type="button" data-testid={`schedule-camera-${key}`} onClick={() => setValue('side', key, { shouldDirty: true })}
                     style={{
                       height: 32, paddingInline: 12, borderRadius: 8, fontSize: 12,
                       border: `1px solid ${side === key ? T.accent : T.line}`,
@@ -213,14 +231,14 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
                 }}>
                   {recurrence === key && <span style={{ width: 7, height: 7, borderRadius: 999, background: T.accent }} />}
                 </span>
-                <input type="radio" checked={recurrence === key} onChange={() => setRecurrence(key)} className="sr-only"
+                <input type="radio" checked={recurrence === key} onChange={() => setValue('recurrence', key, { shouldDirty: true })} className="sr-only"
                   data-testid={`schedule-repeat-${key}`} />
                 {c.recurrence[key]}
               </label>
 
               {recurrence === key && key === 'exact' && (
                 <Field label={c.scheduleTime}>
-                  <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
+                  <input type="datetime-local" value={when} onChange={(e) => setValue('when', e.target.value, { shouldDirty: true })}
                     data-testid="schedule-when" style={{ ...boxStyle, direction: 'ltr' }} />
                 </Field>
               )}
@@ -228,7 +246,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
               {/* «باستمرار»: no date and no start time, only the minute of every hour. */}
               {recurrence === key && key === 'hourly' && (
                 <Field label={c.scheduleMinute}>
-                  <select value={minute} onChange={(e) => setMinute(Number(e.target.value))}
+                  <select value={minute} onChange={(e) => setValue('minute', Number(e.target.value), { shouldDirty: true })}
                     data-testid="schedule-minute" style={{ ...boxStyle, direction: 'ltr' }}>
                     {Array.from({ length: 59 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
                   </select>
@@ -237,7 +255,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
 
               {recurrence === key && key === 'daily' && (
                 <Field label={c.scheduleTime}>
-                  <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                  <input type="time" value={time} onChange={(e) => setValue('time', e.target.value, { shouldDirty: true })}
                     data-testid="schedule-daily-time" style={{ ...boxStyle, direction: 'ltr' }} />
                 </Field>
               )}
@@ -248,9 +266,9 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
                   {week.map((entry, index) => (
                     <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Check checked={entry.on} label={(c.weekdays as Record<string, string>)[String(index)]}
-                        onChange={(next) => setWeek((prev) => prev.map((d, i) => (i === index ? { ...d, on: next } : d)))} />
+                        onChange={(next) => setValue('week', week.map((d, i) => (i === index ? { ...d, on: next } : d)), { shouldDirty: true })} />
                       <input type="time" value={entry.time} disabled={!entry.on}
-                        onChange={(e) => setWeek((prev) => prev.map((d, i) => (i === index ? { ...d, time: e.target.value } : d)))}
+                        onChange={(e) => setValue('week', week.map((d, i) => (i === index ? { ...d, time: e.target.value } : d)), { shouldDirty: true })}
                         data-testid={`schedule-week-${index}`}
                         style={{ ...boxStyle, height: 28, width: 110, marginInlineStart: 'auto', direction: 'ltr', opacity: entry.on ? 1 : 0.5 }} />
                     </div>
@@ -261,13 +279,13 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
               {recurrence === key && key === 'monthly' && (
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Field label={c.scheduleDay}>
-                    <select value={day} onChange={(e) => setDay(Number(e.target.value))}
+                    <select value={day} onChange={(e) => setValue('day', Number(e.target.value), { shouldDirty: true })}
                       data-testid="schedule-day" style={{ ...boxStyle, direction: 'ltr' }}>
                       {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
                     </select>
                   </Field>
                   <Field label={c.scheduleTime}>
-                    <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                    <input type="time" value={time} onChange={(e) => setValue('time', e.target.value, { shouldDirty: true })}
                       data-testid="schedule-monthly-time" style={{ ...boxStyle, direction: 'ltr' }} />
                   </Field>
                 </div>
