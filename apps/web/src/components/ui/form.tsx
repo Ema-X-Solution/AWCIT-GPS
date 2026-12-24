@@ -58,14 +58,16 @@ export function Field({ name, label, hint, children, className = '' }: FieldProp
  * in English it mirrors. One component, so a form gets the rule by using it instead of repeating the
  * markup and drifting.
  */
-export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, className = '' }: {
+export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, className = '', submitTestId }: {
   submitLabel: string; cancelLabel: string; onCancel: () => void; submitting: boolean;
   /** For a form that draws its own frame around the row. */
   className?: string;
+  /** The end-to-end suite's handle on the button, where a screen already has one. */
+  submitTestId?: string;
 }) {
   return (
     <div className={`flex w-full items-center justify-between gap-2 ${className}`}>
-      <button type="submit" disabled={submitting}
+      <button type="submit" disabled={submitting} data-testid={submitTestId}
         className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
         {submitLabel}
       </button>
