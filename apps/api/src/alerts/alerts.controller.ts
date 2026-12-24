@@ -88,7 +88,7 @@ export class AlertsController {
         rule: { select: { id: true, name: true, color: true, type: true, params: true } },
       },
       orderBy: { occurredAt: 'desc' },
-      take: 200,
+      take: 20,
     });
     // `readAt` stays in the shape for the screens that still read it, and is always null: nothing
     // writes a read state any more.
