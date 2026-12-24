@@ -536,7 +536,6 @@ export const en: Strings = {
     total: 'Total', noData: 'No data', options: 'Options',
     period: { day: 'Day', week: 'Week', month: 'Month' },
     status: { total: 'Total', online: 'Connected', offline: 'Not connected', never_connected: 'Never connected', expired: 'Expired' },
-    alert: { geofence_enter: 'Inside a zone', geofence_exit: 'Outside a zone', overspeed: 'Over speed' },
     task: { new: 'New task', in_progress: 'In progress', done: 'Completed', failed: 'Failed' },
     km: 'km', openTasks: 'Open tasks', tasksOpenHint: 'new + in progress', devicesHint: 'Right now', inPeriod: 'in the period',
     updatedAt: 'Updated',

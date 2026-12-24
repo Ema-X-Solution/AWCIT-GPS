@@ -17,6 +17,8 @@ const DEVICES = { rows: [
 ] };
 const ALERTS = { alerts: [
   { type: 'geofence_enter', count: 3 }, { type: 'geofence_exit', count: 2 }, { type: 'overspeed', count: 7 },
+  // A type the old three-value card could not have named, so a stale order shows up here.
+  { type: 'sos', count: 1 },
 ] };
 const TASKS = { tasks: [
   { status: 'new', count: 4 }, { status: 'in_progress', count: 2 }, { status: 'done', count: 9 }, { status: 'failed', count: 1 },
@@ -76,9 +78,10 @@ test('the five cards, a card’s own period, and the setup modal', async ({ page
   await expect(page.getByText('الأجهزة (النسب المئوية)')).toBeVisible();
   await expect(page.getByText('تنبيهات العد')).toBeVisible();
   await expect(page.getByText('المسافة المقطوعة')).toBeVisible();
-  // The three alert rows the api can actually raise, and nothing invented beside them.
-  await expect(page.getByText('تجاوز السرعة')).toBeVisible();
-  await expect(page.getByText('داخل المنطقة')).toBeVisible();
+  // The alert rows carry the alerts screen's own names, and a type past the old three reads too.
+  await expect(page.getByText('تجاوز السرعه')).toBeVisible();
+  await expect(page.getByText('حدود جغرافية - في')).toBeVisible();
+  await expect(page.getByText('SOS')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/01-overview.png` });
 
   // A card's period changes that card alone.

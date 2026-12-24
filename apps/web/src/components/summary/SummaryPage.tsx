@@ -21,6 +21,12 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /** The screen's own labels are keyed by the api's row keys, which are plain strings. */
 const label = (map: Record<string, string>, key: string) => map[key] ?? key;
 
+/**
+ * An alert type's name, taken from the alerts screen's own dictionary so the twenty types read the
+ * same on both screens: one name per type, never a code and never a second wording.
+ */
+const alertNames = (type: string, map: Record<string, string>) => map[type] ?? type;
+
 /** One hue per alert type, so the three rows read apart at a glance. */
 const ALERT_COLORS: Record<string, string> = {
   geofence_enter: '#00AD5C', geofence_exit: '#FBBC55', overspeed: '#DF1B41',
@@ -141,13 +147,16 @@ export function SummaryPage() {
       case 'latest_events': {
         const rows = (state.data.data as AlertCounts).alerts;
         return (
-          <CardBody>
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'center' }}>
-              {rows.map((row) => (
-                <RankRow key={row.type} label={label(s.alert, row.type)} count={row.count}
-                  share={share(row.count, Math.max(1, alertTotal))} color={ALERT_COLORS[row.type] ?? T.accent} />
-              ))}
-              <div style={{ display: 'flex', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTop: `1px solid ${T.line}`, fontSize: 12, color: T.dim }}>
+          <CardBody pad={0}>
+            {/* Twenty types are taller than the card, so the rows scroll and the total stays put. */}
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 16px 4px' }}>
+                {rows.map((row) => (
+                  <RankRow key={row.type} label={alertNames(row.type, t.alerts.type)} count={row.count}
+                    share={share(row.count, Math.max(1, alertTotal))} color={ALERT_COLORS[row.type] ?? T.accent} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0, padding: '10px 16px 12px', borderTop: `1px solid ${T.line}`, fontSize: 12, color: T.dim }}>
                 <span style={{ flex: 1 }}>{s.total}</span>
                 <span style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>{alertTotal.toLocaleString('en-US')}</span>
               </div>
