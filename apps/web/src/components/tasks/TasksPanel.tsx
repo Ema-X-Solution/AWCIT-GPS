@@ -53,11 +53,11 @@ export function TasksPanel({ tasks, query, onQuery, onAdd, onTableView, menuFor,
         <>
           <div className="flex h-[58px] shrink-0 items-center gap-2 px-[8px] py-[12px]">
             {/* The search sits at the start edge of the row and the commands follow at the end edge:
-                the table view, then the blue plus, last - the order the user set for every panel. */}
+                the table view, then the blue plus, last - the order the user set for every panel. The
+                field is the search, so it carries no magnifier of its own. */}
             <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
               <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
-                className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-              <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+                className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
             </div>
             <button type="button" onClick={onTableView} aria-label={t.tasks.tableView} title={t.tasks.tableView} data-testid="task-table-view"
               className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] bg-[#F3F5F7] text-[#0aa5ca] transition hover:bg-shell-2">
