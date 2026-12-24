@@ -10,6 +10,7 @@ import { submitActivation, type ActivationErrors } from '@/lib/activation-prepar
 import { Device, Vehicle } from '@/lib/types';
 import { Select, T, paletteVars } from '@/components/reports/injaz-ui';
 import { ChevronIcon, CloseIcon, DeviceIcon, ListIcon } from '@/components/ui/icons';
+import { notify } from '@/components/ui/toast';
 
 /**
  * The activation panel, drawn the way the platform AWCIT compares with draws it: the map's own list
@@ -34,7 +35,6 @@ export function ActivationPanel() {
   const [apnPassword, setApnPassword] = useState('');
   const [errors, setErrors] = useState<ActivationErrors>({});
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState('');
 
   // The devices the operator can prepare, and the vehicles that name them in the list.
@@ -82,19 +82,17 @@ export function ActivationPanel() {
   /** A change to the device clears its message, and any change drops the last success line. */
   function edit(next: () => void, field?: keyof ActivationErrors) {
     next();
-    setSaved(false);
     if (field) setErrors((prev) => ({ ...prev, [field]: undefined }));
   }
 
   async function prepare() {
     setBusy(true);
     setFailed('');
-    setSaved(false);
     try {
       const result = await submitActivation({ deviceId, configId, apnName, apnUsername, apnPassword });
       if (result.ok) {
         setErrors({});
-        setSaved(true);
+        notify.success(a.saved);
       } else {
         setErrors(result.errors);
       }
@@ -158,9 +156,6 @@ export function ActivationPanel() {
         </Field>
 
         {failed && <p role="alert" style={{ fontSize: 12, color: '#DF1B41' }}>{failed}</p>}
-        {saved && !failed && (
-          <p role="status" data-testid="activation-saved" style={{ fontSize: 12, color: '#0E8A5F' }}>{a.saved}</p>
-        )}
       </div>
 
       <div style={{ flexShrink: 0, padding: 12, borderTop: `1px solid ${T.line}` }}>

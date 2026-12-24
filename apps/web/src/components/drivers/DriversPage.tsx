@@ -13,6 +13,7 @@ import { DriverDialog } from './DriverDialog';
 import { DriverSettingsDialog } from './DriverSettingsDialog';
 import { VehiclePicker } from './VehiclePicker';
 import { useDrivers } from './useDrivers';
+import { notify } from '@/components/ui/toast';
 
 /**
  * «السائقين»: the platform's drivers screen.
@@ -29,7 +30,7 @@ export function DriversPage() {
   const {
     rows, total, vehicles, query, setQuery, filterVehicleIds, setFilterVehicleIds,
     page, setPage, prefs, savePrefs, loading, failed, dialog, setDialog,
-    settingsOpen, setSettingsOpen, removing, setRemoving, toast, setToast, refresh, remove,
+    settingsOpen, setSettingsOpen, removing, setRemoving, refresh, remove,
   } = useDrivers();
   const [menu, setMenu] = useState<{ driver: Driver; top: number; left: number } | null>(null);
   const menuBox = useRef<HTMLDivElement | null>(null);
@@ -230,15 +231,9 @@ export function DriversPage() {
 
       <DriverDialog open={dialog.open} driver={dialog.driver} vehicles={vehicles}
         onClose={() => setDialog({ open: false, driver: null })}
-        onSaved={() => { refresh(); setToast(t.drivers.saved); }} />
+        onSaved={() => { refresh(); notify.success(t.drivers.saved); }} />
       <DriverSettingsDialog open={settingsOpen} prefs={prefs} onClose={() => setSettingsOpen(false)} onSave={savePrefs} />
 
-      {toast && (
-        <div role="status" data-testid="drivers-toast"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
-      )}
     </div>
   );
 }

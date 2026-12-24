@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useDismissable } from '@/lib/use-dismissable';
 
 import type { VehicleGroup } from '@/lib/use-groups';
+import { notify } from '@/components/ui/toast';
 
 interface Device { id: string; name: string; plate: string | null; groupId: string | null }
 interface Menu { group: VehicleGroup; top: number; left: number; arrow: number }
@@ -26,7 +27,6 @@ export function useVehicleGroups() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [removing, setRemoving] = useState<VehicleGroup | null>(null);
   const [showing, setShowing] = useState<VehicleGroup | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -58,12 +58,6 @@ export function useVehicleGroups() {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [params, tick]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(id);
-  }, [toast]);
 
   useEffect(() => {
     if (!removing && !showing) return;
@@ -99,11 +93,11 @@ export function useVehicleGroups() {
         body: JSON.stringify(patch),
       });
       setGroups((rows) => rows.map((g) => (g.id === group.id ? { ...g, ...saved } : g)));
-      setToast(t.groups.forwardingSaved);
+      notify.success(t.groups.forwardingSaved);
       return true;
     } catch {
       setGroups(before);
-      setToast(t.groups.forwardingFailed);
+      notify.error(t.groups.forwardingFailed);
       return false;
     } finally {
       setSavingId(null);
@@ -116,7 +110,7 @@ export function useVehicleGroups() {
     if (!removing) return;
     try { await api(`/vehicles/groups/${removing.id}`, { method: 'DELETE' }); } catch { setFailed(true); setRemoving(null); return; }
     setRemoving(null);
-    setToast(t.groups.deletedToast);
+    notify.success(t.groups.deletedToast);
     refresh();
   };
 
@@ -127,7 +121,7 @@ export function useVehicleGroups() {
     members, setMembers, size, setSize, pageSize, setPageSize,
     setPage, page, selected, setSelected, editing, setEditing, dialogOpen,
     setDialogOpen, menu, setMenu, removing, setRemoving, showing,
-    setShowing, toast, setToast, loading, menuBox, refresh,
+    setShowing, loading, menuBox, refresh,
     allChecked, pages, current, slice, openMenu, remove,
     memberDevices, saveSettings, toggleForwarding, savingId,
   };
