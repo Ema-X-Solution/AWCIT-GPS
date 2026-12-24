@@ -76,15 +76,16 @@ run('api end to end', () => {
     const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
     await prisma.vehicleAccess.create({ data: { vehicleId: v.body.id, userId: viewer.id } });
 
-    await request(app.getHttpServer()).post(`/alerts/${alert.id}/read`).set(viewerAuth).expect(201);
-    const forViewer = await request(app.getHttpServer()).get('/alerts?unread=true').set(viewerAuth).expect(200);
-    expect(forViewer.body.map((a: { id: string }) => a.id)).not.toContain(alert.id);
-    const forAdmin = await request(app.getHttpServer()).get('/alerts?unread=true').set(auth).expect(200);
-    expect(forAdmin.body.map((a: { id: string }) => a.id)).toContain(alert.id);
-    const readForViewer = await request(app.getHttpServer()).get('/alerts').set(viewerAuth).expect(200);
-    expect(readForViewer.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeTruthy();
-    const readForAdmin = await request(app.getHttpServer()).get('/alerts').set(auth).expect(200);
-    expect(readForAdmin.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
+    // There is no read state: the platform's alerts screen has none, so an event is simply an event.
+    // The viewer sees it because the vehicle is shared with them, the admin sees it too, and neither
+    // reads it - `readAt` is always null now.
+    const forViewer = await request(app.getHttpServer()).get('/alerts').set(viewerAuth).expect(200);
+    expect(forViewer.body.map((a: { id: string }) => a.id)).toContain(alert.id);
+    expect(forViewer.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
+    const forAdmin = await request(app.getHttpServer()).get('/alerts').set(auth).expect(200);
+    expect(forAdmin.body.find((a: { id: string }) => a.id === alert.id).readAt).toBeNull();
+    // The route that wrote the state went with it: the screen has no read state to write.
+    await request(app.getHttpServer()).post(`/alerts/${alert.id}/read`).set(viewerAuth).expect(404);
     // Leave the fleet as the later tests expect to find it.
     await prisma.vehicle.delete({ where: { id: v.body.id } });
   });
@@ -131,7 +132,9 @@ run('api end to end', () => {
     await request(app.getHttpServer()).get(`/vehicles/${shared.body.id}`).set(viewerAuth).expect(200);
     // The admin still sees both.
     const all = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
-    expect(all.body).toHaveLength(2);
+    // Only this test's two cars: the suite shares its database with the other suites, and a bare count
+    // would fail whenever one of them has a car of its own alive at the same moment.
+    expect(all.body.map((v: { id: string }) => v.id).sort()).toEqual([shared.body.id, hidden.body.id].sort());
 
     await prisma.vehicle.deleteMany({ where: { id: { in: [shared.body.id, hidden.body.id] } } });
   });
@@ -176,8 +179,9 @@ run('api end to end', () => {
     await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: 'not a valid id' }).expect(400);
     await request(app.getHttpServer()).post('/devices').set(auth).send({ imei: '869000000000123', protocol: 'nope' }).expect(400);
     const list = await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
-    expect(list.body).toHaveLength(1);
-    expect(list.body[0].status).toBe('offline');
+    const mine = list.body.filter((row: { id: string }) => row.id === v.body.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].status).toBe('offline');
   });
 
   test('vehicle view exposes the battery level and cached address', async () => {

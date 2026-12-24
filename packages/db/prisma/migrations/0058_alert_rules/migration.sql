@@ -38,65 +38,73 @@ ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'device_expiry';
 -- The notification columns are per rule, the way the platform asks for them in the rule's own form:
 -- there is no global notifications page. A column that only makes sense with its switch is left null
 -- while the switch is off, so "off" and "empty" are never confused.
-CREATE TABLE IF NOT EXISTS alert_rules (
-  id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name                   text NOT NULL,
-  type                   "AlertType" NOT NULL,
-  -- «فعال»: off keeps the rule and its history, and stops it firing.
-  enabled                boolean NOT NULL DEFAULT true,
-  params                 jsonb NOT NULL DEFAULT '{}',
-  -- The weekly grid: seven days by eight three-hour slots, both from Sunday 00:00, plus the switch
-  -- that says whether the grid applies at all. Off means the rule runs all the time.
-  schedule_enabled       boolean NOT NULL DEFAULT false,
-  schedule               jsonb,
-  -- «الإخطارات»: the colour a marker and a row are drawn in, and the eight switches under it.
-  color                  text NOT NULL DEFAULT '#000000',
-  color_enabled          boolean NOT NULL DEFAULT true,
-  notify_repeat_enabled  boolean NOT NULL DEFAULT false,
-  notify_repeat_minutes  integer,
-  -- `hint` or `beepbeep`.
-  sound                  text NOT NULL DEFAULT 'hint',
-  sound_enabled          boolean NOT NULL DEFAULT true,
-  popup_enabled          boolean NOT NULL DEFAULT true,
-  popup_seconds          integer NOT NULL DEFAULT 10,
-  push_enabled           boolean NOT NULL DEFAULT true,
-  email_enabled          boolean NOT NULL DEFAULT false,
-  -- Several addresses in one field, separated by semicolons, as the platform's own hint says.
-  emails                 text,
-  webhook_enabled        boolean NOT NULL DEFAULT false,
-  webhook_url            text,
-  webhook_title          text,
-  share_email_enabled    boolean NOT NULL DEFAULT false,
-  share_emails           text,
-  -- «أمر»: the command the platform sends to the device when the rule fires. `command_type` names the
-  -- command kind from the commands screen; the payload is built from it when the rule fires.
-  command_enabled        boolean NOT NULL DEFAULT false,
-  command_type           text,
-  created_at             timestamptz(3) NOT NULL DEFAULT now(),
-  updated_at             timestamptz(3) NOT NULL DEFAULT now()
+CREATE TABLE "alert_rules" (
+    "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+    "name" TEXT NOT NULL,
+    "type" "AlertType" NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "params" JSONB NOT NULL DEFAULT '{}',
+    "schedule_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "schedule" JSONB,
+    "color" TEXT NOT NULL DEFAULT '#000000',
+    "color_enabled" BOOLEAN NOT NULL DEFAULT true,
+    "notify_repeat_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "notify_repeat_minutes" INTEGER,
+    "sound" TEXT NOT NULL DEFAULT 'hint',
+    "sound_enabled" BOOLEAN NOT NULL DEFAULT true,
+    "popup_enabled" BOOLEAN NOT NULL DEFAULT true,
+    "popup_seconds" INTEGER NOT NULL DEFAULT 10,
+    "push_enabled" BOOLEAN NOT NULL DEFAULT true,
+    "email_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "emails" TEXT,
+    "webhook_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "webhook_url" TEXT,
+    "webhook_title" TEXT,
+    "share_email_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "share_emails" TEXT,
+    "command_enabled" BOOLEAN NOT NULL DEFAULT false,
+    "command_type" TEXT,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "alert_rules_pkey" PRIMARY KEY ("id")
 );
+
+-- The rules list filters by type.
+CREATE INDEX "alert_rules_type_idx" ON "alert_rules"("type");
 
 -- The vehicles a rule watches. A rule with no row here watches the whole fleet, which is what the
 -- platform's empty device list means.
-CREATE TABLE IF NOT EXISTS alert_rule_devices (
-  rule_id    uuid NOT NULL REFERENCES alert_rules(id) ON DELETE CASCADE,
-  vehicle_id uuid NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-  PRIMARY KEY (rule_id, vehicle_id)
+CREATE TABLE "alert_rule_devices" (
+    "rule_id" UUID NOT NULL,
+    "vehicle_id" UUID NOT NULL,
+
+    CONSTRAINT "alert_rule_devices_pkey" PRIMARY KEY ("rule_id","vehicle_id")
 );
-CREATE INDEX IF NOT EXISTS alert_rule_devices_vehicle_idx ON alert_rule_devices (vehicle_id);
+
+CREATE INDEX "alert_rule_devices_vehicle_id_idx" ON "alert_rule_devices"("vehicle_id");
 
 -- The zones a rule watches (the geofence types and nothing else).
-CREATE TABLE IF NOT EXISTS alert_rule_zones (
-  rule_id     uuid NOT NULL REFERENCES alert_rules(id) ON DELETE CASCADE,
-  geofence_id uuid NOT NULL REFERENCES geofences(id) ON DELETE CASCADE,
-  PRIMARY KEY (rule_id, geofence_id)
+CREATE TABLE "alert_rule_zones" (
+    "rule_id" UUID NOT NULL,
+    "geofence_id" UUID NOT NULL,
+
+    CONSTRAINT "alert_rule_zones_pkey" PRIMARY KEY ("rule_id","geofence_id")
 );
-CREATE INDEX IF NOT EXISTS alert_rule_zones_geofence_idx ON alert_rule_zones (geofence_id);
+
+CREATE INDEX "alert_rule_zones_geofence_id_idx" ON "alert_rule_zones"("geofence_id");
 
 -- What an alert gained: the rule that produced it, the message that rule carried, and the speed at
 -- the moment it fired. All three are null on the alerts written before this migration, and on any
 -- alert the older fixed checks still raise.
-ALTER TABLE alerts ADD COLUMN IF NOT EXISTS rule_id uuid REFERENCES alert_rules(id) ON DELETE SET NULL;
-ALTER TABLE alerts ADD COLUMN IF NOT EXISTS message text;
-ALTER TABLE alerts ADD COLUMN IF NOT EXISTS speed_kmh double precision;
-CREATE INDEX IF NOT EXISTS alerts_rule_id_idx ON alerts (rule_id);
+ALTER TABLE "alerts" ADD COLUMN "rule_id" UUID;
+ALTER TABLE "alerts" ADD COLUMN "message" TEXT;
+ALTER TABLE "alerts" ADD COLUMN "speed_kmh" DOUBLE PRECISION;
+
+CREATE INDEX "alerts_rule_id_idx" ON "alerts"("rule_id");
+
+ALTER TABLE "alert_rule_devices" ADD CONSTRAINT "alert_rule_devices_rule_id_fkey" FOREIGN KEY ("rule_id") REFERENCES "alert_rules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "alert_rule_devices" ADD CONSTRAINT "alert_rule_devices_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vehicles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "alert_rule_zones" ADD CONSTRAINT "alert_rule_zones_rule_id_fkey" FOREIGN KEY ("rule_id") REFERENCES "alert_rules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "alert_rule_zones" ADD CONSTRAINT "alert_rule_zones_geofence_id_fkey" FOREIGN KEY ("geofence_id") REFERENCES "geofences"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "alerts" ADD CONSTRAINT "alerts_rule_id_fkey" FOREIGN KEY ("rule_id") REFERENCES "alert_rules"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -35,7 +35,7 @@ run('alerts', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const login = async (email: string) =>
     request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' });
-  const post = (path: string, body: unknown, headers = admin) =>
+  const post = (path: string, body: Record<string, unknown>, headers = admin) =>
     request(app.getHttpServer()).post(path).set(headers).send(body);
 
   beforeAll(async () => {
