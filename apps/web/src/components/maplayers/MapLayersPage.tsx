@@ -204,8 +204,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
     <div className="flex h-[58px] shrink-0 items-center gap-2 px-2 py-3">
       <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={m.search} aria-label={m.search}
-          className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+          className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
       </div>
       {!form && (
         <button type="button" onClick={openCreate} aria-label={isLandmark ? m.addLandmark : m.addRoad}
