@@ -9,13 +9,17 @@
     "test": "TZ=Africa/Cairo jest --passWithNoTests"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.26",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^2.0.0",
     "maplibre-gl": "^6.21.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.94.0",
+    "sonner": "^2.0.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",

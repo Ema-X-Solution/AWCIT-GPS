@@ -6,6 +6,7 @@ import { isSignedIn } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
+import { AppToaster } from '@/components/ui/toast';
 import { CommandReplyToast, CommandReplyToaster } from '@/components/commands/CommandReplyToaster';
 import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
 
@@ -19,12 +20,16 @@ const TOAST_MS = 8000;
  */
 const FULL_BLEED = new Set(['/', '/activation', '/landmarks', '/roads']);
 
-/** Page frame for logged-in screens: side navigation, unread counter and on-screen alert toasts. */
+/**
+ * Page frame for logged-in screens: side navigation and the on-screen alert toasts.
+ *
+ * There is no unread counter and no read state: the alerts screen this dashboard mirrors has none, so
+ * an alert is an event that happened, not a message waiting for someone.
+ */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
-  const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState<Alert[]>([]);
   // The answers devices gave, kept apart from the alerts: a reply is not an alarm, and it has its own
   // card and its own timeout.
@@ -38,7 +43,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isSignedIn()) { router.replace('/login'); return; }
     setReady(true);
-    api<Alert[]>('/alerts?unread=true').then((a) => setUnread(a.length)).catch(() => undefined);
   }, [router]);
 
   useEffect(() => { setCollapsed(localStorage.getItem(NAV_COLLAPSED_KEY) === '1'); }, []);
@@ -61,7 +65,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     if (m.type !== 'alert') return;
-    setUnread((n) => n + 1);
     setToasts((p) => [m.alert, ...p].slice(0, 4));
     setTimeout(() => dismiss(m.alert.id), TOAST_MS);
   });
@@ -72,8 +75,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       className="h-dvh"
       style={{ ['--rail' as string]: collapsed ? '65px' : '273px', ['--nav-extra' as string]: collapsed ? '0px' : '208px' }}
     >
-      <Sidebar unread={unread} collapsed={collapsed} onToggle={toggleRail} />
+      <Sidebar collapsed={collapsed} onToggle={toggleRail} />
       <AlertToaster toasts={toasts} dismiss={dismiss} />
+      <AppToaster />
       <CommandReplyToaster toasts={replies} dismiss={dismissReply} />
       <main
         className={

@@ -67,7 +67,7 @@ function Row({ item, path, collapsed, accent, onNavigate }: { item: NavItem; pat
  * its width. Shut, it is a 64px rail of glyphs with the logo gone and the fold arrow replaced by
  * a menu button; open and shut are a click apart, never a hover.
  */
-export function Sidebar({ unread, collapsed, onToggle }: { unread: number; collapsed: boolean; onToggle: () => void }) {
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const t = useT();
   const path = usePathname();
   const router = useRouter();
@@ -79,9 +79,6 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     clearToken();
     router.replace('/login');
   };
-  const badge = unread > 0 && (
-    <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
-  );
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
   // The phone's menu: one floating button, one drawer, and the drawer draws this same rail.
   const [navOpen, setNavOpen] = useState(false);
@@ -90,12 +87,12 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
     <>
       <aside data-app-nav style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
-        <RailBody collapsed={collapsed} unread={unread} isAdmin={isAdmin} path={path} onToggle={onToggle}
+        <RailBody collapsed={collapsed} isAdmin={isAdmin} path={path} onToggle={onToggle}
           onLogout={logout} email={me?.email} role={me?.role} initial={initial} />
       </aside>
 
       <MobileNav open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
-        unread={unread} isAdmin={isAdmin} initial={initial} email={me?.email} role={me?.role} onLogout={logout} />
+        isAdmin={isAdmin} initial={initial} email={me?.email} role={me?.role} onLogout={logout} />
 
     </>
   );
@@ -108,9 +105,8 @@ export function Sidebar({ unread, collapsed, onToggle }: { unread: number; colla
  * hover - because a second copy of the rows is how the two shapes drifted apart in the first place. The
  * only difference is `onNavigate`: in a drawer a tap has to close the drawer.
  */
-export function RailBody({ collapsed, unread, isAdmin, path, onToggle, onNavigate, onLogout, email, role, initial }: {
+export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLogout, email, role, initial }: {
   collapsed: boolean;
-  unread: number;
   isAdmin: boolean;
   path: string;
   /** Absent in the drawer: the drawer is always open, so there is nothing to fold. */
@@ -123,9 +119,6 @@ export function RailBody({ collapsed, unread, isAdmin, path, onToggle, onNavigat
 }) {
   const t = useT();
   const fold = collapsed ? t.nav.expand : t.nav.collapse;
-  const badge = unread > 0 && (
-    <span className="pointer-events-none absolute end-2.5 top-1/2 grid min-w-5 -translate-y-1/2 place-items-center rounded-full bg-danger px-1 text-[10.5px] font-bold leading-4 text-white">{unread}</span>
-  );
   return (
     <>
       {/* Shut, the head starts where the rail's rows start, so the menu button sits on the same line as their glyphs. */}
@@ -153,10 +146,6 @@ export function RailBody({ collapsed, unread, isAdmin, path, onToggle, onNavigat
           {NAV_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((item, i) => (
             <li key={item.key} className="relative">
               <Row item={item} path={path} collapsed={collapsed} accent={accentFor(i)} onNavigate={onNavigate} />
-              {item.key === 'alerts' && !collapsed && badge}
-              {item.key === 'alerts' && collapsed && unread > 0 && (
-                <span className="pointer-events-none absolute start-1/2 top-1.5 ms-[9px] size-2 rounded-full bg-danger" />
-              )}
             </li>
           ))}
         </ul>

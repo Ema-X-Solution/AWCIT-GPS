@@ -17,6 +17,26 @@ enum AlertType {
   overspeed
   geofence_enter
   geofence_exit
+  // The eighteen codes migration 0058 added beside the three the fixed checks still raise. One entry
+  // per type the alerts form offers, in the platform's order (see packages/core/src/alert-rules.ts).
+  stop_duration
+  offline_duration
+  move_duration
+  ignition_duration
+  idle_duration
+  ignition_change
+  movement_start
+  driver_change
+  driver_change_permission
+  fuel
+  geofence_both
+  custom_event
+  sos
+  distance
+  poi_stop_duration
+  poi_idle_duration
+  task_status
+  device_expiry
 }
 
 model User {
@@ -273,6 +293,7 @@ model Vehicle {
   trips     Trip[]
   alerts    Alert[]
   geofences GeofenceVehicle[]
+  alertRules AlertRuleDevice[]
   group     VehicleGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
   access    VehicleAccess[]
   shares    VehicleShareDevice[]
@@ -624,6 +645,7 @@ model Geofence {
 
   group    GeofenceGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   vehicles GeofenceVehicle[]
+  alertRules AlertRuleZone[]
 
   shareLinks VehicleShareGeofence[]
 
@@ -664,6 +686,13 @@ model Alert {
   lat        Float?
   lon        Float?
   data       Json?
+  /// The rule that produced this alert. Null on the alerts the fixed overspeed and geofence checks
+  /// raised before rules existed, and on any they still raise. Migration 0058.
+  ruleId     String?   @map("rule_id") @db.Uuid
+  /// What the rule said, written when it fired so the events table reads after the rule is edited.
+  message    String?
+  /// The vehicle's speed at the moment it fired, in km/h.
+  speedKmh   Float?    @map("speed_kmh")
   /**
    * Deprecated: one flag for the whole fleet. Read state is per account, in `alert_reads`.
    */
@@ -675,6 +704,7 @@ model Alert {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rule    AlertRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
   reads   AlertRead[]
 
   @@index([createdAt(sort: Desc)])
@@ -843,6 +873,79 @@ model AlertRead {
   @@id([alertId, userId])
   @@index([userId])
   @@map("alert_reads")
+}
+
+/// «التنبيهات»: a rule the operator writes. One row per rule; the type's own fields live in `params`,
+/// validated against packages/core/src/alert-rules.ts, so a new type is a code change and not a
+/// migration. The notification settings are per rule, the way the platform's own form asks for them.
+model AlertRule {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                String
+  type                AlertType
+  /// «فعال»: off keeps the rule and its history and stops it firing.
+  enabled             Boolean   @default(true)
+  /// That type's fields: { speedLimitKmh: 90, durationSeconds: 60 } for an overspeed rule.
+  params              Json      @default("{}")
+  /// Whether the weekly grid below applies at all. Off means the rule runs all the time.
+  scheduleEnabled     Boolean   @default(false) @map("schedule_enabled")
+  /// The grid: { enabled, days: boolean[7][8] }, Sunday 00:00 first, three-hour slots.
+  schedule            Json?
+  color               String    @default("#000000")
+  colorEnabled        Boolean   @default(true) @map("color_enabled")
+  notifyRepeatEnabled Boolean   @default(false) @map("notify_repeat_enabled")
+  notifyRepeatMinutes Int?      @map("notify_repeat_minutes")
+  /// `hint` or `beepbeep`.
+  sound               String    @default("hint")
+  soundEnabled        Boolean   @default(true) @map("sound_enabled")
+  popupEnabled        Boolean   @default(true) @map("popup_enabled")
+  popupSeconds        Int       @default(10) @map("popup_seconds")
+  pushEnabled         Boolean   @default(true) @map("push_enabled")
+  emailEnabled        Boolean   @default(false) @map("email_enabled")
+  /// Several addresses in one field, separated by semicolons.
+  emails              String?
+  webhookEnabled      Boolean   @default(false) @map("webhook_enabled")
+  webhookUrl          String?   @map("webhook_url")
+  webhookTitle        String?   @map("webhook_title")
+  shareEmailEnabled   Boolean   @default(false) @map("share_email_enabled")
+  shareEmails         String?   @map("share_emails")
+  /// «أمر»: the command sent to the device when the rule fires.
+  commandEnabled      Boolean   @default(false) @map("command_enabled")
+  commandType         String?   @map("command_type")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  devices AlertRuleDevice[]
+  zones   AlertRuleZone[]
+  alerts  Alert[]
+
+  @@index([type])
+  @@map("alert_rules")
+}
+
+/// The vehicles a rule watches. No row for a rule means the whole fleet.
+model AlertRuleDevice {
+  ruleId    String @map("rule_id") @db.Uuid
+  vehicleId String @map("vehicle_id") @db.Uuid
+
+  rule    AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  vehicle Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, vehicleId])
+  @@index([vehicleId])
+  @@map("alert_rule_devices")
+}
+
+/// The zones a rule watches (the geofence types only).
+model AlertRuleZone {
+  ruleId     String @map("rule_id") @db.Uuid
+  geofenceId String @map("geofence_id") @db.Uuid
+
+  rule     AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  geofence Geofence   @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, geofenceId])
+  @@index([geofenceId])
+  @@map("alert_rule_zones")
 }
 
 // A named set of vehicles (مجموعة). A vehicle belongs to at most one group.
