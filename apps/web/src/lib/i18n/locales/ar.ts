@@ -177,9 +177,9 @@ export const ar = {
     type: {
       overspeed: 'تجاوز السرعه', stop_duration: 'مدة التوقف', offline_duration: 'المدة الغير متصلة',
       move_duration: 'مدة التحرك', ignition_duration: 'مدة الاشتعال', idle_duration: 'مدة الخمول',
-      ignition_change: 'الاشتعال داخل المحرك ايقاف / تشغيل', movement_start: 'بداية الحركة',
-      driver_change: 'تغيير السائق', driver_change_permission: 'إذن تغيير السائق', fuel: 'وقود (التعبئة / سرقة)',
-      geofence_enter: 'حدود جغرافية في', geofence_exit: 'حدود جغرافية خارج', geofence_both: 'حدود جغرافية في/خارج', sos: 'SOS', distance: 'مسافة',
+      ignition_change: 'الاشتعال - إيقاف / تشغيل', movement_start: 'بداية الحركة',
+      driver_change: 'تغيير السائق', driver_change_permission: 'إذن تغيير السائق', fuel: 'وقود - تعبئة / سرقة',
+      geofence_enter: 'حدود جغرافية - في', geofence_exit: 'حدود جغرافية - خارج', geofence_both: 'حدود جغرافية - في / خارج', sos: 'SOS', distance: 'مسافة',
       poi_stop_duration: 'POI - مدة التوقف', poi_idle_duration: 'POI - مدة الخمول',
       task_status: 'حالة المهمة', device_expiry: 'انتهاء صلاحية الجهاز',
     },
