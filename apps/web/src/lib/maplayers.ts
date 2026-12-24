@@ -1,3 +1,4 @@
+import { z, type ZodType } from 'zod';
 import type { Landmark, Road } from './types';
 
 /** The pin glyphs the landmark form offers, the way the platform offers a grid of them. */
@@ -42,9 +43,40 @@ export const roadDraft = (r: Road): RoadDraft => ({
   name: r.name, color: r.color || '#1938ff', points: [...(r.points ?? [])], groupId: r.groupId,
 });
 
-/** A landmark needs its name and a point; a road needs its name and at least two points to be a line. */
-export const canSaveLandmark = (d: LandmarkDraft) => d.name.trim().length > 0 && d.lat != null && d.lon != null;
-export const canSaveRoad = (d: RoadDraft) => d.name.trim().length > 0 && d.points.length >= 2;
+const pointSchema = z.object({ lat: z.number(), lon: z.number() });
+
+/**
+ * A landmark needs its name and a point; a road needs its name and at least two points to be a line.
+ * The missing half of the shape is reported on `lat` and on `points`, the fields the map fills in.
+ * The message is passed in because the screen's words come from the active language.
+ */
+export function landmarkSchema(incomplete: string): ZodType<LandmarkDraft, any, any> {
+  return z.object({
+    name: z.string().trim().min(1),
+    description: z.string(),
+    icon: z.string(),
+    lat: z.number().nullable(),
+    lon: z.number().nullable(),
+    groupId: z.string().nullable(),
+  }).superRefine((draft, ctx) => {
+    if (draft.lat == null || draft.lon == null) ctx.addIssue({ code: 'custom', path: ['lat'], message: incomplete });
+  });
+}
+
+export function roadSchema(incomplete: string): ZodType<RoadDraft, any, any> {
+  return z.object({
+    name: z.string().trim().min(1),
+    color: z.string(),
+    points: z.array(pointSchema),
+    groupId: z.string().nullable(),
+  }).superRefine((draft, ctx) => {
+    if (draft.points.length < 2) ctx.addIssue({ code: 'custom', path: ['points'], message: incomplete });
+  });
+}
+
+/** The two rules as a yes/no, the way the screens asked before they had schemas. */
+export const canSaveLandmark = (d: LandmarkDraft) => landmarkSchema('').safeParse(d).success;
+export const canSaveRoad = (d: RoadDraft) => roadSchema('').safeParse(d).success;
 
 export const landmarkBody = (d: LandmarkDraft) => ({
   name: d.name.trim(),

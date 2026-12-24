@@ -7,10 +7,12 @@ import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import type { Geofence, GeofenceGroup, GeofencePoint, Vehicle } from '@/lib/types';
 import {
-  canSaveDraft, distanceMeters, draftFrom, EMPTY_DRAFT, toFenceBody, visibleRows,
-  type GeofenceDraft, type GeofenceSortKey,
+  distanceMeters, draftFrom, EMPTY_DRAFT, geofenceDraftSchema, toFenceBody, visibleRows,
+  type GeofenceSortKey,
 } from '@/lib/geofence';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { FormProvider, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import { GeofencePanel } from './GeofencePanel';
 import { GeofenceForm } from './GeofenceForm';
 import { GeofenceTable } from './GeofenceTable';
@@ -26,6 +28,10 @@ type FormState = { mode: 'create' | 'edit'; id?: string } | null;
  * The zones screen, laid out the way the platform lays it out: the map fills the screen and the
  * zone panel floats over it, the add button opens the form inside that same panel, and the list
  * toggle swaps the map for the table.
+ *
+ * The zone being drawn is one form store, owned here, because two things write to it: the panel's
+ * fields and the map's clicks. The map's `pick` puts a corner or a radius into it, the form's
+ * controls read it back through the same context, and the save sends what the store holds.
  */
 export function GeofencesPage() {
   const t = useT();
@@ -36,14 +42,10 @@ export function GeofencesPage() {
   const [showZones, setShowZones] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(null);
-  const [draft, setDraft] = useState<GeofenceDraft>(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<Geofence | null>(null);
   const [linking, setLinking] = useState<Geofence | null>(null);
   const [groups, setGroups] = useState<GeofenceGroup[]>([]);
   const [groupOpen, setGroupOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<GeofenceSortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [folded, setFolded] = useState(false);
@@ -51,6 +53,11 @@ export function GeofencesPage() {
   const [shapeDone, setShapeDone] = useState(false);
   const router = useRouter();
   const isAdmin = tokenRole() === 'admin';
+
+  const schema = useMemo(() => geofenceDraftSchema(t.geofences.incomplete), [t.geofences.incomplete]);
+  const fenceForm = useZodForm(schema, { defaultValues: EMPTY_DRAFT });
+  const { watch, getValues, setValue, reset, handleSubmit, formState } = fenceForm;
+  const draft = watch();
 
   const load = useCallback(async () => setFences(await api<Geofence[]>('/geofences')), []);
   const loadGroups = useCallback(async () => setGroups(await api<GeofenceGroup[]>('/geofences/groups')), []);
@@ -60,45 +67,42 @@ export function GeofencesPage() {
     api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
   }, [load, loadGroups]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(id);
-  }, [toast]);
-
   const rows = useMemo(() => visibleRows(fences, query, true), [fences, query]);
   const drawn = useMemo(() => (showZones ? rows.filter((f) => f.visible) : []), [rows, showZones]);
 
-  const openCreate = () => { setDraft({ ...EMPTY_DRAFT }); setError(''); setShapeDone(false); setForm({ mode: 'create' }); };
-  const openEdit = (f: Geofence) => { setDraft(draftFrom(f)); setError(''); setShapeDone(false); setSelectedId(f.id); setForm({ mode: 'edit', id: f.id }); };
-  const closeForm = () => { setForm(null); setError(''); setShapeDone(false); };
+  const openCreate = () => { reset({ ...EMPTY_DRAFT }); setShapeDone(false); setForm({ mode: 'create' }); };
+  const openEdit = (f: Geofence) => { reset(draftFrom(f)); setShapeDone(false); setSelectedId(f.id); setForm({ mode: 'edit', id: f.id }); };
+  const closeForm = () => { setForm(null); setShapeDone(false); };
 
   /** A map click: a new corner for a polygon, the centre then the radius for a circle. */
   const pick = (p: GeofencePoint) => {
     if (!form || shapeDone) return;
-    setDraft((d) => {
-      if (d.shape === 'polygon') return { ...d, polygon: [...d.polygon, p] };
-      if (!d.center) return { ...d, center: p, radiusM: null };
-      return { ...d, radiusM: Math.max(10, Math.round(distanceMeters(d.center.lat, d.center.lon, p.lat, p.lon))) };
-    });
+    const d = getValues();
+    if (d.shape === 'polygon') {
+      setValue('polygon', [...d.polygon, p], { shouldDirty: true });
+      return;
+    }
+    if (!d.center) {
+      setValue('center', p, { shouldDirty: true });
+      setValue('radiusM', null, { shouldDirty: true });
+      return;
+    }
+    setValue('radiusM', Math.max(10, Math.round(distanceMeters(d.center.lat, d.center.lon, p.lat, p.lon))), { shouldDirty: true });
   };
 
-  async function save() {
+  const save = handleSubmit(async (values) => {
     if (!form) return;
-    setSaving(true); setError('');
     try {
-      const body = toFenceBody(draft);
+      const body = toFenceBody(values);
       if (form.mode === 'edit' && form.id) await api(`/geofences/${form.id}`, { method: 'PATCH', body: JSON.stringify(body) });
       else await api('/geofences', { method: 'POST', body: JSON.stringify(body) });
       await load();
-      setToast(t.geofences.groupSaved);
+      notify.success(t.geofences.groupSaved);
       closeForm();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setSaving(false);
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
 
   async function toggleVisible(f: Geofence) {
     const visible = !f.visible;
@@ -157,11 +161,11 @@ export function GeofencesPage() {
           onToggleVisible={toggleVisible} menuFor={menuFor} canEdit={isAdmin}
           replacing={form !== null} folded={folded} onFold={setFolded}>
           {form && (
-            <GeofenceForm mode={form.mode} draft={draft} groups={groups}
-              onChange={(patch) => { if (patch.shape) setShapeDone(false); setDraft((d) => ({ ...d, ...patch })); }}
-              onAddGroup={() => setGroupOpen(true)}
-              onCancel={closeForm} onSave={save} saving={saving} error={error}
-              canSave={canSaveDraft(draft)} />
+            <FormProvider {...fenceForm}>
+              <GeofenceForm groups={groups} onAddGroup={() => setGroupOpen(true)}
+                onCancel={closeForm} onSave={() => { void save(); }}
+                onShapeChange={() => setShapeDone(false)} />
+            </FormProvider>
           )}
         </GeofencePanel>
       </div>
@@ -183,14 +187,7 @@ export function GeofencesPage() {
       {groupOpen && (
         <GroupDialog open group={null} zones={fences}
           onClose={() => setGroupOpen(false)}
-          onSaved={(created) => { setDraft((d) => ({ ...d, groupId: created.id })); void loadGroups(); setToast(t.geofences.groupSaved); }} />
-      )}
-
-      {toast && (
-        <div role="status"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
+          onSaved={(created) => { setValue('groupId', created.id, { shouldDirty: true }); void loadGroups(); }} />
       )}
     </div>
   );

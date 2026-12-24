@@ -21,14 +21,31 @@ export type { Control, UseFormReturn };
 /**
  * `useForm` with a zod schema, and the submitting flag the buttons read.
  *
- * The schema is typed with its input left open (`ZodType<T, any, any>`), not `ZodType<T>`. A zod 4
- * schema whose input differs from its output - a field with a default, an optional field - has
- * `input = unknown` when only the output is named, and `zodResolver` then returns a
- * `Resolver<FieldValues, any, unknown>` that `useForm<T>` cannot take. Leaving the input open keeps
- * the resolver on `Resolver<any, any, T>` while the form's values stay `T`, so `watch` and `setValue`
- * are still checked against the schema's output.
+ * The schema is typed with its input left open (`ZodType<T, any>`), not `ZodType<T>`. A zod 4 schema
+ * whose input differs from its output - a field with a default, an optional field - has `input =
+ * unknown` when only the output is named, and `zodResolver` then returns a `Resolver<FieldValues, any,
+ * unknown>` that `useForm<T>` cannot take. Opening the input keeps the resolver on `Resolver<any, any,
+ * T>` while the form's values stay `T`, so `watch` and `setValue` are still checked against the
+ * schema's output.
+ *
+ * The third argument is left at its default, and that is not cosmetic: writing `ZodType<T, any, any>`
+ * silences the `Internals` link to `Output`, and TypeScript then cannot infer `T` from a plain
+ * `z.object({...})` at all - it falls back to the `FieldValues` constraint. Every store in the app was
+ * quietly untyped that way, which only showed where a callback named a concrete type (the devices
+ * dialog) and as `any` leaking into `.filter`/`.map` callbacks.
  */
-export function useZodForm<T extends FieldValues>(schema: ZodType<T, any, any>, options?: Omit<UseFormProps<T>, 'resolver'>) {
+export function useZodForm<T extends FieldValues>(
+  schema: ZodType<T, any>,
+  /**
+   * `NoInfer` is the point of this signature: the values type comes from the schema, never from the
+   * defaults. Without it the two arguments are inferred together and the defaults win - an empty
+   * `deviceIds: []` in a form's defaults made that field `never[]`, and the first `reset()` with a
+   * real list was a type error. A form that also wants its defaults checked against the schema names
+   * its values type explicitly (`useZodForm<Values>(schema, ...)`), which is what the forms whose
+   * defaults are not already a typed constant do.
+   */
+  options?: NoInfer<Omit<UseFormProps<T>, 'resolver'>>,
+) {
   return useForm<T>({ mode: 'onSubmit', ...options, resolver: zodResolver(schema) });
 }
 
@@ -67,14 +84,16 @@ export function Field({ name, label, hint, children, className = '' }: FieldProp
  * in English it mirrors. One component, so a form gets the rule by using it instead of repeating the
  * markup and drifting.
  */
-export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, className = '' }: {
+export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, className = '', submitTestId }: {
   submitLabel: string; cancelLabel: string; onCancel: () => void; submitting: boolean;
   /** For a form that draws its own frame around the row. */
   className?: string;
+  /** The end-to-end suite's handle on the button, where a screen already has one. */
+  submitTestId?: string;
 }) {
   return (
     <div className={`flex w-full items-center justify-between gap-2 ${className}`}>
-      <button type="submit" disabled={submitting}
+      <button type="submit" disabled={submitting} data-testid={submitTestId}
         className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
         {submitLabel}
       </button>
@@ -89,8 +108,12 @@ export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, cl
 /**
  * The first message under a field, wherever the field sits in the tree. Nested names ("devices.3")
  * are read as a path, so a repeated row reports its own error.
+ *
+ * Exported because a screen that draws its own error line needs the same read: `formState.errors.x`
+ * is not always a plain `FieldError` - a field whose schema trims or transforms it carries a union
+ * type, and `errors.x.message` is then a type error rather than a string.
  */
-function readError(errors: Record<string, unknown>, name: string): string | undefined {
+export function readError(errors: unknown, name: string): string | undefined {
   let node: unknown = errors;
   for (const part of name.split('.')) {
     if (node && typeof node === 'object' && part in (node as Record<string, unknown>)) node = (node as Record<string, unknown>)[part];
