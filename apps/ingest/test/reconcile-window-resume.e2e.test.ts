@@ -90,7 +90,7 @@ run('reconciliation window resumes past the page cap', () => {
     const devices = {
       listForReplay: async () => [{ id: deviceId, imei: IMEI, traccarDeviceId: TRACCAR_ID }],
     } as unknown as DeviceRepo;
-    const built = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never);
+    const built = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never, { save: async () => ({ stored: 0, duplicate: 0, unknown: 0 }) } as never);
     process.env.REPLAY_PAGE_SIZE = String(PAGE_ROWS);
     process.env.REPLAY_SWEEP_MAX_PER_DEVICE = '1000000';
     return built;
@@ -145,7 +145,7 @@ run('reconciliation window resumes past the page cap', () => {
       listForReplay: async () => [{ id: deviceId, imei: IMEI, traccarDeviceId: TRACCAR_ID }],
     } as unknown as DeviceRepo;
 
-    service = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never);
+    service = new ReplayService(ingest, {} as never, positions as unknown as TraccarPositionsSql, devices, prisma as never, { isActive: async () => ({ active: true, reason: null }) } as never, { save: async () => ({ stored: 0, duplicate: 0, unknown: 0 }) } as never);
   });
 
   afterAll(async () => {

@@ -81,9 +81,14 @@ run('a command answer on its way through the ingest', () => {
     process.env.INGEST_PORT = '0';
     process.env.FORWARD_PORT = '0';
     process.env.FORWARD_SECRET = SECRET;
-    // The replay runs on demand here, against a stubbed Traccar, not on its own timer.
+    // The replay runs on demand here, against a stubbed Traccar, not on its own timer. The token is
+    // not used by anything in this suite, but `replay.enabled` is `REPLAY_ENABLED=1` AND a token: with
+    // it unset the job answers an empty summary and never reads a row, which looks exactly like a
+    // replay that stored nothing.
     process.env.REPLAY_ENABLED = '1';
     process.env.REPLAY_READER = 'api';
+    process.env.TRACCAR_TOKEN = 'command-reply-test-token';
+    process.env.REPLAY_INTERVAL_SECONDS = '3600';
 
     await prisma.position.deleteMany({ where: { deviceId } });
     await prisma.commandReply.deleteMany({ where: { deviceId } });
@@ -97,7 +102,9 @@ run('a command answer on its way through the ingest', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TraccarClient)
       .useValue({
-        positions: async () => replayRows,
+        // Only this suite's device answers: the database is shared with the other suites, and a stub
+        // that answered every device would write these three rows under every other fleet's vehicles.
+        positions: async (traccarDeviceId: number) => (traccarDeviceId === TRACCAR_ID ? replayRows : []),
         createDevice: async () => null,
       })
       .compile();
