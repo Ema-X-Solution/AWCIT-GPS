@@ -73,12 +73,14 @@ function useVehicleAlerts(vehicleId: string): Alert[] | null {
  */
 function Line({ label, value, icon, action, wide, nowrap }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean; nowrap?: boolean }) {
   return (
-    <div className={`flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
-      <span className="flex min-w-0 items-center gap-1.5 pt-px text-ink-dim">
+    <div className={`flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 border-b border-line/60 py-1 text-[11px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
+      <span className="flex min-w-0 items-center gap-1 pt-px text-ink-dim">
         {icon ? <span className="shrink-0 text-ink-dim/80">{icon}</span> : null}
         <span className="shrink-0 whitespace-nowrap">{label}</span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+      {/* A narrow card puts the value on its own line rather than splitting it: the row wraps and the
+          value keeps the whole of itself, still against the inline-end edge. */}
+      <span className={`flex min-w-0 flex-wrap items-center justify-end gap-1 ${nowrap ? 'ms-auto shrink-0' : ''}`}>
         {/* A figure and its unit are one line: «100 كم/س» never splits into «100» and «كم/س». A long
             address still wraps, which is what break-words is for. */}
         <span className={`text-end font-semibold text-[color:var(--strip-ink)] ${nowrap ? 'whitespace-nowrap' : 'break-words'}`}>{value}</span>
