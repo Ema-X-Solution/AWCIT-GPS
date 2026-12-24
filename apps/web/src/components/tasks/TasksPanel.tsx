@@ -23,8 +23,8 @@ interface Props {
 
 /**
  * The floating frame the platform puts over the map, to its measurements: a 330px card, a header
- * carrying the back arrow, the task icon and «مهام», a toolbar with the + on the start edge, the list
- * button and the search box, and the tasks under them.
+ * carrying the back arrow, the task icon and «مهام», a toolbar with the search box at the start edge
+ * and then the list button and the + at the end edge, and the tasks under them.
  */
 export function TasksPanel({ tasks, query, onQuery, onAdd, onTableView, menuFor, onOpen, children, replacing, folded, onFold, onBack }: Props) {
   const t = useT();
@@ -52,21 +52,23 @@ export function TasksPanel({ tasks, query, onQuery, onAdd, onTableView, menuFor,
       {replacing ? children : (
         <>
           <div className="flex h-[58px] shrink-0 items-center gap-2 px-[8px] py-[12px]">
+            {/* The search sits at the start edge of the row and the commands follow at the end edge:
+                the table view, then the blue plus, last - the order the user set for every panel. */}
+            <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
+              <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
+                className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
+              <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+            </div>
+            <button type="button" onClick={onTableView} aria-label={t.tasks.tableView} title={t.tasks.tableView} data-testid="task-table-view"
+              className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] bg-[#F3F5F7] text-[#0aa5ca] transition hover:bg-shell-2">
+              <ListIcon className="size-[15px]" />
+            </button>
             {onAdd && (
               <button type="button" onClick={onAdd} aria-label={t.tasks.addTitle} title={t.tasks.addTitle} data-testid="task-add"
                 className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
                 <PlusIcon className="size-[14px]" />
               </button>
             )}
-            <button type="button" onClick={onTableView} aria-label={t.tasks.tableView} title={t.tasks.tableView} data-testid="task-table-view"
-              className="grid h-[34px] w-[53px] shrink-0 place-items-center rounded-[8px] bg-[#F3F5F7] text-[#0aa5ca] transition hover:bg-shell-2">
-              <ListIcon className="size-[15px]" />
-            </button>
-            <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
-              <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.tasks.search} aria-label={t.tasks.search}
-                className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-              <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
-            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
