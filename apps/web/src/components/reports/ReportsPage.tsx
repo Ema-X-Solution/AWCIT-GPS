@@ -220,6 +220,10 @@ export function ReportsPage() {
 
   const visible = tab === 'saved' ? filtered : logRows;
   const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+  // The footer names the rows on screen, the way the shared footer does: «1-20 من 73», not the page
+  // size and the total with «ل» between them.
+  const firstRow = visible.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastRow = Math.min(page * pageSize, visible.length);
   const savedPage = filtered.slice((page - 1) * pageSize, page * pageSize);
   const logPage = logRows.slice((page - 1) * pageSize, page * pageSize);
   useEffect(() => { setPage(1); }, [query, typeFilter, sort, dir, pageSize, tab, logSort]);
@@ -598,8 +602,7 @@ export function ReportsPage() {
           <span>{r.rowsPerPage}</span>
           <Select value={String(pageSize)} options={SIZES.map((s) => ({ key: String(s), label: String(s) }))}
             onChange={(key) => setPageSize(Number(key) as PageSize)} placeholder="20" width={66} />
-          <span>{r.ofLabel}</span>
-          <span>{visible.length}</span>
+          <span>{r.rangeLabel(firstRow, lastRow, visible.length)}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} aria-label={t.common.previous}
