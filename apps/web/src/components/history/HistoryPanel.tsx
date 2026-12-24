@@ -70,6 +70,10 @@ export function HistoryPanel(props: Props) {
   const deviceSearch = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!props.data) setExportOpen(false);
+  }, [props.data]);
+
+  useEffect(() => {
     if (!deviceOpen) return;
     const away = (e: MouseEvent) => { if (deviceBox.current && !deviceBox.current.contains(e.target as Node)) setDeviceOpen(false); };
     document.addEventListener('mousedown', away);
@@ -231,9 +235,9 @@ export function HistoryPanel(props: Props) {
           </button>
           {/* The reference's download button opens its own menu of file formats beside the panel. */}
           <div className="relative">
-            <button type="button" onClick={() => setExportOpen((o) => !o)} disabled={!props.data} data-history-export
+            <button type="button" onClick={() => setExportOpen((o) => !o)} disabled={!props.vehicleId || !props.data} data-history-export
               title={t.history.export} aria-label={t.history.export}
-              className={`grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] ${props.data ? 'hover:bg-shell-2' : 'cursor-not-allowed opacity-60'}`}>
+              className={`grid h-[34px] w-[52px] place-items-center rounded-lg border border-field-line text-[#6B7485] ${props.vehicleId && props.data ? 'hover:bg-shell-2' : 'cursor-not-allowed opacity-60'}`}>
               <DownloadIcon className="size-3.5" />
             </button>
             {exportOpen && props.data && (
