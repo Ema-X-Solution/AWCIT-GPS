@@ -29,7 +29,7 @@ export const SearchIcon = ({ className }: P) => <svg {...base} className={classN
 export const SlidersIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 8h10M18 8h2M4 16h4M12 16h8" /><circle cx="16" cy="8" r="2" /><circle cx="10" cy="16" r="2" /></svg>;
 export const FunnelIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 5h16l-6 7v6l-4 2v-8z" /></svg>;
 export const KebabIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="5" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="12" cy="19" r="1.4" /></svg>;
-export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 18a8 8 0 1 1 16 0" /><path d="m12 14 4-4" /></svg>;
+export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8.3 19.6a8.6 8.6 0 1 1 7.4 0" /><path d="m12 12 3.2-3.8" /></svg>;
 export const ClockIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>;
 export const FolderIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z" /></svg>;
 export const SendIcon = ({ className }: P) => <svg {...base} className={className}><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m10 13 5-5" /></svg>;

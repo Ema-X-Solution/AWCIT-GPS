@@ -77,9 +77,12 @@ export function AlertsPanel({
       <div className="flex h-14 shrink-0 items-center gap-1.5 px-2">
         {/* The search sits at the start edge of the row, and the three commands at the end: the table,
             the rules and the blue plus, last. */}
-        <div className="relative h-[30px] w-[138px] shrink-0 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
+        {/* The dashboard's own search field: the same 34px pill, border and icon placement as every
+            other search box in the app. */}
+        <div className="relative h-[34px] w-[150px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.alerts.panel.search} aria-label={t.alerts.panel.search}
-            className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
+            className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
         <div className="ms-auto flex items-center gap-1.5">
           <button type="button" onClick={onTable} aria-label={t.alerts.panel.table} title={t.alerts.panel.table}

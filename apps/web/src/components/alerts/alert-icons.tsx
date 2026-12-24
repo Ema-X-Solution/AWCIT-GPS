@@ -14,7 +14,9 @@ import {
  * `components/ui/icons.tsx` in the same 24×24 stroke as every other icon in the app: one family, one
  * weight, one size on a row.
  *
- * «مدة التوقف» is the one that matches the platform exactly (a clock), verified on screen.
+ * «مدة التوقف» is the one that matches the platform exactly (a clock), verified on screen. «تجاوز السرعه»
+ * is a gauge with the ring open at the bottom and the needle up and to the right, which is the shape the
+ * platform draws for it; ours used to be a half arc.
  */
 export const ALERT_TYPE_ICONS: Record<AlertRuleType, (props: { className?: string }) => React.JSX.Element> = {
   overspeed: GaugeIcon,
