@@ -71,7 +71,7 @@ function useVehicleAlerts(vehicleId: string): Alert[] | null {
  * One label/value row inside a column. A long value takes the whole width of the card instead of
  * sharing it with a neighbour, so a wrapped value never lands on the row beside it.
  */
-function Line({ label, value, icon, action, wide }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean }) {
+function Line({ label, value, icon, action, wide, nowrap }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean; nowrap?: boolean }) {
   return (
     <div className={`flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
       <span className="flex min-w-0 items-center gap-1.5 pt-px text-ink-dim">
@@ -79,7 +79,9 @@ function Line({ label, value, icon, action, wide }: { label: string; value: Reac
         <span className="shrink-0 whitespace-nowrap">{label}</span>
       </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-        <span className="break-words text-end font-semibold text-[color:var(--strip-ink)]">{value}</span>
+        {/* A figure and its unit are one line: «100 كم/س» never splits into «100» and «كم/س». A long
+            address still wraps, which is what break-words is for. */}
+        <span className={`text-end font-semibold text-[color:var(--strip-ink)] ${nowrap ? 'whitespace-nowrap' : 'break-words'}`}>{value}</span>
         {action}
       </span>
     </div>
@@ -284,15 +286,15 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
 
         {show('sensors') && <Column icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width={width("md:basis-[395px]")} order={orderOf('sensors')}>
           {/* Two columns of icon-led rows, as the reference lays this card out. */}
-          <div className="grid grid-cols-2 content-start gap-x-4">
-            <Line icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
-            <Line icon={<LayersIcon className="size-3.5" />} label={t.widgets.weight} value={dash} />
-            <Line icon={<RouteIcon className="size-3.5" />} label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
-            <Line icon={<DeviceIcon className="size-3.5" />} label={t.vehicle.battery} value={batteryText} />
-            <Line icon={<WrenchIcon className="size-3.5" />} label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
-            <Line icon={<RoadIcon className="size-3.5" />} label={t.widgets.odometer} value={odometerText} />
-            <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.engineHours} value={dash} />
-            <Line icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
+          <div className="grid grid-cols-1 content-start gap-x-4 md:grid-cols-2">
+            <Line nowrap icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed} value={`${Math.round(vehicle.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
+            <Line nowrap icon={<LayersIcon className="size-3.5" />} label={t.widgets.weight} value={dash} />
+            <Line nowrap icon={<RouteIcon className="size-3.5" />} label={t.vehicle.distanceToday} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
+            <Line nowrap icon={<DeviceIcon className="size-3.5" />} label={t.vehicle.battery} value={batteryText} />
+            <Line nowrap icon={<WrenchIcon className="size-3.5" />} label={t.widgets.engineState} value={vehicle.ignition === null ? dash : vehicle.ignition ? t.vehicle.on : t.vehicle.off} />
+            <Line nowrap icon={<RoadIcon className="size-3.5" />} label={t.widgets.odometer} value={odometerText} />
+            <Line nowrap icon={<ClockIcon className="size-3.5" />} label={t.widgets.engineHours} value={dash} />
+            <Line nowrap icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit} value={`${vehicle.speedLimitKmh} ${t.vehicle.kmh}`} />
             <Line wide icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
           </div>
         </Column>}
@@ -382,11 +384,11 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
         </Column>}
 
         {show('dailyStats') && <Column icon={<ClockIcon className="size-4" />} title={t.widgets.dailyStats} width={width("md:basis-[280px]")} order={orderOf('dailyStats')}>
-          <Line icon={<RouteIcon className="size-3.5" />} label={t.widgets.tripLength} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
-          <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.movingTime} value={stats ? t.widgets.duration(...durationParts(stats.movingMs)) : dash} />
-          <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
-          <Line icon={<GaugeIcon className="size-3.5" />} label={t.widgets.maxSpeed} value={stats && stats.maxSpeedKmh ? `${Math.round(stats.maxSpeedKmh)} ${t.vehicle.kmh}` : dash} />
-          <Line icon={<GaugeIcon className="size-3.5" />} label={t.widgets.avgSpeed} value={avgSpeedText} />
+          <Line nowrap icon={<RouteIcon className="size-3.5" />} label={t.widgets.tripLength} value={stats ? `${km(stats.distanceM)} ${t.trips.km}` : dash} />
+          <Line nowrap icon={<ClockIcon className="size-3.5" />} label={t.widgets.movingTime} value={stats ? t.widgets.duration(...durationParts(stats.movingMs)) : dash} />
+          <Line nowrap icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
+          <Line nowrap icon={<GaugeIcon className="size-3.5" />} label={t.widgets.maxSpeed} value={stats && stats.maxSpeedKmh ? `${Math.round(stats.maxSpeedKmh)} ${t.vehicle.kmh}` : dash} />
+          <Line nowrap icon={<GaugeIcon className="size-3.5" />} label={t.widgets.avgSpeed} value={avgSpeedText} />
           <Line icon={<RefreshIcon className="size-3.5" />} label={t.widgets.engineOn} value={dash} />
           <Line icon={<RefreshIcon className="size-3.5" />} label={t.widgets.engineIdle} value={dash} />
         </Column>}
