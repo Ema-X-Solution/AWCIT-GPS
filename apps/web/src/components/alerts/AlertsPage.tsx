@@ -1,57 +1,151 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { formatTime } from '@/lib/format';
+import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
-import { useRealtime } from '@/lib/realtime';
-import { Alert, AlertType } from '@/lib/types';
+import { formatTime } from '@/lib/format';
+import {
+  eventAltitude, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type AlertRule,
+} from '@/lib/alerts';
+import type { Geofence, Vehicle } from '@/lib/types';
+import { notify } from '@/components/ui/toast';
+import type { MenuAction } from '@/components/ui/RowMenu';
+import { AlertsPanel } from './AlertsPanel';
+import { AlertsTablePage } from './AlertsTablePage';
+import { AlertRulesPage } from './AlertRulesPage';
+import { AlertRuleDialog, type DeviceChoice, type DriverChoice, type ZoneChoice } from './AlertRuleDialog';
+import type { AlertMoment } from './AlertMap';
 
-const TYPES: AlertType[] = ['overspeed', 'geofence_enter', 'geofence_exit'];
+const AlertMap = dynamic(() => import('./AlertMap'), { ssr: false });
 
+type View = 'map' | 'table' | 'rules';
+
+/**
+ * «التنبيهات», laid out the way the platform lays it out: the map fills the screen and the events
+ * panel floats over it, the ☰ swaps the map for the events table, the 🔔 opens the rules list, and
+ * the + opens the rule form. All three screens read the same events and the same rules, so a change
+ * on one is a change on the others.
+ *
+ * There is no read state and no badge, because the screen we mirror has neither.
+ */
 export function AlertsPage() {
   const t = useT();
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [type, setType] = useState('');
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const isAdmin = tokenRole() === 'admin';
+  const [view, setView] = useState<View>('map');
+  const [events, setEvents] = useState<AlertEventRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<AlertEventRow | null>(null);
+  const [folded, setFolded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [zones, setZones] = useState<Geofence[]>([]);
+  const [drivers, setDrivers] = useState<DriverChoice[]>([]);
+  // «المعالم المهمة» for the POI types. The landmarks screen keeps its own list behind the map
+  // controller; the form takes them as a prop, so wiring that list in is one line here and nothing
+  // else changes.
+  const landmarks: ZoneChoice[] = [];
+  const [form, setForm] = useState<{ open: boolean; rule: AlertRule | null }>({ open: false, rule: null });
+  const [rulesVersion, setRulesVersion] = useState(0);
 
-  const load = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (type) q.set('type', type);
-    if (unreadOnly) q.set('unread', 'true');
-    setAlerts(await api<Alert[]>(`/alerts?${q}`));
-  }, [type, unreadOnly]);
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api<AlertEventsPage>('/alerts/events?pageSize=200&sort=time&dir=desc');
+      setEvents(data.rows);
+    } catch {
+      setEvents([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { void load(); }, [load]);
-  useRealtime((m) => { if (m.type === 'alert') void load(); });
+  useEffect(() => { void loadEvents(); }, [loadEvents, rulesVersion]);
 
-  async function markAll() { await api('/alerts/read-all', { method: 'POST' }); await load(); }
+  // The lists the form needs, from the screens that own them. A failure here leaves the form with an
+  // empty list rather than an empty dialog.
+  useEffect(() => {
+    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
+    api<Geofence[]>('/geofences').then(setZones).catch(() => setZones([]));
+    api<DriverChoice[]>('/drivers').then(setDrivers).catch(() => setDrivers([]));
+  }, []);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter((e) =>
+      eventTitle(t, e).toLowerCase().includes(q)
+      || e.vehicle.name.toLowerCase().includes(q)
+      || typeLabel(t, e.type).toLowerCase().includes(q));
+  }, [events, query, t]);
+
+  const devices = useMemo<DeviceChoice[]>(
+    () => vehicles.map((v) => ({ id: v.id, name: v.name, groupId: v.groupId ?? null, groupName: v.groupName ?? null })),
+    [vehicles],
+  );
+
+  /** The popup over the map: address, the preview link, the coordinates, altitude, speed and time. */
+  const moment = useMemo<AlertMoment | null>(() => {
+    if (!selected || selected.lat == null || selected.lon == null) return null;
+    const address = typeof selected.data?.address === 'string' ? selected.data.address : '';
+    const altitude = eventAltitude(selected);
+    const rows: [string, string][] = [
+      [t.alerts.panel.address, address || '—'],
+      [t.alerts.panel.latitude, selected.lat.toFixed(6)],
+      [t.alerts.panel.longitude, selected.lon.toFixed(6)],
+      [t.alerts.panel.altitude, altitude == null ? '—' : `${Math.round(altitude)} ${t.common.meter}`],
+      [t.alerts.panel.speed, selected.speedKmh == null ? '—' : `${Math.round(selected.speedKmh)}`],
+      [t.alerts.panel.time, formatTime(selected.occurredAt, t.dateLocale)],
+    ];
+    const body = rows.map(([label, value]) =>
+      `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span style="color:#6b7485">${label}</span><span dir="ltr">${value}</span></div>`).join('');
+    // «معاينة» opens the history screen on that vehicle around that moment: five minutes either side,
+    // which is the window the history screen's own from/to fields take.
+    const at = new Date(selected.occurredAt).getTime();
+    const from = new Date(at - 5 * 60_000).toISOString();
+    const to = new Date(at + 5 * 60_000).toISOString();
+    const preview = `<a href="/history?device=${selected.vehicle.id}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}" style="display:inline-block;margin-top:6px;color:#0aa5ca">${t.alerts.panel.preview}</a>`;
+    const title = `<div style="font-weight:600;margin-bottom:4px">${eventTitle(t, selected)}</div>`;
+    return { id: selected.id, lat: selected.lat, lon: selected.lon, html: `${title}${body}${preview}` };
+  }, [selected, t]);
+
+  const menuFor = (event: AlertEventRow): MenuAction[] => [
+    { key: 'show', label: t.alerts.panel.preview, icon: 'edit', onSelect: () => { setView('map'); setSelected(event); } },
+  ];
+
+  if (view === 'table') {
+    return (
+      <AlertsTablePage vehicles={vehicles} onBack={() => setView('map')}
+        onShow={(event) => { setView('map'); setSelected(event); }} />
+    );
+  }
+
+  if (view === 'rules') {
+    return (
+      <AlertRulesPage vehicles={vehicles} onBack={() => setView('map')}
+        onAdd={() => setForm({ open: true, rule: null })}
+        onEdit={(rule) => setForm({ open: true, rule })}
+        onChanged={() => setRulesVersion((v) => v + 1)} />
+    );
+  }
 
   return (
-    <div className="mx-auto h-full max-w-4xl overflow-y-auto p-4">
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-ink">{t.alerts.title}</h1>
-        <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-lg bg-shell px-3 py-1.5 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand">
-          <option value="">{t.alerts.filterAll}</option>
-          {TYPES.map((x) => <option key={x} value={x}>{t.alerts.type[x]}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-sm text-ink">
-          <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> {t.alerts.unreadOnly}
-        </label>
-        <button onClick={markAll} disabled={alerts.length === 0}
-          className="ms-auto rounded-lg bg-shell-2 px-3 py-1.5 text-sm font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3 disabled:cursor-not-allowed disabled:opacity-40">{t.alerts.markAll}</button>
+    <div className="relative h-full w-full overflow-hidden bg-shell-2">
+      <AlertMap moment={moment} />
+
+      {/* The panel floats over the map, inset from the rail on the start edge, the way the platform
+          hangs it under the map's own controls. */}
+      <div className="pointer-events-none absolute inset-y-0 end-3 top-3 z-[1100] flex max-h-[calc(100%-1.5rem)] flex-col">
+        <AlertsPanel events={shown} query={query} onQuery={setQuery} selectedId={selected?.id ?? null}
+          onSelect={(event) => setSelected(event)} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
+          onTable={() => setView('table')} onRules={() => setView('rules')} menuFor={menuFor}
+          folded={folded} onFold={setFolded} loading={loading} />
       </div>
-      {alerts.length === 0 && <p className="py-10 text-center text-ink-dim">{t.alerts.empty}</p>}
-      <ul className="space-y-2">
-        {alerts.map((a) => (
-          <li key={a.id} className={`flex items-center justify-between rounded-xl p-3 ring-1 ${a.readAt ? 'bg-shell ring-line' : 'bg-brand-soft ring-brand/25'}`}>
-            <div>
-              <div className={`font-bold ${a.readAt ? 'text-ink' : 'text-brand-ink'}`}>{t.alerts.type[a.type]}</div>
-              <div className="text-sm text-ink-dim">{a.vehicle.name}{a.vehicle.plate ? ` · ${a.vehicle.plate}` : ''}</div>
-            </div>
-            <time className="text-xs text-ink-dim">{formatTime(a.occurredAt, t.dateLocale)}</time>
-          </li>
-        ))}
-      </ul>
+
+      <AlertRuleDialog open={form.open} rule={form.rule} devices={devices}
+        zones={zones.map((z) => ({ id: z.id, name: z.name }))} drivers={drivers} pois={landmarks}
+        onClose={() => setForm({ open: false, rule: null })}
+        onSaved={(message) => { setForm({ open: false, rule: null }); notify.success(message); setRulesVersion((v) => v + 1); }} />
     </div>
   );
 }
