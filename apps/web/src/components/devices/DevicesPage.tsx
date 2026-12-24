@@ -11,7 +11,7 @@ import { useT } from '@/lib/i18n';
 import { Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
-import { TableSkeleton } from '../ui/Skeleton';
+import { SkeletonBar, TableSkeleton } from '../ui/Skeleton';
 import { MenuAction, RowMenu } from '../ui/RowMenu';
 import { ActivationFlow } from './ActivationFlow';
 import { DeviceDialog } from './DeviceDialog';
@@ -49,6 +49,9 @@ export function DevicesPage() {
   // The account's device allowance as the server could read it: `limit` null means Traccar did not
   // answer, and the line says so instead of printing a zero nobody measured.
   const [capacity, setCapacity] = useState<{ used: number | null; limit: number | null }>({ used: null, limit: null });
+  // The capacity is a measurement of its own: until it answers the line draws a bar, because neither
+  // a zero nor a failure has been measured yet.
+  const [capacityLoading, setCapacityLoading] = useState(true);
   const [dialog, setDialog] = useState<{ open: boolean; device: Device | null }>({ open: false, device: null });
   const [pending, setPending] = useState<Device | null>(null);
   // The activation flow replaces the table while it is open: registering a device is a task of its
@@ -93,15 +96,21 @@ export function DevicesPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setCapacityLoading(true);
     try {
-      setVehicles(await api<Vehicle[]>('/vehicles'));
-      setProtocols(await api<ProtocolOption[]>('/protocols'));
-      // Read next to the list, and separately on purpose: a capacity that cannot be read must not
-      // stop the table from rendering, so its failure leaves the line at `unknown`.
-      await api<{ used: number; limit: number | null }>('/devices/capacity')
-        .then((c) => setCapacity({ used: c.used, limit: c.limit }))
-        .catch(() => setCapacity({ used: null, limit: null }));
-      await readDevices();
+      // Read together, not one after another: the table used to wait for the fleet, the catalog and
+      // the capacity before it asked for its own page, and the screen sat blank for seconds.
+      await Promise.all([
+        api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])),
+        api<ProtocolOption[]>('/protocols').then(setProtocols).catch(() => setProtocols([])),
+        // Separately on purpose: a capacity that cannot be read must not stop the table from
+        // rendering, so its failure leaves the line at `unknown`.
+        api<{ used: number; limit: number | null }>('/devices/capacity')
+          .then((c) => setCapacity({ used: c.used, limit: c.limit }))
+          .catch(() => setCapacity({ used: null, limit: null }))
+          .finally(() => setCapacityLoading(false)),
+        readDevices(),
+      ]);
     } finally { setLoading(false); }
   }, [readDevices]);
 
@@ -148,7 +157,10 @@ export function DevicesPage() {
     <div className="mx-auto h-full max-w-5xl overflow-y-auto p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-bold text-ink">{t.settings.devices}</h1>
-        <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>
+        {/* A count nobody has read yet is drawn as a bar, never as a zero. */}
+        {loading
+          ? <span className="grid h-[19px] place-items-center rounded-full bg-shell px-2 ring-1 ring-line" aria-hidden><SkeletonBar className="w-4" /></span>
+          : <span className="rounded-full bg-shell px-2 py-0.5 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{devices.length}</span>}
         {isAdmin && (
           <button type="button" data-testid="device-activate" onClick={() => setActivating(true)}
             className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold text-brand-ink ring-1 ring-line transition hover:bg-shell-2">
@@ -171,7 +183,9 @@ export function DevicesPage() {
         </div>
       )}
 
-      {isAdmin && (
+      {isAdmin && (capacityLoading ? (
+        <p className="py-1" aria-hidden><SkeletonBar className="w-40" /></p>
+      ) : (
         <CapacityLine
           state={capacityState(capacity.used, capacity.limit)}
           used={capacity.used}
@@ -184,7 +198,7 @@ export function DevicesPage() {
                 : t.activation.capacityUsed
           }
         />
-      )}
+      ))}
 
       {!isAdmin ? <p className="text-sm text-ink-dim">{t.settings.adminOnly}</p> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-shell">
@@ -236,7 +250,7 @@ export function DevicesPage() {
         </div>
       )}
 
-      {isAdmin && total > 0 && (
+      {isAdmin && !loading && total > 0 && (
         <div className="mt-2 flex items-center justify-between text-[12px] text-ink-dim">
           <span>{firstRow}–{lastRow} / {total}</span>
           <div className="flex gap-2">
