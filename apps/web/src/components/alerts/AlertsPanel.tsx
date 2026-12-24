@@ -5,7 +5,7 @@ import { formatTime } from '@/lib/format';
 import { eventTitle, eventValue, type AlertEventRow } from '@/lib/alerts';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { RowMenu } from '@/components/ui/RowMenu';
-import { BellIcon, ChevronIcon, ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
+import { BellIcon, ChevronIcon, MenuIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { AlertTypeIcon } from './alert-icons';
 import { isMuted, setMuted } from '@/lib/alert-sound';
 
@@ -79,19 +79,19 @@ export function AlertsPanel({
             the rules and the blue plus, last. */}
         {/* The dashboard's own search field: the same 34px pill, border and icon placement as every
             other search box in the app. */}
-        <div className="relative h-[34px] w-[150px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+        <div className="relative h-[30px] w-[138px] shrink-0 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.alerts.panel.search} aria-label={t.alerts.panel.search}
-            className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-          <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+            className="h-full w-full border-0 bg-[#F3F5F7] ps-[30px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <SearchIcon className="pointer-events-none absolute start-[10px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
         <div className="ms-auto flex items-center gap-1.5">
-          <button type="button" onClick={onTable} aria-label={t.alerts.panel.table} title={t.alerts.panel.table}
-            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
-            <ListIcon className="size-[15px]" />
-          </button>
           <button type="button" onClick={onRules} aria-label={t.alerts.panel.rules} title={t.alerts.panel.rules}
-            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
+            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] border border-line bg-shell text-brand transition hover:bg-shell-2">
             <BellIcon className="size-[15px]" />
+          </button>
+          <button type="button" onClick={onTable} aria-label={t.alerts.panel.table} title={t.alerts.panel.table}
+            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] border border-line bg-shell text-brand transition hover:bg-shell-2">
+            <MenuIcon className="size-[15px]" />
           </button>
           {onAdd && (
             <button type="button" onClick={onAdd} aria-label={t.alerts.panel.add} title={t.alerts.panel.add}

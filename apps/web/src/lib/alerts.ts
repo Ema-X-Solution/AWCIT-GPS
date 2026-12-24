@@ -5,6 +5,7 @@ import {
   type AlertRuleType, type RuleSchedule,
 } from '@awcit/core/browser';
 import type { Strings } from '@/lib/i18n';
+import type { PageSize } from '@/lib/types';
 
 /** A rule as the api returns it. */
 export interface AlertRule {
@@ -302,3 +303,16 @@ export const ruleSchema = z.object({
 
 /** What the form holds: the draft, with the type's parameters as free values while they are typed. */
 export type RuleFormValues = RuleDraft & { params: Record<string, unknown> };
+
+/** The events table's settings, kept in the user's profile the way the vehicles table's are. */
+export interface AlertsTablePrefs {
+  columns: EventColumn[];
+  sort: EventColumn;
+  dir: 'asc' | 'desc';
+  pageSize: PageSize;
+}
+
+/** Until the operator saves their own: every column, the platform's order, newest first, twenty rows. */
+export const DEFAULT_ALERT_PREFS: AlertsTablePrefs = {
+  columns: [...EVENT_COLUMNS], sort: 'time', dir: 'desc', pageSize: 20,
+};

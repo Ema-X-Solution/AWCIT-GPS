@@ -291,6 +291,8 @@ model Vehicle {
   devices   Device[]
   trips     Trip[]
   alerts    Alert[]
+  /// The episodes the alert rules are timing for this vehicle. Migration 0059.
+  alertRuleStates AlertRuleState[]
   geofences GeofenceVehicle[]
   alertRules AlertRuleDevice[]
   group     VehicleGroup?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
@@ -699,7 +701,12 @@ model Alert {
 
   /// An alert is identified by the rule that fired, the vehicle and the position that fired it. Two
   /// runs over the same position produce one alert, which is what makes the rules pass repeatable.
-  @@unique([vehicleId, type, occurredAt], map: "alerts_vehicle_type_occurred_key")
+  ///
+  /// The key is two partial unique indexes rather than one constraint, because a ruleless alert (the
+  /// fixed checks) and a rule's alert must each dedupe within their own kind and not collide with the
+  /// other: `alerts_vehicle_rule_position_key` over rows with a rule_id and
+  /// `alerts_vehicle_type_occurred_key` over rows without one. Prisma cannot express a partial index,
+  /// so both live in migration 0059 and this model declares neither.
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   vehicle Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
@@ -919,9 +926,28 @@ model AlertRule {
   devices AlertRuleDevice[]
   zones   AlertRuleZone[]
   alerts  Alert[]
+  states  AlertRuleState[]
 
   @@index([type])
   @@map("alert_rules")
+}
+
+/// What one rule remembers about one vehicle between positions: the episode it is timing, the zones it
+/// last saw the vehicle inside, the ignition bit it last saw. Kept in the database rather than in the
+/// ingest's memory so a restart, or a second ingest instance, continues the same episode instead of
+/// raising the same alert twice. Migration 0059.
+model AlertRuleState {
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  ruleId    String   @map("rule_id") @db.Uuid
+  state     Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rule    AlertRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([vehicleId, ruleId])
+  @@index([ruleId])
+  @@map("alert_rule_state")
 }
 
 /// The vehicles a rule watches. No row for a rule means the whole fleet.
@@ -974,6 +1000,7 @@ model UserPreference {
   userId        String   @id @map("user_id") @db.Uuid
   vehiclesTable Json     @default("{}") @map("vehicles_table")
   widgets       Json     @default("{}") @map("widgets")
+  alertsTable   Json     @default("{}") @map("alerts_table")
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
