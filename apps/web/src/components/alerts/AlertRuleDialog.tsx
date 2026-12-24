@@ -8,6 +8,7 @@ import {
 } from '@/lib/alerts';
 import { FormActions, FormProvider, useZodForm, useFormContext } from '@/components/ui/form';
 import { Modal } from '@/components/ui/Modal';
+import { TabStrip } from '@/components/ui/TabStrip';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { BellIcon, ChevronIcon, SearchIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
@@ -54,6 +55,8 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
   const form = useZodForm(ruleSchema, { defaultValues: defaults as unknown as RuleFormValues });
   const { register, handleSubmit, reset, watch, setValue, formState } = form;
   const type = watch('type') as AlertRuleType;
+  // The strip every dialog in the app draws: the vehicle form's cells, not a row of underlined words.
+  const tabCells = useMemo(() => TABS.map((key) => ({ key, label: t.alerts.form.tabs[key] })), [t]);
   const lists = useMemo<RuleLists>(() => ({
     drivers: (Array.isArray(drivers) ? drivers : []).map((d) => ({ key: d.id, label: d.name })),
     zones: (Array.isArray(zones) ? zones : []).map((z) => ({ key: z.id, label: z.name })),
@@ -109,15 +112,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
       width="max-w-[690px]" frame="form" headerIcon={<BellIcon className="size-4 text-brand" />}>
       <FormProvider {...form}>
         <form onSubmit={submit} noValidate className="flex max-h-[calc(100dvh-7rem)] flex-col">
-          <div role="tablist" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-4">
-            {TABS.map((key) => (
-              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-                className={`relative h-[42px] shrink-0 px-3 text-[12.5px] transition ${tab === key ? 'font-semibold text-brand-ink' : 'text-ink-dim hover:text-ink'}`}>
-                {t.alerts.form.tabs[key]}
-                {tab === key && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-brand" />}
-              </button>
-            ))}
-          </div>
+          <TabStrip tabs={tabCells} active={tab} onChange={setTab} phoneColumns={3} className="shrink-0" />
 
           <ListsContext.Provider value={lists}>
           {missing.length > 0 && (
