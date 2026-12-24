@@ -1,11 +1,13 @@
 'use client';
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
+import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
 import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { useZodForm } from '@/components/ui/form';
 
 const field =
   'w-full rounded-xl bg-shell-2 px-4 py-3 text-ink outline-none ring-1 ring-line transition placeholder:text-ink-dim focus:bg-shell focus:ring-2 focus:ring-brand';
@@ -13,29 +15,29 @@ const field =
 export default function LoginPage() {
   const t = useT();
   const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // The two fields are required and nothing more: the sign-in keeps its own inline error for a refused
+  // login, and the api is the only thing that judges the pair.
+  const schema = z.object({ email: z.string().trim().min(1, t.login.email), password: z.string().min(1, t.login.password) });
+  const form = useZodForm(schema, { defaultValues: { email: '', password: '' } });
+  const { register, handleSubmit, formState } = form;
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError(false);
+  const submit = handleSubmit(async (values) => {
+    setError(false);
     try {
       // The api answers with the session in an HttpOnly cookie; nothing is stored on the page.
-      await api('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: values.email, password: values.password }) });
       router.replace('/');
     } catch {
       setError(true);
-      setBusy(false);
     }
-  }
+  });
 
   return (
     <div className="relative grid min-h-dvh place-items-center bg-shell-2 p-4">
       <ThemeToggle className="absolute end-4 top-4 grid size-10 place-items-center rounded-xl bg-shell text-ink-dim shadow-sm ring-1 ring-line hover:text-ink" />
-      <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
         <div className="flex justify-center">
           <Logo className="h-14 max-w-[11rem] sm:h-16" />
         </div>
@@ -45,15 +47,17 @@ export default function LoginPage() {
         <div className="mt-5 space-y-5">
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-ink">{t.login.email}</span>
-            <input className={field} type="email" dir="ltr" autoComplete="username" required
-              value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className={field} type="email" dir="ltr" autoComplete="username" required {...register('email')} />
+            {formState.errors.email?.message && (
+              <span className="mt-1 block text-[12px] font-medium text-danger">{formState.errors.email.message}</span>
+            )}
           </label>
 
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-ink">{t.login.password}</span>
             <span className="relative block [&>input]:pr-12">
               <input className={`${field}`} type={reveal ? 'text' : 'password'} dir="ltr" autoComplete="current-password" required
-                value={password} onChange={(e) => setPassword(e.target.value)} />
+                {...register('password')} />
               <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}
                 aria-label={reveal ? t.login.hidePassword : t.login.showPassword}
                 title={reveal ? t.login.hidePassword : t.login.showPassword}
@@ -66,7 +70,11 @@ export default function LoginPage() {
 
         {error && <p className="mt-4 text-sm font-medium text-danger">{t.login.error}</p>}
 
-        <button disabled={busy} className="mt-6 w-full rounded-xl bg-brand py-3 font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">
+        {formState.errors.password?.message && (
+          <p className="mt-2 text-[12px] font-medium text-danger">{formState.errors.password.message}</p>
+        )}
+
+        <button disabled={formState.isSubmitting} className="mt-6 w-full rounded-xl bg-brand py-3 font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">
           {t.login.submit}
         </button>
       </form>
