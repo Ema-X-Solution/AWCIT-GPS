@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
@@ -14,6 +15,8 @@ import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { Modal } from '@/components/ui/Modal';
 import { useTasks } from './useTasks';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 
 type Tab = 'tasks' | 'groups';
 
@@ -88,20 +91,17 @@ export function TasksTablePage() {
   const { rows, total, groups, vehicles, query, setQuery, vehicleIds, setVehicleIds, statuses, setStatuses, page, setPage, loading, failed, refresh, reloadGroups } = useTasks({ paged: true, pageSize });
   const [confirm, setConfirm] = useState<Task | null>(null);
   const [groupDialog, setGroupDialog] = useState<{ group: TaskGroup | null } | null>(null);
-  const [groupName, setGroupName] = useState('');
+  // The group's one field lives in a store like every other form on the branch; the dialog's open
+  // state and the row it is editing stay here.
+  const groupRules = useMemo(() => z.object({ name: z.string().trim().min(1, t.common.nameRequired) }), [t.common.nameRequired]);
+  const groupForm = useZodForm(groupRules, { defaultValues: { name: '' } });
+  const { register: registerGroup, reset: resetGroup, handleSubmit: submitGroup, formState: groupState } = groupForm;
   const [importOpen, setImportOpen] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
   const [hasHeader, setHasHeader] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; errors: { line: number; message: string }[] } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(id);
-  }, [toast]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const deviceOptions = useMemo(() => vehicles.map((v) => ({ value: v.id, text: v.name })), [vehicles]);
@@ -110,20 +110,23 @@ export function TasksTablePage() {
   async function remove(task: Task) {
     await api(`/tasks/${task.id}`, { method: 'DELETE' });
     setConfirm(null);
-    setToast(t.tasks.deleted);
+    notify.success(t.tasks.deleted);
     refresh();
   }
 
-  async function saveGroup() {
-    const name = groupName.trim();
-    if (!name) return;
-    if (groupDialog?.group) await api(`/tasks/groups/${groupDialog.group.id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
-    else await api('/tasks/groups', { method: 'POST', body: JSON.stringify({ name }) });
-    setGroupDialog(null);
-    setGroupName('');
-    reloadGroups();
-    setToast(t.tasks.saved);
-  }
+  const saveGroup = submitGroup(async (values) => {
+    try {
+      const name = values.name.trim();
+      if (groupDialog?.group) await api(`/tasks/groups/${groupDialog.group.id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+      else await api('/tasks/groups', { method: 'POST', body: JSON.stringify({ name }) });
+      notify.success(t.tasks.saved);
+      setGroupDialog(null);
+      resetGroup({ name: '' });
+      reloadGroups();
+    } catch (e) {
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+    }
+  });
 
   async function runImport() {
     if (!csv.trim()) return;
@@ -133,7 +136,7 @@ export function TasksTablePage() {
         method: 'POST', body: JSON.stringify({ csv, hasHeader }),
       });
       setImportResult(answer);
-      setToast(t.tasks.imported(answer.created));
+      notify.success(t.tasks.imported(answer.created));
       refresh();
       reloadGroups();
     } finally {
@@ -171,7 +174,7 @@ export function TasksTablePage() {
           </button>
         )}
         {isAdmin && (
-          <button type="button" onClick={() => { setGroupName(''); setGroupDialog({ group: null }); }}
+          <button type="button" onClick={() => { resetGroup({ name: '' }); setGroupDialog({ group: null }); }}
             aria-label={tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupDialogTitle} data-testid="task-table-add"
             className="grid h-[34px] w-[52px] place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
             <PlusIcon className="size-[14px]" />
@@ -250,7 +253,7 @@ export function TasksTablePage() {
                   <td className="px-2">{group.taskCount}</td>
                   <td className="px-1">
                     <RowMenu label={t.tasks.menu} soonLabel={t.nav.soon}
-                      items={[{ key: 'edit', label: t.tasks.menuEdit, icon: 'edit', onSelect: () => { setGroupName(group.name); setGroupDialog({ group }); } }]}
+                      items={[{ key: 'edit', label: t.tasks.menuEdit, icon: 'edit', onSelect: () => { resetGroup({ name: group.name }); setGroupDialog({ group }); } }]}
                       triggerClassName="grid size-6 place-items-center rounded text-ink-dim hover:bg-shell-2 hover:text-ink" iconClassName="size-[13px]" />
                   </td>
                 </tr>
@@ -294,17 +297,18 @@ export function TasksTablePage() {
       )}
 
       <Modal open={!!groupDialog} title={t.tasks.groupDialogTitle} onClose={() => setGroupDialog(null)} closeLabel={t.tasks.close} frame="form" width="max-w-[560px]">
-        <div className="px-4 pb-4">
+        <form className="px-4 pb-4" onSubmit={(e) => { e.preventDefault(); void saveGroup(); }}>
           <label className="mb-1 block text-[12px] font-medium text-ink" htmlFor="group-name">{t.tasks.groupName}</label>
-          <input id="group-name" value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder={t.tasks.groupNamePlaceholder}
+          <input id="group-name" {...registerGroup('name')} placeholder={t.tasks.groupNamePlaceholder}
             className="h-[34px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand" />
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={() => setGroupDialog(null)}
-              className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca]">{t.tasks.cancel}</button>
-            <button type="button" onClick={() => void saveGroup()} data-testid="group-save"
-              className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white">{t.tasks.save}</button>
+          {readError(groupState.errors, 'name') && (
+            <p className="mt-1 text-[11px] font-medium text-danger">{readError(groupState.errors, 'name')}</p>
+          )}
+          <div className="mt-4">
+            <FormActions submitLabel={t.tasks.save} cancelLabel={t.tasks.cancel} onCancel={() => setGroupDialog(null)}
+              submitting={groupState.isSubmitting} submitTestId="group-save" />
           </div>
-        </div>
+        </form>
       </Modal>
 
       <Modal open={importOpen} title={t.tasks.import} onClose={() => setImportOpen(false)} closeLabel={t.tasks.close} frame="form" width="max-w-[620px]"
@@ -342,11 +346,6 @@ export function TasksTablePage() {
         </div>
       </Modal>
 
-      {toast && (
-        <div role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
-      )}
     </div>
   );
 }
