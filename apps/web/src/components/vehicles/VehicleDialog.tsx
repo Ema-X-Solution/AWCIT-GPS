@@ -87,12 +87,10 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
       <form onSubmit={submit} className="flex flex-col">
-        {/* The platform's strip: six tabs to a row, the rest wrapped onto a second row that starts on
-            the inline-start edge. No tab is ever outside the strip and it never scrolls. This form is
-            the reference the shared strip was taken from, so it draws exactly what it drew before. */}
-        {/* Six to a row on a desktop; three on a phone, where six leaves each Arabic label a few
-            letters and cuts it. */}
-        <TabStrip tabs={tabs} active={tab} onChange={setTab} columns={5} phoneColumns={3} />
+        {/* One row for the whole strip: nine tabs wrapped onto a second row left four of them alone
+            there, reading as a second group. Each tab keeps its own width and the strip scrolls
+            sideways when the dialog is narrower than the row. */}
+        <TabStrip tabs={tabs} active={tab} onChange={setTab} scroll />
 
         <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:space-y-3 sm:px-5 sm:py-4">
           {tab === 'main' && (
