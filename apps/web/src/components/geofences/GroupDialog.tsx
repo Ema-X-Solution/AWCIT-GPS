@@ -1,9 +1,18 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { CloseIcon, FenceIcon, SearchIcon } from '@/components/ui/icons';
+import { Field, FormActions, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import type { Geofence, GeofenceGroup } from '@/lib/types';
+
+/** The group's own fields: a title that has to be there, and the zones it holds. */
+const groupSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  zoneIds: z.array(z.string()),
+});
 
 interface Props {
   open: boolean;
@@ -22,39 +31,33 @@ interface Props {
 export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
   const t = useT();
   const g = t.geofences;
-  const [name, setName] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  const form = useZodForm(groupSchema, { defaultValues: { name: '', zoneIds: [] } });
+  const { register, watch, setValue, reset, handleSubmit, formState } = form;
+  const picked = watch('zoneIds');
   const [query, setQuery] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setName(group?.name ?? '');
-    setPicked(group?.zoneIds ?? []);
+    reset({ name: group?.name ?? '', zoneIds: group?.zoneIds ?? [] });
     setQuery('');
-    setError('');
-  }, [open, group]);
+  }, [open, group, reset]);
 
   const shown = useMemo(() => zones.filter((z) => z.name.includes(query.trim())), [zones, query]);
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggle = (id: string) => setValue('zoneIds', picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id], { shouldDirty: true });
 
-  const save = async () => {
-    setSaving(true);
-    setError('');
+  const save = handleSubmit(async (values) => {
     try {
       const saved = group
-        ? await api<GeofenceGroup>(`/geofences/groups/${group.id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
-        : await api<GeofenceGroup>('/geofences/groups', { method: 'POST', body: JSON.stringify({ name, geofenceIds: picked }) });
-      if (group) await api(`/geofences/groups/${group.id}/zones`, { method: 'PUT', body: JSON.stringify({ geofenceIds: picked }) });
+        ? await api<GeofenceGroup>(`/geofences/groups/${group.id}`, { method: 'PATCH', body: JSON.stringify({ name: values.name }) })
+        : await api<GeofenceGroup>('/geofences/groups', { method: 'POST', body: JSON.stringify({ name: values.name, geofenceIds: values.zoneIds }) });
+      if (group) await api(`/geofences/groups/${group.id}/zones`, { method: 'PUT', body: JSON.stringify({ geofenceIds: values.zoneIds }) });
+      notify.success(g.save);
       onSaved(saved);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setSaving(false);
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  };
+  });
 
   if (!open) return null;
   return (
@@ -70,20 +73,12 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
           </button>
         </div>
 
+        <form onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3">
-          <label className="block">
-            <span className="mb-1 block text-[12.5px] text-ink-dim">{g.groupNameLabel}</span>
-            <span className="relative block">
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={g.groupNamePlaceholder}
-                className="h-[30px] w-full rounded-[10px] border border-line bg-shell ps-2.5 pe-8 text-[12px] text-ink outline-none focus:ring-brand" />
-              {name !== '' && (
-                <button type="button" onClick={() => setName('')} aria-label={g.clearGroup}
-                  className="absolute end-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-md text-ink-dim hover:bg-shell-2 hover:text-ink">
-                  <CloseIcon className="size-3.5" />
-                </button>
-              )}
-            </span>
-          </label>
+          <Field name="name" label={g.groupNameLabel}>
+            <input {...register('name')} placeholder={g.groupNamePlaceholder} aria-label={g.groupNameLabel}
+              className="h-[30px] w-full rounded-[10px] border border-line bg-shell px-2.5 text-[12px] text-ink outline-none focus:ring-brand" />
+          </Field>
 
           <div>
             <span className="mb-1 block text-[12.5px] text-ink-dim">{g.groupZones}</span>
@@ -96,9 +91,9 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
                     className="h-[30px] w-full rounded-[10px] bg-shell-2 ps-2.5 pe-7 text-[12px] text-ink outline-none focus:ring-brand" />
                 </div>
                 <div className="ms-auto flex items-center gap-3 text-[12px] text-brand">
-                  <button type="button" onClick={() => setPicked([...new Set([...picked, ...shown.map((z) => z.id)])])}>{g.groupSelectAll}</button>
+                  <button type="button" onClick={() => setValue('zoneIds', [...new Set([...picked, ...shown.map((z) => z.id)])], { shouldDirty: true })}>{g.groupSelectAll}</button>
                   <span className="text-line">|</span>
-                  <button type="button" onClick={() => setPicked(picked.filter((id) => !shown.some((z) => z.id === id)))}>{g.groupClearAll}</button>
+                  <button type="button" onClick={() => setValue('zoneIds', picked.filter((id) => !shown.some((z) => z.id === id)), { shouldDirty: true })}>{g.groupClearAll}</button>
                 </div>
               </div>
 
@@ -114,19 +109,12 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
             </div>
           </div>
 
-          {error !== '' && <p className="text-[11px] text-danger">{error}</p>}
         </div>
 
-        <div className="flex h-[58px] shrink-0 items-center gap-2 border-t border-line px-5">
-          <button type="button" onClick={onClose}
-            className="h-[34px] w-[58px] rounded-[8px] border border-line bg-shell text-[13px] font-semibold text-ink hover:bg-shell-2">
-            {g.cancel}
-          </button>
-          <button type="button" disabled={saving} onClick={() => void save()}
-            className="h-[34px] w-[58px] rounded-[8px] bg-brand text-[13px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
-            {g.save}
-          </button>
+        <div className="flex h-[58px] shrink-0 items-center border-t border-line px-5">
+          <FormActions submitLabel={g.save} cancelLabel={g.cancel} onCancel={onClose} submitting={formState.isSubmitting} />
         </div>
+        </form>
       </div>
     </div>
   );
