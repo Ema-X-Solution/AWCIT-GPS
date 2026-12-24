@@ -92,9 +92,9 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
             the reference the shared strip was taken from, so it draws exactly what it drew before. */}
         {/* Six to a row on a desktop; three on a phone, where six leaves each Arabic label a few
             letters and cuts it. */}
-        <TabStrip tabs={tabs} active={tab} onChange={setTab} phoneColumns={3} />
+        <TabStrip tabs={tabs} active={tab} onChange={setTab} columns={5} phoneColumns={3} />
 
-        <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
+        <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:space-y-3 sm:px-5 sm:py-4">
           {tab === 'main' && (
             <>
               <label className="block space-y-1">
