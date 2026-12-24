@@ -223,7 +223,7 @@ export const en: Strings = {
       email: 'Email notification', emailSwitch: 'Send the email',
       emailHint: 'Separate several addresses with a semicolon (;).',
       webhook: 'Webhook notifications', webhookSwitch: 'Call the webhook', webhookUrl: 'URL',
-      webhookTitle: 'Payload title', shareEmail: 'Email notification with the sharing link',
+      webhookTitle: 'Title to publish for the event data', shareEmail: 'Email notification with the sharing link',
       shareEmailSwitch: 'Send the sharing email', shareEmailHint: 'Separate several addresses with a semicolon (;).',
       command: 'Command', commandActive: 'Active', commandType: 'Type', commandHint: 'The command sent to the device when the alert fires.',
       noZones: 'No zones yet: add a zone first.',
@@ -232,7 +232,8 @@ export const en: Strings = {
       save: 'Save', cancel: 'Cancel', saved: 'Saved', failed: 'Could not save', invalid: 'Check the required fields.',
     },
     params: {
-      speedLimitKph: 'Overspeed (kph)', durationSeconds: 'Continuous duration (seconds)', stopMinutes: 'Stop longer than (minutes)',
+      speedLimitKph: 'Overspeed (kph)',
+      speedLimitKmh: 'Overspeed (kph)', durationSeconds: 'Continuous duration (seconds)', stopMinutes: 'Stop longer than (minutes)',
       offlineMinutes: 'Offline longer than (minutes)', moveMinutes: 'Moving longer than (minutes)',
       parkingMinutes: 'Minimum parking time (minutes)', ignitionMinutes: 'Ignition on longer than (minutes)',
       idleMinutes: 'Idle longer than (minutes)', state: 'Engine state', driverIds: 'Drivers',

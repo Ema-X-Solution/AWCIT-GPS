@@ -222,7 +222,7 @@ export const hi: Strings = {
       email: 'ईमेल सूचना', emailSwitch: 'ईमेल भेजें',
       emailHint: 'कई पते अर्धविराम (;) से अलग करें।',
       webhook: 'वेबहुक सूचनाएँ', webhookSwitch: 'वेबहुक कॉल करें', webhookUrl: 'लिंक',
-      webhookTitle: 'पेलोड शीर्षक', shareEmail: 'शेयर लिंक के साथ ईमेल सूचना',
+      webhookTitle: 'इवेंट डेटा के लिए प्रकाशित शीर्षक', shareEmail: 'शेयर लिंक के साथ ईमेल सूचना',
       shareEmailSwitch: 'शेयर ईमेल भेजें', shareEmailHint: 'कई पते अर्धविराम (;) से अलग करें।',
       command: 'कमांड', commandActive: 'सक्रिय', commandType: 'प्रकार', commandHint: 'अलर्ट बजने पर डिवाइस को भेजा जाने वाला कमांड।',
       noZones: 'अभी कोई ज़ोन नहीं: पहले ज़ोन जोड़ें।',
@@ -231,7 +231,8 @@ export const hi: Strings = {
       save: 'सहेजें', cancel: 'रद्द करें', saved: 'सहेजा गया', failed: 'सहेजा नहीं जा सका', invalid: 'आवश्यक फ़ील्ड जाँचें।',
     },
     params: {
-      speedLimitKph: 'ओवरस्पीड (kph)', durationSeconds: 'लगातार अवधि(सेकंड)', stopMinutes: 'रुकना इससे अधिक (मिनट)',
+      speedLimitKph: 'ओवरस्पीड (kph)',
+      speedLimitKmh: 'ओवरस्पीड (kph)', durationSeconds: 'लगातार अवधि(सेकंड)', stopMinutes: 'रुकना इससे अधिक (मिनट)',
       offlineMinutes: 'ऑफ़लाइन इससे अधिक (मिनट)', moveMinutes: 'चलना इससे अधिक (मिनट)',
       parkingMinutes: 'न्यूनतम पार्किंग समय (मिनट)', ignitionMinutes: 'इग्निशन इससे अधिक (मिनट)',
       idleMinutes: 'आइडल इससे अधिक (मिनट)', state: 'इंजन स्थिति', driverIds: 'ड्राइवर',

@@ -222,7 +222,7 @@ export const zh: Strings = {
       email: '电子邮件通知', emailSwitch: '发送邮件',
       emailHint: '多个地址用分号（;）分隔。',
       webhook: 'Webhook 通知', webhookSwitch: '调用 Webhook', webhookUrl: '链接',
-      webhookTitle: '负载标题', shareEmail: '带分享链接的邮件通知',
+      webhookTitle: '发布事件数据时使用的标题', shareEmail: '带分享链接的邮件通知',
       shareEmailSwitch: '发送分享邮件', shareEmailHint: '多个地址用分号（;）分隔。',
       command: '指令', commandActive: '启用', commandType: '类型', commandHint: '提醒触发时发送给设备的指令。',
       noZones: '尚无地理围栏：请先添加围栏。',
@@ -231,7 +231,8 @@ export const zh: Strings = {
       save: '保存', cancel: '取消', saved: '保存成功', failed: '无法保存', invalid: '请检查必填字段。',
     },
     params: {
-      speedLimitKph: '超速 (kph)', durationSeconds: '持续时长(秒)', stopMinutes: '停车长于 (分钟)',
+      speedLimitKph: '超速 (kph)',
+      speedLimitKmh: '超速 (kph)', durationSeconds: '持续时长(秒)', stopMinutes: '停车长于 (分钟)',
       offlineMinutes: '离线长于 (分钟)', moveMinutes: '行驶长于 (分钟)',
       parkingMinutes: '最短停车时长 (分钟)', ignitionMinutes: '点火长于 (分钟)',
       idleMinutes: '怠速长于 (分钟)', state: '发动机状态', driverIds: '司机',
