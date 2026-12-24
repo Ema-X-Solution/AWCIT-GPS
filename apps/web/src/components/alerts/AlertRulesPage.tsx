@@ -104,28 +104,25 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
 
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         {/* The search sits at the start edge of the filter row, the way the platform keeps it there and
-            the way the events table beside it does. */}
+            the way the events table beside it does, and the filters follow it: the type, then the
+            devices. The + stands alone at the row's far end, which is where the platform puts it. */}
         <div className="relative h-[34px] w-[212px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={r.search} aria-label={r.search}
             className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
           <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
-        {isAdmin && (
-          <button type="button" onClick={onAdd} aria-label={r.add} title={r.add}
-            className="grid h-[30px] w-[38px] place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
-            <PlusIcon className="size-3.5" />
-          </button>
-        )}
-        <select value={type} onChange={(e) => { setType(e.target.value as AlertRuleType | ''); setPage(1); }} aria-label={r.chooseType}
-          className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink-dim outline-none focus:border-brand">
-          <option value="">{r.chooseType}</option>
-          {ALERT_RULE_TYPE_CODES.map((code) => <option key={code} value={code}>{t.alerts.type[code]}</option>)}
-        </select>
+        <TypeFilter value={type} onChange={(next) => { setType(next); setPage(1); }} />
         <VehicleFilter vehicles={vehicles} value={vehicleIds} onChange={(next) => { setVehicleIds(next); setPage(1); }} />
         {vehicleIds.length > 0 && (
           <span className="text-[11px] text-ink-dim">
             {vehicleIds.map((id) => vehicleNames.get(id) ?? id).join('، ')}
           </span>
+        )}
+        {isAdmin && (
+          <button type="button" onClick={onAdd} aria-label={r.add} title={r.add}
+            className="ms-auto grid h-[30px] w-[38px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
+            <PlusIcon className="size-3.5" />
+          </button>
         )}
       </div>
 
@@ -197,6 +194,44 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
 }
 
 /** The «مع الأجهزة» filter, the same checklist the events table uses. */
+/**
+ * «نوع التنبيه»: the device filter's twin - one 30px button, one panel. A native <select> takes the
+ * width of its longest option and drops a list as long as its options, which hangs past the screen
+ * on this row, so the chooser is a button with a panel that stops at 320px and scrolls inside itself.
+ */
+function TypeFilter({ value, onChange }: { value: AlertRuleType | ''; onChange: (next: AlertRuleType | '') => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const options: (AlertRuleType | '')[] = ['', ...ALERT_RULE_TYPE_CODES];
+  return (
+    <div className="relative shrink-0">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="listbox" aria-label={t.alerts.rules.chooseType}
+        className="flex h-[30px] max-w-[170px] items-center gap-1.5 rounded-[8px] border border-line bg-shell px-2.5 text-[12px] text-ink-dim transition hover:bg-shell-2">
+        <span className="truncate">{value ? t.alerts.type[value] : t.alerts.rules.chooseType}</span>
+        <ChevronIcon className="size-3 shrink-0" />
+      </button>
+      {open && (
+        <>
+          {/* A click anywhere else closes the list, the way the device filter beside it does. */}
+          <button type="button" aria-label={t.common.close} className="fixed inset-0 z-20 cursor-default" onClick={() => setOpen(false)} />
+          <ul role="listbox" aria-label={t.alerts.rules.chooseType}
+            className="absolute start-0 top-[34px] z-30 max-h-[320px] w-[220px] overflow-y-auto rounded-[10px] bg-shell p-1 shadow-lg ring-1 ring-line">
+            {options.map((code) => (
+              <li key={code || 'all'}>
+                <button type="button" role="option" aria-selected={value === code}
+                  onClick={() => { onChange(code); setOpen(false); }}
+                  className={`flex h-[30px] w-full items-center rounded-[6px] px-2 text-start text-[12px] transition hover:bg-shell-2 ${value === code ? 'font-semibold text-brand-ink' : 'text-ink'}`}>
+                  {code ? t.alerts.type[code] : t.alerts.rules.chooseType}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function VehicleFilter({ vehicles, value, onChange }: { vehicles: Vehicle[]; value: string[]; onChange: (next: string[]) => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);

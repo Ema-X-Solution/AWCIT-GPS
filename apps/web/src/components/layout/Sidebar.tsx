@@ -51,8 +51,15 @@ function Row({ item, path, collapsed, accent, onNavigate }: { item: NavItem; pat
       <span aria-disabled="true" title={t.nav.soonHint} className={`${shared} border-transparent cursor-not-allowed text-rail-ink/45`}>{body}</span>
     );
   }
+  // A row for the screen already open goes nowhere: the router sees the same url and does nothing.
+  // So the screen is told to go back to its own default view instead - the alerts list returns to
+  // the map and its panel, the way a fresh visit lands - and the other sections are unaffected.
+  const onClick = () => {
+    onNavigate?.();
+    if (active) window.dispatchEvent(new CustomEvent('awcit:nav-reset', { detail: { href: item.href } }));
+  };
   return (
-    <Link href={item.href} title={label} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+    <Link href={item.href} title={label} onClick={onClick} aria-current={active ? 'page' : undefined}
       className={`${shared} ${active
         ? `bg-rail-active font-semibold text-rail-ink-strong ${accent.bar}`
         : 'border-transparent text-rail-ink hover:bg-rail-hover'}`}>
