@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../persistence/prisma.service';
 import { AlertPublisher } from './alert-publisher.service';
+import { AlertRuleEngine } from './alert-rules/rule-engine.service';
+import { Sample } from './alert-rules/rule-engine';
 import { TripStore } from './trip-store.service';
 import { detectGeofence, Fence, FenceRow, fenceFromRow } from './geofence-detector';
 import { checkOverspeed, emptyOverspeedState, OverspeedState } from './overspeed-detector';
@@ -33,6 +35,9 @@ export class VehicleProcessor {
   /** The last few speeds per vehicle, for the average-speed rule of the accuracy tab. */
   private readonly recentSpeeds = new Map<string, number[]>();
   private readonly configs = new Map<string, VehicleConfig>();
+  /** Vehicles whose fixed overspeed check has already been reported as standing down, so it logs once. */
+  private readonly standingDown = new Set<string>();
+
   /** The batch still running per vehicle, so the next one waits for it. */
   private readonly queues = new Map<string, Promise<void>>();
 
@@ -40,6 +45,7 @@ export class VehicleProcessor {
     private readonly prisma: PrismaService,
     private readonly trips: TripStore,
     private readonly alerts: AlertPublisher,
+    private readonly ruleEngine: AlertRuleEngine,
   ) {}
 
   /** Forget cached limits and geofences (used by tests; the cache also expires by itself). */
@@ -70,6 +76,15 @@ export class VehicleProcessor {
     // Read from the database, not from this process: a restart or a second ingest instance must
     // still know that this vehicle's overspeed episode has already been alerted.
     let over = await this.loadOverspeed(vehicleId);
+    // The rules an operator wrote for this vehicle, from the cache. `coverage` is what the two fixed
+    // checks below stand down on: where a rule watches the same thing, the rule is the one that fires,
+    // so one position never produces two alerts about the same event - one ruleless, one with a rule.
+    const coverage = await this.ruleEngine.coverage(vehicleId);
+    if (coverage.overspeedRule && !this.standingDown.has(vehicleId)) {
+      this.standingDown.add(vehicleId);
+      this.log.log(`Overspeed rules watch ${vehicleId}: the vehicle's own speed limit is not a second overspeed rule`);
+    }
+    const live: Sample[] = [];
     const lastPoint = tripState.prev;
     // The vehicle's own accuracy settings, not the global defaults: a truck that counts as moving
     // above 20 km/h must not open a trip at 6.
@@ -104,7 +119,7 @@ export class VehicleProcessor {
 
       // No limit means no overspeed rule at all: the comparison below reads null as "every speed is
       // over the limit", so the episode is cleared instead of raising an alert for a limit nobody set.
-      if (config.speedLimitKmh === null) {
+      if (config.speedLimitKmh === null || coverage.overspeedRule) {
         over = emptyOverspeedState();
       } else {
         const o = checkOverspeed(over, ts, r.speedKmh, config.speedLimitKmh);
@@ -125,10 +140,25 @@ export class VehicleProcessor {
           }
         }
         if (g.alert) {
-          await this.alerts.publish({ type: g.alert, vehicleId, geofenceId: f.id, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude });
+          // A zone an enabled geofence rule watches is that rule's to report; the zone's own switches
+          // would say the same thing a second time, without a rule behind it.
+          const rule = coverage.zones.get(f.id);
+          const covered = rule !== undefined && (g.alert === 'geofence_enter' ? rule.enter : rule.exit);
+          if (!covered) {
+            await this.alerts.publish({ type: g.alert, vehicleId, geofenceId: f.id, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude });
+          }
         }
       }
+      // The operator's own rules, evaluated after the fixed checks so a batch raises its alerts in one
+      // place. Only live positions reach them, for the same reason: a buffered batch from hours ago
+      // must not raise alerts now.
+      const ignition = typeof r.attributes.ignition === 'boolean' ? r.attributes.ignition : null;
+      live.push({
+        ts, lat: r.latitude, lon: r.longitude, speedKmh: r.speedKmh, ignition,
+        moving: vehicleRules.movingByIgnition && ignition !== null ? ignition : r.speedKmh > vehicleRules.movingSpeedKmh,
+      });
     }
+    await this.ruleEngine.evaluate(vehicleId, live);
     await this.saveOverspeed(vehicleId, over);
     await this.trips.save(vehicleId, tripState);
   }
