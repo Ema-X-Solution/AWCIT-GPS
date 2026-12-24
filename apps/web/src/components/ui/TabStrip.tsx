@@ -63,8 +63,10 @@ export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6
       {tabs.map((tab) => (
         <button key={tab.key} type="button" role="tab" disabled={tab.disabled}
           aria-selected={active === tab.key} onClick={() => !tab.disabled && onChange(tab.key)}
-          className={`relative h-11 border-s border-line pb-0.5 text-[11px] transition first:border-s-0 sm:text-[13px] ${
-            scroll ? 'shrink-0 whitespace-nowrap px-2.5' : 'min-w-0 truncate px-1 sm:px-2'} ${
+          className={`relative h-11 border-s border-line pb-0.5 transition first:border-s-0 ${
+            scroll
+              ? 'shrink-0 whitespace-nowrap px-2 text-[11px] sm:text-[12px]'
+              : 'min-w-0 truncate px-1 text-[11px] sm:px-2 sm:text-[13px]'} ${
             active === tab.key
               ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
               : tab.disabled
