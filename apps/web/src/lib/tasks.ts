@@ -1,3 +1,4 @@
+import { z, type ZodType } from 'zod';
 import type { PageSize } from './types';
 
 /** The four states, in the platform's order: «مهمة جديدة» first. */
@@ -110,6 +111,30 @@ export interface TaskDraft {
   deliveryAt: string;
   comment: string;
   status: TaskStatus;
+}
+
+/**
+ * The task form's rules: the pickup address is the one field the platform insists on, and it says so
+ * in its own words, which is why the message is passed in rather than written here.
+ */
+export function taskSchema(pickupRequired: string): ZodType<TaskDraft, any, any> {
+  return z.object({
+    title: z.string(),
+    vehicleId: z.string(),
+    groupId: z.string(),
+    invoiceNo: z.string(),
+    priority: z.enum(['low', 'normal', 'high']),
+    kind: z.enum(['pickup_delivery', 'location']),
+    pickupAddress: z.string().trim().min(1, pickupRequired),
+    pickupAt: z.string(),
+    pickupLat: z.number().nullable(),
+    pickupLon: z.number().nullable(),
+    autoStatus: z.boolean(),
+    deliveryAddress: z.string(),
+    deliveryAt: z.string(),
+    comment: z.string(),
+    status: z.enum(['new', 'in_progress', 'done', 'failed']),
+  });
 }
 
 export const EMPTY_DRAFT: TaskDraft = {

@@ -1,14 +1,16 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { LinesSkeleton } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
-import { EMPTY_DRAFT, draftFrom, toTaskBody, type Task, type TaskDraft } from '@/lib/tasks';
+import { EMPTY_DRAFT, draftFrom, taskSchema, toTaskBody, type Task } from '@/lib/tasks';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { FormProvider, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import { TasksIcon } from '@/components/ui/icons';
 import { TasksPanel } from './TasksPanel';
 import { TaskForm } from './TaskForm';
@@ -33,53 +35,43 @@ export function TasksPage() {
   const { rows, groups, vehicles, query, setQuery, loading, failed, refresh } = useTasks();
   const [fleet, setFleet] = useState<Vehicle[]>([]);
   const [form, setForm] = useState<FormState>(null);
-  const [draft, setDraft] = useState<TaskDraft>(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [picker, setPicker] = useState(false);
   const [confirm, setConfirm] = useState<Task | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [folded, setFolded] = useState(false);
 
+  const pickupRequired = t.tasks.pickupRequired;
+  const rules = useMemo(() => taskSchema(pickupRequired), [pickupRequired]);
+  const taskForm = useZodForm(rules, { defaultValues: EMPTY_DRAFT });
+  const { watch, setValue, reset, handleSubmit } = taskForm;
+  const draft = watch();
+
   useEffect(() => { api<Vehicle[]>('/vehicles').then(setFleet).catch(() => setFleet([])); }, []);
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(id);
-  }, [toast]);
 
-  const openCreate = () => { setDraft({ ...EMPTY_DRAFT }); setError(''); setForm({ mode: 'create' }); };
-  const openEdit = (task: Task) => { setDraft(draftFrom(task)); setError(''); setForm({ mode: 'edit', task }); };
-  const closeForm = () => { setForm(null); setError(''); };
+  const openCreate = () => { reset({ ...EMPTY_DRAFT }); setForm({ mode: 'create' }); };
+  const openEdit = (task: Task) => { reset(draftFrom(task)); setForm({ mode: 'edit', task }); };
+  const closeForm = () => setForm(null);
 
-  async function save() {
+  const save = handleSubmit(async (values) => {
     if (!form) return;
-    // The platform lets the save through and refuses it with a banner; this screen refuses the same
-    // way, in Arabic, without a round trip that would say the same thing.
-    if (!draft.pickupAddress.trim()) { setError(t.tasks.pickupRequired); return; }
-    setSaving(true);
-    setError('');
     try {
-      const body = JSON.stringify(toTaskBody(draft));
+      const body = JSON.stringify(toTaskBody(values));
       if (form.mode === 'edit') await api(`/tasks/${form.task.id}`, { method: 'PATCH', body });
       else await api('/tasks', { method: 'POST', body });
       refresh();
-      setToast(t.tasks.saved);
+      notify.success(t.tasks.saved);
       closeForm();
     } catch (e) {
       // The api answers a refused pickup address with the platform's own sentence; anything else is
       // shown as it came, because it is a bug worth seeing.
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setSaving(false);
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
 
   async function remove(task: Task) {
     await api(`/tasks/${task.id}`, { method: 'DELETE' });
     setConfirm(null);
     if (form?.mode === 'edit' && form.task.id === task.id) closeForm();
-    setToast(t.tasks.deleted);
+    notify.success(t.tasks.deleted);
     refresh();
   }
 
@@ -101,10 +93,10 @@ export function TasksPage() {
           onTableView={() => router.push('/tasks/table')} menuFor={menuFor} onOpen={(task) => { if (isAdmin) openEdit(task); }}
           replacing={form !== null} folded={folded} onFold={setFolded} onBack={closeForm}>
           {form && (
-            <TaskForm mode={form.mode} draft={draft} vehicles={vehicles} groups={groups}
-              onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
-              onPickAddress={() => setPicker(true)} onCancel={closeForm} onSave={save} saving={saving} error={error}
-              canSave />
+            <FormProvider {...taskForm}>
+              <TaskForm mode={form.mode} vehicles={vehicles} groups={groups}
+                onPickAddress={() => setPicker(true)} onCancel={closeForm} onSave={() => { void save(); }} />
+            </FormProvider>
           )}
         </TasksPanel>
       </div>
@@ -125,7 +117,11 @@ export function TasksPage() {
       )}
 
       <AddressPicker open={picker} point={point}
-        onApply={(r) => setDraft((d) => ({ ...d, pickupAddress: r.address || d.pickupAddress, pickupLat: r.lat, pickupLon: r.lon }))}
+        onApply={(r) => {
+          setValue('pickupAddress', r.address || draft.pickupAddress, { shouldDirty: true });
+          setValue('pickupLat', r.lat, { shouldDirty: true });
+          setValue('pickupLon', r.lon, { shouldDirty: true });
+        }}
         onClose={() => setPicker(false)} />
 
       {confirm && (
@@ -144,12 +140,6 @@ export function TasksPage() {
                 className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white">{t.tasks.confirmYes}</button>
             </div>
           </div>
-        </div>
-      )}
-
-      {toast && (
-        <div role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
         </div>
       )}
     </div>
