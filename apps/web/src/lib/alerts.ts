@@ -156,6 +156,18 @@ export function eventTitle(t: Strings, event: AlertEventRow): string {
   return event.rule?.name?.trim() || typeLabel(t, event.type);
 }
 
+/**
+ * The value a row shows under the device name: the reading that raised the event, in the platform's
+ * own shape («40 kph»), and the event's own message when the type carries no number.
+ */
+export function eventValue(t: Strings, event: AlertEventRow): string {
+  if (event.speedKmh != null && Number.isFinite(event.speedKmh)) {
+    return `${Math.round(event.speedKmh)} ${t.alerts.params.kph}`;
+  }
+  const message = event.message?.trim();
+  return message || typeLabel(t, event.type);
+}
+
 /** The altitude an event carries, when the position that raised it recorded one. */
 export function eventAltitude(event: AlertEventRow): number | null {
   const value = event.data?.altitude ?? event.data?.alt;
