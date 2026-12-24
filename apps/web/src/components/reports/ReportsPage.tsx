@@ -485,7 +485,8 @@ export function ReportsPage() {
               {savedPage.map((row) => (
                 <tr key={row.id}>
                   {columns.map((column) => (
-                    <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
+                    <td key={column.key} title={column.key === 'name' ? row.name : undefined}
+                      style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
                       {column.key === 'name' && row.name}
                       {column.key === 'type' && typeName(row.typeId)}
                       {column.key === 'format' && (reportFormat(row.format)?.ar ?? row.format)}
@@ -553,7 +554,8 @@ export function ReportsPage() {
               {logPage.map((log) => (
                 <tr key={log.id}>
                   {logColumns.map((column) => (
-                    <td key={column.key} style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
+                    <td key={column.key} title={column.key === 'name' ? log.name : undefined}
+                      style={{ ...cell, paddingInlineStart: column.key === 'name' ? 16 : 4 }}>
                       {column.key === 'name' && (<>
                         {log.name}
                         {(rowNote?.id === log.id || log.hasFile === false) && (

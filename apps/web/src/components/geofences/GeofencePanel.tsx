@@ -68,7 +68,7 @@ export function GeofencePanel({
         </button>
         <FenceIcon className="size-4 shrink-0 text-brand" />
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{t.geofences.title}</h1>
-        <button type="button" onClick={() => setMenu((v) => !v)} aria-label={t.geofences.groups} aria-expanded={menu}
+        <button type="button" onClick={() => setMenu((v) => !v)} aria-label={t.geofences.groupsManage} aria-expanded={menu}
           className="grid size-8 shrink-0 place-items-center rounded-[8px] text-[#6B7485] transition hover:bg-shell-2">
           <KebabIcon className="size-[15px]" />
         </button>
@@ -76,7 +76,7 @@ export function GeofencePanel({
           <div className="absolute end-3 top-[52px] z-20 w-[160px] rounded-[10px] bg-shell py-1 shadow-lg ring-1 ring-line">
             <button type="button" onClick={() => { setMenu(false); onGroups(); }}
               className="flex h-[36px] w-full items-center px-3 text-start text-[13px] text-ink transition hover:bg-shell-2">
-              {t.geofences.groups}
+              {t.geofences.groupsManage}
             </button>
           </div>
         )}

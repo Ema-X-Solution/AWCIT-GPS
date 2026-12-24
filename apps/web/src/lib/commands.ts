@@ -1,3 +1,4 @@
+import { formatTableTime } from './format';
 /** The two kinds the screen sends, and the two camera requests whose bytes are known. */
 export type CommandKind = 'custom' | 'photo';
 export type PhotoSide = 'front' | 'both';
@@ -132,7 +133,7 @@ export function scheduleSummary(
     case 'monthly':
       return `${c.recurrence.monthly} · ${c.scheduleDay} ${plan.day ?? 1} · ${plan.time ?? ''}${zone}`;
     default:
-      return new Date(row.runAt).toLocaleString();
+      return formatTableTime(row.runAt);
   }
 }
 

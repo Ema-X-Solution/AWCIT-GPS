@@ -109,7 +109,9 @@ export function cellValue(driver: Driver, key: DriverColumnKey): string {
   switch (key) {
     case 'nationalId': return driver.nationalId ?? '—';
     case 'name': return driver.name || '—';
-    case 'currentVehicle': return driver.currentVehicleName ?? '—';
+    // The platform's own «تعيين كسائق حالي» control is off, so nothing writes the field; the car the
+    // driver is assigned to is the device the row is on, and showing a dash for it read as empty.
+    case 'currentVehicle': return driver.currentVehicleName ?? (vehicleNames(driver) || '—');
     case 'rfid': return driver.rfid ?? '—';
     case 'phone': return driver.phone ?? '—';
     case 'email': return driver.email ?? '—';

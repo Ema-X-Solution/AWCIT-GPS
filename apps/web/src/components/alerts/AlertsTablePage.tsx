@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { notify } from '@/components/ui/toast';
-import { formatTime } from '@/lib/format';
+import { formatTableTime } from '@/lib/format';
 import { ALERT_ACCENT, EVENT_COLUMNS, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type EventColumn } from '@/lib/alerts';
 import type { PageSize, Vehicle } from '@/lib/types';
 import { ChevronIcon, CloseIcon, FilterIcon, GearIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
@@ -117,7 +117,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   /** One cell of a row, by the column it belongs to; the set the settings dialog turns on and off. */
   const cellOf = (event: AlertEventRow, column: EventColumn) => {
     switch (column) {
-      case 'time': return formatTime(event.occurredAt, t.dateLocale);
+      case 'time': return formatTableTime(event.occurredAt);
       case 'device': return event.vehicle.name;
       case 'alert': return (
         <span className="inline-flex items-center gap-1.5">

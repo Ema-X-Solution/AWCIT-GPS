@@ -43,11 +43,11 @@ const label = 'mb-1 block text-[12px] font-medium text-ink';
 /**
  * «سائق»: the platform's driver form, field for field and in its order.
  *
- * الاسم (the only required field) → الاجهزة → تعيين كا حالي → بطاقة السائق RFID → البريد الإلكترونى
+ * الاسم (the only required field) → الأجهزة → تعيين كسائق حالي → بطاقة السائق RFID → البريد الإلكتروني
  * and هاتف side by side → الوصف. The two errors are the platform's own sentences, shown under the
  * field that failed and before anything is sent.
  *
- * «تعيين كا حالي» is drawn and left disabled, exactly as the platform draws it: its control is
+ * «تعيين كسائق حالي» is drawn and left disabled, exactly as the platform draws it: its control is
  * disabled there too, so the column it would fill stays empty.
  */
 export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props) {

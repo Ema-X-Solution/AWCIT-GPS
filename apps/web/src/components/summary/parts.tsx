@@ -8,18 +8,23 @@ import { T } from '@/components/reports/injaz-ui';
  * a glance, its label quiet above it, and the proportion drawn under it instead of in a table.
  */
 
-export function Kpi({ label, value, unit, sub, tone = 'ink' }: {
+export function Kpi({ label, value, unit, sub, tone = 'ink', loading = false }: {
   label: string; value: string; unit?: string; sub?: string; tone?: 'ink' | 'ok' | 'bad' | 'accent';
+  /** The figure is still being read: the tile draws bars where the number and its note go, never a zero. */
+  loading?: boolean;
 }) {
   const color = tone === 'ok' ? '#00AD5C' : tone === 'bad' ? '#DF1B41' : tone === 'accent' ? T.accent : T.ink;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, padding: '14px 16px' }}>
       <span style={{ fontSize: 11.5, fontWeight: 500, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
       <span style={{ display: 'flex', alignItems: 'baseline', gap: 4, color, fontSize: 27, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-        {value}
-        {unit && <span style={{ fontSize: 12, fontWeight: 500, color: T.dim }}>{unit}</span>}
+        {loading
+          ? <span aria-hidden className="animate-pulse" style={{ display: 'inline-block', width: 64, height: 22, borderRadius: 6, background: T.soft }} />
+          : <>{value}{unit && <span style={{ fontSize: 12, fontWeight: 500, color: T.dim }}>{unit}</span>}</>}
       </span>
-      {sub && <span style={{ fontSize: 11, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>}
+      {loading
+        ? <span aria-hidden className="animate-pulse" style={{ display: 'inline-block', width: 84, height: 9, borderRadius: 4, background: T.soft }} />
+        : sub && <span style={{ fontSize: 11, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>}
     </div>
   );
 }

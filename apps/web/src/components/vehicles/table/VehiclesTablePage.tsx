@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useLang, useT } from '@/lib/i18n';
 import { RowMenu } from '@/components/ui/RowMenu';
@@ -8,7 +9,10 @@ import { CarIcon, ChevronIcon } from '@/components/ui/icons';
 import { useVehicles } from '@/lib/use-vehicles';
 import { VehicleDialog } from '../VehicleDialog';
 import { vehicleMenuItems } from '../menu/vehicleMenuItems';
-import { FollowWindow } from './FollowWindow';
+// Leaflet reads `window` the moment its module is evaluated, so the follow window is loaded in the
+// browser only: imported statically it was pulled into the server render of this route, and every
+// request filled the log with "ReferenceError: window is not defined".
+const FollowWindow = dynamic(() => import('./FollowWindow').then((m) => m.FollowWindow), { ssr: false });
 import { useVehicleFilter } from '@/lib/use-vehicle-filter';
 import { useGroups } from '@/lib/use-groups';
 import { useTablePrefs } from '@/lib/use-table-prefs';

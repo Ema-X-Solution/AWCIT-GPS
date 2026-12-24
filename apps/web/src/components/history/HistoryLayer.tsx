@@ -63,11 +63,18 @@ const arrowIcon = (deg: number) => L.divIcon({
 
 /**
  * An alert's place: the reference's 30x30 red pin, its point at the bottom-left corner, with a white
- * clock in it. It carries no number: the pin marks where something happened, not how many things did.
+ * clock in it.
+ *
+ * Several alerts can share one place - the same corner twice, or a burst of one rule while the vehicle
+ * stood still - and the pin then carries the number of them in a small white badge. One pin with a 5
+ * on it says what five pins stacked on each other cannot: that there are five things here, not one.
  */
-const eventIcon = () => L.divIcon({
+const eventIcon = (count: number) => L.divIcon({
   className: 'history-event-pin',
-  html: `<div style="box-sizing:border-box;width:30px;height:30px;padding:5px;background:#DF1B41;border:1px solid #DF1B41;border-radius:50% 50% 50% 0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 3px rgba(10,21,48,.4))"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>`,
+  html: `<div style="position:relative;width:30px;height:30px">
+    <div style="box-sizing:border-box;width:30px;height:30px;padding:5px;background:#DF1B41;border:1px solid #DF1B41;border-radius:50% 50% 50% 0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 3px rgba(10,21,48,.4))"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>
+    ${count > 1 ? `<span data-history-event-count="${count}" style="position:absolute;top:-7px;inset-inline-end:-7px;box-sizing:border-box;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#fff;border:1px solid #DF1B41;color:#DF1B41;font:600 10px/15px system-ui,sans-serif;display:grid;place-items:center">${count}</span>` : ''}
+  </div>`,
   iconSize: [30, 30],
   iconAnchor: [0, 30],
 });
@@ -114,6 +121,8 @@ export function HistoryLayer({ day, events, selected, onSelect, cursor, playing 
   const drawn = useRef<L.FeatureGroup | null>(null);
   const arrows = useRef<L.LayerGroup | null>(null);
   const pins = useRef(new Map<number, L.Marker>());
+  /** The alerts' pins: a layer of their own, because they are placed again on every zoom. */
+  const eventLayer = useRef<L.LayerGroup | null>(null);
   const cursorDot = useRef<L.Marker | null>(null);
   /** The way the vehicle was last seen heading, kept so a standing reading does not spin the arrow. */
   const heading = useRef(0);
@@ -169,6 +178,7 @@ export function HistoryLayer({ day, events, selected, onSelect, cursor, playing 
       box.removeAttribute('data-history-map');
       drawn.current?.remove(); drawn.current = null;
       arrows.current?.remove(); arrows.current = null;
+      eventLayer.current?.remove(); eventLayer.current = null;
       pins.current.clear();
       cursorDot.current?.remove(); cursorDot.current = null;
     };
@@ -223,19 +233,38 @@ export function HistoryLayer({ day, events, selected, onSelect, cursor, playing 
     if (bounds.isValid()) map.fitBounds(bounds.pad(0.15));
     drawArrows();
 
-    // The alerts, one pin per place. Alerts that fired within a pin's own 30px of one already drawn -
-    // the same corner twice, or a burst of one rule while the vehicle stood still - share that pin,
-    // as the reference draws them: it takes the first one's place and carries no count.
-    if (showEvents) {
-      const placed: L.Point[] = [];
-      for (const e of marks) {
-        const at = map.latLngToContainerPoint([e.lat as number, e.lon as number]);
-        if (placed.some((p) => p.distanceTo(at) < 30)) continue;
-        placed.push(at);
-        L.marker([e.lat as number, e.lon as number], { icon: eventIcon(), interactive: false, keyboard: false }).addTo(group);
-      }
-    }
   }, [day, events, t, showRoute, showStops, showEvents, drawArrows, map]);
+
+  // The alerts, one pin per place at the zoom the map is on right now. What counts as "one place"
+  // depends on the view - two alerts 40px apart on the day's own view are the same corner once the
+  // operator zooms in - so the pins are thrown away and placed again on every zoom, instead of being
+  // fixed at the view the day opened on and leaving half the day's alerts invisible.
+  const drawEventPins = useCallback(() => {
+    eventLayer.current?.remove();
+    eventLayer.current = null;
+    if (!map || !showEvents) return;
+    const marks = (day?.events ?? []).filter((e): e is HistoryEvent & { lat: number; lon: number } => e.lat !== null && e.lon !== null);
+    if (marks.length === 0) return;
+    const layer = L.layerGroup().addTo(map);
+    eventLayer.current = layer;
+    const placed: { at: L.Point; lat: number; lon: number; count: number }[] = [];
+    for (const e of marks) {
+      const at = map.latLngToContainerPoint([e.lat, e.lon]);
+      const near = placed.find((p) => p.at.distanceTo(at) < 30);
+      if (near) { near.count += 1; continue; }
+      placed.push({ at, lat: e.lat, lon: e.lon, count: 1 });
+    }
+    for (const p of placed) {
+      L.marker([p.lat, p.lon], { icon: eventIcon(p.count), interactive: false, keyboard: false }).addTo(layer);
+    }
+  }, [day, showEvents, map]);
+
+  useEffect(() => {
+    drawEventPins();
+    if (!map) return;
+    map.on('zoomend', drawEventPins);
+    return () => { map.off('zoomend', drawEventPins); };
+  }, [drawEventPins, map]);
 
   // The arrows follow the view: every zoom and every pan re-places them.
   useEffect(() => {
@@ -414,10 +443,13 @@ export function HistoryLayer({ day, events, selected, onSelect, cursor, playing 
         <RailButton label={t.history.map.stops} active={showStops && hasDay} disabled={!hasDay} onClick={() => setShowStops((v) => !v)}>
           <StopIcon />
         </RailButton>
-        <RailButton label={hasEvents ? t.history.map.events : t.history.map.noEvents} active={showEvents && hasEvents}
-          disabled={!hasEvents} onClick={() => setShowEvents((v) => !v)}>
-          <BellIcon />
-        </RailButton>
+        {/* The alerts' switch exists only when the day has alerts: a rail square that says there are
+            none is a button that does nothing, and the sentence belongs where text belongs. */}
+        {hasEvents && (
+          <RailButton label={t.history.map.events} active={showEvents} onClick={() => setShowEvents((v) => !v)}>
+            <BellIcon />
+          </RailButton>
+        )}
         <RailButton label={t.map.zoomIn} active={false} onClick={() => map?.zoomIn()}>
           <PlusIcon />
         </RailButton>

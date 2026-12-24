@@ -1,4 +1,5 @@
 import { z, type ZodType } from 'zod';
+import { formatTableTime } from './format';
 import type { PageSize } from './types';
 
 /** The four states, in the platform's order: «مهمة جديدة» first. */
@@ -194,12 +195,11 @@ export function toInputValue(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** The card and the table print the time the way the rest of the app prints dates. */
-export function formatTaskTime(iso: string | null, locale: string): string {
+/** The card and the table print the time the way the rest of the app prints dates: 24-12-2026 13:41,
+ *  latin digits and a 24-hour clock whatever the language, never a locale's own 12-hour form. */
+export function formatTaskTime(iso: string | null): string {
   if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatTableTime(iso).slice(0, 16);
 }
 
 /** The page the table asks for, as the api's own two parameters. */

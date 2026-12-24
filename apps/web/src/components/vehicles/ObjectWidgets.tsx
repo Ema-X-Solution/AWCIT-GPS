@@ -76,7 +76,7 @@ function Line({ label, value, icon, action, wide }: { label: string; value: Reac
     <div className={`flex items-start justify-between gap-2 border-b border-line/60 py-1 text-[11.5px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
       <span className="flex min-w-0 items-center gap-1.5 pt-px text-ink-dim">
         {icon ? <span className="shrink-0 text-ink-dim/80">{icon}</span> : null}
-        <span className="shrink-0">{label}</span>
+        <span className="shrink-0 whitespace-nowrap">{label}</span>
       </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
         <span className="break-words text-end font-semibold text-[color:var(--strip-ink)]">{value}</span>

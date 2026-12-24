@@ -57,22 +57,23 @@ interface Run { moving: boolean; from: number; to: number }
 export function segmentHistory(points: HistoryPoint[], stopSec: number): { segments: HistorySegment[]; totals: HistoryTotals } {
   if (points.length === 0) return { segments: [], totals: ZERO };
 
-  let distanceM = 0;
   let maxSpeedKmh = 0;
   let movingSec = 0;
   let stoppedSec = 0;
+  // The length of the step into each reading, kept so a step can be given to the record it belongs
+  // to: the one that was in progress when it was taken, which is the earlier reading's own record.
+  // That way the records add up to the day exactly - a step from the last moving reading into the
+  // stop it came to belongs to the drive, and the day is not longer than the sum of its records.
+  const stepM = new Array<number>(points.length).fill(0);
   for (let i = 0; i < points.length; i += 1) {
     const p = points[i];
     if (p.speedKmh > maxSpeedKmh) maxSpeedKmh = p.speedKmh;
     if (i === 0) continue;
     const prev = points[i - 1];
     const dt = Math.max(0, (p.ts - prev.ts) / 1000);
-    if (prev.moving) {
-      movingSec += dt;
-      distanceM += distanceMeters(prev.lat, prev.lon, p.lat, p.lon);
-    } else {
-      stoppedSec += dt;
-    }
+    stepM[i] = distanceMeters(prev.lat, prev.lon, p.lat, p.lon);
+    if (prev.moving) movingSec += dt;
+    else stoppedSec += dt;
   }
 
   const runs: Run[] = [];
@@ -123,10 +124,14 @@ export function segmentHistory(points: HistoryPoint[], stopSec: number): { segme
       const dt = Math.max(0, (p.ts - prev.ts) / 1000);
       if (prev.moving) runMoving += dt;
       else runStopped += dt;
-      // Only a step between two moving readings adds distance, so the readings a vehicle sends while
-      // it stands still never grow the stretch's own length.
-      if (prev.moving && p.moving) runDistance += distanceMeters(prev.lat, prev.lon, p.lat, p.lon);
+      // A step counts as distance while the vehicle was moving, the same rule the day's own totals
+      // use, so the two can never disagree. The readings a vehicle sends while it stands still add
+      // nothing: their step is the one taken while it was already stopped.
+      if (prev.moving) runDistance += stepM[i];
     }
+    // The step that leaves this stretch - from its last moving reading into the stop it came to -
+    // was taken while this stretch was in progress, so it is this stretch's length.
+    if (run.to + 1 < points.length && points[run.to].moving) runDistance += stepM[run.to + 1];
     segments.push({
       index: segments.length,
       kind: run.moving ? 'driving' : 'parking',
@@ -151,7 +156,9 @@ export function segmentHistory(points: HistoryPoint[], stopSec: number): { segme
   return {
     segments,
     totals: {
-      distanceM: Math.round(distanceM), maxSpeedKmh,
+      // The sum of the records, not a second count of the same steps: two numbers that are meant to
+      // be the same number must be computed once.
+      distanceM: segments.reduce((sum, s) => sum + s.distanceM, 0), maxSpeedKmh,
       movingSec: Math.round(movingSec), stoppedSec: Math.round(stoppedSec),
       points: points.length, firstAt: first.ts, lastAt: last.ts,
     },
