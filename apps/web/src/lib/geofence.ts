@@ -1,3 +1,4 @@
+import { z, type ZodType } from 'zod';
 import type { Geofence, GeofencePoint, GeofenceShape } from './types';
 
 /** The platform's default fill, before anyone picks a colour. */
@@ -64,11 +65,36 @@ export function polygonAreaM2(points: GeofencePoint[]): number {
   return Math.abs(sum / 2);
 }
 
-/** A zone needs three corners before it is a shape at all. */
-export function canSaveDraft(draft: { name: string; shape: GeofenceShape; polygon: GeofencePoint[]; radiusM: number | null }): boolean {
-  if (draft.name.trim() === '') return false;
-  if (draft.shape === 'polygon') return draft.polygon.length >= 3;
-  return (draft.radiusM ?? 0) >= 10;
+/**
+ * The zone form's rules, in one place: a name, and a shape that is actually a shape - three corners
+ * for a polygon, a radius of at least ten metres for a circle. The message is passed in because the
+ * screen's words come from the active language, not from here.
+ *
+ * The drawn shape's problem is reported on `shape`, the field the map is filling in, so the form has
+ * one place to read it from.
+ */
+export function geofenceDraftSchema(incomplete: string): ZodType<GeofenceDraft, any, any> {
+  return z.object({
+    name: z.string().trim().min(1, incomplete),
+    shape: z.enum(['polygon', 'circle']),
+    color: z.string(),
+    visible: z.boolean(),
+    speedLimitKmh: z.number().nullable(),
+    polygon: z.array(z.object({ lat: z.number(), lon: z.number() })),
+    center: z.object({ lat: z.number(), lon: z.number() }).nullable(),
+    radiusM: z.number().nullable(),
+    alertOnEnter: z.boolean(),
+    alertOnExit: z.boolean(),
+    vehicleIds: z.array(z.string()),
+    groupId: z.string().nullable(),
+  }).superRefine((draft, ctx) => {
+    if (draft.shape === 'polygon' && draft.polygon.length < 3) {
+      ctx.addIssue({ code: 'custom', path: ['shape'], message: incomplete });
+    }
+    if (draft.shape === 'circle' && (draft.radiusM ?? 0) < 10) {
+      ctx.addIssue({ code: 'custom', path: ['shape'], message: incomplete });
+    }
+  });
 }
 
 /** The body the form sends: the shape's own fields only, so a circle never carries stale corners. */
