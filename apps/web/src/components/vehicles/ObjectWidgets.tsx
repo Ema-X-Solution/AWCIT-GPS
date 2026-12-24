@@ -267,7 +267,7 @@ export function ObjectWidgets({ vehicle, pinned, panelOpen, onTogglePin, onColla
             </button>
           </div>
         </div>
-        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto overflow-y-hidden pl-11 max-md:snap-x max-md:snap-mandatory md:h-[198px]">
+        <div className="flex w-full min-w-0 items-stretch gap-2 overflow-x-auto pl-11 max-md:snap-x max-md:snap-mandatory">
         <Column icon={<CarIcon className="size-4" />} title={vehicle.name} width={width("md:basis-[280px]")} order={orderOf('vehicle')}>
           <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state} value={<StatusDot status={vehicle.status} withLabel />} />
           <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={vehicle.address ?? dash}
