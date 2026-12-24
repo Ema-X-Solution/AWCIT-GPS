@@ -18,8 +18,17 @@ import type { ZodType } from 'zod';
 export { FormProvider, useFormContext, Controller };
 export type { Control, UseFormReturn };
 
-/** `useForm` with a zod schema, and the submitting flag the buttons read. */
-export function useZodForm<T extends FieldValues>(schema: ZodType<T>, options?: Omit<UseFormProps<T>, 'resolver'>) {
+/**
+ * `useForm` with a zod schema, and the submitting flag the buttons read.
+ *
+ * The schema is typed with its input left open (`ZodType<T, any, any>`), not `ZodType<T>`. A zod 4
+ * schema whose input differs from its output - a field with a default, an optional field - has
+ * `input = unknown` when only the output is named, and `zodResolver` then returns a
+ * `Resolver<FieldValues, any, unknown>` that `useForm<T>` cannot take. Leaving the input open keeps
+ * the resolver on `Resolver<any, any, T>` while the form's values stay `T`, so `watch` and `setValue`
+ * are still checked against the schema's output.
+ */
+export function useZodForm<T extends FieldValues>(schema: ZodType<T, any, any>, options?: Omit<UseFormProps<T>, 'resolver'>) {
   return useForm<T>({ mode: 'onSubmit', ...options, resolver: zodResolver(schema) });
 }
 
