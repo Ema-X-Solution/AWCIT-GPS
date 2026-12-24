@@ -17,9 +17,10 @@ import { AlertsPanel } from './AlertsPanel';
 import { AlertsTablePage } from './AlertsTablePage';
 import { AlertRulesPage } from './AlertRulesPage';
 import { AlertRuleDialog, type DeviceChoice, type DriverChoice, type ZoneChoice } from './AlertRuleDialog';
-import type { AlertMoment } from './AlertMap';
+import type { AlertMoment } from './AlertMomentLayer';
 
-const AlertMap = dynamic(() => import('./AlertMap'), { ssr: false });
+// Leaflet touches `window`, so the pin only loads in the browser.
+const AlertMomentLayer = dynamic(() => import('./AlertMomentLayer').then((m) => m.AlertMomentLayer), { ssr: false });
 
 type View = 'map' | 'table' | 'rules';
 
@@ -161,8 +162,10 @@ export function AlertsPage() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-shell-2">
-      <AlertMap moment={moment} />
+    <div className="relative h-full w-full overflow-hidden">
+      {/* The pin of the event that is open, on the shell's own map: the fleet, the tiles and the
+          centre are the ones the vehicles screen left, not a map of this screen's own. */}
+      <AlertMomentLayer moment={moment} />
 
       {/* The panel floats over the map, inset from the rail on the start edge, the way the platform
           hangs it under the map's own controls. */}

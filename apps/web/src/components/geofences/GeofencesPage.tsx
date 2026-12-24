@@ -20,7 +20,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { VehiclesDialog } from './VehiclesDialog';
 import { GroupDialog } from './GroupDialog';
 
-const GeofenceMap = dynamic(() => import('./GeofenceMap'), { ssr: false });
+// Leaflet touches `window`, so the drawing only loads in the browser.
+const GeofenceLayer = dynamic(() => import('./GeofenceLayer').then((m) => m.GeofenceLayer), { ssr: false });
 
 type FormState = { mode: 'create' | 'edit'; id?: string } | null;
 
@@ -149,7 +150,9 @@ export function GeofencesPage() {
 
   return (
     <div className="relative h-full w-full">
-      <GeofenceMap fences={drawn} selectedId={selectedId} onSelect={setSelectedId}
+      {/* The zones and the one being drawn, on the shell's own map: the fleet's tiles, centre and
+          cars are the ones the vehicles screen left. */}
+      <GeofenceLayer fences={drawn} selectedId={selectedId} onSelect={setSelectedId}
         onPick={pick} onFinish={() => setShapeDone(true)}
         draft={form ? { shape: draft.shape, polygon: draft.polygon, center: draft.center, radiusM: draft.radiusM, color: draft.color } : null} />
 
