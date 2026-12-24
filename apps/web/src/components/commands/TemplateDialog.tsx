@@ -1,10 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CommandDevice, GprsTemplate } from '@/lib/commands';
 import { Check, FooterButtons, ModalShell, Select, T } from '@/components/reports/injaz-ui';
 import { ChevronIcon, SendIcon } from '@/components/ui/icons';
+import { useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 
 interface Props {
   open: boolean;
@@ -28,27 +31,36 @@ interface Props {
 export function TemplateDialog({ open, template, devices, onClose, onSaved }: Props) {
   const t = useT();
   const c = t.commands;
-  const [title, setTitle] = useState('');
-  const [scope, setScope] = useState<'all' | 'devices'>('all');
-  const [message, setMessage] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  // The template's own fields live in one store; the search box and the page under the device list
+  // are view state and stay here.
+  const schema = z.object({
+    title: z.string(),
+    scope: z.enum(['all', 'devices']),
+    message: z.string(),
+    deviceIds: z.array(z.string()),
+  });
+  const form = useZodForm(schema, { defaultValues: { title: '', scope: 'all' as const, message: '', deviceIds: [] } });
+  const { register, setValue, watch, reset, handleSubmit, formState } = form;
+  const values = watch();
+  const picked = values.deviceIds;
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pageSize = 10;
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    setTitle(template?.title ?? '');
-    setScope((template?.scope as 'all' | 'devices') ?? 'all');
-    setMessage(template?.message ?? '');
-    setPicked(template?.deviceIds ?? []);
+    reset({
+      title: template?.title ?? '',
+      scope: (template?.scope as 'all' | 'devices') ?? 'all',
+      message: template?.message ?? '',
+      deviceIds: template?.deviceIds ?? [],
+    });
     setQuery('');
     setPage(1);
     setError('');
-  }, [open, template]);
+  }, [open, template, reset]);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -57,49 +69,47 @@ export function TemplateDialog({ open, template, devices, onClose, onSaved }: Pr
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const visible = shown.slice((Math.min(page, pages) - 1) * pageSize, Math.min(page, pages) * pageSize);
 
-  async function save() {
-    setBusy(true);
+  const save = handleSubmit(async (values) => {
     setError('');
     try {
       const body = JSON.stringify({
-        title: title.trim() || null,
-        scope,
-        message,
-        deviceIds: scope === 'devices' ? picked : [],
+        title: values.title.trim() || null,
+        scope: values.scope,
+        message: values.message,
+        deviceIds: values.scope === 'devices' ? values.deviceIds : [],
       });
       if (template) await api(`/commands/templates/${template.id}`, { method: 'PATCH', body });
       else await api('/commands/templates', { method: 'POST', body });
+      notify.success(t.common.saved);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setBusy(false);
+      setError(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
 
   return (
     <ModalShell open={open} title={template ? c.templateEdit : c.templateNew} width={690} onClose={onClose}
       icon={<span style={{ display: 'inline-flex', color: T.accent }}><SendIcon className="size-4" /></span>}
-      footer={<FooterButtons onCancel={onClose} onSave={() => void save()} cancelLabel={c.cancel} saveLabel={c.save} busy={busy ? 'save' : null} />}>
+      footer={<FooterButtons onCancel={onClose} onSave={() => void save()} cancelLabel={c.cancel} saveLabel={c.save} busy={formState.isSubmitting ? 'save' : null} />}>
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Field label={c.templateTitle}>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={c.templateTitlePlaceholder}
+          <input {...register('title')} placeholder={c.templateTitlePlaceholder}
             data-testid="template-title" style={boxStyle} />
         </Field>
 
         <Field label={c.templateScope}>
-          <Select value={scope} onChange={(key) => setScope(key as 'all' | 'devices')} width="100%"
+          <Select value={values.scope} onChange={(key) => setValue('scope', key as 'all' | 'devices', { shouldDirty: true })} width="100%"
             options={[{ key: 'all', label: c.scopeAll }, { key: 'devices', label: c.scopeDevices }]}
             placeholder={c.templateScopePlaceholder} searchable />
         </Field>
 
-        {scope === 'devices' && (
+        {values.scope === 'devices' && (
           <Field label={c.devices}>
             <div ref={box} style={{ border: `1px solid ${T.line}`, borderRadius: 10, overflow: 'hidden' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 8, borderBottom: `1px solid ${T.line}` }}>
                 <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={c.search}
                   data-testid="template-device-search" style={{ ...boxStyle, height: 30, flex: 1 }} />
-                <button type="button" onClick={() => setPicked(picked.length === devices.length ? [] : devices.map((d) => d.id))}
+                <button type="button" onClick={() => setValue('deviceIds', picked.length === devices.length ? [] : devices.map((d) => d.id), { shouldDirty: true })}
                   style={{ fontSize: 11.5, color: T.accent, whiteSpace: 'nowrap' }}>
                   {picked.length === devices.length ? c.clearAll : c.selectAll}
                 </button>
@@ -108,7 +118,7 @@ export function TemplateDialog({ open, template, devices, onClose, onSaved }: Pr
                 {visible.map((device) => (
                   <div key={device.id} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, borderBottom: `1px solid ${T.line}` }}>
                     <Check checked={picked.includes(device.id)} label={device.label}
-                      onChange={(next) => setPicked((prev) => next ? [...prev, device.id] : prev.filter((id) => id !== device.id))} />
+                      onChange={(next) => setValue('deviceIds', next ? [...picked, device.id] : picked.filter((id) => id !== device.id), { shouldDirty: true })} />
                   </div>
                 ))}
                 {visible.length === 0 && <p style={{ padding: 10, fontSize: 11.5, color: T.dim, gridColumn: '1 / -1' }}>{c.noDevices}</p>}
@@ -129,7 +139,7 @@ export function TemplateDialog({ open, template, devices, onClose, onSaved }: Pr
         )}
 
         <Field label={c.templateMessage}>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder={c.templateMessagePlaceholder}
+          <textarea {...register('message')} placeholder={c.templateMessagePlaceholder}
             rows={3} data-testid="template-message"
             style={{ ...boxStyle, height: 'auto', paddingBlock: 8, resize: 'vertical', fontFamily: 'monospace', direction: 'ltr' }} />
         </Field>
