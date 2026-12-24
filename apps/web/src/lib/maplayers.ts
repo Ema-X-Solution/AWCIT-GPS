@@ -74,6 +74,10 @@ export function roadSchema(incomplete: string): ZodType<RoadDraft, any, any> {
   });
 }
 
+/** The two rules as a yes/no, the way the screens asked before they had schemas. */
+export const canSaveLandmark = (d: LandmarkDraft) => landmarkSchema('').safeParse(d).success;
+export const canSaveRoad = (d: RoadDraft) => roadSchema('').safeParse(d).success;
+
 export const landmarkBody = (d: LandmarkDraft) => ({
   name: d.name.trim(),
   description: d.description.trim() || null,

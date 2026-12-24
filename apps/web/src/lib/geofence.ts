@@ -97,6 +97,14 @@ export function geofenceDraftSchema(incomplete: string): ZodType<GeofenceDraft, 
   });
 }
 
+/**
+ * The same rule as a yes/no, for a caller that only wants to know whether the save may go ahead - the
+ * unit tests among them. The form itself reads the schema; this stays the entry point it always was.
+ */
+export function canSaveDraft(draft: GeofenceDraft): boolean {
+  return geofenceDraftSchema('').safeParse(draft).success;
+}
+
 /** The body the form sends: the shape's own fields only, so a circle never carries stale corners. */
 export function toFenceBody(draft: {
   name: string; shape: GeofenceShape; color: string; visible: boolean;
