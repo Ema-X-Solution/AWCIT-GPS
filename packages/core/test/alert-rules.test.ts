@@ -4,19 +4,21 @@ import {
 } from '../src/alert-rules';
 
 /**
- * The rule contract: twenty-one types, each with the fields the platform asks for, and a parameter
- * set that either fits its type or is refused.
+ * The rule contract: twenty types, each with the fields the platform asks for, and a parameter set
+ * that either fits its type or is refused.
  *
  * These are the rules that decide whether the form can save what it drew, whether the api stores a
  * parameter the type does not use, and whether a rule armed for office hours fires at three in the
  * morning. They are checked here once so the form, the api and the engine cannot disagree.
  */
 describe('the type catalogue', () => {
-  it('has the twenty-one types, in the platform order', () => {
-    expect(ALERT_RULE_TYPE_CODES).toHaveLength(21);
+  it('has the twenty types we build, in the platform order', () => {
+    expect(ALERT_RULE_TYPE_CODES).toHaveLength(20);
     expect(ALERT_RULE_TYPE_CODES[0]).toBe('overspeed');
-    expect(ALERT_RULE_TYPE_CODES[20]).toBe('device_expiry');
-    expect(new Set(ALERT_RULE_TYPE_CODES).size).toBe(21);
+    expect(ALERT_RULE_TYPE_CODES[19]).toBe('device_expiry');
+    expect(new Set(ALERT_RULE_TYPE_CODES).size).toBe(20);
+    // «أحداث مخصصة» is out of scope until the platform's protocol event catalogue is understood.
+    expect(ALERT_RULE_TYPE_CODES).not.toContain('custom_event');
   });
 
   it('gives every code a spec, and SOS no parameters at all', () => {
@@ -74,7 +76,6 @@ describe('the lists a type depends on', () => {
     expect(requiredLists('geofence_both')).toEqual(['zones']);
     expect(requiredLists('driver_change')).toEqual(['drivers']);
     expect(requiredLists('poi_idle_duration')).toEqual(['poi']);
-    expect(requiredLists('custom_event')).toEqual(['custom_events']);
     expect(requiredLists('overspeed')).toEqual([]);
     expect(requiredLists('sos')).toEqual([]);
   });

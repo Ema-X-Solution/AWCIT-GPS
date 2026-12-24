@@ -1,6 +1,6 @@
 'use client';
 import { Toaster, toast } from 'sonner';
-import { useLang } from '@/lib/i18n';
+import { LOCALES, useLang } from '@/lib/i18n';
 
 /**
  * One place for every on-screen message in the app.
@@ -21,13 +21,18 @@ export const notify = {
   message: (message: string) => toast(message),
 };
 
-/** The single mount. It follows the app's direction (Arabic is RTL) and the theme's own colours. */
+/**
+ * The single mount. It follows the app's reading direction: Arabic lands on the far right, English on
+ * the far left, and switching language moves it while the app is open - the position is read from the
+ * same locale the page reads its `dir` from, so it re-renders with the language, not only on load.
+ */
 export function AppToaster() {
   const { lang } = useLang();
+  const dir = LOCALES[lang].dir;
   return (
     <Toaster
-      position="top-center"
-      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      position={dir === 'rtl' ? 'top-right' : 'top-left'}
+      dir={dir}
       closeButton
       richColors
       // Above the map's own controls (which sit at 1000) and below the app's dialogs (20000).

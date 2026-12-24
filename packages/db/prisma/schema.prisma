@@ -17,7 +17,7 @@ enum AlertType {
   overspeed
   geofence_enter
   geofence_exit
-  // The eighteen codes migration 0058 added beside the three the fixed checks still raise. One entry
+  // The seventeen codes migration 0058 added beside the three the fixed checks still raise. One entry
   // per type the alerts form offers, in the platform's order (see packages/core/src/alert-rules.ts).
   stop_duration
   offline_duration
@@ -30,7 +30,6 @@ enum AlertType {
   driver_change_permission
   fuel
   geofence_both
-  custom_event
   sos
   distance
   poi_stop_duration

@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Switch, SwitchRow } from '@/components/ui/Switch';
 import { BellIcon, SearchIcon } from '@/components/ui/icons';
+import { notify } from '@/components/ui/toast';
 
 type Tab = 'devices' | 'type' | 'geofence' | 'schedule' | 'notifications' | 'command';
 const TABS: Tab[] = ['devices', 'type', 'geofence', 'schedule', 'notifications', 'command'];
@@ -58,8 +59,6 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     drivers: drivers.map((d) => ({ key: d.id, label: d.name })),
     zones: zones.map((z) => ({ key: z.id, label: z.name })),
     poi: pois.map((p) => ({ key: p.id, label: p.name })),
-    // «أحداث مخصصة» has no screen of its own yet, so the list is empty and the tab says so.
-    custom_events: [],
   }), [drivers, zones, pois]);
 
   // A type whose list is empty cannot be saved: the platform leaves the field empty and refuses, and
@@ -81,6 +80,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     // holds (the switches, the grid, the two lists) is read straight off the form.
     if (missing.length > 0) {
       setFailure(missingMessage(t, missing[0]));
+      notify.error(missingMessage(t, missing[0]));
       return;
     }
     const values = form.getValues() as unknown as RuleDraft;
@@ -93,7 +93,11 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
       else await api('/alerts/rules', { method: 'POST', body });
       onSaved(t.alerts.form.saved);
     } catch (error) {
-      setFailure(error instanceof Error && error.message ? t.alerts.form.failed : t.alerts.form.failed);
+      // Both places: the line under the form for the field the operator is looking at, and the toast
+      // for the case where the dialog is scrolled away from it.
+      const message = error instanceof Error && error.message ? error.message : t.alerts.form.failed;
+      setFailure(message);
+      notify.error(message);
     } finally {
       setSaving(false);
     }
@@ -347,7 +351,6 @@ function MultiSelectInline({ field, label, value, onChange }: {
 function missingMessage(t: Strings, source: RuleListSource): string {
   if (source === 'zones') return t.alerts.form.noZones;
   if (source === 'drivers') return t.alerts.form.noDrivers;
-  if (source === 'custom_events') return t.alerts.form.noCustomEvents;
   return t.alerts.form.noLandmarks;
 }
 
@@ -567,11 +570,10 @@ function CommandTab() {
 interface RuleLists {
   drivers: { key: string; label: string }[];
   zones: { key: string; label: string }[];
-  custom_events: { key: string; label: string }[];
   poi: { key: string; label: string }[];
 }
 
-const EMPTY_LISTS: RuleLists = { drivers: [], zones: [], custom_events: [], poi: [] };
+const EMPTY_LISTS: RuleLists = { drivers: [], zones: [], poi: [] };
 const ListsContext = createContext<RuleLists>(EMPTY_LISTS);
 
 function useLists(): RuleLists {

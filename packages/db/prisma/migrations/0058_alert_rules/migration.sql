@@ -9,7 +9,7 @@
 -- say which rule fired, what it said and how fast the vehicle was.
 --
 -- Additive only. No existing row is rewritten and no column changes type: the three columns added to
--- `alerts` are nullable, and the eighteen new type codes join the three that were already there, so an
+-- `alerts` are nullable, and the seventeen new type codes join the three that were already there, so an
 -- alert written before this migration keeps exactly the meaning it had. Rollback is dropping the two
 -- new tables and the three columns; the type codes cannot be removed from an enum, which is harmless
 -- because nothing reads a code that no row carries.
@@ -24,7 +24,6 @@ ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'driver_change';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'driver_change_permission';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'fuel';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'geofence_both';
-ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'custom_event';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'sos';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'distance';
 ALTER TYPE "AlertType" ADD VALUE IF NOT EXISTS 'poi_stop_duration';

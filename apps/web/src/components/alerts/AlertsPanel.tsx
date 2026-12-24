@@ -1,11 +1,13 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { formatTime } from '@/lib/format';
 import { eventTitle, typeLabel, type AlertEventRow } from '@/lib/alerts';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { BellIcon, ChevronIcon, ListIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
+import { AlertTypeIcon } from './alert-icons';
+import { isMuted, setMuted } from '@/lib/alert-sound';
 
 interface Props {
   events: AlertEventRow[];
@@ -35,6 +37,15 @@ export function AlertsPanel({
 }: Props) {
   const t = useT();
   const [showSearch, setShowSearch] = useState(true);
+  // The chime's switch: the operator's own, kept per browser, and the only setting the alerts screen
+  // owns globally (everything else about a notification belongs to its rule).
+  const [muted, setMutedState] = useState(false);
+  useEffect(() => { setMutedState(isMuted()); }, []);
+  useEffect(() => {
+    const sync = () => setMutedState(isMuted());
+    window.addEventListener('awcit:alert-sound', sync);
+    return () => window.removeEventListener('awcit:alert-sound', sync);
+  }, []);
 
   if (folded) {
     return (
@@ -54,6 +65,13 @@ export function AlertsPanel({
         </button>
         <BellIcon className="size-4 shrink-0 text-brand" />
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{t.alerts.title}</h1>
+        <button type="button" role="switch" aria-checked={!muted} aria-label={muted ? t.alerts.panel.soundOff : t.alerts.panel.soundOn}
+          title={muted ? t.alerts.panel.soundOff : t.alerts.panel.soundOn}
+          onClick={() => setMuted(!muted)}
+          className={`relative grid size-8 shrink-0 place-items-center rounded-[8px] transition hover:bg-shell-2 ${muted ? 'text-ink-dim' : 'text-brand'}`}>
+          <BellIcon className="size-[15px]" />
+          {muted && <span aria-hidden className="pointer-events-none absolute h-[1.5px] w-[15px] rotate-45 bg-current" />}
+        </button>
       </div>
 
       <div className="flex h-[58px] shrink-0 items-center gap-2 px-[8px] py-[12px]">
@@ -102,7 +120,10 @@ export function AlertsPanel({
                   onClick={() => onSelect(event)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(event); } }}
                   className={`flex cursor-pointer items-start gap-2 rounded-[10px] px-2 py-2 transition ${selectedId === event.id ? 'bg-brand-soft' : 'hover:bg-shell-2'}`}>
-                  <span aria-hidden className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: event.rule?.color ?? '#7d7d7d' }} />
+                  {/* The type's own glyph, from the one map that will take Injaz's artwork later. */}
+                  <span className="mt-0.5 shrink-0" style={{ color: event.rule?.color ?? '#7d7d7d' }}>
+                    <AlertTypeIcon type={event.type} className="size-[15px]" />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium text-ink">{eventTitle(t, event)}</div>
                     <div className="truncate text-[11.5px] text-ink-dim">

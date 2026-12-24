@@ -178,8 +178,7 @@ export const ar = {
       move_duration: 'مدة التحرك', ignition_duration: 'مدة الاشتعال', idle_duration: 'مدة الخمول',
       ignition_change: 'الاشتعال داخل المحرك ايقاف / تشغيل', movement_start: 'بداية الحركة',
       driver_change: 'تغيير السائق', driver_change_permission: 'إذن تغيير السائق', fuel: 'وقود (التعبئة / سرقة)',
-      geofence_enter: 'حدود جغرافية في', geofence_exit: 'حدود جغرافية خارج', geofence_both: 'حدود جغرافية في/خارج',
-      custom_event: 'أحداث مخصصة', sos: 'SOS', distance: 'مسافة',
+      geofence_enter: 'حدود جغرافية في', geofence_exit: 'حدود جغرافية خارج', geofence_both: 'حدود جغرافية في/خارج', sos: 'SOS', distance: 'مسافة',
       poi_stop_duration: 'POI - مدة التوقف', poi_idle_duration: 'POI - مدة الخمول',
       task_status: 'حالة المهمة', device_expiry: 'انتهاء صلاحية الجهاز',
     },
@@ -193,6 +192,8 @@ export const ar = {
     },
     // The events table.
     table: {
+      soundOn: 'صوت التنبيه مفعّل',
+      soundOff: 'صوت التنبيه متوقف',
       time: 'وقت', device: 'جهاز', alert: 'تنبيه', type: 'النوع', message: 'رسالة', speed: 'السرعة',
       columns: 'إعدادات الأعمدة', selectAll: 'تحديد الكل', selected: (n: number) => `تم تحديد ${n}`,
       deleteSelected: 'حذف المحدد', from: 'التاريخ من', to: 'التاريخ الى', search: 'بحث',
@@ -233,7 +234,6 @@ export const ar = {
       command: 'أمر', commandActive: 'فعال', commandType: 'النوع', commandHint: 'الأمر الذي يُرسل إلى الجهاز عند وقوع التنبيه.',
       noZones: 'لا توجد حدود جغرافية: أضف حدودًا جغرافية أولًا.',
       noDrivers: 'لا يوجد سائقون: أضف سائقًا أولًا.',
-      noCustomEvents: 'لا توجد أحداث مخصصة بعد: تُعرَّف من إعدادات الحساب ← الأحداث.',
       noLandmarks: 'لا توجد معالم مهمة: أضف معلمًا أولًا.',
       save: 'حفظ', cancel: 'الغاء', saved: 'تم حفظ بنجاح', failed: 'تعذر الحفظ', invalid: 'راجع الحقول المطلوبة.',
     },

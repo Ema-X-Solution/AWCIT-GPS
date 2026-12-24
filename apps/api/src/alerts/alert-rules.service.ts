@@ -20,7 +20,6 @@ const UNKNOWN_DRIVER = 'السائق غير موجود';
 const MISSING_LIST: Record<RuleListSource, string> = {
   zones: 'لا توجد حدود جغرافية: أضف حدودًا جغرافية أولًا',
   drivers: 'لا يوجد سائقون: أضف سائقًا أولًا',
-  custom_events: 'لا توجد أحداث مخصصة بعد',
   poi: 'لا توجد معالم مهمة: أضف معلمًا أولًا',
 };
 

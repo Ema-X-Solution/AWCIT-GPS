@@ -28,7 +28,6 @@ export const ALERT_RULE_TYPE_CODES = [
   'geofence_enter',
   'geofence_exit',
   'geofence_both',
-  'custom_event',
   'sos',
   'distance',
   'poi_stop_duration',
@@ -51,9 +50,9 @@ export type RuleParamKind = 'number' | 'select' | 'multi';
  * has at least one row in it: a «حدود جغرافية في» rule with no zones watches nothing, and refusing it
  * is kinder than storing a rule that can never fire.
  */
-export type RuleListSource = 'drivers' | 'zones' | 'custom_events' | 'poi';
+export type RuleListSource = 'drivers' | 'zones' | 'poi';
 
-export const RULE_LIST_SOURCES: readonly RuleListSource[] = ['drivers', 'zones', 'custom_events', 'poi'];
+export const RULE_LIST_SOURCES: readonly RuleListSource[] = ['drivers', 'zones', 'poi'];
 
 export interface RuleParamField {
   key: string;
@@ -130,13 +129,6 @@ export const ALERT_RULE_TYPES: Record<AlertRuleType, AlertRuleTypeSpec> = {
   geofence_enter: { fields: [{ key: 'zoneIds', kind: 'multi', source: 'zones', required: true }] },
   geofence_exit: { fields: [{ key: 'zoneIds', kind: 'multi', source: 'zones', required: true }] },
   geofence_both: { fields: [{ key: 'zoneIds', kind: 'multi', source: 'zones', required: true }] },
-  // «أحداث مخصصة»
-  custom_event: {
-    fields: [
-      { key: 'eventIds', kind: 'multi', source: 'custom_events', required: true },
-      { key: 'durationSeconds', kind: 'number', min: 0, max: 86400, unit: 'seconds' },
-    ],
-  },
   // «SOS»: nothing to ask.
   sos: { fields: [] },
   // «مسافة»

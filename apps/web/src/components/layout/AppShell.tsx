@@ -7,6 +7,7 @@ import { useRealtime } from '@/lib/realtime';
 import { Alert } from '@/lib/types';
 import { AlertToaster } from './AlertToaster';
 import { AppToaster } from '@/components/ui/toast';
+import { armAlertSound, playAlertSound } from '@/lib/alert-sound';
 import { CommandReplyToast, CommandReplyToaster } from '@/components/commands/CommandReplyToaster';
 import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
 
@@ -46,6 +47,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => { setCollapsed(localStorage.getItem(NAV_COLLAPSED_KEY) === '1'); }, []);
+  // Browsers refuse to start audio before the page has been touched, so the chime is armed on the
+  // first click or keypress and plays from the next alert on.
+  useEffect(() => { armAlertSound(); }, []);
   const toggleRail = useCallback(
     () => setCollapsed((c) => { localStorage.setItem(NAV_COLLAPSED_KEY, c ? '0' : '1'); return !c; }),
     [],
@@ -65,6 +69,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     if (m.type !== 'alert') return;
+    // The rule's own choice of tone travels with the event once the engine writes rules into alerts
+    // (phase 2); until then every incoming alert uses the platform's default chime.
+    playAlertSound('hint');
     setToasts((p) => [m.alert, ...p].slice(0, 4));
     setTimeout(() => dismiss(m.alert.id), TOAST_MS);
   });
