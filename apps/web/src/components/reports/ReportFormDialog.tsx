@@ -8,7 +8,7 @@ import { ChevronIcon, CloseIcon, PlusIcon, ReportIcon, SearchIcon } from '@/comp
 import { createSavedReport, generateReport, updateSavedReport, type SavedReport } from '@/lib/report-api';
 import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
 import { PeriodCalendar } from './PeriodCalendar';
-import { useZodForm, type FieldPath } from '@/components/ui/form';
+import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 
 interface Props {
   open: boolean;
@@ -46,9 +46,8 @@ const ISSUE_ORDER = ['title', 'vehicleIds', 'speedLimit', 'from', 'to'];
 
 /** The first message the resolver produced, so the dialog keeps its one line instead of five. */
 function firstIssue(errors: unknown): string {
-  const bag = errors as Record<string, { message?: string } | undefined> | undefined;
   for (const key of ISSUE_ORDER) {
-    const message = bag?.[key]?.message;
+    const message = readError(errors, key);
     if (message) return message;
   }
   return '';

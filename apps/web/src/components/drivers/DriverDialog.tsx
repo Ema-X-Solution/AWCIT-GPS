@@ -6,7 +6,7 @@ import { useT } from '@/lib/i18n';
 import type { Driver } from '@/lib/types';
 import { CloseIcon, DriversIcon } from '@/components/ui/icons';
 import { validateDriverForm } from '@/lib/drivers';
-import { FormActions, useZodForm } from '@/components/ui/form';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { VehiclePicker, type PickableVehicle } from './VehiclePicker';
 
@@ -109,7 +109,7 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
               <label className={label} htmlFor="driver-name">{t.drivers.name}</label>
               <input id="driver-name" {...register('name')} placeholder={t.drivers.namePlaceholder} data-testid="driver-name"
                 className={`${field} ${errors.name ? 'border-red-500' : 'border-line'}`} />
-              {errors.name && <p data-testid="driver-name-error" className="mt-1 text-[12px] text-red-600">{errors.name.message}</p>}
+              {readError(errors, 'name') && <p data-testid="driver-name-error" className="mt-1 text-[12px] text-red-600">{readError(errors, 'name')}</p>}
             </div>
 
             <div>
@@ -144,7 +144,7 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
                 <label className={label} htmlFor="driver-email">{t.drivers.email}</label>
                 <input id="driver-email" dir="ltr" {...register('email')} placeholder={t.drivers.emailPlaceholder} data-testid="driver-email"
                   className={`${field} ${errors.email ? 'border-red-500' : 'border-line'}`} />
-                {errors.email && <p data-testid="driver-email-error" className="mt-1 text-[12px] text-red-600">{errors.email.message}</p>}
+                {readError(errors, 'email') && <p data-testid="driver-email-error" className="mt-1 text-[12px] text-red-600">{readError(errors, 'email')}</p>}
               </div>
               <div>
                 <label className={label} htmlFor="driver-phone">{t.drivers.phone}</label>

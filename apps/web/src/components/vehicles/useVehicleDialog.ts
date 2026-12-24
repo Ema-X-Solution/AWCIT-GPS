@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
-import { useZodForm, type FieldPath } from '@/components/ui/form';
+import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 
 type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accuracy' | 'trail' | 'expenses' | 'cameras';
@@ -262,7 +262,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
   });
 
   /** The activation block's own message, shown where the form's error line already sits. */
-  const error = formState.errors.imei?.message ?? formState.errors.modelId?.message;
+  const error = readError(formState.errors, 'imei') ?? readError(formState.errors, 'modelId');
 
   return {
     t, tab, setTab, form, busy: formState.isSubmitting, error,

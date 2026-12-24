@@ -4,7 +4,7 @@ import { useT } from '@/lib/i18n';
 import type { GeofenceDraft } from '@/lib/geofence';
 import type { GeofenceGroup } from '@/lib/types';
 import { CheckIcon, ChevronIcon, CloseIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
-import { Field, FormActions, useFormContext } from '@/components/ui/form';
+import { Field, FormActions, readError, useFormContext } from '@/components/ui/form';
 
 interface Props {
   groups: GeofenceGroup[];
@@ -152,7 +152,7 @@ export function GeofenceForm({ groups, onAddGroup, onCancel, onSave, onShapeChan
   const g = t.geofences;
   const { register, setValue, watch, formState } = useFormContext<GeofenceDraft>();
   const draft = watch();
-  const shapeError = formState.errors.shape?.message;
+  const shapeError = readError(formState.errors, 'shape');
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); onSave(); }}>

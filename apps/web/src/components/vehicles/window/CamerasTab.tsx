@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { FormActions, useZodForm } from '@/components/ui/form';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
@@ -143,8 +143,8 @@ export function CamerasTab({ vehicleId }: { vehicleId: string }) {
                   <select {...register('cameraModelId')} className={field}>
                     {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
-                  {formState.errors.cameraModelId?.message && (
-                    <span className="mt-1 block text-[11px] font-medium text-danger">{formState.errors.cameraModelId.message}</span>
+                  {readError(formState.errors, 'cameraModelId') && (
+                    <span className="mt-1 block text-[11px] font-medium text-danger">{readError(formState.errors, 'cameraModelId')}</span>
                   )}
                 </label>
                 <label className="block text-[12px] text-ink-dim">{t.window.name}

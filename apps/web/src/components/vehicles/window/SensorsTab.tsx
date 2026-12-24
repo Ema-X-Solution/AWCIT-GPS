@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { FormActions, useZodForm } from '@/components/ui/form';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
@@ -109,8 +109,8 @@ export function SensorsTab({ vehicleId }: { vehicleId: string }) {
               <h3 className="mb-3 text-[14px] font-bold text-ink">{editingId ? t.window.edit : t.window.add}</h3>
               <label className="mb-2 block text-[12px] text-ink-dim">{t.window.name}
                 <input {...register('name')} className="mt-1 h-9 w-full rounded-lg bg-[#F3F5F7] px-3 text-[12.5px] text-ink outline-none" />
-                {formState.errors.name?.message && (
-                  <span className="mt-1 block text-[11px] font-medium text-danger">{formState.errors.name.message}</span>
+                {readError(formState.errors, 'name') && (
+                  <span className="mt-1 block text-[11px] font-medium text-danger">{readError(formState.errors, 'name')}</span>
                 )}
               </label>
               <label className="mb-3 block text-[12px] text-ink-dim">{t.window.template}

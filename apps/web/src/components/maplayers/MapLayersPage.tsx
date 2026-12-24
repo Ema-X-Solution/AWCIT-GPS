@@ -9,7 +9,7 @@ import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/geofences/ConfirmDialog';
 import { EyeIcon, EyeOffIcon, PlusIcon, SearchIcon, RoadIcon, PoiIcon, CloseIcon } from '@/components/ui/icons';
-import { FormActions, FormProvider, useFormContext } from '@/components/ui/form';
+import { FormActions, FormProvider, readError, useFormContext } from '@/components/ui/form';
 import { LandmarkGlyph } from './LandmarkGlyph';
 import type { useT } from '@/lib/i18n';
 
@@ -19,15 +19,6 @@ export type { MapGroup } from './useMapLayers';
 
 type M = ReturnType<typeof useT>['maplayers'];
 type MapGroupRow = { id: string; name: string };
-
-/** The first message under a field, whatever shape that field's error object has. */
-function messageOf(error: unknown): string | undefined {
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message;
-    return typeof message === 'string' ? message : undefined;
-  }
-  return undefined;
-}
 
 /** The group field, shared by the two forms: the account's groups of this kind, and a + to add one. */
 function GroupSelect({ m, groups, value, onChange, onAdd }: {
@@ -65,7 +56,7 @@ function LandmarkForm({ m, groups, onAddGroup, onCancel, onSave, iconPage, setIc
 }) {
   const { register, setValue, watch, formState } = useFormContext<LandmarkDraft>();
   const draft = watch();
-  const shapeError = messageOf(formState.errors.lat);
+  const shapeError = readError(formState.errors, 'lat');
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="flex min-h-0 flex-1 flex-col">
@@ -137,7 +128,7 @@ function RoadForm({ m, groups, onAddGroup, onCancel, onSave, swatch }: {
 }) {
   const { register, setValue, watch, formState } = useFormContext<RoadDraft>();
   const draft = watch();
-  const shapeError = messageOf(formState.errors.points);
+  const shapeError = readError(formState.errors, 'points');
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="flex min-h-0 flex-1 flex-col">

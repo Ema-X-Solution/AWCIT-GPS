@@ -7,7 +7,7 @@ import { EyeIcon, EyeOffIcon } from '@/components/ui/icons';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { useZodForm } from '@/components/ui/form';
+import { readError, useZodForm } from '@/components/ui/form';
 
 const field =
   'w-full rounded-xl bg-shell-2 px-4 py-3 text-ink outline-none ring-1 ring-line transition placeholder:text-ink-dim focus:bg-shell focus:ring-2 focus:ring-brand';
@@ -48,8 +48,8 @@ export default function LoginPage() {
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-ink">{t.login.email}</span>
             <input className={field} type="email" dir="ltr" autoComplete="username" required {...register('email')} />
-            {formState.errors.email?.message && (
-              <span className="mt-1 block text-[12px] font-medium text-danger">{formState.errors.email.message}</span>
+            {readError(formState.errors, 'email') && (
+              <span className="mt-1 block text-[12px] font-medium text-danger">{readError(formState.errors, 'email')}</span>
             )}
           </label>
 
@@ -70,8 +70,8 @@ export default function LoginPage() {
 
         {error && <p className="mt-4 text-sm font-medium text-danger">{t.login.error}</p>}
 
-        {formState.errors.password?.message && (
-          <p className="mt-2 text-[12px] font-medium text-danger">{formState.errors.password.message}</p>
+        {readError(formState.errors, 'password') && (
+          <p className="mt-2 text-[12px] font-medium text-danger">{readError(formState.errors, 'password')}</p>
         )}
 
         <button disabled={formState.isSubmitting} className="mt-6 w-full rounded-xl bg-brand py-3 font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">

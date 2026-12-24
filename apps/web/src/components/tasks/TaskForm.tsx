@@ -3,7 +3,7 @@ import { useT } from '@/lib/i18n';
 import type { TaskGroup, TaskDraft, TaskKind, TaskPriority, TaskStatus } from '@/lib/tasks';
 import { TASK_PRIORITIES, TASK_STATUSES, priorityLabel, statusLabel } from '@/lib/tasks';
 import { CalendarIcon, CloseIcon, PinIcon } from '@/components/ui/icons';
-import { FormActions, useFormContext } from '@/components/ui/form';
+import { FormActions, readError, useFormContext } from '@/components/ui/form';
 
 const field = 'h-[32px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand';
 const label = 'mb-[3px] block text-[11.5px] font-medium text-ink';
@@ -32,7 +32,7 @@ export function TaskForm({ mode, vehicles, groups, onPickAddress, onCancel, onSa
   const t = useT();
   const { register, setValue, watch, formState } = useFormContext<TaskDraft>();
   const draft = watch();
-  const pickupError = formState.errors.pickupAddress?.message;
+  const pickupError = readError(formState.errors, 'pickupAddress');
 
   return (
     <form className="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={(e) => { e.preventDefault(); onSave(); }}>

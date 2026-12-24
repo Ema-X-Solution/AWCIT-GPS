@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
 import { Modal } from '../ui/Modal';
-import { FormActions, useZodForm } from '../ui/form';
+import { FormActions, readError, useZodForm } from '../ui/form';
 import { notify } from '../ui/toast';
 
 const field = 'w-full rounded-xl bg-shell-2 px-3 py-2.5 text-[13px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
@@ -60,8 +60,8 @@ export function AddVehicleDialog({ open, onClose, onCreated }: Props) {
           <span className="text-[12px] font-semibold text-ink-dim">{t.settings.name}</span>
           <input className={field} required autoFocus {...register('name')} placeholder={t.settings.name} />
         </label>
-        {formState.errors.name?.message && (
-          <p className="text-[12px] font-semibold text-danger">{formState.errors.name.message}</p>
+        {readError(formState.errors, 'name') && (
+          <p className="text-[12px] font-semibold text-danger">{readError(formState.errors, 'name')}</p>
         )}
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">

@@ -102,8 +102,12 @@ export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, cl
 /**
  * The first message under a field, wherever the field sits in the tree. Nested names ("devices.3")
  * are read as a path, so a repeated row reports its own error.
+ *
+ * Exported because a screen that draws its own error line needs the same read: `formState.errors.x`
+ * is not always a plain `FieldError` - a field whose schema trims or transforms it carries a union
+ * type, and `errors.x.message` is then a type error rather than a string.
  */
-function readError(errors: Record<string, unknown>, name: string): string | undefined {
+export function readError(errors: unknown, name: string): string | undefined {
   let node: unknown = errors;
   for (const part of name.split('.')) {
     if (node && typeof node === 'object' && part in (node as Record<string, unknown>)) node = (node as Record<string, unknown>)[part];
