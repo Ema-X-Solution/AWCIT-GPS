@@ -43,7 +43,7 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
     <div className="fixed inset-0 z-[20000] grid place-items-center bg-navy-950/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}
-        className={`w-full ${width} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-shell shadow-2xl ring-1 ring-line`}>
+        className={`w-full ${width} max-h-[calc(100dvh-2rem)] rounded-2xl bg-shell shadow-2xl ring-1 ring-line ${form ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
         <div className={form
           ? 'flex h-14 items-center gap-2 px-4'
           : 'flex items-center gap-2 border-b border-line px-4 py-3'}>
@@ -54,7 +54,7 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
             <CloseIcon className={form ? 'size-[18px]' : 'size-4'} />
           </button>
         </div>
-        <div className={form ? '' : 'p-4'}>{children}</div>
+        <div className={form ? 'flex min-h-0 flex-1 flex-col' : 'p-4'}>{children}</div>
       </div>
     </div>
   );

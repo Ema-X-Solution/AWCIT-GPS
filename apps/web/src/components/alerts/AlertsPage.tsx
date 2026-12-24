@@ -48,7 +48,7 @@ export function AlertsPage() {
   const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<AlertEventsPage>('/alerts/events?pageSize=200&sort=occurredAt&dir=desc');
+      const data = await api<AlertEventsPage>('/alerts/events?pageSize=20&sort=occurredAt&dir=desc');
       setEvents(data.rows);
     } catch {
       setEvents([]);

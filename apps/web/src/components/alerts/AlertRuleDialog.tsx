@@ -108,8 +108,8 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     <Modal open title={rule ? t.alerts.form.editTitle : t.alerts.form.title} onClose={onClose} closeLabel={t.common.close}
       width="max-w-[690px]" frame="form" headerIcon={<BellIcon className="size-4 text-brand" />}>
       <FormProvider {...form}>
-        <form onSubmit={submit} noValidate>
-          <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b border-line px-4">
+        <form onSubmit={submit} noValidate className="flex max-h-[calc(100dvh-7rem)] flex-col">
+          <div role="tablist" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-4">
             {TABS.map((key) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
                 className={`relative h-[42px] shrink-0 px-3 text-[12.5px] transition ${tab === key ? 'font-semibold text-brand-ink' : 'text-ink-dim hover:text-ink'}`}>
@@ -125,7 +125,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
               {missingMessage(t, missing[0])}
             </p>
           )}
-          <div className="h-[557px] overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'devices' && <DevicesTab devices={devices} />}
             {tab === 'type' && <TypeTab />}
             {tab === 'geofence' && <GeofenceTab zones={zones} />}
@@ -141,9 +141,11 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
           </div>
           </ListsContext.Provider>
 
-          <div className="flex items-center gap-3 border-t border-line px-4 py-3">
-            {/* Both buttons together at «حفظ»'s own end, «الغاء» outermost, as the platform draws them. */}
-            <FormActions together submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
+          <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
+            {/* Our own footer, as every other form in the app draws it: «حفظ» at its end, «الغاء» at
+                the other, from the shared FormActions. The dialog's body scrolls under it, never the
+                whole dialog. */}
+            <FormActions submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
           </div>
         </form>
       </FormProvider>

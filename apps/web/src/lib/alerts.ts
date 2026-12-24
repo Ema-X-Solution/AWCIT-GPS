@@ -50,7 +50,13 @@ export interface AlertEventRow {
   lon: number | null;
   data: Record<string, unknown> | null;
   vehicle: { id: string; name: string; plate: string | null };
-  rule: { id: string; name: string; color: string } | null;
+  rule: {
+    id: string; name: string; color: string;
+    /** The rule's own type and parameters: the value line shows what the rule was set to, not what the
+     *  vehicle did, which is what the platform shows. */
+    type?: AlertRuleType;
+    params?: Record<string, number | string | string[] | undefined> | null;
+  } | null;
 }
 
 export interface AlertEventsPage {
@@ -157,12 +163,84 @@ export function eventTitle(t: Strings, event: AlertEventRow): string {
 }
 
 /**
- * The value a row shows under the device name: the reading that raised the event, in the platform's
- * own shape («40 kph»), and the event's own message when the type carries no number.
+ * The value a row shows under the device name. The platform shows the rule's own setting there - the
+ * limit an overspeed rule was armed with, the minutes a stop rule waits for - not the reading the
+ * vehicle happened to send, so this reads the rule's parameters and only falls back to the event's
+ * own message when the type carries no number.
  */
 export function eventValue(t: Strings, event: AlertEventRow): string {
-  if (event.speedKmh != null && Number.isFinite(event.speedKmh)) {
-    return `${Math.round(event.speedKmh)} ${t.alerts.params.kph}`;
+  const params = event.rule?.params ?? {};
+  const type = event.rule?.type ?? event.type;
+  const num = (key: string): number | null => {
+    const value = params[key];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
+  const unit = (key: string, code: string) => `${key} ${code}`;
+  const minutes = (key: string) => {
+    const n = num(key);
+    return n == null ? '' : `${n} ${t.alerts.params.minutes}`;
+  };
+  const count = (key: string) => {
+    const value = params[key];
+    return Array.isArray(value) ? `${value.length}` : '';
+  };
+
+  switch (type) {
+    case 'overspeed': {
+      const limit = num('speedLimitKmh');
+      return limit == null ? '' : unit(String(limit), t.alerts.params.kph);
+    }
+    case 'stop_duration':
+    case 'movement_start':
+    case 'poi_stop_duration':
+      return minutes('stopMinutes');
+    case 'poi_idle_duration':
+    case 'idle_duration':
+      return minutes('idleMinutes');
+    case 'offline_duration':
+      return minutes('offlineMinutes');
+    case 'move_duration':
+      return minutes('moveMinutes');
+    case 'ignition_duration':
+      return minutes('ignitionMinutes');
+    case 'ignition_change': {
+      const state = params.state;
+      return typeof state === 'string' ? codeLabel(t, 'state', state) : '';
+    }
+    case 'driver_change':
+      return count('driverIds');
+    case 'driver_change_permission': {
+      const permission = params.permission;
+      return typeof permission === 'string' ? codeLabel(t, 'permission', permission) : '';
+    }
+    case 'fuel': {
+      const fuel = params.fuelState;
+      return typeof fuel === 'string' ? codeLabel(t, 'fuelState', fuel) : '';
+    }
+    case 'geofence_enter':
+    case 'geofence_exit':
+    case 'geofence_both':
+      return count('zoneIds');
+    case 'distance': {
+      const km = num('distanceKm');
+      const days = num('periodDays');
+      if (km == null) return '';
+      return days == null
+        ? `${km} ${t.alerts.params.km}`
+        : `${km} ${t.alerts.params.km} / ${days} ${t.alerts.params.daysUnit}`;
+    }
+    case 'task_status': {
+      const status = params.taskStatuses;
+      return typeof status === 'string' ? codeLabel(t, 'taskStatuses', status) : '';
+    }
+    case 'device_expiry': {
+      const days = num('days');
+      const state = params.expiryState;
+      const label = typeof state === 'string' ? codeLabel(t, 'expiryState', state) : '';
+      return [days == null ? '' : `${days} ${t.alerts.params.daysUnit}`, label].filter(Boolean).join(' · ');
+    }
+    default:
+      break;
   }
   const message = event.message?.trim();
   return message || typeLabel(t, event.type);
