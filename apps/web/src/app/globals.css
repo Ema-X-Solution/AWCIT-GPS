@@ -322,3 +322,12 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
 .drivers-table { width: 100%; }
 @media (max-width: 767px) { .drivers-table { min-width: var(--drivers-table-min, 720px); } }
 .scroll-x-hidden::-webkit-scrollbar:horizontal { height: 0; }
+
+/* A table row's own menu waits for the pointer: hidden until the row is pointed at, and kept
+   reachable by keyboard through focus-within. Written as plain CSS because "can this device hover"
+   is the only honest test, and a touch screen would otherwise lose the menu entirely. */
+@media (hover: hover) {
+  .row-hover-menu { opacity: 0; transition: opacity 120ms linear; }
+  tr:hover .row-hover-menu,
+  .row-hover-menu:focus-within { opacity: 1; }
+}
