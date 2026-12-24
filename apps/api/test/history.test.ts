@@ -104,6 +104,15 @@ run('vehicle history', () => {
     await position({ ts: '2026-12-19T08:58:00Z', speedKmh: 0, lat: 24.745 });
     const threeMinutes = await history(`from=2026-12-19T08:00:00Z&to=2026-12-19T09:15:00Z`);
     expect(threeMinutes.segments.filter((s: { kind: string }) => s.kind === 'parking')).toHaveLength(1);
+    // And it does not cut the drive around it in two: a red light is not a record, so the second
+    // drive stays one stretch, with the minute it stood still inside its own stopped time.
+    const drives = threeMinutes.segments.filter((s: { kind: string }) => s.kind === 'driving');
+    expect(drives).toHaveLength(2);
+    // The stretch's own moving and stopped time add up to its length, with the standstill counted as
+    // stopped rather than dropped: 08:55-09:10 holds the minute it stood still.
+    const second = drives[1];
+    expect(second.stoppedSec).toBeGreaterThan(0);
+    expect(second.movingSec + second.stoppedSec).toBe(Math.round((second.endedAt - second.startedAt) / 1000));
     const thirtySeconds = await history(`from=2026-12-19T08:00:00Z&to=2026-12-19T09:15:00Z&stopSec=30`);
     expect(thirtySeconds.segments.filter((s: { kind: string }) => s.kind === 'parking')).toHaveLength(2);
   });
@@ -116,6 +125,45 @@ run('vehicle history', () => {
     const withInvalid = await history(`from=2026-12-19T08:00:00Z&to=2026-12-19T09:15:00Z&invalid=1`);
     expect(withInvalid.totals.points).toBe(before.totals.points + 1);
     expect(withInvalid.route.some((p: { valid: boolean }) => p.valid === false)).toBe(true);
+  });
+
+  it("lists the day's alerts beside the records, in the order they fired, and leaves out the ones outside the range", async () => {
+    await prisma.alert.deleteMany({ where: { vehicleId } });
+    const alert = (fields: { at: string; message: string; lat?: number | null; lon?: number | null; speedKmh?: number | null }) =>
+      prisma.alert.create({
+        data: {
+          vehicleId,
+          type: 'stop_duration',
+          message: fields.message,
+          occurredAt: new Date(fields.at),
+          lat: fields.lat ?? null,
+          lon: fields.lon ?? null,
+          speedKmh: fields.speedKmh ?? null,
+        },
+      });
+    // Deliberately out of order, so the answer's own ordering is what puts them right.
+    await alert({ at: '2026-12-19T08:35:00Z', message: 'مدة التوقف: توقف لمدة 5 دقيقه', lat: 24.73, lon: 46.6 });
+    await alert({ at: '2026-12-19T08:20:00Z', message: 'تجاوز السرعه: السرعه 90 كم/س والحد 80 كم/س', lat: 24.71, lon: 46.61, speedKmh: 90 });
+    // An alert with no fix: the card still shows, the map has no place for it.
+    await alert({ at: '2026-12-19T08:45:00Z', message: 'بداية الحركة' });
+    // Outside the range the request asks about.
+    await alert({ at: '2026-12-20T08:00:00Z', message: 'مدة التوقف: توقف لمدة 5 دقيقه' });
+
+    const body = await history(`from=2026-12-19T08:00:00Z&to=2026-12-19T09:15:00Z`);
+    expect(body.events.map((e: { message: string }) => e.message)).toEqual([
+      'تجاوز السرعه: السرعه 90 كم/س والحد 80 كم/س',
+      'مدة التوقف: توقف لمدة 5 دقيقه',
+      'بداية الحركة',
+    ]);
+    expect(body.eventsTruncated).toBe(false);
+    const first = body.events[0];
+    expect(first.type).toBe('stop_duration');
+    expect(first.occurredAt).toBe('2026-12-19T08:20:00.000Z');
+    expect(first.speedKmh).toBe(90);
+    expect(first.lat).toBeCloseTo(24.71);
+    expect(body.events[2].lat).toBeNull();
+    // The records are the day's own: the alerts beside them change nothing about them.
+    expect(body.segments.map((s: { kind: string }) => s.kind)).toEqual(['start', 'driving', 'parking', 'driving', 'end']);
   });
 
   it('refuses a range that runs backwards, a missing end, and one longer than the cap', async () => {

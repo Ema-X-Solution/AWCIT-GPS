@@ -47,6 +47,27 @@ export interface HistoryTotals {
   lastAt: number | null;
 }
 
+/**
+ * One alert the day raised.
+ *
+ * The screen lists it as its own card after the record whose time holds it, and marks it on the map
+ * where it fired. The text is the alert's own `message`, written when it fired - not the rule's
+ * current name - so renaming a rule never rewrites a day that already happened.
+ */
+export interface HistoryEvent {
+  id: string;
+  /** The rule type that raised it, as the api stores it. */
+  type: string;
+  message: string;
+  /** ISO timestamp, the moment it fired. */
+  occurredAt: string;
+  /** Where it fired. Null when the alert carries no fix: the card still shows, the map has no pin. */
+  lat: number | null;
+  lon: number | null;
+  /** The vehicle's speed when it fired, in km/h. */
+  speedKmh: number | null;
+}
+
 export interface HistoryDay {
   vehicleId: string;
   vehicleName: string;
@@ -57,6 +78,10 @@ export interface HistoryDay {
   segments: HistorySegment[];
   route: HistoryPoint[];
   totals: HistoryTotals;
+  /** The day's alerts, in the order they fired. */
+  events: HistoryEvent[];
+  /** True when the day held more events than one answer returns. */
+  eventsTruncated: boolean;
 }
 
 /** One request for one vehicle's range. `stopSec` is the screen's own stop threshold. */

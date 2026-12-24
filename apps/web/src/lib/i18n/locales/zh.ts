@@ -299,6 +299,8 @@ export const zh: Strings = {
   },
   history: {
     map: { ruler: '标尺', rulerOn: '开', rulerOff: '关', rulerClear: '清除', centre: '居中到车辆', route: '路线', arrows: '箭头', stops: '停靠点', events: '事件', expand: '全屏', noEvents: '此路线没有事件' },
+    /** The red header of an alert's own card in the records list. */
+    eventsTitle: '事件',
     title: '历史', device: '设备', devicePlaceholder: '选择设备...', searchDevice: '按名称搜索设备', noDeviceMatch: '没有匹配的设备', date: '日期',
     presets: {
       today: '今天', yesterday: '昨天', twoDays: '两天前', threeDays: '三天前',

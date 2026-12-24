@@ -4,11 +4,13 @@ import L from 'leaflet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
-import type { HistoryDay, HistoryPoint, HistorySegment } from '@/lib/history';
+import type { HistoryDay, HistoryEvent, HistoryPoint, HistorySegment } from '@/lib/history';
 import { useMapSurface } from '../map/MapSurface';
 
 interface Props {
   day: HistoryDay | null;
+  /** The day's alerts: one red pin per place, the way the reference marks them. */
+  events: HistoryEvent[];
   selected: number | null;
   onSelect: (index: number) => void;
   /** The reading the dock's player is standing on, drawn as a moving dot on the route. */
@@ -59,6 +61,17 @@ const arrowIcon = (deg: number) => L.divIcon({
   iconAnchor: [6, 6],
 });
 
+/**
+ * An alert's place: the reference's 30x30 red pin, its point at the bottom-left corner, with a white
+ * clock in it. It carries no number: the pin marks where something happened, not how many things did.
+ */
+const eventIcon = () => L.divIcon({
+  className: 'history-event-pin',
+  html: `<div style="box-sizing:border-box;width:30px;height:30px;padding:5px;background:#DF1B41;border:1px solid #DF1B41;border-radius:50% 50% 50% 0;display:grid;place-items:center;color:#fff;filter:drop-shadow(0 1px 3px rgba(10,21,48,.4))"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>`,
+  iconSize: [30, 30],
+  iconAnchor: [0, 30],
+});
+
 /** The trip's last point: the reference's red triangle, turned the way the vehicle was heading. */
 const endIcon = (deg: number) => L.divIcon({
   className: 'history-pin',
@@ -95,7 +108,7 @@ const vehicleIcon = (deg: number, moving: boolean) => L.divIcon({
  * and the reading the player stands on - onto the map that is already there, and takes every layer
  * away when the screen closes. The rail and the ruler are this screen's own controls and stay.
  */
-export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props) {
+export function HistoryLayer({ day, events, selected, onSelect, cursor, playing }: Props) {
   const t = useT();
   const { map } = useMapSurface();
   const drawn = useRef<L.FeatureGroup | null>(null);
@@ -110,6 +123,8 @@ export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props
   const [showRoute, setShowRoute] = useState(true);
   const [showArrows, setShowArrows] = useState(true);
   const [showStops, setShowStops] = useState(true);
+  /** The alerts' pins. On by default: the day's events are part of what the screen is for. */
+  const [showEvents, setShowEvents] = useState(true);
   /** The reference's ruler: a switch, a clear, and a live distance between two points on the map. */
   const [rulerOn, setRulerOn] = useState(false);
   const [rulerMenu, setRulerMenu] = useState(false);
@@ -175,9 +190,13 @@ export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props
     }
 
     if (showStops) {
+      // The reference numbers the stops and only the stops: a drive is the route between two of them,
+      // so it carries no pin of its own, and the trip's first and last points have their own marks.
+      let stopNo = 0;
       for (const s of day.segments) {
-        if (s.kind === 'start') continue; // the reference leaves the start of the trip unnumbered
-        const marker = L.marker([s.start.lat, s.start.lon], { icon: pinIcon(s.index), keyboard: true })
+        if (s.kind !== 'parking') continue;
+        stopNo += 1;
+        const marker = L.marker([s.start.lat, s.start.lon], { icon: pinIcon(stopNo), keyboard: true })
           .addTo(group)
           .bindPopup(popupHtml(s, t), { closeButton: true, autoPan: true });
         marker.on('click', () => selectRef.current(s.index));
@@ -195,9 +214,28 @@ export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props
       L.marker([last.lat, last.lon], { icon: endIcon(bearing(before, at)), interactive: false, keyboard: false }).addTo(group);
     }
 
-    map.fitBounds(group.getBounds().pad(0.15));
+    // The view holds the whole day: its route, its stops, and every alert that has a place.
+    const marks = events.filter((e) => e.lat !== null && e.lon !== null);
+    const bounds = L.latLngBounds([]);
+    for (const p of day.route) bounds.extend([p.lat, p.lon]);
+    for (const s of day.segments) bounds.extend([s.start.lat, s.start.lon]);
+    if (showEvents) for (const e of marks) bounds.extend([e.lat as number, e.lon as number]);
+    if (bounds.isValid()) map.fitBounds(bounds.pad(0.15));
     drawArrows();
-  }, [day, t, showRoute, showStops, drawArrows, map]);
+
+    // The alerts, one pin per place. Alerts that fired within a pin's own 30px of one already drawn -
+    // the same corner twice, or a burst of one rule while the vehicle stood still - share that pin,
+    // as the reference draws them: it takes the first one's place and carries no count.
+    if (showEvents) {
+      const placed: L.Point[] = [];
+      for (const e of marks) {
+        const at = map.latLngToContainerPoint([e.lat as number, e.lon as number]);
+        if (placed.some((p) => p.distanceTo(at) < 30)) continue;
+        placed.push(at);
+        L.marker([e.lat as number, e.lon as number], { icon: eventIcon(), interactive: false, keyboard: false }).addTo(group);
+      }
+    }
+  }, [day, events, t, showRoute, showStops, showEvents, drawArrows, map]);
 
   // The arrows follow the view: every zoom and every pan re-places them.
   useEffect(() => {
@@ -325,6 +363,7 @@ export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props
   }, [rulerOn, t, map]);
 
   const hasDay = Boolean(day && day.route.length > 0);
+  const hasEvents = Boolean((day?.events ?? []).some((e) => e.lat !== null && e.lon !== null));
 
   return (
     <>
@@ -375,7 +414,8 @@ export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props
         <RailButton label={t.history.map.stops} active={showStops && hasDay} disabled={!hasDay} onClick={() => setShowStops((v) => !v)}>
           <StopIcon />
         </RailButton>
-        <RailButton label={t.history.map.noEvents} active={false} disabled onClick={() => undefined}>
+        <RailButton label={hasEvents ? t.history.map.events : t.history.map.noEvents} active={showEvents && hasEvents}
+          disabled={!hasEvents} onClick={() => setShowEvents((v) => !v)}>
           <BellIcon />
         </RailButton>
         <RailButton label={t.map.zoomIn} active={false} onClick={() => map?.zoomIn()}>
