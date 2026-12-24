@@ -111,24 +111,26 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
           <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
           <span className="truncate text-ink">{a.list}</span>
         </nav>
-        <div className="relative ms-auto h-[34px] w-[260px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
-          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={a.search} aria-label={a.search}
-            className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-          <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
-        </div>
       </div>
 
       {/* The filters: the devices, then the two dates. */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        {/* The search sits at the start edge of the filter row, the way the platform keeps it there. */}
+        <div className="relative h-[34px] w-[212px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={a.search} aria-label={a.search}
+            className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+        </div>
         <DeviceFilter vehicles={vehicles} value={vehicleIds} onChange={(next) => { setVehicleIds(next); setPage(1); }} />
         <DateField value={from} label={a.from} onChange={(next) => { setFrom(next); setPage(1); }} />
         <DateField value={to} label={a.to} onChange={(next) => { setTo(next); setPage(1); }} />
 
         <div className="ms-auto flex items-center gap-2">
-          {isAdmin && selected.length > 0 && (
-            <button type="button" onClick={() => setPending(selected)}
-              className="flex h-[30px] items-center gap-1.5 rounded-[8px] border border-danger/40 px-2.5 text-[12px] font-medium text-danger transition hover:bg-danger/5">
-              <TrashIcon className="size-3.5" />{a.deleteSelected}
+          {isAdmin && (
+            <button type="button" onClick={() => setPending(selected)} disabled={selected.length === 0}
+              aria-label={a.deleteSelected} title={a.deleteSelected}
+              className="grid h-[34px] w-[52px] place-items-center rounded-[8px] border border-danger/40 text-danger transition hover:bg-danger/5 disabled:cursor-not-allowed disabled:opacity-40">
+              <TrashIcon className="size-4" />
             </button>
           )}
           <span className="inline-flex items-center gap-1 text-[11px] text-ink-dim" title={a.columns}>
