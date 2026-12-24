@@ -51,7 +51,7 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
         ? await api<GeofenceGroup>(`/geofences/groups/${group.id}`, { method: 'PATCH', body: JSON.stringify({ name: values.name }) })
         : await api<GeofenceGroup>('/geofences/groups', { method: 'POST', body: JSON.stringify({ name: values.name, geofenceIds: values.zoneIds }) });
       if (group) await api(`/geofences/groups/${group.id}/zones`, { method: 'PUT', body: JSON.stringify({ geofenceIds: values.zoneIds }) });
-      notify.success(g.save);
+      notify.success(g.groupSaved);
       onSaved(saved);
       onClose();
     } catch (e) {

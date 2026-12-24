@@ -97,7 +97,7 @@ export function GeofencesPage() {
       if (form.mode === 'edit' && form.id) await api(`/geofences/${form.id}`, { method: 'PATCH', body: JSON.stringify(body) });
       else await api('/geofences', { method: 'POST', body: JSON.stringify(body) });
       await load();
-      notify.success(t.geofences.save);
+      notify.success(t.geofences.groupSaved);
       closeForm();
     } catch (e) {
       notify.error(e instanceof Error && e.message ? e.message : t.common.error);

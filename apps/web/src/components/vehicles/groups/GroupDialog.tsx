@@ -93,7 +93,7 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
         });
         await api(`/vehicles/groups/${created.id}/settings`, { method: 'PATCH', body: JSON.stringify(settings) });
       }
-      notify.success(t.groups.save);
+      notify.success(t.groups.savedToast);
       onSaved();
       onClose();
     } catch (error) {

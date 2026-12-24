@@ -81,7 +81,7 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
     try {
       if (driver) await api(`/drivers/${driver.id}`, { method: 'PATCH', body });
       else await api('/drivers', { method: 'POST', body });
-      notify.success(t.drivers.save);
+      notify.success(t.drivers.saved);
       onSaved();
       onClose();
     } catch (error) {
