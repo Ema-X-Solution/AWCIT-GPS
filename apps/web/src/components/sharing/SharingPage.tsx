@@ -325,11 +325,12 @@ export function SharingPage() {
               empty={t.share.empty} />
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setDialog(null)}
-              className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
+          {/* Save at the start edge, cancel at the end: the row follows the reading direction. */}
+          <div className="flex items-center justify-between gap-2 pt-1">
             <button type="button" disabled={busy || !form.name.trim()} onClick={saveShare}
               className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t.share.save}</button>
+            <button type="button" onClick={() => setDialog(null)}
+              className="rounded-xl bg-shell-2 px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">{t.share.cancel}</button>
           </div>
         </div>
       </Modal>

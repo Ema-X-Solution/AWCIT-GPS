@@ -2,7 +2,7 @@
 import { useT } from '@/lib/i18n';
 import type { TaskGroup, TaskDraft, TaskKind, TaskPriority, TaskStatus } from '@/lib/tasks';
 import { TASK_PRIORITIES, TASK_STATUSES, priorityLabel, statusLabel } from '@/lib/tasks';
-import { CalendarIcon, CloseIcon, PinIcon, SearchIcon } from '@/components/ui/icons';
+import { CalendarIcon, CloseIcon, PinIcon } from '@/components/ui/icons';
 
 const field = 'h-[32px] w-full rounded-[10px] border border-line bg-shell px-3 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand';
 const label = 'mb-[3px] block text-[11.5px] font-medium text-ink';
@@ -159,16 +159,17 @@ export function TaskForm({ mode, draft, vehicles, groups, onChange, onPickAddres
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-2.5">
-        <button type="button" onClick={onCancel}
-          className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
-          {t.tasks.cancel}
-        </button>
+      {/* Save first, cancel after it, each at its own end of the row: the sides follow the reading
+          direction, so «حفظ» is far right in Arabic and far left in English. */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-3 py-2.5">
         <button type="submit" disabled={saving} data-testid="task-save"
           className="h-[34px] min-w-[64px] rounded-[8px] bg-[#0aa5ca] px-4 text-[12px] font-medium text-white transition hover:bg-[#0a94b8] disabled:opacity-60">
           {t.tasks.save}
         </button>
-        <span className="ms-auto text-ink-dim"><SearchIcon className="hidden" /></span>
+        <button type="button" onClick={onCancel}
+          className="h-[34px] min-w-[64px] rounded-[8px] border border-[#0aa5ca] px-4 text-[12px] font-medium text-[#0aa5ca] transition hover:bg-[#e8f7fb]">
+          {t.tasks.cancel}
+        </button>
       </div>
     </form>
   );

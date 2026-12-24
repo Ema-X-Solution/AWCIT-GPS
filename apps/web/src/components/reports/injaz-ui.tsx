@@ -296,6 +296,17 @@ export function ModalShell({ open, title, width, children, footer, onClose, icon
 }
 
 /** The three footer buttons, in the reference's order: create, cancel, save. */
+/**
+ * The command and report dialogs' footer.
+ *
+ * Order follows the rule the whole app uses now: the action that commits comes first and the cancel
+ * after it, each at its own end of the row, so the sides mirror with the reading direction - «حفظ» far
+ * right in Arabic, far left in English. The create button, when a dialog has one, sits beside save.
+ *
+ * It is the same rule `FormActions` (components/ui/form.tsx) implements for the forms that have moved
+ * onto react-hook-form; these four dialogs keep their own inline styling here, and merging the two into
+ * one component is the next small step rather than a silent rewrite of their look.
+ */
 export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelLabel, saveLabel, busy, disabled }: {
   onCreate?: () => void; onCancel: () => void; onSave: () => void;
   /** Only read when `onCreate` is given: the create button is not drawn without a handler. */
@@ -305,21 +316,23 @@ export function FooterButtons({ onCreate, onCancel, onSave, createLabel, cancelL
 }) {
   const base = { height: 34, padding: '0 18px', borderRadius: 8, fontSize: 14, fontWeight: 500, fontFamily: T.font } as const;
   return (
-    <>
-      {onCreate && (
-        <button type="button" onClick={onCreate} disabled={!!busy}
-          style={{ ...base, border: `1px solid ${T.line}`, background: T.white, color: T.dim, opacity: busy ? 0.6 : 1 }}>
-          {busy === 'create' ? 'توليد' : createLabel}
+    <div className="flex w-full items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onSave} disabled={!!busy || disabled}
+          style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : disabled ? 0.5 : 1 }}>
+          {busy === 'save' ? <span className="mx-auto block h-2.5 w-16 animate-pulse rounded bg-white/60" aria-hidden /> : saveLabel}
         </button>
-      )}
+        {onCreate && (
+          <button type="button" onClick={onCreate} disabled={!!busy}
+            style={{ ...base, border: `1px solid ${T.line}`, background: T.white, color: T.dim, opacity: busy ? 0.6 : 1 }}>
+            {busy === 'create' ? 'توليد' : createLabel}
+          </button>
+        )}
+      </div>
       <button type="button" onClick={onCancel} disabled={!!busy}
         style={{ ...base, border: `1px solid ${T.accent}`, background: T.white, color: T.accent }}>
         {cancelLabel}
       </button>
-      <button type="button" onClick={onSave} disabled={!!busy || disabled}
-        style={{ ...base, border: `1px solid ${T.accent}`, background: T.accent, color: T.white, opacity: busy ? 0.7 : disabled ? 0.5 : 1 }}>
-        {busy === 'save' ? <span className="mx-auto block h-2.5 w-16 animate-pulse rounded bg-white/60" aria-hidden /> : saveLabel}
-      </button>
-    </>
+    </div>
   );
 }
