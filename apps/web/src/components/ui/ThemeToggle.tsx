@@ -9,7 +9,7 @@ export function ThemeToggle({ className = '', size = 'size-5' }: { className?: s
   const { theme, toggle } = useTheme();
   const next = theme === 'dark' ? t.theme.light : t.theme.dark;
   return (
-    <button type="button" onClick={toggle} title={next} aria-label={next} aria-pressed={theme === 'dark'}
+    <button type="button" onClick={toggle} title={next} aria-label={next} aria-pressed={theme === 'dark'} data-theme-toggle
       className={className}>
       {theme === 'dark' ? <SunIcon className={size} /> : <MoonIcon className={size} />}
     </button>

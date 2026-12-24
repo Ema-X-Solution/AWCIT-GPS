@@ -125,7 +125,7 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
       <div className={`rail-head flex items-center ${collapsed ? 'justify-center py-3' : 'gap-2 px-3 py-4'}`}>
         {!collapsed && <Logo className="rail-logo h-10 max-w-[11rem]" />}
         {onToggle ? (
-          <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed}
+          <button onClick={onToggle} title={fold} aria-label={fold} aria-expanded={!collapsed} data-nav-toggle
             className={collapsed
               ? 'grid size-[34px] place-items-center rounded-[8px] text-muted transition hover:bg-rail-hover'
               : 'ms-auto grid size-[23px] shrink-0 place-items-center rounded-md text-ink-dim transition hover:bg-shell-2 hover:text-ink'}>

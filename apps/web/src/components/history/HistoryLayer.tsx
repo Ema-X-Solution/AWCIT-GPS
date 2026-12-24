@@ -5,8 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
 import type { HistoryDay, HistoryPoint, HistorySegment } from '@/lib/history';
-import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS } from '../map/layers';
-import { MapAttribution } from '../map/MapAttribution';
+import { useMapSurface } from '../map/MapSurface';
 
 interface Props {
   day: HistoryDay | null;
@@ -34,7 +33,7 @@ const teardrop = (fill: string, inner: string) => `<svg width="32" height="32" v
 
 /** The station pin: the reference's teardrop, #1cb4d9, with the station number in white. */
 const pinIcon = (n: number) => L.divIcon({
-  className: '',
+  className: 'history-pin',
   html: teardrop('#1cb4d9', `<text x="16" y="17.5" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="system-ui" font-size="13" font-weight="500">${n}</text>`),
   iconSize: [32, 32],
   iconAnchor: [16, 31],
@@ -42,7 +41,7 @@ const pinIcon = (n: number) => L.divIcon({
 
 /** The trip's first point: the reference's green teardrop with a white square where the number goes. */
 const startIcon = () => L.divIcon({
-  className: '',
+  className: 'history-pin',
   html: teardrop('#00AD5C', `<rect x="11" y="7.5" width="10" height="10" rx="1" fill="#fff"/>`),
   iconSize: [32, 32],
   iconAnchor: [16, 31],
@@ -54,7 +53,7 @@ const startIcon = () => L.divIcon({
  * keeps no external image.
  */
 const arrowIcon = (deg: number) => L.divIcon({
-  className: '',
+  className: 'history-arrow',
   html: `<svg width="12" height="12" viewBox="0 0 12 12" style="display:block;transform:rotate(${deg.toFixed(1)}deg)"><path d="M6 0L12 12H0Z" fill="#FF0000"/></svg>`,
   iconSize: [12, 12],
   iconAnchor: [6, 6],
@@ -62,57 +61,47 @@ const arrowIcon = (deg: number) => L.divIcon({
 
 /** The trip's last point: the reference's red triangle, turned the way the vehicle was heading. */
 const endIcon = (deg: number) => L.divIcon({
-  className: '',
+  className: 'history-pin',
   html: `<svg width="18" height="18" viewBox="0 0 12 12" style="display:block;transform:rotate(${deg.toFixed(1)}deg);filter:drop-shadow(0 1px 2px rgba(10,21,48,.45))"><path d="M6 0L12 12H0Z" fill="#FF0000" stroke="#fff" stroke-width="0.8"/></svg>`,
   iconSize: [18, 18],
   iconAnchor: [9, 9],
 });
 
-/** The bearing between two points, in screen space, so the arrow follows the line as it is drawn. */
 function bearing(from: L.Point, to: L.Point): number {
-  return (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
+  const deg = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
+  return (deg + 360) % 360;
 }
 
-/** The direction the vehicle was heading, from the reading before it to the reading itself. */
 function headingBetween(from: HistoryPoint, to: HistoryPoint): number {
   const rad = Math.PI / 180;
   const dx = (to.lon - from.lon) * Math.cos(((from.lat + to.lat) / 2) * rad);
   const dy = to.lat - from.lat;
-  return (Math.atan2(dx, dy) * 180) / Math.PI;
+  return (Math.atan2(dx, dy) / rad + 360) % 360;
 }
 
-/**
- * The vehicle while the player walks the day: the reference's own arrow, a pointed marker turned the
- * way it was driving, blue while it moves and red while it stands still. The reference turns its
- * glyph by the same bearing and paints it the same two colours, so the two screens read alike.
- */
+/** The reading under the player: an arrow turned the way it drove, grey when it is standing. */
 const vehicleIcon = (deg: number, moving: boolean) => L.divIcon({
-  className: '',
+  className: 'history-cursor',
   html: `<svg width="26" height="26" viewBox="0 0 24 24" style="display:block;transform:rotate(${deg.toFixed(1)}deg);filter:drop-shadow(0 1px 3px rgba(10,21,48,.55))"><path d="M12 1.4 20.9 21.3 12 16.6 3.1 21.3Z" fill="${moving ? '#0AA5CA' : '#FF0000'}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
   iconSize: [26, 26],
   iconAnchor: [13, 13],
 });
 
 /**
- * The day on the map: the route, the direction it was driven, and a numbered pin per station.
+ * The history screen's drawing, on the shell's own map.
  *
- * The route is the platform's own blue (#0000FF, 3px) and the arrows are its own red triangle, because
- * that is what the reference draws and the client reads the two screens against each other. The arrows
- * are placed along the line as it is projected on screen - one every ~110px - and redrawn on every zoom,
- * so the line says which way the vehicle went at any scale, and never turns into a solid red band when
- * the whole day is on screen. Below zoom 12 they are not drawn at all, as the reference hides them there.
- *
- * The rail on the map's end side is the reference's own set: full screen, route, arrows, stops, events,
- * then the two zoom steps. Each switch hides what it names and nothing else.
+ * The screen used to bring a map of its own, which is why opening السجل threw the operator onto a
+ * different map with a different centre. It now draws the day - the route, the stations, the arrows
+ * and the reading the player stands on - onto the map that is already there, and takes every layer
+ * away when the screen closes. The rail and the ruler are this screen's own controls and stay.
  */
-export default function HistoryMap({ day, selected, onSelect, cursor, playing }: Props) {
+export function HistoryLayer({ day, selected, onSelect, cursor, playing }: Props) {
   const t = useT();
-  const el = useRef<HTMLDivElement>(null);
-  const map = useRef<L.Map | undefined>(undefined);
-  const drawn = useRef<L.FeatureGroup | undefined>(undefined);
-  const arrows = useRef<L.LayerGroup | undefined>(undefined);
+  const { map } = useMapSurface();
+  const drawn = useRef<L.FeatureGroup | null>(null);
+  const arrows = useRef<L.LayerGroup | null>(null);
   const pins = useRef(new Map<number, L.Marker>());
-  const cursorDot = useRef<L.Marker | undefined>(undefined);
+  const cursorDot = useRef<L.Marker | null>(null);
   /** The way the vehicle was last seen heading, kept so a standing reading does not spin the arrow. */
   const heading = useRef(0);
   const selectRef = useRef(onSelect);
@@ -128,24 +117,23 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
 
   /** The arrows for the current view: one every ~110 screen px along the projected route. */
   const drawArrows = useCallback(() => {
-    const m = map.current;
     arrows.current?.remove();
-    arrows.current = undefined;
-    if (!m || !day || day.route.length < 2 || !showArrows || !showRoute) return;
-    if (m.getZoom() < 12) return;
-    const layer = L.layerGroup().addTo(m);
+    arrows.current = null;
+    if (!map || !day || day.route.length < 2 || !showArrows || !showRoute) return;
+    if (map.getZoom() < 12) return;
+    const layer = L.layerGroup().addTo(map);
     arrows.current = layer;
     const SPACING = 110;
     const pts = day.route;
-    let prev = m.latLngToContainerPoint([pts[0].lat, pts[0].lon]);
+    let prev = map.latLngToContainerPoint([pts[0].lat, pts[0].lon]);
     let carry = 0;
     for (let i = 1; i < pts.length; i++) {
-      const cur = m.latLngToContainerPoint([pts[i].lat, pts[i].lon]);
+      const cur = map.latLngToContainerPoint([pts[i].lat, pts[i].lon]);
       let left = prev.distanceTo(cur);
       while (carry + left >= SPACING) {
         const t0 = (SPACING - carry) / left;
         const at = L.point(prev.x + (cur.x - prev.x) * t0, prev.y + (cur.y - prev.y) * t0);
-        L.marker(m.containerPointToLatLng(at), { icon: arrowIcon(bearing(prev, cur)), interactive: false, keyboard: false })
+        L.marker(map.containerPointToLatLng(at), { icon: arrowIcon(bearing(prev, cur)), interactive: false, keyboard: false })
           .addTo(layer);
         prev = at;
         left = prev.distanceTo(cur);
@@ -154,27 +142,29 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       carry += left;
       prev = cur;
     }
-  }, [day, showArrows, showRoute]);
+  }, [day, showArrows, showRoute, map]);
 
+  // The map is the shell's, so this screen only marks it as the history map while it is open, and
+  // takes the mark away with the drawing.
   useEffect(() => {
-    if (!el.current || map.current) return;
-    const m = L.map(el.current, { zoomControl: false, maxZoom: 22, attributionControl: false });
-    const dropCredit = () => m.getContainer().querySelectorAll('.leaflet-control-attribution').forEach((n) => n.remove());
-    dropCredit();
-    m.on('layeradd', dropCredit);
-    m.fitBounds(SAUDI_BOUNDS);
-    addMapLayer(m, DEFAULT_MAP_LAYER);
-    map.current = m;
-    return () => { m.remove(); map.current = undefined; };
-  }, []);
+    if (!map) return;
+    const box = map.getContainer();
+    box.setAttribute('data-history-map', '');
+    return () => {
+      box.removeAttribute('data-history-map');
+      drawn.current?.remove(); drawn.current = null;
+      arrows.current?.remove(); arrows.current = null;
+      pins.current.clear();
+      cursorDot.current?.remove(); cursorDot.current = null;
+    };
+  }, [map]);
 
   // The route and the pins, redrawn whenever the day changes.
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
+    if (!map) return;
     drawn.current?.remove();
     pins.current.clear();
-    const group = L.featureGroup().addTo(m);
+    const group = L.featureGroup().addTo(map);
     drawn.current = group;
     if (!day || day.route.length === 0) { drawArrows(); return; }
 
@@ -200,40 +190,37 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
     const last = day.route[day.route.length - 1];
     L.marker([first.lat, first.lon], { icon: startIcon(), interactive: false, keyboard: false }).addTo(group);
     if (day.route.length > 1) {
-      const before = m.latLngToContainerPoint([day.route[day.route.length - 2].lat, day.route[day.route.length - 2].lon]);
-      const at = m.latLngToContainerPoint([last.lat, last.lon]);
+      const before = map.latLngToContainerPoint([day.route[day.route.length - 2].lat, day.route[day.route.length - 2].lon]);
+      const at = map.latLngToContainerPoint([last.lat, last.lon]);
       L.marker([last.lat, last.lon], { icon: endIcon(bearing(before, at)), interactive: false, keyboard: false }).addTo(group);
     }
 
-    m.fitBounds(group.getBounds().pad(0.15));
+    map.fitBounds(group.getBounds().pad(0.15));
     drawArrows();
-  }, [day, t, showRoute, showStops, drawArrows]);
+  }, [day, t, showRoute, showStops, drawArrows, map]);
 
   // The arrows follow the view: every zoom and every pan re-places them.
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
+    if (!map) return;
     const redraw = () => drawArrows();
-    m.on('zoomend moveend', redraw);
-    return () => { m.off('zoomend moveend', redraw); };
-  }, [drawArrows]);
+    map.on('zoomend moveend', redraw);
+    return () => { map.off('zoomend moveend', redraw); };
+  }, [drawArrows, map]);
 
   // Selecting a record on the panel brings the map to it, the way the reference zooms to the stretch.
   useEffect(() => {
-    const m = map.current;
-    if (!m || selected === null || !day) return;
+    if (!map || selected === null || !day) return;
     const s = day.segments.find((x) => x.index === selected);
     if (!s) return;
     const corners = L.latLngBounds([s.start.lat, s.start.lon], [s.end.lat, s.end.lon]);
-    if (corners.isValid()) m.fitBounds(corners.pad(0.4), { maxZoom: 17 });
+    if (corners.isValid()) map.fitBounds(corners.pad(0.4), { maxZoom: 17 });
     pins.current.get(s.index)?.openPopup();
-  }, [selected, day]);
+  }, [selected, day, map]);
 
   // The vehicle the player stands on: one reading at a time, drawn as an arrow turned the way it drove.
   useEffect(() => {
-    const m = map.current;
     const route = day?.route;
-    if (!m || !route || route.length === 0) { cursorDot.current?.remove(); cursorDot.current = undefined; return; }
+    if (!map || !route || route.length === 0) { cursorDot.current?.remove(); cursorDot.current = null; return; }
     const i = Math.max(0, Math.min(cursor, route.length - 1));
     const p = route[i];
     const from = route[Math.max(0, i - 1)];
@@ -241,11 +228,11 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
     if (from && to && (from.lat !== to.lat || from.lon !== to.lon)) heading.current = headingBetween(from, to);
     const icon = vehicleIcon(heading.current, p.speedKmh > 0.5);
     if (!cursorDot.current) {
-      cursorDot.current = L.marker([p.lat, p.lon], { icon, zIndexOffset: 1000, interactive: false, keyboard: false }).addTo(m);
+      cursorDot.current = L.marker([p.lat, p.lon], { icon, zIndexOffset: 1000, interactive: false, keyboard: false }).addTo(map);
     } else {
       cursorDot.current.setLatLng([p.lat, p.lon]).setIcon(icon);
     }
-  }, [cursor, day]);
+  }, [cursor, day, map]);
 
   /** Where the player is standing: the reading the centre button and the follow both aim at. */
   const cursorPoint = useCallback((): { lat: number; lon: number } | undefined => {
@@ -262,33 +249,31 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
   // street level on the reading it stands on, then every frame closes a share of the gap, so the
   // vehicle never jumps to an edge and the map never snaps.
   useEffect(() => {
-    const m = map.current;
-    if (!m || !playing) return;
+    if (!map || !playing) return;
     const start = standing.current;
-    if (start) m.setView([start.lat, start.lon], Math.max(m.getZoom(), 16), { animate: false });
+    if (start) map.setView([start.lat, start.lon], Math.max(map.getZoom(), 16), { animate: false });
     let frame = 0;
     const step = () => {
       const p = standing.current;
       if (p) {
-        const here = m.getCenter();
+        const here = map.getCenter();
         const target = L.latLng(p.lat, p.lon);
-        if (m.distance(here, target) > 0.4) {
-          m.panTo(L.latLng(here.lat + (target.lat - here.lat) * 0.3, here.lng + (target.lng - here.lng) * 0.3), { animate: false });
+        if (map.distance(here, target) > 0.4) {
+          map.panTo(L.latLng(here.lat + (target.lat - here.lat) * 0.3, here.lng + (target.lng - here.lng) * 0.3), { animate: false });
         }
       }
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  }, [playing, map]);
 
   /** The reference's centre button: bring the map back to where the player is standing. */
   const centre = useCallback(() => {
-    const m = map.current;
     const p = cursorPoint();
-    if (!m || !p) return;
-    m.setView([p.lat, p.lon], Math.max(m.getZoom(), 16), { animate: true });
-  }, [cursorPoint]);
+    if (!map || !p) return;
+    map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16), { animate: true });
+  }, [cursorPoint, map]);
 
   /** Clear the ruler: the line, its label and the point it started from. */
   const clearRuler = useCallback(() => {
@@ -301,22 +286,21 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
   // The ruler in action: a click starts the measurement, moving the pointer draws the line and the
   // distance beside it, and a second click fixes it. The label reads like the reference's: ٢.١٩ كيلومتر.
   useEffect(() => {
-    const m = map.current;
-    if (!m || !rulerOn) return;
+    if (!map || !rulerOn) return;
     const label = (meters: number) => `${(meters / 1000).toFixed(2)} ${t.history.kmUnit}`;
     const onMove = (e: L.LeafletMouseEvent) => {
       const start = ruler.current.start;
       if (!start) return;
       const line: [number, number][] = [[start.lat, start.lng], [e.latlng.lat, e.latlng.lng]];
       if (!ruler.current.line) {
-        ruler.current.line = L.polyline(line, { color: '#FF0000', weight: 2, dashArray: '5 4', interactive: false }).addTo(m);
+        ruler.current.line = L.polyline(line, { color: '#FF0000', weight: 2, dashArray: '5 4', interactive: false }).addTo(map);
       } else {
         ruler.current.line.setLatLngs(line);
       }
       const mid = L.latLng((start.lat + e.latlng.lat) / 2, (start.lng + e.latlng.lng) / 2);
       if (!ruler.current.tip) {
         ruler.current.tip = L.tooltip({ permanent: true, direction: 'center', className: 'history-ruler-tip' })
-          .setLatLng(mid).setContent(label(start.distanceTo(e.latlng))).addTo(m);
+          .setLatLng(mid).setContent(label(start.distanceTo(e.latlng))).addTo(map);
       } else {
         ruler.current.tip.setLatLng(mid).setContent(label(start.distanceTo(e.latlng)));
       }
@@ -329,23 +313,21 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       // The second click fixes the measurement; the next one starts a new one.
       ruler.current.start = undefined;
     };
-    m.on('mousemove', onMove);
-    m.on('click', onClick);
-    const box = m.getContainer();
+    map.on('mousemove', onMove);
+    map.on('click', onClick);
+    const box = map.getContainer();
     box.style.cursor = 'crosshair';
     return () => {
-      m.off('mousemove', onMove);
-      m.off('click', onClick);
+      map.off('mousemove', onMove);
+      map.off('click', onClick);
       box.style.cursor = '';
     };
-  }, [rulerOn, t]);
+  }, [rulerOn, t, map]);
 
   const hasDay = Boolean(day && day.route.length > 0);
 
   return (
-    <div className="relative h-full w-full">
-      <div ref={el} className="h-full w-full" data-history-map />
-
+    <>
       {/* The reference's ruler and centre pair, sitting beside the top of the rail. */}
       <div className="absolute end-[60px] top-3 z-[1001] hidden md:block" data-history-tools>
         <div className="flex overflow-hidden rounded-[10px] bg-shell shadow-[0_2px_8px_rgba(10,21,48,.18)] ring-1 ring-field-line">
@@ -381,7 +363,7 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
       {/* The reference's own rail: 36x36 squares, 8px apart, the active one in the brand's cyan. */}
       <div className="absolute end-3 top-3 z-[1000] hidden flex-col gap-2 md:flex" data-history-rail>
         <RailButton label={t.history.map.expand} active={false}
-          onClick={() => { const box = el.current?.parentElement; if (!box) return; if (document.fullscreenElement) void document.exitFullscreen(); else void box.requestFullscreen?.(); }}>
+          onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen(); }}>
           <ExpandIcon />
         </RailButton>
         <RailButton label={t.history.map.route} active={showRoute && hasDay} disabled={!hasDay} onClick={() => setShowRoute((v) => !v)}>
@@ -396,16 +378,14 @@ export default function HistoryMap({ day, selected, onSelect, cursor, playing }:
         <RailButton label={t.history.map.noEvents} active={false} disabled onClick={() => undefined}>
           <BellIcon />
         </RailButton>
-        <RailButton label={t.map.zoomIn} active={false} onClick={() => map.current?.zoomIn()}>
+        <RailButton label={t.map.zoomIn} active={false} onClick={() => map?.zoomIn()}>
           <PlusIcon />
         </RailButton>
-        <RailButton label={t.map.zoomOut} active={false} onClick={() => map.current?.zoomOut()}>
+        <RailButton label={t.map.zoomOut} active={false} onClick={() => map?.zoomOut()}>
           <MinusIcon />
         </RailButton>
       </div>
-
-      <MapAttribution html={MAP_LAYERS[DEFAULT_MAP_LAYER].attribution} placement="bottom-end" />
-    </div>
+    </>
   );
 }
 
