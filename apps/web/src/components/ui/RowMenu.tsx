@@ -15,6 +15,8 @@ export interface MenuAction {
   soon?: boolean;
   /** The command's glyph, from the shared map. */
   icon?: MenuIconKey;
+  /** A destructive command, drawn in the danger colour the platform uses for «حذف». */
+  danger?: boolean;
 }
 
 /**
@@ -63,11 +65,11 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
 
   const rowClass = 'flex h-[34px] w-full items-center gap-1.5 rounded-lg px-2 text-start text-[12px] text-ink transition hover:bg-shell-2';
   // A fixed 16px column holds every glyph, so they all sit on one line however long the label is.
-  const glyph = (key?: MenuIconKey) => {
+  const glyph = (key?: MenuIconKey, danger?: boolean) => {
     const Glyph = key ? MENU_ICONS[key] : null;
     return (
-      <span className="grid w-4 shrink-0 place-items-center">
-        {Glyph ? <Glyph className="size-3 text-ink-dim" /> : null}
+      <span className={`grid w-4 shrink-0 place-items-center ${danger ? 'text-danger' : ''}`}>
+        {Glyph ? <Glyph className={`size-3 ${danger ? '' : 'text-ink-dim'}`} /> : null}
       </span>
     );
   };
@@ -97,8 +99,9 @@ export function RowMenu({ label, soonLabel, items, className = '', triggerClassN
               {glyph(item.icon)}{text(item.label)}
             </Link>
           ) : (
-            <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }} className={rowClass}>
-              {glyph(item.icon)}{text(item.label)}
+            <button key={item.key} role="menuitem" type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); item.onSelect?.(); }}
+              className={`${rowClass} ${item.danger ? 'text-danger hover:bg-danger/5' : ''}`}>
+              {glyph(item.icon, item.danger)}{text(item.label)}
             </button>
           ))}
         </div>

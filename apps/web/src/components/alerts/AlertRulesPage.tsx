@@ -6,10 +6,10 @@ import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { notify } from '@/components/ui/toast';
 import { devicesSummary, typeLabel, type AlertRule } from '@/lib/alerts';
-import type { Vehicle } from '@/lib/types';
+import type { PageSize, Vehicle } from '@/lib/types';
 import { ChevronIcon, FilterIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
-import { Switch } from '@/components/ui/Switch';
+import { TablePagination } from '@/components/ui/TablePagination';
 
 interface Props {
   vehicles: Vehicle[];
@@ -35,6 +35,9 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
   const [vehicleIds, setVehicleIds] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<AlertRule | null>(null);
   const [loading, setLoading] = useState(false);
+  // The platform pages this table too, and shows the whole count in the footer.
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,6 +87,9 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
   ] : []);
 
   const vehicleNames = useMemo(() => new Map(vehicles.map((v) => [v.id, v.name])), [vehicles]);
+  const totalPages = Math.max(1, Math.ceil(rules.length / pageSize));
+  const current = Math.min(page, totalPages);
+  const paged = rules.slice((current - 1) * pageSize, current * pageSize);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
@@ -91,10 +97,10 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
         <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
           <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{t.alerts.title}</button>
           <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
-          <span className="truncate text-ink">{t.alerts.panel.rules}</span>
+          <span className="truncate text-ink">{t.alerts.table.list}</span>
         </nav>
         <div className="relative ms-auto h-[34px] w-[240px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={r.search} aria-label={r.search}
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={r.search} aria-label={r.search}
             className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
           <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
@@ -107,12 +113,12 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
             <PlusIcon className="size-3.5" />
           </button>
         )}
-        <select value={type} onChange={(e) => setType(e.target.value as AlertRuleType | '')} aria-label={r.chooseType}
+        <select value={type} onChange={(e) => { setType(e.target.value as AlertRuleType | ''); setPage(1); }} aria-label={r.chooseType}
           className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink-dim outline-none focus:border-brand">
           <option value="">{r.chooseType}</option>
           {ALERT_RULE_TYPE_CODES.map((code) => <option key={code} value={code}>{t.alerts.type[code]}</option>)}
         </select>
-        <VehicleFilter vehicles={vehicles} value={vehicleIds} onChange={setVehicleIds} />
+        <VehicleFilter vehicles={vehicles} value={vehicleIds} onChange={(next) => { setVehicleIds(next); setPage(1); }} />
         {vehicleIds.length > 0 && (
           <span className="text-[11px] text-ink-dim">
             {vehicleIds.map((id) => vehicleNames.get(id) ?? id).join('، ')}
@@ -124,11 +130,11 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
         <table className="w-full border-collapse text-[12px]">
           <thead>
             <tr className="text-ink-dim">
-              <th className="w-[70px] border-b border-line px-2 py-2 text-start font-medium">{r.active}</th>
-              <th className="border-b border-line px-2 py-2 text-start font-medium">{r.name}</th>
-              <th className="border-b border-line px-2 py-2 text-start font-medium">{r.type}</th>
-              <th className="border-b border-line px-2 py-2 text-start font-medium">{r.devices}</th>
-              <th className="w-10 border-b border-line px-2 py-2" />
+              <th className="h-[35px] w-[110px] border-b border-line px-1 text-start font-medium">{r.active}</th>
+              <th className="h-[35px] border-b border-line px-1 text-start font-medium">{r.name}</th>
+              <th className="h-[35px] border-b border-line px-1 text-start font-medium">{r.type}</th>
+              <th className="h-[35px] border-b border-line px-1 text-start font-medium">{r.devices}</th>
+              <th className="h-[35px] w-10 border-b border-line px-1" />
             </tr>
           </thead>
           <tbody>
@@ -140,15 +146,23 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
                 </td>
               </tr>
             )}
-            {rules.map((rule) => (
-              <tr key={rule.id} className="hover:bg-shell-2">
-                <td className="border-b border-line px-2 py-2">
-                  <Switch checked={rule.enabled} onChange={() => toggle(rule)} label={`${r.active} ${rule.name}`} disabled={!isAdmin} />
+            {paged.map((rule) => (
+              <tr key={rule.id} className="h-[34px] hover:bg-shell-2">
+                <td className="border-b border-line px-1">
+                  {/* The platform draws the state as a green «فعال» badge; it is still the control that
+                      switches the rule, so it stays a button and keeps its spoken state. */}
+                  <button type="button" onClick={() => toggle(rule)} disabled={!isAdmin} aria-pressed={rule.enabled}
+                    aria-label={`${r.active} ${rule.name}`}
+                    className={`inline-flex h-[20px] items-center rounded-[4px] px-2 text-[10.5px] font-semibold text-white transition disabled:cursor-not-allowed ${rule.enabled ? 'bg-[#12A150] hover:bg-[#0F8C45]' : 'bg-[#AAB3C0] hover:bg-[#98A2B3]'}`}>
+                    {r.active}
+                  </button>
                 </td>
-                <td className="border-b border-line px-2 py-2 text-ink">{rule.name}</td>
-                <td className="border-b border-line px-2 py-2 text-ink-dim">{typeLabel(t, rule.type)}</td>
-                <td className="border-b border-line px-2 py-2 text-ink-dim tabular-nums">{devicesSummary(t, rule.deviceIds.length)}</td>
-                <td className="border-b border-line px-2 py-2">
+                <td className="border-b border-line px-1 text-ink">{rule.name}</td>
+                <td className="border-b border-line px-1 text-ink-dim">{typeLabel(t, rule.type)}</td>
+                <td className="border-b border-line px-1 text-ink-dim tabular-nums" title={devicesSummary(t, rule.deviceIds.length)}>
+                  {rule.deviceIds.length}
+                </td>
+                <td className="border-b border-line px-1">
                   <RowMenu label={r.options} soonLabel={t.nav.soon} items={menuFor(rule)} />
                 </td>
               </tr>
@@ -156,6 +170,9 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
           </tbody>
         </table>
       </div>
+
+      <TablePagination page={current} totalPages={totalPages} total={rules.length} pageSize={pageSize} showJump={false}
+        onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
 
       {confirm && (
         <div className="fixed inset-0 z-[20000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={() => setConfirm(null)}>

@@ -9,8 +9,7 @@ import {
 import { FormActions, FormProvider, useZodForm, useFormContext } from '@/components/ui/form';
 import { Modal } from '@/components/ui/Modal';
 import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Switch, SwitchRow } from '@/components/ui/Switch';
-import { BellIcon, SearchIcon } from '@/components/ui/icons';
+import { BellIcon, ChevronIcon, SearchIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
 
 type Tab = 'devices' | 'type' | 'geofence' | 'schedule' | 'notifications' | 'command';
@@ -107,7 +106,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
 
   return (
     <Modal open title={rule ? t.alerts.form.editTitle : t.alerts.form.title} onClose={onClose} closeLabel={t.common.close}
-      width="max-w-[720px]" frame="form" headerIcon={<BellIcon className="size-4 text-brand" />}>
+      width="max-w-[690px]" frame="form" headerIcon={<BellIcon className="size-4 text-brand" />}>
       <FormProvider {...form}>
         <form onSubmit={submit} noValidate>
           <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b border-line px-4">
@@ -126,7 +125,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
               {missingMessage(t, missing[0])}
             </p>
           )}
-          <div className="max-h-[58vh] overflow-y-auto p-4">
+          <div className="h-[557px] overflow-y-auto p-4">
             {tab === 'devices' && <DevicesTab devices={devices} />}
             {tab === 'type' && <TypeTab />}
             {tab === 'geofence' && <GeofenceTab zones={zones} />}
@@ -143,9 +142,8 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
           </ListsContext.Provider>
 
           <div className="flex items-center gap-3 border-t border-line px-4 py-3">
-            <span className="min-w-0 max-w-[160px] truncate text-[11.5px] text-ink-dim">{t.alerts.type[type]}</span>
-            {/* «حفظ» at the far right in Arabic and the far left in English, «الغاء» at the other end. */}
-            <FormActions submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
+            {/* Both buttons together at «حفظ»'s own end, «الغاء» outermost, as the platform draws them. */}
+            <FormActions together submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
           </div>
         </form>
       </FormProvider>
@@ -164,10 +162,19 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
   const { register, watch, setValue } = useFormContext();
   const selected = (watch('deviceIds') as string[] | undefined) ?? [];
   const [query, setQuery] = useState('');
+  // The platform pages the fleet inside the tab, ten at a time, rather than handing the operator one
+  // long column; the search narrows the whole fleet and the pager follows it.
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+
+  const matches = devices.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const shown = matches.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   const groups = useMemo(() => {
     const byGroup = new Map<string, { name: string; items: DeviceChoice[] }>();
-    for (const device of devices) {
+    for (const device of shown) {
       const key = device.groupId ?? 'none';
       const entry = byGroup.get(key) ?? { name: device.groupName ?? t.alerts.form.notInGroup, items: [] };
       entry.items.push(device);
@@ -177,9 +184,7 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
     // «ليست في مجموعة» first, then the groups by name - the platform's own order.
     list.sort((a, b) => (a[0] === 'none' ? -1 : b[0] === 'none' ? 1 : a[1].name.localeCompare(b[1].name, 'ar')));
     return list;
-  }, [devices, t]);
-
-  const filter = (items: DeviceChoice[]) => items.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase()));
+  }, [shown, t]);
 
   return (
     <div className="space-y-4">
@@ -193,7 +198,7 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
         <span className="text-[12px] font-medium text-ink-dim">{t.alerts.form.tabs.devices}</span>
         <div className="relative ms-auto w-[200px]">
           <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.alerts.form.search} aria-label={t.alerts.form.search}
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.alerts.form.search} aria-label={t.alerts.form.search}
             className="h-[30px] w-full rounded-full bg-shell-2 ps-3 pe-8 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
         </div>
       </div>
@@ -202,8 +207,7 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
 
       <div className="space-y-3">
         {groups.map(([key, group]) => {
-          const items = filter(group.items);
-          if (items.length === 0) return null;
+          const items = group.items;
           return (
             <fieldset key={key} className="rounded-[10px] border border-line p-3">
               <legend className="px-1 text-[12px] font-semibold text-ink">{group.name}</legend>
@@ -230,7 +234,27 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
             </fieldset>
           );
         })}
+        {shown.length === 0 && <p className="py-6 text-center text-[12px] text-ink-dim">{t.alerts.table.empty}</p>}
       </div>
+
+      {pages > 1 && (
+        <div className="flex items-center justify-center gap-1">
+          <button type="button" onClick={() => setPage(Math.max(1, current - 1))} disabled={current <= 1}
+            aria-label={t.table.prevPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
+            <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
+          </button>
+          {Array.from({ length: pages }, (_, i) => i + 1).slice(Math.max(0, current - 3), Math.max(0, current - 3) + 5).map((n) => (
+            <button key={n} type="button" onClick={() => setPage(n)} aria-current={n === current ? 'page' : undefined}
+              className={`grid size-6 place-items-center rounded-lg text-[12px] transition hover:bg-shell-2 ${n === current ? 'border border-line font-semibold text-ink' : 'text-ink-dim'}`}>
+              {n}
+            </button>
+          ))}
+          <button type="button" onClick={() => setPage(Math.min(pages, current + 1))} disabled={current >= pages}
+            aria-label={t.table.nextPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
+            <ChevronIcon className="size-3 rtl:rotate-180" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -414,16 +438,16 @@ function ScheduleTab() {
   const dayNames = [0, 1, 2, 3, 4, 5, 6].map((d) => t.commands.weekdays[d as 0 | 1 | 2 | 3 | 4 | 5 | 6]);
 
   const setPreset = (key: keyof typeof SCHEDULE_PRESETS) => setValue('schedule', SCHEDULE_PRESETS[key](), { shouldDirty: true });
+  // A grid with any cell on is an armed schedule; a grid cleared back to nothing is a disarmed one, so
+  // the two states stay in step without a switch of their own.
   const toggle = (day: number, slot: number) => {
     const next = days.map((row) => [...row]);
     next[day][slot] = !next[day][slot];
-    setValue('schedule', { enabled: true, days: next }, { shouldDirty: true });
+    setValue('schedule', { enabled: next.some((row) => row.some(Boolean)), days: next }, { shouldDirty: true });
   };
 
   return (
     <div className="space-y-3">
-      <SwitchRow checked={schedule?.enabled ?? false} label={t.alerts.form.schedule}
-        onChange={(on) => setValue('schedule', { enabled: on, days: days.length ? days : SCHEDULE_PRESETS.always().days }, { shouldDirty: true })} />
       <div className="flex flex-wrap items-center gap-2">
         {(['workdays', 'weekend', 'always'] as const).map((key) => (
           <button key={key} type="button" onClick={() => setPreset(key)}
@@ -432,7 +456,6 @@ function ScheduleTab() {
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-ink-dim">{t.alerts.form.scheduleHint}</p>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[11px]">
           <thead>
@@ -463,7 +486,31 @@ function ScheduleTab() {
 
 // ---- الإخطارات ----------------------------------------------------------------------------------
 
-/** The eight notification settings, each with its own switch, exactly as the platform lists them. */
+/** One notification setting the way the platform draws it: a checkbox with its label on the same line,
+ *  and the setting's own field under it. */
+function NotifyRow({ checked, onChange, label, children }: {
+  checked: boolean; onChange: (next: boolean) => void; label: string; children?: React.ReactNode;
+}) {
+  return (
+    <div className="py-[6px]">
+      <label className="flex cursor-pointer items-center gap-2">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 shrink-0 accent-brand" />
+        <span className="text-[12.5px] text-ink">{label}</span>
+      </label>
+      {children && <div className="mt-1.5">{children}</div>}
+    </div>
+  );
+}
+
+/** The platform's own field: a filled 33px pill with no border, used by every notification setting. */
+const NOTIFY_FIELD = 'h-[33px] w-full rounded-[10px] border-0 bg-[#F3F5F7] px-2.5 text-[12.5px] text-ink outline-none placeholder:text-[#C5CAD3] focus:ring-1 focus:ring-brand';
+
+/**
+ * The notification settings, each one a checkbox with its field under it, in the platform's order and
+ * with its own control types: the colour always visible (not hidden behind a switch), the repeat
+ * minutes, the sound and the popup seconds as their own fields, then push, email, webhook and the share
+ * email. The webhook's payload title keeps its field, because the platform has one and the api stores it.
+ */
 function NotificationsTab() {
   const t = useT();
   const { watch, setValue, register } = useFormContext();
@@ -472,66 +519,51 @@ function NotificationsTab() {
   const set = (key: keyof RuleDraft, next: unknown) => setValue(key as never, next as never, { shouldDirty: true });
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-end gap-3">
-        <label className="flex items-center gap-2">
+    <div className="space-y-1">
+      <NotifyRow checked={value.colorEnabled !== false} onChange={(next) => set('colorEnabled', next)} label={f.color}>
+        <div className="flex h-[33px] items-center gap-2 rounded-[10px] bg-[#F3F5F7] px-2">
           <input type="color" value={value.color ?? '#000000'} onChange={(e) => set('color', e.target.value)} aria-label={f.color}
-            className="h-[34px] w-[42px] cursor-pointer rounded-[8px] border border-line bg-shell p-1" />
-          <input value={value.color ?? '#000000'} onChange={(e) => set('color', e.target.value)} aria-label={f.color}
-            className="h-[34px] w-[110px] rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-        </label>
-        <span className="text-[12.5px] text-ink">{f.color}</span>
-        <Switch checked={value.colorEnabled !== false} onChange={(next) => set('colorEnabled', next)} label={f.colorSwitch} />
-      </div>
+            className="size-[18px] shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0" />
+          <input value={value.color ?? '#000000'} onChange={(e) => set('color', e.target.value)} aria-label={f.color} dir="ltr"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-ink outline-none" />
+        </div>
+      </NotifyRow>
 
-      <div className="rounded-[10px] border border-line px-3">
-        <SwitchRow checked={value.notifyRepeatEnabled === true} label={f.repeatSwitch} onChange={(next) => set('notifyRepeatEnabled', next)} />
-        <div className="flex items-center gap-2 pb-2">
-          <span className="text-[12px] text-ink-dim">{f.repeat}</span>
-          <input type="number" min={1} max={1440} {...register('notifyRepeatMinutes', { valueAsNumber: true })}
-            className="h-[30px] w-[80px] rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-        </div>
-        <SwitchRow checked={value.soundEnabled !== false} label={f.soundSwitch} onChange={(next) => set('soundEnabled', next)} />
-        <div className="flex items-center gap-2 pb-2">
-          <span className="text-[12px] text-ink-dim">{f.sound}</span>
-          <select value={value.sound ?? 'hint'} onChange={(e) => set('sound', e.target.value)}
-            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand">
-            <option value="hint">{f.soundHint}</option>
-            <option value="beepbeep">{f.soundBeep}</option>
-          </select>
-        </div>
-        <SwitchRow checked={value.popupEnabled !== false} label={f.popupSwitch} onChange={(next) => set('popupEnabled', next)} />
-        <div className="flex items-center gap-2 pb-2">
-          <span className="text-[12px] text-ink-dim">{f.popup}</span>
-          <select value={String(value.popupSeconds ?? 10)} onChange={(e) => set('popupSeconds', Number(e.target.value))}
-            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand">
-            {[5, 10, 15, 30].map((seconds) => <option key={seconds} value={seconds}>{f.popupSeconds(seconds)}</option>)}
-          </select>
-        </div>
-        <SwitchRow checked={value.pushEnabled !== false} label={f.pushSwitch} onChange={(next) => set('pushEnabled', next)} />
+      <NotifyRow checked={value.notifyRepeatEnabled === true} onChange={(next) => set('notifyRepeatEnabled', next)} label={f.repeat}>
+        <input type="number" min={1} max={1440} {...register('notifyRepeatMinutes', { valueAsNumber: true })} placeholder={f.repeat}
+          aria-label={f.repeat} className={NOTIFY_FIELD} />
+      </NotifyRow>
 
-        <SwitchRow checked={value.emailEnabled === true} label={f.emailSwitch} onChange={(next) => set('emailEnabled', next)} />
-        <div className="pb-2">
-          <input {...register('emails')} placeholder={f.email} aria-label={f.email}
-            className="h-[30px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-          <p className="mt-1 text-[11px] text-ink-dim">{f.emailHint}</p>
-        </div>
+      <NotifyRow checked={value.soundEnabled !== false} onChange={(next) => set('soundEnabled', next)} label={f.sound}>
+        <select value={value.sound ?? 'hint'} onChange={(e) => set('sound', e.target.value)} aria-label={f.sound} className={NOTIFY_FIELD}>
+          <option value="hint">{f.soundHint}</option>
+          <option value="beepbeep">{f.soundBeep}</option>
+        </select>
+      </NotifyRow>
 
-        <SwitchRow checked={value.webhookEnabled === true} label={f.webhookSwitch} onChange={(next) => set('webhookEnabled', next)} />
-        <div className="space-y-2 pb-2">
-          <input {...register('webhookUrl')} placeholder={f.webhookUrl} aria-label={f.webhookUrl}
-            className="h-[30px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-          <input {...register('webhookTitle')} placeholder={f.webhookTitle} aria-label={f.webhookTitle}
-            className="h-[30px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-        </div>
+      <NotifyRow checked={value.popupEnabled !== false} onChange={(next) => set('popupEnabled', next)} label={f.popup}>
+        <select value={String(value.popupSeconds ?? 10)} onChange={(e) => set('popupSeconds', Number(e.target.value))}
+          aria-label={f.popup} className={NOTIFY_FIELD}>
+          {[5, 10, 15, 30].map((seconds) => <option key={seconds} value={seconds}>{f.popupSeconds(seconds)}</option>)}
+        </select>
+      </NotifyRow>
 
-        <SwitchRow checked={value.shareEmailEnabled === true} label={f.shareEmailSwitch} onChange={(next) => set('shareEmailEnabled', next)} />
-        <div className="pb-3">
-          <input {...register('shareEmails')} placeholder={f.shareEmail} aria-label={f.shareEmail}
-            className="h-[30px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand" />
-          <p className="mt-1 text-[11px] text-ink-dim">{f.shareEmailHint}</p>
-        </div>
-      </div>
+      <NotifyRow checked={value.pushEnabled !== false} onChange={(next) => set('pushEnabled', next)} label={f.push} />
+
+      <NotifyRow checked={value.emailEnabled === true} onChange={(next) => set('emailEnabled', next)} label={f.email}>
+        <input {...register('emails')} placeholder={f.email} aria-label={f.email} className={NOTIFY_FIELD} />
+        <p className="mt-1 text-[11px] text-ink-dim">{f.emailHint}</p>
+      </NotifyRow>
+
+      <NotifyRow checked={value.webhookEnabled === true} onChange={(next) => set('webhookEnabled', next)} label={f.webhook}>
+        <input {...register('webhookUrl')} placeholder={f.webhookUrl} aria-label={f.webhookUrl} className={NOTIFY_FIELD} />
+        <input {...register('webhookTitle')} placeholder={f.webhookTitle} aria-label={f.webhookTitle} className={`${NOTIFY_FIELD} mt-1.5`} />
+      </NotifyRow>
+
+      <NotifyRow checked={value.shareEmailEnabled === true} onChange={(next) => set('shareEmailEnabled', next)} label={f.shareEmail}>
+        <input {...register('shareEmails')} placeholder={f.shareEmail} aria-label={f.shareEmail} className={NOTIFY_FIELD} />
+        <p className="mt-1 text-[11px] text-ink-dim">{f.shareEmailHint}</p>
+      </NotifyRow>
     </div>
   );
 }
@@ -556,7 +588,6 @@ function CommandTab() {
           <option value="photo">{t.alerts.form.commandType}</option>
         </select>
       </label>
-      <p className="text-[11px] text-ink-dim">{t.alerts.form.commandHint}</p>
     </div>
   );
 }

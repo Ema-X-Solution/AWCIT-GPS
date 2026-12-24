@@ -197,6 +197,7 @@ export const ar = {
       soundOff: 'صوت التنبيه متوقف',
       time: 'وقت', device: 'جهاز', alert: 'تنبيه', type: 'النوع', message: 'رسالة', speed: 'السرعة',
       columns: 'إعدادات الأعمدة', selectAll: 'تحديد الكل', selected: (n: number) => `تم تحديد ${n}`,
+      list: 'قائمة', deleteRow: 'حذف',
       deleteSelected: 'حذف المحدد', from: 'التاريخ من', to: 'التاريخ الى', search: 'بحث',
       perPage: 'لكل صفحة', page: (a: number, b: number) => `${a} من ${b}`, empty: 'لم يتم العثور على أي بيانات.',
       deleteTitle: 'حذف التنبيهات', deleteBody: 'هل أنت متأكد من عملية الحذف ؟', confirm: 'نأك', cancel: 'الغاء',
@@ -230,7 +231,7 @@ export const ar = {
       email: 'إشعار البريد الإلكتروني', emailSwitch: 'تشغيل إشعار البريد',
       emailHint: 'افصل بين العناوين المتعددة بفاصلة منقوطة (؛).',
       webhook: 'اشعارات الويب هوك', webhookSwitch: 'تشغيل الويب هوك', webhookUrl: 'الرابط',
-      webhookTitle: 'عنوان الحمولة', shareEmail: 'إشعار البريد الإلكتروني مع رابط المشاركة',
+      webhookTitle: 'العنوان الذي يريد نشره لبيانات الحدث', shareEmail: 'إشعار البريد الإلكتروني مع رابط المشاركة',
       shareEmailSwitch: 'تشغيل إشعار المشاركة', shareEmailHint: 'افصل بين العناوين المتعددة بفاصلة منقوطة (؛).',
       command: 'أمر', commandActive: 'فعال', commandType: 'النوع', commandHint: 'الأمر الذي يُرسل إلى الجهاز عند وقوع التنبيه.',
       noZones: 'لا توجد حدود جغرافية: أضف حدودًا جغرافية أولًا.',
@@ -240,7 +241,8 @@ export const ar = {
     },
     // What each type's parameters are called.
     params: {
-      speedLimitKph: 'تجاوز السرعة (kph)', durationSeconds: 'المدة المستمرة(ثانيه)', stopMinutes: 'مدة التوقف أطول من (دقائق)',
+      speedLimitKph: 'تجاوز السرعة (kph)',
+      speedLimitKmh: 'تجاوز السرعة (kph)', durationSeconds: 'المدة المستمرة(ثانيه)', stopMinutes: 'مدة التوقف أطول من (دقائق)',
       offlineMinutes: 'مدة غير متصلة اطول من (دقائق)', moveMinutes: 'مدة التحرك أطول من (دقائق)',
       parkingMinutes: 'الحد الأدنى لمدة وقوف السيارات (دقائق)', ignitionMinutes: 'مدة الاشتعال أطول من (دقائق)',
       idleMinutes: 'مدة الخمول أطول من (دقائق)', state: 'حالة المحرك', driverIds: 'السائقون',

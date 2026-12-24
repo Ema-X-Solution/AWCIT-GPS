@@ -40,7 +40,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   const [dir, setDir] = useState<'asc' | 'desc'>('desc');
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,10 +72,11 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   };
 
   async function removeSelected() {
+    if (!pending) return;
     try {
-      await api('/alerts/events', { method: 'DELETE', body: JSON.stringify({ ids: selected }) });
-      setSelected([]);
-      setConfirm(false);
+      await api('/alerts/events', { method: 'DELETE', body: JSON.stringify({ ids: pending }) });
+      setSelected((ids) => ids.filter((id) => !pending.includes(id)));
+      setPending(null);
       notify.success(a.deleted);
       await load();
     } catch {
@@ -83,9 +84,14 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
     }
   }
 
-  const menuFor = (event: AlertEventRow): MenuAction[] => [
-    { key: 'show', label: t.alerts.panel.preview, icon: 'edit', onSelect: () => onShow(event) },
-  ];
+  const menuFor = (event: AlertEventRow): MenuAction[] => {
+    const items: MenuAction[] = [
+      { key: 'show', label: t.alerts.panel.preview, icon: 'edit', onSelect: () => onShow(event) },
+    ];
+    // «حذف» in the row's own menu, with the red bin the platform draws: one row, one confirmation.
+    if (isAdmin) items.push({ key: 'delete', label: a.deleteRow, icon: 'delete', danger: true, onSelect: () => setPending([event.id]) });
+    return items;
+  };
 
   const arrow = (column: EventColumn) => (sort === column ? (dir === 'asc' ? '▲' : '▼') : '');
   const head = (column: EventColumn, label: string) => (
@@ -103,7 +109,7 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
         <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
           <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{t.alerts.title}</button>
           <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
-          <span className="truncate text-ink">{t.alerts.table.time}</span>
+          <span className="truncate text-ink">{a.list}</span>
         </nav>
         <div className="relative ms-auto h-[34px] w-[260px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={a.search} aria-label={a.search}
@@ -115,20 +121,12 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
       {/* The filters: the devices, then the two dates. */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <DeviceFilter vehicles={vehicles} value={vehicleIds} onChange={(next) => { setVehicleIds(next); setPage(1); }} />
-        <label className="flex items-center gap-1.5 text-[12px] text-ink-dim">
-          {a.from}
-          <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }}
-            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand" />
-        </label>
-        <label className="flex items-center gap-1.5 text-[12px] text-ink-dim">
-          {a.to}
-          <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }}
-            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand" />
-        </label>
+        <DateField value={from} label={a.from} onChange={(next) => { setFrom(next); setPage(1); }} />
+        <DateField value={to} label={a.to} onChange={(next) => { setTo(next); setPage(1); }} />
 
         <div className="ms-auto flex items-center gap-2">
           {isAdmin && selected.length > 0 && (
-            <button type="button" onClick={() => setConfirm(true)}
+            <button type="button" onClick={() => setPending(selected)}
               className="flex h-[30px] items-center gap-1.5 rounded-[8px] border border-danger/40 px-2.5 text-[12px] font-medium text-danger transition hover:bg-danger/5">
               <TrashIcon className="size-3.5" />{a.deleteSelected}
             </button>
@@ -191,14 +189,49 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
         </table>
       </div>
 
-      <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize}
+      <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize} showJump={false}
         onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
 
-      {confirm && (
+      {pending && (
         <ConfirmBulk title={a.deleteTitle} body={a.deleteBody} confirmLabel={a.confirm} cancelLabel={a.cancel}
-          count={selected.length} onConfirm={removeSelected} onCancel={() => setConfirm(false)} />
+          count={pending.length} onConfirm={removeSelected} onCancel={() => setPending(null)} />
       )}
     </div>
+  );
+}
+
+/**
+ * A date filter in the platform's own shape: a compact field showing dd-mm-yyyy, the format the rest of
+ * the dashboard prints, instead of the browser's own mm/dd/yyyy control, which reverses under RTL. The
+ * field takes the digits in any order the operator types them and hands the api an ISO day.
+ */
+function DateField({ value, label, onChange }: { value: string; label: string; onChange: (iso: string) => void }) {
+  // The api takes and returns a plain ISO day; the field prints it the way the rest of the dashboard
+  // does, dd-mm-yyyy, without going through a Date and its timezone.
+  const isoToText = (iso: string) => (iso ? iso.split('-').reverse().join('-') : '');
+  const [text, setText] = useState(isoToText(value));
+  const shown = isoToText(value);
+
+  const commit = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '');
+    if (digits.length !== 8) { setText(shown); return; }
+    const day = Number(digits.slice(0, 2));
+    const month = Number(digits.slice(2, 4));
+    const year = Number(digits.slice(4));
+    const date = new Date(Date.UTC(year, month - 1, day));
+    const valid = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+    if (!valid) { setText(shown); return; }
+    const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    onChange(iso);
+    setText(isoToText(iso));
+  };
+
+  return (
+    <input value={text} placeholder={label} aria-label={label} dir="ltr" inputMode="numeric"
+      onChange={(e) => setText(e.target.value)}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit((e.target as HTMLInputElement).value); }}
+      className="h-[34px] w-[130px] rounded-[8px] border border-line bg-[#F3F5F7] px-2.5 text-center text-[12px] text-ink outline-none placeholder:text-[#C5CAD3] focus:border-brand" />
   );
 }
 
