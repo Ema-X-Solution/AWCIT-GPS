@@ -119,12 +119,25 @@ export function AlertsPage() {
     );
   }
 
+  // The rule form is mounted by the view that can open it, not only by the map. The rules list opens
+  // it too - «إضافة قاعدة» and the row's «تعديل» - and while this element lived in the map's return
+  // alone, both buttons set the state and nothing drew the dialog.
+  const ruleForm = (
+    <AlertRuleDialog open={form.open} rule={form.rule} devices={devices}
+      zones={zones.map((z) => ({ id: z.id, name: z.name }))} drivers={drivers} pois={landmarks}
+      onClose={() => setForm({ open: false, rule: null })}
+      onSaved={(message) => { setForm({ open: false, rule: null }); notify.success(message); setRulesVersion((v) => v + 1); }} />
+  );
+
   if (view === 'rules') {
     return (
-      <AlertRulesPage vehicles={vehicles} onBack={() => setView('map')}
-        onAdd={() => setForm({ open: true, rule: null })}
-        onEdit={(rule) => setForm({ open: true, rule })}
-        onChanged={() => setRulesVersion((v) => v + 1)} />
+      <>
+        <AlertRulesPage vehicles={vehicles} onBack={() => setView('map')}
+          onAdd={() => setForm({ open: true, rule: null })}
+          onEdit={(rule) => setForm({ open: true, rule })}
+          onChanged={() => setRulesVersion((v) => v + 1)} />
+        {ruleForm}
+      </>
     );
   }
 
@@ -141,10 +154,7 @@ export function AlertsPage() {
           folded={folded} onFold={setFolded} loading={loading} />
       </div>
 
-      <AlertRuleDialog open={form.open} rule={form.rule} devices={devices}
-        zones={zones.map((z) => ({ id: z.id, name: z.name }))} drivers={drivers} pois={landmarks}
-        onClose={() => setForm({ open: false, rule: null })}
-        onSaved={(message) => { setForm({ open: false, rule: null }); notify.success(message); setRulesVersion((v) => v + 1); }} />
+      {ruleForm}
     </div>
   );
 }
