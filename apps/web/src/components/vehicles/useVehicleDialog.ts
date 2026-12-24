@@ -108,6 +108,11 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
   const t = useT();
   const [tab, setTab] = useState<TabKey>('main');
   const editing = !!vehicle;
+  // The list polls, so the vehicle object is new on every position update. The dialog keys its state on
+  // the car's id, never on that object: otherwise the form would reset and the tab would jump back to
+  // the main one every time the car moved.
+  const current = useRef(vehicle);
+  current.current = vehicle;
   const tabRow = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
 
@@ -132,14 +137,15 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     setTab('main');
     // The form opens with activation off: a vehicle saved without a tracker is the common case, and
     // nothing registers a device unless the operator asks for it.
-    reset(vehicle ? fromVehicle(vehicle) : { ...EMPTY, activate: false });
-  }, [open, vehicle, reset]);
+    const opening = current.current;
+    reset(opening ? fromVehicle(opening) : { ...EMPTY, activate: false });
+  }, [open, vehicle?.id, reset]);
 
   // The tracker behind the edited car: the form opens on the IMEI, the manufacturer and the model
   // that are stored, not on an empty activation block. The vehicle row carries the IMEI; the
   // manufacturer is the catalog row the bound device points at.
   useEffect(() => {
-    if (!open || !vehicle) return;
+    if (!open || !vehicle?.id) return;
     let alive = true;
     api<Device[]>(`/devices?vehicleId=${vehicle.id}`)
       .then((r) => {
@@ -160,7 +166,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       })
       .catch(() => { /* no tracker, or a viewer: the block stays as it opens */ });
     return () => { alive = false; };
-  }, [open, vehicle, device, setValue, getValues]);
+  }, [open, vehicle?.id, device?.id, setValue, getValues]);
 
   // Manufacturers are the catalog's own facets, so the list is the platform's list, not a copy.
   useEffect(() => {
