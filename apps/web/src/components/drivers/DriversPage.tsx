@@ -138,9 +138,15 @@ export function DriversPage() {
             {loading && <TableSkeleton columns={columns.length} />}
             {!loading && rows.map((driver) => (
               <tr key={driver.id} data-testid={`driver-row-${driver.id}`} className="h-[31px] transition hover:bg-row-hover">
-                {columns.map((c, i) => (
-                  <td key={c.key} className={`truncate px-1 py-2 align-middle leading-[15px] ${i === 0 ? 'pl-4' : ''}`}>{cellValue(driver, c.key)}</td>
-                ))}
+                {columns.map((c, i) => {
+                  // A cut cell keeps its whole text in the tooltip: the RFID card and the description
+                  // are longer than their column, and the table never widens for them.
+                  const text = cellValue(driver, c.key);
+                  return (
+                    <td key={c.key} title={text === '—' ? undefined : text}
+                      className={`truncate px-1 py-2 align-middle leading-[15px] ${i === 0 ? 'pl-4' : ''}`}>{text}</td>
+                  );
+                })}
                 <td className="w-9 px-3 py-2 text-center leading-[15px]">
                   <button type="button" aria-label={`${t.drivers.menu} · ${driver.name}`} aria-haspopup="menu"
                     aria-expanded={menu?.driver.id === driver.id}
