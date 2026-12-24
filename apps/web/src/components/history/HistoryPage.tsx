@@ -10,8 +10,8 @@ import type { Vehicle } from '@/lib/types';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
 import { HistoryDock } from './HistoryDock';
 
-// Leaflet touches `window`, so it only loads in the browser.
-const HistoryMap = dynamic(() => import('./HistoryMap'), { ssr: false });
+// Leaflet touches `window`, so the day only draws in the browser.
+const HistoryLayer = dynamic(() => import('./HistoryLayer').then((m) => m.HistoryLayer), { ssr: false });
 
 const today = () => {
   const now = new Date();
@@ -135,7 +135,9 @@ export function HistoryPage() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <HistoryMap day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
+      {/* The day, drawn on the shell's own map: the fleet's tiles, centre and cars are the ones the
+          vehicles screen left, and the route is laid over them. */}
+      <HistoryLayer day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}

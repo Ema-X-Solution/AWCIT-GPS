@@ -110,7 +110,9 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
 
   // The map draws the route and a numbered pin per station: the start is unnumbered, so three pins.
   await expect(page.locator('[data-history-map] path.history-route')).toHaveCount(1);
-  await expect(page.locator('[data-history-map] .leaflet-marker-icon')).toHaveCount(3);
+  // The map is the shell's one map, so it also carries the fleet's markers; the day's own pins are
+  // the three this screen draws: the start, the station and the end.
+  await expect(page.locator('[data-history-map] .history-pin')).toHaveCount(3);
 
   // Selecting a record opens its own pin popup.
   // The card sits in the panel's own scroll area under the summary; the click is forced because the

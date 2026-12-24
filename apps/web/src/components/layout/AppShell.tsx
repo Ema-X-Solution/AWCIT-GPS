@@ -10,6 +10,7 @@ import { AppToaster } from '@/components/ui/toast';
 import { armAlertSound, playAlertSound } from '@/lib/alert-sound';
 import { CommandReplyToast, CommandReplyToaster } from '@/components/commands/CommandReplyToaster';
 import { NAV_COLLAPSED_KEY, Sidebar } from './Sidebar';
+import { MapSurface } from '@/components/map/MapSurface';
 
 const TOAST_MS = 8000;
 
@@ -20,6 +21,7 @@ const TOAST_MS = 8000;
  * the panel - the rail is only meant to float over the map.
  */
 const FULL_BLEED = new Set(['/', '/activation', '/landmarks', '/roads']);
+
 
 /**
  * Page frame for logged-in screens: side navigation and the on-screen alert toasts.
@@ -86,15 +88,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AlertToaster toasts={toasts} dismiss={dismiss} />
       <AppToaster />
       <CommandReplyToaster toasts={replies} dismiss={dismissReply} />
-      <main
-        className={
-          FULL_BLEED.has(pathname ?? '')
-            ? 'h-full min-h-0 min-w-0 md:ps-[65px]'
-            : 'h-full min-h-0 min-w-0 transition-[padding] duration-200 md:ps-[var(--rail)]'
-        }
-      >
-        {children}
-      </main>
+      <MapSurface>
+        <main
+          className={`relative ${
+            FULL_BLEED.has(pathname ?? '')
+              ? 'h-full min-h-0 min-w-0 md:ps-[65px]'
+              : 'h-full min-h-0 min-w-0 transition-[padding] duration-200 md:ps-[var(--rail)]'
+          }`}
+        >
+          {children}
+        </main>
+      </MapSurface>
     </div>
   );
 }

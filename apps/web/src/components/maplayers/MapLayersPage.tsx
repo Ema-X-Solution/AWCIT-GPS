@@ -1,7 +1,7 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { LoadError } from '@/components/ui/LoadError';
 import { useMapLayers, type Kind } from './useMapLayers';
-import dynamic from 'next/dynamic';
 
 import type { Landmark, Road } from '@/lib/types';
 import { ICONS_PER_PAGE, LANDMARK_ICONS, type LandmarkDraft, type RoadDraft } from '@/lib/maplayers';
@@ -13,7 +13,8 @@ import { FormActions, FormProvider, readError, useFormContext } from '@/componen
 import { LandmarkGlyph } from './LandmarkGlyph';
 import type { useT } from '@/lib/i18n';
 
-const MapLayersMap = dynamic(() => import('./MapLayersMap'), { ssr: false });
+// Leaflet touches `window`, so the drawing only loads in the browser.
+const MapLayersLayer = dynamic(() => import('./MapLayersLayer').then((m) => m.MapLayersLayer), { ssr: false });
 
 export type { MapGroup } from './useMapLayers';
 
@@ -290,7 +291,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
   return (
     <div className="relative h-full w-full">
       {failed && <LoadError />}
-      <MapLayersMap
+      <MapLayersLayer
         landmarks={showOnMap ? landmarks : []}
         roads={showOnMap ? roads : []}
         draftPin={form && isLandmark && landmark.lat != null && landmark.lon != null ? { lat: landmark.lat, lon: landmark.lon } : null}
