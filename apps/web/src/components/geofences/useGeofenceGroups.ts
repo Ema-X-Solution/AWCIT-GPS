@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { useDismissable } from '@/lib/use-dismissable';
 
 import type { Geofence, GeofenceGroup } from '@/lib/types';
+import { notify } from '@/components/ui/toast';
 
 interface Menu { group: GeofenceGroup; top: number; left: number; arrow: number }
 
@@ -21,7 +22,6 @@ export function useGeofenceGroups() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [removing, setRemoving] = useState<GeofenceGroup | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
@@ -36,12 +36,6 @@ export function useGeofenceGroups() {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [tick]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(id);
-  }, [toast]);
 
   useEffect(() => {
     if (!removing) return;
@@ -70,15 +64,14 @@ export function useGeofenceGroups() {
     if (!removing) return;
     try { await api(`/geofences/groups/${removing.id}`, { method: 'DELETE' }); } catch { setFailed(true); setRemoving(null); return; }
     setRemoving(null);
-    setToast(g.groupDeleted);
+    notify.success(g.groupDeleted);
     refresh();
   };
 
   return {
     failed, t, g, zones, query, setQuery,
     perPage, setPerPage, setPage, editing, setEditing, dialogOpen,
-    setDialogOpen, menu, setMenu, removing, setRemoving, toast,
-    setToast, loading, menuBox, refresh, rows, pages,
+    setDialogOpen, menu, setMenu, removing, setRemoving, loading, menuBox, refresh, rows, pages,
     current, slice, openMenu, remove,
   };
 }

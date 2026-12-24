@@ -10,6 +10,7 @@ import { timeAgo } from '@/lib/format';
 import type { PageSize } from '@/lib/types';
 import { GroupDialog } from './GroupDialog';
 import { useVehicleGroups } from './useVehicleGroups';
+import { notify } from '@/components/ui/toast';
 
 /**
  * «المجموعات», drawn exactly like «السائقين» and the vehicles table: the 48px head strip with the
@@ -27,7 +28,7 @@ export function GroupsPage() {
     failed, t, groups, devices, query, setQuery,
     members, setMembers, size, setSize, page, setPage, pageSize, setPageSize,
     editing, setEditing, dialogOpen, setDialogOpen,
-    removing, setRemoving, showing, setShowing, toast, setToast, loading, refresh,
+    removing, setRemoving, showing, setShowing, loading, refresh,
     pages, current, slice, remove, memberDevices,
     toggleForwarding, savingId,
   } = useVehicleGroups();
@@ -216,15 +217,8 @@ export function GroupsPage() {
         </div>
       )}
 
-      {toast && (
-        <div role="status"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
-      )}
-
       <GroupDialog open={dialogOpen} group={editing} devices={devices} groups={groups}
-        onClose={() => setDialogOpen(false)} onSaved={() => { refresh(); setToast(t.groups.savedToast); }} />
+        onClose={() => setDialogOpen(false)} onSaved={() => { refresh(); notify.success(t.groups.savedToast); }} />
     </div>
   );
 }

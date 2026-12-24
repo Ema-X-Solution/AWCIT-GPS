@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { CloseIcon, KebabIcon, PlusIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 
 import { GroupDialog } from './GroupDialog';
+import { notify } from '@/components/ui/toast';
 
 /**
  * The zone groups screen, the shape the platform gives it: the breadcrumb, the search and the +,
@@ -17,8 +18,8 @@ export function GroupsPage() {
   const {
     failed, t, g, zones, query, setQuery,
     perPage, setPerPage, setPage, editing, setEditing, dialogOpen,
-    setDialogOpen, menu, setMenu, removing, setRemoving, toast,
-    setToast, loading, menuBox, refresh, rows, pages,
+    setDialogOpen, menu, setMenu, removing, setRemoving,
+    loading, menuBox, refresh, rows, pages,
     current, slice, openMenu, remove,
   } = useGeofenceGroups();
   return (
@@ -150,16 +151,9 @@ export function GroupsPage() {
         </div>
       )}
 
-      {toast && (
-        <div role="status"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[2100] -translate-x-1/2 rounded-[10px] bg-[#00AD5C] px-4 py-2 text-[13px] font-semibold text-white shadow-lg">
-          {toast}
-        </div>
-      )}
-
       <GroupDialog open={dialogOpen} group={editing} zones={zones}
         onClose={() => setDialogOpen(false)}
-        onSaved={() => { refresh(); setToast(g.groupSaved); }} />
+        onSaved={() => { refresh(); notify.success(g.groupSaved); }} />
     </div>
   );
 }

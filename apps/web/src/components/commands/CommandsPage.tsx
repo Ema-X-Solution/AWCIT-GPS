@@ -16,6 +16,7 @@ import { ScheduleDialog } from '@/components/commands/ScheduleDialog';
 import { TemplatesTab } from '@/components/commands/TemplatesTab';
 import { ReplyDetailsDialog, ReplyDetails } from '@/components/commands/ReplyDetailsDialog';
 import { kindLabel } from '@/components/commands/form-bits';
+import { notify } from '@/components/ui/toast';
 
 /** The log's columns, in the reference's order, and which of them the server orders by. */
 type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'reply' | 'attempts' | 'when' | 'who';
@@ -58,7 +59,6 @@ export function CommandsPage() {
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleFailed, setScheduleFailed] = useState(false);
-  const [saved, setSaved] = useState(false);
   // The header's own state: the column it orders by, and the columns the gear has switched off.
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'when', dir: 'desc' });
   const [hidden, setHidden] = useState<string[]>([]);
@@ -400,14 +400,8 @@ export function CommandsPage() {
         onSent={() => { setDialog(false); setTab('log'); setPage(1); void loadLog(); }} />
 
       <ScheduleDialog open={scheduleOpen} devices={devices} onClose={() => setScheduleOpen(false)}
-        onSaved={() => { setScheduleOpen(false); setSaved(true); setTimeout(() => setSaved(false), 2500); void loadSchedules(); }} />
+        onSaved={() => { setScheduleOpen(false); notify.success(c.scheduleSaved); void loadSchedules(); }} />
 
-      {saved && (
-        <p role="status" data-testid="schedule-saved"
-          className="fixed bottom-4 end-4 z-[30002] rounded-lg bg-shell px-3 py-2 text-[12px] text-ink shadow-xl ring-1 ring-line">
-          {c.scheduleSaved}
-        </p>
-      )}
     </div>
   );
 }

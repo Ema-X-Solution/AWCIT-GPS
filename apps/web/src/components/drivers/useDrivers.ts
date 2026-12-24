@@ -25,7 +25,6 @@ export function useDrivers() {
   const [dialog, setDialog] = useState<{ open: boolean; driver: Driver | null }>({ open: false, driver: null });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [removing, setRemoving] = useState<Driver | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const generation = useRef(0);
 
@@ -72,12 +71,6 @@ export function useDrivers() {
 
   useEffect(() => { void load(); }, [load, tick]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(id);
-  }, [toast]);
-
   const savePrefs = useCallback((next: DriverPrefs) => {
     setPrefs(next);
     setPage(1);
@@ -94,7 +87,7 @@ export function useDrivers() {
   return {
     rows, total, vehicles, query, setQuery, filterVehicleIds, setFilterVehicleIds,
     page, setPage, prefs, savePrefs, loading, failed, dialog, setDialog,
-    settingsOpen, setSettingsOpen, removing, setRemoving, toast, setToast,
+    settingsOpen, setSettingsOpen, removing, setRemoving,
     refresh: () => setTick((n) => n + 1), remove,
   };
 }
