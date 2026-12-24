@@ -39,7 +39,7 @@ export function GeofenceRow({ fence, selected, canEdit, onSelect, onToggleVisibl
           </div>
         </div>
 
-        <RowMenu label={t.menu.label} soonLabel={t.nav.soon} items={menu}
+        <RowMenu label={t.geofences.rowOptions} soonLabel={t.nav.soon} items={menu}
           className={`shrink-0 transition ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
       </div>
       {!selected && (
