@@ -6,6 +6,7 @@ import { AlertRuleEngine } from './alert-rules/rule-engine.service';
 import { Sample } from './alert-rules/rule-engine';
 import { TripStore } from './trip-store.service';
 import { detectGeofence, Fence, FenceRow, fenceFromRow } from './geofence-detector';
+import { alertMessage } from './alert-rules/messages';
 import { checkOverspeed, emptyOverspeedState, OverspeedState } from './overspeed-detector';
 import { advanceTrip, Point } from './trip-tracker';
 import { Rules, rules as defaultRules } from './rules.config';
@@ -125,8 +126,12 @@ export class VehicleProcessor {
         const o = checkOverspeed(over, ts, r.speedKmh, config.speedLimitKmh);
         over = o.state;
         if (o.alert) {
+          // The text and the speed are written now, not left for a screen to infer: the events table
+          // reads `message` as it stands, and an alert with no message reads as a row with nothing to say.
           await this.alerts.publish({ type: 'overspeed', vehicleId, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude,
-            data: { speedKmh: r.speedKmh, limitKmh: config.speedLimitKmh } });
+            data: { speedKmh: r.speedKmh, limitKmh: config.speedLimitKmh },
+            message: alertMessage('overspeed', { speedKmh: r.speedKmh, limitKmh: config.speedLimitKmh }),
+            speedKmh: r.speedKmh });
         }
       }
       for (const f of config.fences) {
@@ -145,7 +150,8 @@ export class VehicleProcessor {
           const rule = coverage.zones.get(f.id);
           const covered = rule !== undefined && (g.alert === 'geofence_enter' ? rule.enter : rule.exit);
           if (!covered) {
-            await this.alerts.publish({ type: g.alert, vehicleId, geofenceId: f.id, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude });
+            await this.alerts.publish({ type: g.alert, vehicleId, geofenceId: f.id, occurredAt: r.timestamp, lat: r.latitude, lon: r.longitude,
+              message: alertMessage(g.alert, { zone: f.name ?? undefined }), speedKmh: r.speedKmh });
           }
         }
       }

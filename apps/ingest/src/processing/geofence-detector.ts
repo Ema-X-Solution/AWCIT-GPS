@@ -2,7 +2,7 @@ import { distanceMeters } from '@awcit/core';
 
 export interface FencePoint { lat: number; lon: number }
 
-interface FenceBase { id: string; alertOnEnter: boolean; alertOnExit: boolean }
+interface FenceBase { id: string; /** The zone's name, for the alert it raises. */ name?: string | null; alertOnEnter: boolean; alertOnExit: boolean }
 
 export interface CircleFence extends FenceBase { shape?: 'circle'; centerLat: number; centerLon: number; radiusM: number }
 export interface PolygonFence extends FenceBase { shape: 'polygon'; polygon: FencePoint[] }
@@ -58,7 +58,7 @@ export function readPolygon(value: unknown): FencePoint[] | null {
 
 /** A zone as the database keeps it. */
 export interface FenceRow {
-  id: string; shape: string; polygon: unknown;
+  id: string; name?: string | null; shape: string; polygon: unknown;
   centerLat: number | null; centerLon: number | null; radiusM: number | null;
   alertOnEnter: boolean; alertOnExit: boolean;
 }
@@ -73,12 +73,12 @@ export function fenceFromRow(row: FenceRow): Fence | null {
   if (row.shape === 'polygon') {
     const polygon = readPolygon(row.polygon);
     if (polygon) {
-      return { id: row.id, shape: 'polygon', polygon, alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit };
+      return { id: row.id, name: row.name ?? null, shape: 'polygon', polygon, alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit };
     }
   }
   if (row.centerLat === null || row.centerLon === null || row.radiusM === null) return null;
   return {
-    id: row.id, shape: 'circle', centerLat: row.centerLat, centerLon: row.centerLon, radiusM: row.radiusM,
+    id: row.id, name: row.name ?? null, shape: 'circle', centerLat: row.centerLat, centerLon: row.centerLon, radiusM: row.radiusM,
     alertOnEnter: row.alertOnEnter, alertOnExit: row.alertOnExit,
   };
 }
