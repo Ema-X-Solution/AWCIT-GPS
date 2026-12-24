@@ -231,6 +231,10 @@ export const ar = {
       webhookTitle: 'عنوان الحمولة', shareEmail: 'إشعار البريد الإلكتروني مع رابط المشاركة',
       shareEmailSwitch: 'تشغيل إشعار المشاركة', shareEmailHint: 'افصل بين العناوين المتعددة بفاصلة منقوطة (؛).',
       command: 'أمر', commandActive: 'فعال', commandType: 'النوع', commandHint: 'الأمر الذي يُرسل إلى الجهاز عند وقوع التنبيه.',
+      noZones: 'لا توجد حدود جغرافية: أضف حدودًا جغرافية أولًا.',
+      noDrivers: 'لا يوجد سائقون: أضف سائقًا أولًا.',
+      noCustomEvents: 'لا توجد أحداث مخصصة بعد: تُعرَّف من إعدادات الحساب ← الأحداث.',
+      noLandmarks: 'لا توجد معالم مهمة: أضف معلمًا أولًا.',
       save: 'حفظ', cancel: 'الغاء', saved: 'تم حفظ بنجاح', failed: 'تعذر الحفظ', invalid: 'راجع الحقول المطلوبة.',
     },
     // What each type's parameters are called.

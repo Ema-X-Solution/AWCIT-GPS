@@ -224,6 +224,10 @@ export const en: Strings = {
       webhookTitle: 'Payload title', shareEmail: 'Email notification with the sharing link',
       shareEmailSwitch: 'Send the sharing email', shareEmailHint: 'Separate several addresses with a semicolon (;).',
       command: 'Command', commandActive: 'Active', commandType: 'Type', commandHint: 'The command sent to the device when the alert fires.',
+      noZones: 'No zones yet: add a zone first.',
+      noDrivers: 'No drivers yet: add a driver first.',
+      noCustomEvents: 'No custom events yet: they are defined under account settings, events.',
+      noLandmarks: 'No landmarks yet: add a landmark first.',
       save: 'Save', cancel: 'Cancel', saved: 'Saved', failed: 'Could not save', invalid: 'Check the required fields.',
     },
     params: {

@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
-import { ALERT_RULE_TYPES, checkRuleParams, cleanRuleParams, type AlertRuleType, type RuleSchedule } from '@awcit/core';
+import {
+  ALERT_RULE_TYPES, checkRuleParams, cleanRuleParams,
+  type AlertRuleType, type RuleListSource, type RuleSchedule,
+} from '@awcit/core';
 import { PrismaService } from '../common/prisma.service';
 import { mapPrismaError } from '../common/prisma-errors';
 import { AlertRuleDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
@@ -8,6 +11,18 @@ import { AlertRuleDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.d
 const UNKNOWN_ZONE = 'الحدود الجغرافية غير موجودة';
 const UNKNOWN_DEVICE = 'الجهاز غير موجود';
 const UNKNOWN_DRIVER = 'السائق غير موجود';
+
+/**
+ * What a save says when a type needs a list the account has not filled yet. The platform refuses the
+ * same way, with the field empty: a rule that watches no zone cannot fire, so storing it would only
+ * look like it works.
+ */
+const MISSING_LIST: Record<RuleListSource, string> = {
+  zones: 'لا توجد حدود جغرافية: أضف حدودًا جغرافية أولًا',
+  drivers: 'لا يوجد سائقون: أضف سائقًا أولًا',
+  custom_events: 'لا توجد أحداث مخصصة بعد',
+  poi: 'لا توجد معالم مهمة: أضف معلمًا أولًا',
+};
 
 /** The weekly grid as stored, from whatever the form sent. A grid that cannot be read is refused. */
 export function normalizeSchedule(value: unknown): RuleSchedule | null {
@@ -125,7 +140,14 @@ export class AlertRulesService {
   private assertParams(type: AlertRuleType, params: Record<string, unknown> | undefined): Record<string, unknown> {
     if (!ALERT_RULE_TYPES[type]) throw new BadRequestException('نوع التنبيه غير معروف');
     const check = checkRuleParams(type, params as Record<string, never>);
-    if (!check.ok) throw new BadRequestException(`قيم غير صالحة: ${check.invalid.join(', ')}`);
+    if (!check.ok) {
+      const fields = ALERT_RULE_TYPES[type].fields;
+      const named = check.invalid.map((key) => {
+        const source = fields.find((field) => field.key === key)?.source;
+        return source ? MISSING_LIST[source] : key;
+      });
+      throw new BadRequestException(named.join('، '));
+    }
     return cleanRuleParams(type, params as Record<string, never>) as Record<string, unknown>;
   }
 

@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { ALERT_RULE_TYPES, ALERT_RULE_TYPE_CODES, type AlertRuleType, type RuleParamField } from '@awcit/core/browser';
+import { ALERT_RULE_TYPES, ALERT_RULE_TYPE_CODES, requiredLists, type AlertRuleType, type RuleParamField, type RuleListSource } from '@awcit/core/browser';
 import { useT, type Strings } from '@/lib/i18n';
 import {
   SCHEDULE_PRESETS, SLOT_LABELS, codeLabel, emptyRuleDraft, draftFromRule, paramLabel, ruleToBody, ruleSchema,
@@ -62,6 +62,13 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     custom_events: [],
   }), [drivers, zones, pois]);
 
+  // A type whose list is empty cannot be saved: the platform leaves the field empty and refuses, and
+  // saying which screen has to be filled first is the only useful thing a refusal can add.
+  const missing = useMemo(
+    () => requiredLists(type).filter((source) => lists[source].length === 0),
+    [type, lists],
+  );
+
   useEffect(() => {
     if (!open) return;
     setTab('devices');
@@ -72,6 +79,10 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
   const submit = handleSubmit(async () => {
     // The resolver checks the name, the type and that type's parameters; everything else the dialog
     // holds (the switches, the grid, the two lists) is read straight off the form.
+    if (missing.length > 0) {
+      setFailure(missingMessage(t, missing[0]));
+      return;
+    }
     const values = form.getValues() as unknown as RuleDraft;
     setSaving(true);
     setFailure('');
@@ -106,6 +117,11 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
           </div>
 
           <ListsContext.Provider value={lists}>
+          {missing.length > 0 && (
+            <p className="border-b border-line bg-shell-2 px-4 py-2 text-[11.5px] font-medium text-[#8a5a00]">
+              {missingMessage(t, missing[0])}
+            </p>
+          )}
           <div className="max-h-[58vh] overflow-y-auto p-4">
             {tab === 'devices' && <DevicesTab devices={devices} />}
             {tab === 'type' && <TypeTab />}
@@ -325,6 +341,14 @@ function MultiSelectInline({ field, label, value, onChange }: {
         emptyLabel={t.alerts.table.empty} />
     </div>
   );
+}
+
+/** What a save says when the list a type needs is still empty. */
+function missingMessage(t: Strings, source: RuleListSource): string {
+  if (source === 'zones') return t.alerts.form.noZones;
+  if (source === 'drivers') return t.alerts.form.noDrivers;
+  if (source === 'custom_events') return t.alerts.form.noCustomEvents;
+  return t.alerts.form.noLandmarks;
 }
 
 /** «يختار حالة...», «يختار مخول...», «يختار الحالات...» - one placeholder per list, as the platform words them. */

@@ -46,6 +46,15 @@ export type AlertRuleType = (typeof ALERT_RULE_TYPE_CODES)[number];
  */
 export type RuleParamKind = 'number' | 'select' | 'multi';
 
+/**
+ * The lists a rule can point at. A type that carries one of these cannot be saved until the account
+ * has at least one row in it: a «حدود جغرافية في» rule with no zones watches nothing, and refusing it
+ * is kinder than storing a rule that can never fire.
+ */
+export type RuleListSource = 'drivers' | 'zones' | 'custom_events' | 'poi';
+
+export const RULE_LIST_SOURCES: readonly RuleListSource[] = ['drivers', 'zones', 'custom_events', 'poi'];
+
 export interface RuleParamField {
   key: string;
   kind: RuleParamKind;
@@ -56,7 +65,7 @@ export interface RuleParamField {
   /** The allowed values of a `select`, in the platform's order. */
   options?: readonly string[];
   /** Which list a `multi` parameter draws from. */
-  source?: 'drivers' | 'zones' | 'custom_events' | 'poi';
+  source?: RuleListSource;
   /** The platform asks for it; an empty value is refused. */
   required?: boolean;
 }
@@ -163,6 +172,17 @@ export const ALERT_RULE_TYPES: Record<AlertRuleType, AlertRuleTypeSpec> = {
     ],
   },
 };
+
+/**
+ * The lists a type needs before it can be saved. Derived from its fields rather than listed again,
+ * so a type and its dependencies cannot drift apart.
+ */
+export function requiredLists(type: AlertRuleType): RuleListSource[] {
+  const sources = ALERT_RULE_TYPES[type].fields
+    .map((field) => field.source)
+    .filter((source): source is RuleListSource => source !== undefined);
+  return [...new Set(sources)];
+}
 
 export function isAlertRuleType(value: unknown): value is AlertRuleType {
   return typeof value === 'string' && (ALERT_RULE_TYPE_CODES as readonly string[]).includes(value);

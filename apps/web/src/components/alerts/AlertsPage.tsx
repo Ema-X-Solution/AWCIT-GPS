@@ -41,10 +41,7 @@ export function AlertsPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [zones, setZones] = useState<Geofence[]>([]);
   const [drivers, setDrivers] = useState<DriverChoice[]>([]);
-  // «المعالم المهمة» for the POI types. The landmarks screen keeps its own list behind the map
-  // controller; the form takes them as a prop, so wiring that list in is one line here and nothing
-  // else changes.
-  const landmarks: ZoneChoice[] = [];
+  const [landmarks, setLandmarks] = useState<ZoneChoice[]>([]);
   const [form, setForm] = useState<{ open: boolean; rule: AlertRule | null }>({ open: false, rule: null });
   const [rulesVersion, setRulesVersion] = useState(0);
 
@@ -68,6 +65,8 @@ export function AlertsPage() {
     api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
     api<Geofence[]>('/geofences').then(setZones).catch(() => setZones([]));
     api<DriverChoice[]>('/drivers').then(setDrivers).catch(() => setDrivers([]));
+    // «المعالم المهمة» live behind the map controller's own endpoint, which the landmarks screen uses.
+    api<{ id: string; name: string }[]>('/landmarks').then(setLandmarks).catch(() => setLandmarks([]));
   }, []);
 
   const shown = useMemo(() => {
