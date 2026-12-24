@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CommandDevice, CommandKind, CommandRow, GprsTemplate, PhotoSide, previewPayload, statusColor } from '@/lib/commands';
@@ -8,6 +9,7 @@ import { CheckIcon, ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
 import { DevicePicker } from './DevicePicker';
 import { SkeletonBar } from '@/components/ui/Skeleton';
+import { useZodForm } from '@/components/ui/form';
 
 interface Props {
   open: boolean;
@@ -33,19 +35,35 @@ interface Props {
 export function CommandDialog({ open, devices, selected, onClose, onSent }: Props) {
   const t = useT();
   const c = t.commands;
-  const [picked, setPicked] = useState<string[]>([]);
+  // The command's own values live in one store. The open/closed kind list, the templates being read
+  // and the answer the api returned are view state and stay here.
+  const schema = z.object({
+    deviceIds: z.array(z.string()),
+    kind: z.enum(['custom', 'photo']),
+    text: z.string(),
+    side: z.enum(['front', 'both']),
+    autoSend: z.boolean(),
+    // The template the text came from, so the box can show its name and offer to undo the pick; the
+    // text itself stays editable, because a template is a starting point, not a lock.
+    templateId: z.string(),
+  });
+  // The values type comes from the schema, named explicitly: with only the defaults to go on, the
+  // form infers `deviceIds` as `never[]` from the empty literal and then refuses every string[].
+  type CommandValues = z.infer<typeof schema>;
+  const form = useZodForm<CommandValues>(schema, {
+    defaultValues: { deviceIds: [], kind: 'custom', text: '', side: 'front', autoSend: true, templateId: '' },
+  });
+  const { setValue, watch, reset, handleSubmit, formState } = form;
+  const values = watch();
+  const picked = values.deviceIds;
+  const kind = values.kind;
+  const text = values.text;
+  const side = values.side;
+  const templateId = values.templateId;
   const [kindOpen, setKindOpen] = useState(false);
-  const [kind, setKind] = useState<CommandKind>('custom');
-  const [text, setText] = useState('');
-  const [side, setSide] = useState<PhotoSide>('front');
-  const [autoSend, setAutoSend] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [results, setResults] = useState<CommandRow[] | null>(null);
   const [templates, setTemplates] = useState<GprsTemplate[]>([]);
-  // The template the text came from. Held so the box can show its name and offer to undo the pick; the
-  // text itself stays editable, because a template is a starting point, not a lock.
-  const [templateId, setTemplateId] = useState('');
   const [templatesBusy, setTemplatesBusy] = useState(false);
   const kindBox = useRef<HTMLDivElement>(null);
 
@@ -56,11 +74,10 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   useEffect(() => { selectedRef.current = selected; }, [selected]);
   useEffect(() => {
     if (!open) return;
-    setPicked(selectedRef.current);
+    reset({ deviceIds: selectedRef.current, kind: 'custom', text: '', side: 'front', autoSend: true, templateId: '' });
     setKindOpen(false);
-    setKind('custom'); setText(''); setSide('front'); setAutoSend(true); setTemplateId('');
     setError(''); setResults(null);
-  }, [open]);
+  }, [open, reset]);
 
   // The saved texts, offered for a custom command only: a camera request is not a text somebody writes.
   useEffect(() => {
@@ -84,28 +101,25 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
   const payload = previewPayload(kind, text, side);
   const canSend = picked.length > 0 && (kind === 'photo' || payload.length > 0);
 
-  async function submit() {
-    setBusy(true);
+  const submit = handleSubmit(async (values) => {
     setError('');
     try {
       const answer = await api<{ rows: CommandRow[] }>('/commands', {
         method: 'POST',
         body: JSON.stringify({
-          deviceIds: picked,
-          kind,
-          text: kind === 'custom' ? text : undefined,
-          side: kind === 'photo' ? side : undefined,
-          queueWhenOffline: autoSend,
+          deviceIds: values.deviceIds,
+          kind: values.kind,
+          text: values.kind === 'custom' ? values.text : undefined,
+          side: values.kind === 'photo' ? values.side : undefined,
+          queueWhenOffline: values.autoSend,
         }),
       });
       setResults(answer.rows ?? []);
     } catch (e) {
       // The api's own refusal text is the useful one («النص كله أرقام سادس عشرية…»), so it is shown as is.
-      setError(e instanceof Error ? e.message : t.common.error);
-    } finally {
-      setBusy(false);
+      setError(e instanceof Error && e.message ? e.message : t.common.error);
     }
-  }
+  });
 
   const sent = (results ?? []).filter((r) => r.status === 'sent').length;
   const queued = (results ?? []).filter((r) => r.status === 'queued').length;
@@ -120,7 +134,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
           {c.done}
         </button>
       ) : (
-        <FooterButtons onCancel={onClose} onSave={() => void submit()} cancelLabel={c.cancel} saveLabel={c.sendCommand} busy={busy ? 'save' : null} />
+        <FooterButtons onCancel={onClose} onSave={() => void submit()} cancelLabel={c.cancel} saveLabel={c.sendCommand} busy={formState.isSubmitting ? 'save' : null} />
       )}>
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {/* «إرسال»: GPRS is the only channel this phase has, and the SMS radio says so by being off. */}
@@ -131,12 +145,12 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
           </div>
         </Field>
 
-        <Check checked={autoSend} onChange={setAutoSend} label={c.autoSend} />
+        <Check checked={values.autoSend} onChange={(next) => setValue('autoSend', next, { shouldDirty: true })} label={c.autoSend} />
         <span style={{ fontSize: 10.5, color: T.dim, marginTop: -8 }}>{c.autoSendHint}</span>
 
         {/* «الأجهزة»: one box that opens the fleet, grouped by branch. */}
         <Field label={c.devices}>
-          <DevicePicker devices={devices} picked={picked} onChange={(next) => { setPicked(next); setResults(null); }}
+          <DevicePicker devices={devices} picked={picked} onChange={(next) => { setValue('deviceIds', next, { shouldDirty: true }); setResults(null); }}
             testId="commands-devices-box" />
         </Field>
 
@@ -155,7 +169,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
               <div style={panelStyle} data-testid="commands-kind-panel">
                 {KINDS.map((option) => (
                   <button key={option.key} type="button" disabled={option.soon} data-testid={`commands-kind-${option.key}`}
-                    onClick={() => { if (option.soon) return; setKind(option.key as CommandKind); setKindOpen(false); setResults(null); }}
+                    onClick={() => { if (option.soon) return; setValue('kind', option.key as CommandKind, { shouldDirty: true }); setKindOpen(false); setResults(null); }}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 30, paddingInline: 10,
                       fontSize: 12, textAlign: 'start', color: option.soon ? T.muted : T.ink,
@@ -184,13 +198,19 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
             <Field label={c.fromTemplate}>
               <Select value={templateId} width="100%" searchable placeholder={c.chooseTemplate}
                 options={templates.map((tpl) => ({ key: tpl.id, label: tpl.title?.trim() || tpl.message.split('\n')[0] }))}
-                onChange={(id) => { const tpl = templates.find((x) => x.id === id); if (tpl) { setText(tpl.message); setTemplateId(id); setResults(null); } }}
+                onChange={(id) => {
+                  const tpl = templates.find((x) => x.id === id);
+                  if (!tpl) return;
+                  setValue('text', tpl.message, { shouldDirty: true });
+                  setValue('templateId', id, { shouldDirty: true });
+                  setResults(null);
+                }}
                 // Clearing the pick keeps the text that is already in the box: the operator may have edited it.
-                onClear={() => { setTemplateId(''); setResults(null); }} />
+                onClear={() => { setValue('templateId', '', { shouldDirty: true }); setResults(null); }} />
             </Field>
           )}
           <Field label={c.text}>
-            <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={c.textPlaceholder}
+            <textarea value={text} onChange={(e) => setValue('text', e.target.value, { shouldDirty: true })} placeholder={c.textPlaceholder}
               data-testid="commands-text" rows={2}
               style={{ ...boxStyle, height: 'auto', paddingBlock: 8, resize: 'vertical', fontFamily: 'monospace', direction: 'ltr' }} />
           </Field>
@@ -200,7 +220,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
             <div style={{ display: 'flex', gap: 8 }}>
               {(['front', 'both'] as PhotoSide[]).map((key) => (
                 <button key={key} type="button" data-testid={`commands-camera-${key}`}
-                  onClick={() => { setSide(key); setResults(null); }}
+                  onClick={() => { setValue('side', key, { shouldDirty: true }); setResults(null); }}
                   style={{
                     height: 32, paddingInline: 12, borderRadius: 8, fontSize: 12,
                     border: `1px solid ${side === key ? T.accent : T.line}`,

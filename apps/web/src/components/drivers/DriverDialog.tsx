@@ -1,11 +1,32 @@
 'use client';
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import type { Driver } from '@/lib/types';
 import { CloseIcon, DriversIcon } from '@/components/ui/icons';
-import { validateDriverForm, type DriverFormErrors } from '@/lib/drivers';
+import { validateDriverForm } from '@/lib/drivers';
+import { FormActions, readError, useZodForm } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 import { VehiclePicker, type PickableVehicle } from './VehiclePicker';
+
+/**
+ * The form's rules, from the screen's own validator: the two messages are the platform's sentences,
+ * and keeping one validator means the dialog and the library cannot disagree about when a driver is
+ * acceptable.
+ */
+const driverSchema = z.object({
+  name: z.string(),
+  rfid: z.string(),
+  phone: z.string(),
+  email: z.string(),
+  description: z.string(),
+  vehicleIds: z.array(z.string()),
+}).superRefine((value, ctx) => {
+  const found = validateDriverForm({ name: value.name, email: value.email });
+  if (found.name) ctx.addIssue({ code: 'custom', path: ['name'], message: found.name });
+  if (found.email) ctx.addIssue({ code: 'custom', path: ['email'], message: found.email });
+});
 
 interface Props {
   open: boolean;
@@ -31,46 +52,42 @@ const label = 'mb-1 block text-[12px] font-medium text-ink';
  */
 export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props) {
   const t = useT();
-  const [name, setName] = useState('');
-  const [rfid, setRfid] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [description, setDescription] = useState('');
-  const [vehicleIds, setVehicleIds] = useState<string[]>([]);
-  const [errors, setErrors] = useState<DriverFormErrors>({});
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const form = useZodForm(driverSchema, {
+    defaultValues: { name: '', rfid: '', phone: '', email: '', description: '', vehicleIds: [] },
+  });
+  const { register, watch, setValue, reset, handleSubmit, formState } = form;
+  const vehicleIds = watch('vehicleIds');
+  const errors = formState.errors;
 
   useEffect(() => {
     if (!open) return;
-    setName(driver?.name ?? '');
-    setRfid(driver?.rfid ?? '');
-    setPhone(driver?.phone ?? '');
-    setEmail(driver?.email ?? '');
-    setDescription(driver?.description ?? '');
-    setVehicleIds(driver?.vehicles.map((v) => v.id) ?? []);
-    setErrors({});
-    setFailed(false);
-    setBusy(false);
-  }, [open, driver]);
+    reset({
+      name: driver?.name ?? '',
+      rfid: driver?.rfid ?? '',
+      phone: driver?.phone ?? '',
+      email: driver?.email ?? '',
+      description: driver?.description ?? '',
+      vehicleIds: driver?.vehicles.map((v) => v.id) ?? [],
+    });
+  }, [open, driver, reset]);
 
   if (!open) return null;
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const found = validateDriverForm({ name, email });
-    setErrors(found);
-    if (found.name || found.email) return;
-    setBusy(true);
-    setFailed(false);
-    const body = JSON.stringify({ name: name.trim(), rfid, phone, email, description, vehicleIds });
+  const submit = handleSubmit(async (values) => {
+    const body = JSON.stringify({
+      name: values.name.trim(), rfid: values.rfid, phone: values.phone,
+      email: values.email, description: values.description, vehicleIds: values.vehicleIds,
+    });
     try {
       if (driver) await api(`/drivers/${driver.id}`, { method: 'PATCH', body });
       else await api('/drivers', { method: 'POST', body });
+      notify.success(t.drivers.saved);
       onSaved();
       onClose();
-    } catch { setFailed(true); } finally { setBusy(false); }
-  }
+    } catch (error) {
+      notify.error(error instanceof Error && error.message ? error.message : t.common.error);
+    }
+  });
 
   return (
     <div className="fixed inset-0 z-[2000] grid place-items-start bg-navy-950/55 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
@@ -86,19 +103,18 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
           </button>
         </div>
 
-        <form onSubmit={submit} className="px-5 py-4">
+        <form onSubmit={submit} noValidate className="px-5 py-4">
           <div className="space-y-3">
             <div>
               <label className={label} htmlFor="driver-name">{t.drivers.name}</label>
-              <input id="driver-name" value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }}
-                placeholder={t.drivers.namePlaceholder} data-testid="driver-name"
+              <input id="driver-name" {...register('name')} placeholder={t.drivers.namePlaceholder} data-testid="driver-name"
                 className={`${field} ${errors.name ? 'border-red-500' : 'border-line'}`} />
-              {errors.name && <p data-testid="driver-name-error" className="mt-1 text-[12px] text-red-600">{errors.name}</p>}
+              {readError(errors, 'name') && <p data-testid="driver-name-error" className="mt-1 text-[12px] text-red-600">{readError(errors, 'name')}</p>}
             </div>
 
             <div>
               <span className={label}>{t.drivers.vehicles}</span>
-              <VehiclePicker vehicles={vehicles} selected={vehicleIds} onChange={setVehicleIds}
+              <VehiclePicker vehicles={vehicles} selected={vehicleIds} onChange={(next) => setValue('vehicleIds', next, { shouldDirty: true })}
                 placeholder={t.drivers.vehiclesPlaceholder} ariaLabel={t.drivers.vehicles}
                 labels={{
                   search: t.drivers.search, selectAll: t.drivers.selectAll, close: t.drivers.close,
@@ -120,44 +136,31 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
 
             <div>
               <label className={label} htmlFor="driver-rfid">{t.drivers.rfid}</label>
-              <input id="driver-rfid" value={rfid} onChange={(e) => setRfid(e.target.value)}
-                placeholder={t.drivers.rfidPlaceholder} className={`${field} border-line`} />
+              <input id="driver-rfid" {...register('rfid')} placeholder={t.drivers.rfidPlaceholder} className={`${field} border-line`} />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={label} htmlFor="driver-email">{t.drivers.email}</label>
-                <input id="driver-email" dir="ltr" value={email} onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })); }}
-                  placeholder={t.drivers.emailPlaceholder} data-testid="driver-email"
+                <input id="driver-email" dir="ltr" {...register('email')} placeholder={t.drivers.emailPlaceholder} data-testid="driver-email"
                   className={`${field} ${errors.email ? 'border-red-500' : 'border-line'}`} />
-                {errors.email && <p data-testid="driver-email-error" className="mt-1 text-[12px] text-red-600">{errors.email}</p>}
+                {readError(errors, 'email') && <p data-testid="driver-email-error" className="mt-1 text-[12px] text-red-600">{readError(errors, 'email')}</p>}
               </div>
               <div>
                 <label className={label} htmlFor="driver-phone">{t.drivers.phone}</label>
-                <input id="driver-phone" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)}
-                  placeholder={t.drivers.phonePlaceholder} className={`${field} border-line`} />
+                <input id="driver-phone" dir="ltr" {...register('phone')} placeholder={t.drivers.phonePlaceholder} className={`${field} border-line`} />
               </div>
             </div>
 
             <div>
               <label className={label} htmlFor="driver-description">{t.drivers.description}</label>
-              <textarea id="driver-description" value={description} onChange={(e) => setDescription(e.target.value)}
-                placeholder={t.drivers.descriptionPlaceholder} rows={2}
+              <textarea id="driver-description" {...register('description')} placeholder={t.drivers.descriptionPlaceholder} rows={2}
                 className="h-[48px] w-full resize-none rounded-[10px] border border-line bg-shell px-3 py-1.5 text-[12px] text-ink outline-none placeholder:text-ink-dim focus:border-brand" />
             </div>
           </div>
 
-          {failed && <p className="mt-3 text-[12px] font-semibold text-red-600">{t.common.error}</p>}
-
-          <div className="mt-4 flex items-center gap-2">
-            <button type="button" onClick={onClose}
-              className="h-[34px] rounded-[8px] border border-brand bg-shell px-4 text-[13px] font-semibold text-brand hover:bg-brand/10">
-              {t.drivers.cancel}
-            </button>
-            <button type="submit" disabled={busy} data-testid="driver-save"
-              className="h-[34px] rounded-[8px] bg-brand px-4 text-[13px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-40">
-              {t.drivers.save}
-            </button>
+          <div className="mt-4 flex items-center">
+            <FormActions submitLabel={t.drivers.save} cancelLabel={t.drivers.cancel} onCancel={onClose} submitting={formState.isSubmitting} />
           </div>
         </form>
       </div>

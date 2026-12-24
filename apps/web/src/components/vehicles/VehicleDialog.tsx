@@ -1,5 +1,6 @@
 'use client';
 import { useVehicleDialog, type Form, type Props } from './useVehicleDialog';
+import { FormActions } from '@/components/ui/form';
 import { useEffect, useRef, useState } from 'react';
 
 import { Modal } from '../ui/Modal';
@@ -255,15 +256,8 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           {error && <p className="text-[12px] font-semibold text-danger">{error}</p>}
         </div>
 
-        <div className="flex items-center gap-2 px-4 pb-4 pt-3">
-          <button type="button" onClick={onClose}
-            className="h-[34px] rounded-lg border border-brand bg-shell px-[18px] text-[14px] font-medium text-brand transition hover:bg-brand-soft">
-            {t.common.cancel}
-          </button>
-          <button disabled={busy}
-            className="h-[34px] rounded-lg bg-brand px-[18px] text-[14px] font-medium text-white transition hover:bg-brand-strong disabled:opacity-60">
-            {t.dialog.save}
-          </button>
+        <div className="flex items-center px-4 pb-4 pt-3">
+          <FormActions submitLabel={t.dialog.save} cancelLabel={t.common.cancel} onCancel={onClose} submitting={busy} />
         </div>
       </form>
     </Modal>

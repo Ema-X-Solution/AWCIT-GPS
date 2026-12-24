@@ -1,9 +1,12 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { Share, shareUrl } from '@/lib/shares';
 import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
+import { useZodForm, type FieldPath } from '@/components/ui/form';
+import { notify } from '@/components/ui/toast';
 
 interface Account { id: string; email: string; role: 'admin' | 'viewer'; vehicles: number; vehicleIds: string[] }
 interface ShareForm {
@@ -40,7 +43,36 @@ export function useSharing() {
   /** The share dialog: closed, creating, or editing one row. */
   const [dialog, setDialog] = useState<{ mode: 'create' | 'edit'; share?: Share } | null>(null);
   const [dialogTab, setDialogTab] = useState<'main' | 'devices' | 'zones' | 'landmarks' | 'roads'>('main');
-  const [form, setForm] = useState<ShareForm>(EMPTY_FORM);
+  // The share dialog is one form of its own, the new-account block another: each keeps its values in
+  // a store, so a tab and the footer read the same draft.
+  const shareRules = useMemo(() => z.object({
+    name: z.string().trim().min(1, t.common.nameRequired),
+    description: z.string(), emails: z.string(), expiresAt: z.string(), active: z.boolean(),
+    vehicleIds: z.array(z.string()), geofenceIds: z.array(z.string()),
+    landmarkIds: z.array(z.string()), roadIds: z.array(z.string()),
+  }), [t.common.nameRequired]);
+  const shareStore = useZodForm(shareRules, { defaultValues: EMPTY_FORM });
+  const shareSubmit = shareStore.handleSubmit;
+  const shareState = shareStore.formState;
+  const form = shareStore.watch();
+
+  const accountRules = useMemo(() => z.object({
+    email: z.string().trim().min(1, t.share.accountEmail).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, t.share.accountEmail),
+    password: z.string().min(8, t.share.accountPassword),
+    role: z.enum(['admin', 'viewer']),
+  }), [t.share.accountEmail, t.share.accountPassword]);
+  // Named explicitly so the role stays the whole union: inferred from the literal it would be 'viewer'
+  // alone, and the screen could never set an admin.
+  const accountStore = useZodForm<{ email: string; password: string; role: 'admin' | 'viewer' }>(
+    accountRules, { defaultValues: { email: '', password: '', role: 'viewer' } },
+  );
+
+  /** A patch of the share form, written field by field into its store. */
+  function setForm(part: Partial<ShareForm>) {
+    for (const key of Object.keys(part) as (keyof ShareForm)[]) {
+      shareStore.setValue(key as FieldPath<ShareForm>, part[key] as never, { shouldDirty: true });
+    }
+  }
 
   const load = useCallback(async () => {
     const query = new URLSearchParams();
@@ -64,6 +96,7 @@ export function useSharing() {
     setBusy(true);
     try {
       await api(`/users/${editing.id}/vehicles`, { method: 'PUT', body: JSON.stringify({ vehicleIds: chosen }) });
+      notify.success(t.common.saved);
       setEditing(null);
       await loadAccounts();
     } catch { setFailed(true); } finally { setBusy(false); }
@@ -78,13 +111,13 @@ export function useSharing() {
   }
 
   function openCreate() {
-    setForm(EMPTY_FORM);
+    shareStore.reset(EMPTY_FORM);
     setDialogTab('main');
     setDialog({ mode: 'create' });
   }
 
   function openEdit(row: Share) {
-    setForm({
+    shareStore.reset({
       name: row.name,
       description: row.description ?? '',
       emails: row.emails ?? '',
@@ -100,13 +133,12 @@ export function useSharing() {
   }
 
   function toggleIn(key: 'vehicleIds' | 'geofenceIds' | 'landmarkIds' | 'roadIds', id: string) {
-    setForm((f) => ({ ...f, [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] }));
+    const picked = shareStore.getValues()[key];
+    setForm({ [key]: picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id] } as Partial<ShareForm>);
   }
 
   /** Saves the share form: the same fields the platform's share dialog has, in both modes. */
-  async function saveShare() {
-    if (!form.name.trim()) return;
-    setBusy(true);
+  const saveShare = shareSubmit(async (form) => {
     try {
       const body = JSON.stringify({
         name: form.name.trim(),
@@ -124,10 +156,13 @@ export function useSharing() {
       } else {
         await api('/shares', { method: 'POST', body });
       }
+      notify.success(t.common.saved);
       setDialog(null);
       await load();
-    } catch { setFailed(true); } finally { setBusy(false); }
-  }
+    } catch (e) {
+      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+    }
+  });
 
   /** The delete action: the row is removed for good, after the confirmation. */
   async function removeShare() {
@@ -141,17 +176,18 @@ export function useSharing() {
   }
 
   /** Creates an account. The password is hashed by the api and never kept in the browser. */
-  async function createAccount() {
-    if (!newAccount) return;
-    setBusy(true); setAccountError('');
+  const createAccount = accountStore.handleSubmit(async (values) => {
+    setAccountError('');
     try {
-      await api('/users', { method: 'POST', body: JSON.stringify(newAccount) });
+      await api('/users', { method: 'POST', body: JSON.stringify(values) });
+      notify.success(t.common.saved);
       setNewAccount(null);
+      accountStore.reset({ email: '', password: '', role: 'viewer' });
       await loadAccounts();
-    } catch (e) {
-      setAccountError((e as { status?: number }).status === 409 ? t.share.emailTaken : t.share.emailTaken);
-    } finally { setBusy(false); }
-  }
+    } catch {
+      setAccountError(t.share.emailTaken);
+    }
+  });
 
   /** Changes a role. The api refuses to demote the last admin, and that is what the sentence says. */
   async function changeRole(a: Account, role: 'admin' | 'viewer') {
@@ -178,6 +214,6 @@ export function useSharing() {
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
     newAccount, setNewAccount, accountError, setAccountError, createAccount, changeRole,
-    failed,
+    failed, accountStore, shareSubmitting: shareState.isSubmitting,
   };
 }

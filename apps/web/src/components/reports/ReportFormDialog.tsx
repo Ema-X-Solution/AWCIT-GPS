@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { Vehicle } from '@/lib/types';
@@ -7,6 +8,7 @@ import { ChevronIcon, CloseIcon, PlusIcon, ReportIcon, SearchIcon } from '@/comp
 import { createSavedReport, generateReport, updateSavedReport, type SavedReport } from '@/lib/report-api';
 import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
 import { PeriodCalendar } from './PeriodCalendar';
+import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 
 interface Props {
   open: boolean;
@@ -30,6 +32,27 @@ const STOPS = ['1', '2', '3', '4', '5', '10', '15', '20', '30', '45', '60', '120
 const META_KEYS: Record<string, string> = { 'السائقين': 'driver', 'رقم لوحة': 'plate', 'نموذج': 'trailer' };
 const METAS = ['مجموعة', 'رقم الهاتف', 'IMEI', 'نموذج', 'مالك السيارة / مدير', 'رقم لوحة', 'التسجيل / رقم الاصول', 'تاريخ انتهاء الصلاحية', 'الرقم التعريفي للسيارة VIN', 'السائقين'];
 
+/** The form's values, as one shape. */
+interface ReportForm {
+  title: string; typeId: number; format: ReportFormat; from: string; to: string;
+  weekdays: number[]; dayFrom: string; dayTo: string;
+  vehicleIds: string[]; speedLimit: string; stops: string; metas: string[]; skipEmpty: boolean;
+  emails: string[]; daily: boolean; dailyTime: string; weekly: boolean; weeklyTime: string; weeklyDay: string;
+  monthly: boolean; monthlyTime: string; monthlyDay: string;
+}
+
+/** The five refusals, in the order the screen has always made them. */
+const ISSUE_ORDER = ['title', 'vehicleIds', 'speedLimit', 'from', 'to'];
+
+/** The first message the resolver produced, so the dialog keeps its one line instead of five. */
+function firstIssue(errors: unknown): string {
+  for (const key of ISSUE_ORDER) {
+    const message = readError(errors, key);
+    if (message) return message;
+  }
+  return '';
+}
+
 /**
  * The report form, at the reference's own size (982x772) and in its own order: title, type, format
  * and the period across the top; the devices; the speed limit beside the stop threshold; the metas
@@ -44,36 +67,108 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
   const { lang } = useLang();
   const r = t.reports.form;
 
-  const [title, setTitle] = useState('');
-  const [typeId, setTypeId] = useState(1);
-  const [format, setFormat] = useState<ReportFormat>('html');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // View state only: what is open, what was typed in the device search, and which button is spinning.
   const [periodOpen, setPeriodOpen] = useState(false);
   const [periodAnchor, setPeriodAnchor] = useState<{ left: number; top: number } | null>(null);
   const [daysOpen, setDaysOpen] = useState(false);
-  const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [dayFrom, setDayFrom] = useState('00:00');
-  const [dayTo, setDayTo] = useState('23:59');
-  const [vehicleIds, setVehicleIds] = useState<string[]>([]);
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [deviceQuery, setDeviceQuery] = useState('');
-  const [speedLimit, setSpeedLimit] = useState('');
-  const [stops, setStops] = useState('');
-  const [metas, setMetas] = useState<string[]>([]);
   const [metasOpen, setMetasOpen] = useState(false);
-  const [skipEmpty, setSkipEmpty] = useState(false);
-  const [emails, setEmails] = useState<string[]>(['']);
-  const [daily, setDaily] = useState(false);
-  const [dailyTime, setDailyTime] = useState('');
-  const [weekly, setWeekly] = useState(false);
-  const [weeklyTime, setWeeklyTime] = useState('');
-  const [weeklyDay, setWeeklyDay] = useState('');
-  const [monthly, setMonthly] = useState(false);
-  const [monthlyTime, setMonthlyTime] = useState('');
-  const [monthlyDay, setMonthlyDay] = useState('');
   const [busy, setBusy] = useState<'create' | 'save' | null>(null);
   const [error, setError] = useState('');
+
+  /**
+   * The report itself is one store. The five rules the screen already enforced are the schema's, and
+   * they read the draft's own type, so changing the report type changes what is required without the
+   * schema being rebuilt from outside.
+   */
+  const rules = useMemo(() => z.object({
+    // `format` carries the shared union rather than `string`: the picker only offers REPORT_FORMATS, and
+    // the report payload is typed by that union, so the store has to hold the type it hands over.
+    title: z.string(), typeId: z.number(), format: z.custom<ReportFormat>(), from: z.string(), to: z.string(),
+    weekdays: z.array(z.number()), dayFrom: z.string(), dayTo: z.string(),
+    vehicleIds: z.array(z.string()), speedLimit: z.string(), stops: z.string(),
+    metas: z.array(z.string()), skipEmpty: z.boolean(),
+    emails: z.array(z.string()), daily: z.boolean(), dailyTime: z.string(),
+    weekly: z.boolean(), weeklyTime: z.string(), weeklyDay: z.string(),
+    monthly: z.boolean(), monthlyTime: z.string(), monthlyDay: z.string(),
+  }).superRefine((draft, ctx) => {
+    const kind = reportTypeById(draft.typeId);
+    if (!draft.title.trim()) ctx.addIssue({ code: 'custom', path: ['title'], message: r.requiredTitle });
+    if (draft.vehicleIds.length === 0) ctx.addIssue({ code: 'custom', path: ['vehicleIds'], message: r.requiredDevices });
+    if (reportHasField(kind, 'speed_limit') && !draft.speedLimit) ctx.addIssue({ code: 'custom', path: ['speedLimit'], message: r.requiredSpeed });
+    if (reportHasField(kind, 'period') && (!draft.from || !draft.to)) ctx.addIssue({ code: 'custom', path: ['from'], message: r.requiredPeriod });
+    if (reportHasField(kind, 'period') && draft.from && draft.to && new Date(draft.to) <= new Date(draft.from)) {
+      ctx.addIssue({ code: 'custom', path: ['to'], message: r.badPeriod });
+    }
+  }), [r]);
+
+  // The values type comes from the schema, named explicitly: the empty arrays in the defaults would
+  // otherwise be inferred as `never[]`, and no device, weekday, meta or e-mail could be added.
+  type ReportValues = z.infer<typeof rules>;
+  const form = useZodForm<ReportValues>(rules, {
+    defaultValues: {
+      title: '', typeId: 1, format: 'html', from: '', to: '', weekdays: [], dayFrom: '00:00', dayTo: '23:59',
+      vehicleIds: [], speedLimit: '', stops: '', metas: [], skipEmpty: false, emails: [''], daily: false, dailyTime: '',
+      weekly: false, weeklyTime: '', weeklyDay: '', monthly: false, monthlyTime: '', monthlyDay: '',
+    },
+  });
+  const { setValue, getValues, watch, reset, handleSubmit, formState } = form;
+  const values = watch();
+
+  /** One writer per field, under the name the screen already used, so the controls stay untouched. */
+  const write = <K extends keyof ReportForm>(key: K) =>
+    (next: ReportForm[K] | ((cur: ReportForm[K]) => ReportForm[K])) => {
+      const current = getValues(key as FieldPath<ReportForm>) as ReportForm[K];
+      const value = typeof next === 'function' ? (next as (cur: ReportForm[K]) => ReportForm[K])(current) : next;
+      setValue(key as FieldPath<ReportForm>, value as never, { shouldDirty: true });
+    };
+
+  const setTitle = write('title');
+  const setTypeId = write('typeId');
+  const setFormat = write('format');
+  const setFrom = write('from');
+  const setTo = write('to');
+  const setWeekdays = write('weekdays');
+  const setDayFrom = write('dayFrom');
+  const setDayTo = write('dayTo');
+  const setVehicleIds = write('vehicleIds');
+  const setSpeedLimit = write('speedLimit');
+  const setStops = write('stops');
+  const setMetas = write('metas');
+  const setSkipEmpty = write('skipEmpty');
+  const setEmails = write('emails');
+  const setDaily = write('daily');
+  const setDailyTime = write('dailyTime');
+  const setWeekly = write('weekly');
+  const setWeeklyTime = write('weeklyTime');
+  const setWeeklyDay = write('weeklyDay');
+  const setMonthly = write('monthly');
+  const setMonthlyTime = write('monthlyTime');
+  const setMonthlyDay = write('monthlyDay');
+
+  const title = values.title;
+  const typeId = values.typeId;
+  const format = values.format as ReportFormat;
+  const from = values.from;
+  const to = values.to;
+  const weekdays = values.weekdays;
+  const dayFrom = values.dayFrom;
+  const dayTo = values.dayTo;
+  const vehicleIds = values.vehicleIds;
+  const speedLimit = values.speedLimit;
+  const stops = values.stops;
+  const metas = values.metas;
+  const skipEmpty = values.skipEmpty;
+  const emails = values.emails;
+  const daily = values.daily;
+  const dailyTime = values.dailyTime;
+  const weekly = values.weekly;
+  const weeklyTime = values.weeklyTime;
+  const weeklyDay = values.weeklyDay;
+  const monthly = values.monthly;
+  const monthlyTime = values.monthlyTime;
+  const monthlyDay = values.monthlyDay;
   const devicesBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,33 +176,35 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
-    setTitle(initial?.name ?? '');
-    setTypeId(initial?.typeId ?? 1);
-    setFormat((initial?.format as ReportFormat) ?? 'html');
-    setFrom(localInput(initial?.fromAt ? new Date(initial.fromAt) : today));
-    setTo(localInput(initial?.toAt ? new Date(initial.toAt) : tomorrow));
-    setWeekdays([]);
-    setVehicleIds(initial?.vehicleIds ?? []);
-    setSpeedLimit(initial?.speedLimit ? String(initial.speedLimit) : '');
-    setStops('');
-    setMetas([]);
-    setSkipEmpty(initial?.skipEmpty ?? false);
-    setEmails(initial?.emails?.length ? initial.emails : ['']);
-    setDaily(initial?.schedule === 'daily');
-    setWeekly(initial?.schedule === 'weekly');
-    setMonthly(initial?.schedule === 'monthly');
-    setDailyTime(initial?.scheduleTime ?? '');
-    setWeeklyTime(initial?.scheduleTime ?? '');
-    setMonthlyTime(initial?.scheduleTime ?? '');
-    setWeeklyDay(initial?.scheduleDay != null ? String(initial.scheduleDay) : '');
-    setMonthlyDay(initial?.scheduleDay != null ? String(initial.scheduleDay) : '');
+    reset({
+      title: initial?.name ?? '',
+      typeId: initial?.typeId ?? 1,
+      format: (initial?.format as ReportFormat) ?? 'html',
+      from: localInput(initial?.fromAt ? new Date(initial.fromAt) : today),
+      to: localInput(initial?.toAt ? new Date(initial.toAt) : tomorrow),
+      weekdays: [],
+      vehicleIds: initial?.vehicleIds ?? [],
+      speedLimit: initial?.speedLimit ? String(initial.speedLimit) : '',
+      stops: '',
+      metas: [],
+      skipEmpty: initial?.skipEmpty ?? false,
+      emails: initial?.emails?.length ? initial.emails : [''],
+      daily: initial?.schedule === 'daily',
+      weekly: initial?.schedule === 'weekly',
+      monthly: initial?.schedule === 'monthly',
+      dailyTime: initial?.scheduleTime ?? '',
+      weeklyTime: initial?.scheduleTime ?? '',
+      monthlyTime: initial?.scheduleTime ?? '',
+      weeklyDay: initial?.scheduleDay != null ? String(initial.scheduleDay) : '',
+      monthlyDay: initial?.scheduleDay != null ? String(initial.scheduleDay) : '',
+    });
     setError('');
     setBusy(null);
     setPeriodOpen(false);
     setDaysOpen(false);
     setDevicesOpen(false);
     setMetasOpen(false);
-  }, [open, initial]);
+  }, [open, initial, reset]);
 
   useEffect(() => {
     if (!devicesOpen) return;
@@ -128,80 +225,71 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
 
   if (!open) return null;
 
-  const payload = () => ({
-    name: title.trim(),
-    typeId,
-    format,
-    fromAt: from ? new Date(from).toISOString() : null,
-    toAt: to ? new Date(to).toISOString() : null,
-    vehicleIds,
-    speedLimit: needsSpeed && speedLimit ? Number(speedLimit) : null,
-    skipEmpty,
+  /** The body the api takes, built from the store's values rather than from a copy of them. */
+  const payload = (v: ReportForm) => ({
+    name: v.title.trim(),
+    typeId: v.typeId,
+    format: v.format as ReportFormat,
+    fromAt: v.from ? new Date(v.from).toISOString() : null,
+    toAt: v.to ? new Date(v.to).toISOString() : null,
+    vehicleIds: v.vehicleIds,
+    speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : null,
+    skipEmpty: v.skipEmpty,
     addresses: true,
     zonesInstead: false,
     geofenceIds: [] as string[],
-    minStopMinutes: stops ? Number(stops) : null,
-    metaColumns: metas.map((label) => META_KEYS[label]).filter(Boolean),
-    emails: emails.map((e) => e.trim()).filter(Boolean),
-    schedule: daily ? 'daily' : weekly ? 'weekly' : monthly ? 'monthly' : 'none',
-    scheduleTime: daily ? dailyTime || null : weekly ? weeklyTime || null : monthly ? monthlyTime || null : null,
-    scheduleDay: weekly ? (weeklyDay ? Number(weeklyDay) : null) : monthly ? (monthlyDay ? Number(monthlyDay) : null) : null,
+    minStopMinutes: v.stops ? Number(v.stops) : null,
+    metaColumns: v.metas.map((label) => META_KEYS[label]).filter(Boolean),
+    emails: v.emails.map((e) => e.trim()).filter(Boolean),
+    schedule: v.daily ? 'daily' : v.weekly ? 'weekly' : v.monthly ? 'monthly' : 'none',
+    scheduleTime: v.daily ? v.dailyTime || null : v.weekly ? v.weeklyTime || null : v.monthly ? v.monthlyTime || null : null,
+    scheduleDay: v.weekly ? (v.weeklyDay ? Number(v.weeklyDay) : null) : v.monthly ? (v.monthlyDay ? Number(v.monthlyDay) : null) : null,
   });
 
-  const missing = (): string => {
-    if (!title.trim()) return r.requiredTitle;
-    if (vehicleIds.length === 0) return r.requiredDevices;
-    if (needsSpeed && !speedLimit) return r.requiredSpeed;
-    if (needsPeriod && (!from || !to)) return r.requiredPeriod;
-    if (needsPeriod && new Date(to) <= new Date(from)) return r.badPeriod;
-    return '';
-  };
+  /** A refused save says the same one sentence it always did, in the same order. */
+  const refused = (errors: unknown) => setError(firstIssue(errors));
 
-  const onCreate = async () => {
-    const problem = missing();
-    if (problem) { setError(problem); return; }
+  const onCreate = handleSubmit(async (v) => {
     setBusy('create');
     setError('');
     try {
       await generateReport({
-        typeId,
-        format,
-        from: needsPeriod && from ? new Date(from).toISOString() : undefined,
-        to: needsPeriod && to ? new Date(to).toISOString() : undefined,
-        vehicleIds,
-        speedLimit: needsSpeed && speedLimit ? Number(speedLimit) : undefined,
-        skipEmpty,
-        weekdays,
+        typeId: v.typeId,
+        format: v.format as ReportFormat,
+        from: needsPeriod && v.from ? new Date(v.from).toISOString() : undefined,
+        to: needsPeriod && v.to ? new Date(v.to).toISOString() : undefined,
+        vehicleIds: v.vehicleIds,
+        speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : undefined,
+        skipEmpty: v.skipEmpty,
+        weekdays: v.weekdays,
         geofenceIds: [],
-        minStopMinutes: stops ? Number(stops) : undefined,
-        metaColumns: metas.map((label) => META_KEYS[label]).filter(Boolean),
+        minStopMinutes: v.stops ? Number(v.stops) : undefined,
+        metaColumns: v.metas.map((label) => META_KEYS[label]).filter(Boolean),
         lang: lang === 'ar' ? 'ar' : 'en',
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        title: title.trim(),
+        title: v.title.trim(),
         savedReportId: initial?.id,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
+      setError(e instanceof Error && e.message ? e.message : t.common.error);
     } finally {
       setBusy(null);
     }
-  };
+  }, refused);
 
-  const onSave = async () => {
-    const problem = missing();
-    if (problem) { setError(problem); return; }
+  const onSave = handleSubmit(async (v) => {
     setBusy('save');
     setError('');
     try {
-      const body = payload();
+      const body = payload(v);
       const saved = initial ? await updateSavedReport(initial.id, body) : await createSavedReport(body);
       onSaved(saved);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
+      setError(e instanceof Error && e.message ? e.message : t.common.error);
     } finally {
       setBusy(null);
     }
-  };
+  }, refused);
 
   const box = { border: `1px solid ${T.line}`, borderRadius: 10, background: T.white } as const;
   const dayNames = r.dayNames;
@@ -212,7 +300,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
       footer={
         <>
           <FooterButtons onCreate={() => void onCreate()} onCancel={onClose} onSave={() => void onSave()}
-            createLabel={r.create} cancelLabel={r.cancel} saveLabel={r.save} busy={busy} />
+            createLabel={r.create} cancelLabel={r.cancel} saveLabel={r.save} busy={formState.isSubmitting ? busy : null} />
           <div style={{ flex: 1 }} />
         </>
       }>
