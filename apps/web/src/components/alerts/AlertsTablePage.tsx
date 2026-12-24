@@ -11,6 +11,17 @@ import { ChevronIcon, CloseIcon, FilterIcon, GearIcon, SearchIcon, TrashIcon } f
 import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
 import { TablePagination } from '@/components/ui/TablePagination';
 
+/** The api's own sort keys. A column is named for what a person reads; the query needs the key the
+ *  DTO accepts, and sending the column's own name is what made the whole table fail silently. */
+const SORT_KEYS: Record<EventColumn, string> = {
+  time: 'occurredAt',
+  device: 'device',
+  alert: 'rule',
+  type: 'type',
+  message: 'message',
+  speed: 'speed',
+};
+
 interface Props {
   vehicles: Vehicle[];
   onBack: () => void;
@@ -40,12 +51,15 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
   const [dir, setDir] = useState<'asc' | 'desc'>('desc');
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  // A failed read is a failure the operator can see and retry, never an empty table: a swallowed
+  // error is how a rejected query looked like «no data» for a day.
+  const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort, dir });
+      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort: SORT_KEYS[sort], dir });
       if (query.trim()) q.set('q', query.trim());
       if (from) q.set('from', from);
       if (to) q.set('to', to);
@@ -53,9 +67,11 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
       const data = await api<AlertEventsPage>(`/alerts/events?${q}`);
       setRows(data.rows);
       setTotal(data.total);
+      setFailed(false);
     } catch {
       setRows([]);
       setTotal(0);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -160,8 +176,20 @@ export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-12 text-center">
-                  <SearchIcon className="mx-auto mb-2 size-8 text-[#C9D1DC]" />
-                  <p className="text-ink-dim">{loading ? '…' : a.empty}</p>
+                  {failed ? (
+                    <>
+                      <p className="mb-2 font-medium text-danger" role="alert">{t.common.error}</p>
+                      <button type="button" onClick={() => { void load(); }}
+                        className="h-[30px] rounded-[8px] border border-brand px-3 text-[12px] font-semibold text-brand-ink transition hover:bg-brand-soft">
+                        {t.common.retry}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <SearchIcon className="mx-auto mb-2 size-8 text-[#C9D1DC]" />
+                      <p className="text-ink-dim">{loading ? '…' : a.empty}</p>
+                    </>
+                  )}
                 </td>
               </tr>
             )}
