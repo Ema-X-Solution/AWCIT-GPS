@@ -29,7 +29,23 @@ export const SearchIcon = ({ className }: P) => <svg {...base} className={classN
 export const SlidersIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 8h10M18 8h2M4 16h4M12 16h8" /><circle cx="16" cy="8" r="2" /><circle cx="10" cy="16" r="2" /></svg>;
 export const FunnelIcon = ({ className }: P) => <svg {...base} className={className}><path d="M4 5h16l-6 7v6l-4 2v-8z" /></svg>;
 export const KebabIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="5" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="12" cy="19" r="1.4" /></svg>;
-export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8.3 19.6a8.6 8.6 0 1 1 7.4 0" /><path d="m12 12 3.2-3.8" /></svg>;
+export const GaugeIcon = ({ className }: P) => <svg {...base} className={className}><path d="M8.3 19.6a8.6 8.6 0 1 1 7.4 0" /><path d="m12 11.2 3.4-3.6" /><path d="M12 12.8 14.9 17.6H9.1z" /><path d="M12 14.6v1" /></svg>;
+/**
+ * «تجاوز السرعه»: the reference's speedometer, drawn to its own measurements. A ring open at the
+ * bottom (its arc stops at 163° and 60°), the needle up and to the right, and a filled warning
+ * triangle inside the ring with its mark knocked out - the triangle's base sits on the box floor and
+ * runs past the left edge, which is how the reference draws it too.
+ *
+ * Every number is measured off the reference's glyph rendered at 400px in its 20x20 box: ring
+ * radius 9.05 with a 1.9 stroke, needle 2 wide, triangle apex (6.45, 6.7) with a 1.15 corner.
+ */
+export const OverspeedIcon = ({ className }: P) => (
+  <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden>
+    <path d="M1.34 12.65A9.05 9.05 0 1 1 14.53 17.84" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    <path d="M10.15 10 14.05 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M6.98 7.72 Q6.45 6.7 5.88 7.7 L-0.53 18.95 Q-1.1 19.95 0.05 19.95 L12.25 19.95 Q13.4 19.95 12.87 18.93 L6.98 7.72 Z M5.65 12.43 a0.675 0.675 0 0 1 1.35 0 v2.64 a0.675 0.675 0 0 1 -1.35 0 Z M5.52 17.25 a0.78 0.78 0 1 0 1.56 0 a0.78 0.78 0 1 0 -1.56 0 Z" />
+  </svg>
+);
 export const ClockIcon = ({ className }: P) => <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>;
 export const FolderIcon = ({ className }: P) => <svg {...base} className={className}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z" /></svg>;
 export const SendIcon = ({ className }: P) => <svg {...base} className={className}><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m10 13 5-5" /></svg>;
