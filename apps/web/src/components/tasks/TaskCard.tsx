@@ -12,7 +12,7 @@ import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
  */
 export function TaskCard({ task, menu, onOpen }: { task: Task; menu: MenuAction[]; onOpen: () => void }) {
   const t = useT();
-  const when = formatTaskTime(task.pickupAt, t.dateLocale);
+  const when = formatTaskTime(task.pickupAt);
   return (
     <li className="relative rounded-[10px] border border-line bg-shell px-2 py-2.5 transition hover:border-[#c9d2dc]">
       <div className="flex items-start gap-1.5">

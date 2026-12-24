@@ -33,6 +33,9 @@ function windowOf(page: number, totalPages: number): number[] {
  */
 export function TablePagination({ page, totalPages, total, pageSize, onPage, onPageSize, sizes = SIZES, showJump = true }: Props) {
   const t = useT();
+  // The footer names the rows on screen, not the page size: "1-20 من 77", never "20 ل 77".
+  const firstRow = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastRow = Math.min(page * pageSize, total);
   const [jump, setJump] = useState('');
   const go = () => {
     const n = Number(jump);
@@ -48,8 +51,7 @@ export function TablePagination({ page, totalPages, total, pageSize, onPage, onP
         className="h-8 rounded-[10px] border border-[#dde3e8] bg-shell px-2 text-[12px] font-medium text-[#30313d] outline-none">
         {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
       </select>
-      <span>{t.table.of}</span>
-      <span className="tabular-nums">{t.table.total(total)}</span>
+      <span className="tabular-nums">{t.table.range(firstRow, lastRow, total)}</span>
 
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label={t.table.prevPage}

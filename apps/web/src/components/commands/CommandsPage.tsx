@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { formatTableTime } from '@/lib/format';
 import { Device, PageSize, Vehicle } from '@/lib/types';
 import { useTheme } from '@/lib/theme';
 import { CommandDevice, CommandRow, ScheduleRow, schedulePayload, scheduleStatusColor, scheduleSummary, statusColor } from '@/lib/commands';
@@ -373,7 +374,7 @@ export function CommandsPage() {
                           )
                           : <span className="text-ink-dim">—</span>)}
                         {key === 'attempts' && <span className="text-ink-dim">{row.attempts}</span>}
-                        {key === 'when' && <span className="text-ink-dim">{new Date(row.createdAt).toLocaleString()}</span>}
+                        {key === 'when' && <span className="text-ink-dim">{formatTableTime(row.createdAt)}</span>}
                         {key === 'who' && <span className="text-ink-dim">{row.createdByEmail ?? '—'}</span>}
                       </td>
                     ))}
