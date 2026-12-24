@@ -50,12 +50,21 @@ export function Field({ name, label, hint, children, className = '' }: FieldProp
   );
 }
 
-/** A form's submit line, in the platform's own two buttons. */
-export function FormActions({ submitLabel, cancelLabel, onCancel, submitting }: {
+/**
+ * The button row every form ends with: «حفظ» first, «الغاء» after it, each at its own end of the row.
+ *
+ * The sides follow the reading direction, not a fixed corner, because the row is laid out in the
+ * document's own direction: in Arabic the submit sits at the far right and the cancel at the far left;
+ * in English it mirrors. One component, so a form gets the rule by using it instead of repeating the
+ * markup and drifting.
+ */
+export function FormActions({ submitLabel, cancelLabel, onCancel, submitting, className = '' }: {
   submitLabel: string; cancelLabel: string; onCancel: () => void; submitting: boolean;
+  /** For a form that draws its own frame around the row. */
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className={`flex w-full items-center justify-between gap-2 ${className}`}>
       <button type="submit" disabled={submitting}
         className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong disabled:opacity-50">
         {submitLabel}

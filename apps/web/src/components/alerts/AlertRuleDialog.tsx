@@ -142,8 +142,9 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
           </div>
           </ListsContext.Provider>
 
-          <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
-            <span className="min-w-0 truncate text-[11.5px] text-ink-dim">{t.alerts.type[type]}</span>
+          <div className="flex items-center gap-3 border-t border-line px-4 py-3">
+            <span className="min-w-0 max-w-[160px] truncate text-[11.5px] text-ink-dim">{t.alerts.type[type]}</span>
+            {/* «حفظ» at the far right in Arabic and the far left in English, «الغاء» at the other end. */}
             <FormActions submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
           </div>
         </form>
