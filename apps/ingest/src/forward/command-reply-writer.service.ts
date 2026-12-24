@@ -25,8 +25,9 @@ export class CommandReplyWriter {
   ) {}
 
   /** Writes the replies it can place, and reports how many it did. Never throws for one bad record. */
-  async save(replies: ForwardReply[]): Promise<{ stored: number; unknown: number }> {
+  async save(replies: ForwardReply[]): Promise<{ stored: number; duplicate: number; unknown: number }> {
     let stored = 0;
+    let duplicate = 0;
     let unknown = 0;
     for (const reply of replies) {
       try {
@@ -34,6 +35,18 @@ export class CommandReplyWriter {
         if (!device) {
           // Not a fault: a device that is not registered yet still talks. Counted, not logged per record.
           unknown++;
+          continue;
+        }
+        // The same answer can reach us twice: Traccar retries a forward it did not get a 200 for, and
+        // the replay job re-reads rows behind its cursor to prove them. One device does not send two
+        // frames at the same millisecond, so a row already stored at that instant is this same answer.
+        // Without this the command log would show one answer several times.
+        const seen = await this.prisma.commandReply.findFirst({
+          where: { deviceId: device.id, receivedAt: reply.receivedAt },
+          select: { id: true },
+        });
+        if (seen) {
+          duplicate++;
           continue;
         }
         const row = await this.prisma.commandReply.create({
@@ -55,6 +68,6 @@ export class CommandReplyWriter {
       }
     }
     if (unknown > 0) this.log.warn(`${unknown} repl${unknown === 1 ? 'y' : 'ies'} from unregistered devices were dropped`);
-    return { stored, unknown };
+    return { stored, duplicate, unknown };
   }
 }

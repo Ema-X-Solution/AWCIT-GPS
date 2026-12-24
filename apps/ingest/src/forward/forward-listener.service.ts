@@ -133,9 +133,12 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
     // The answers a device gave are written first and on their own: a reply that cannot be stored is a
     // lost line, never a lost position, so its failure cannot reach the path below.
     let answered = 0;
+    let answeredDuplicate = 0;
     if (replies.length > 0) {
       try {
-        answered = (await this.replies.save(replies)).stored;
+        const saved = await this.replies.save(replies);
+        answered = saved.stored;
+        answeredDuplicate = saved.duplicate;
       } catch (error) {
         this.log.warn(`replies were not stored: ${(error as Error).message}`);
       }
@@ -147,8 +150,9 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
       duplicate: outcome.duplicate,
       rejected: outcome.rejected.reduce((sum, r) => sum + r.records, 0) + rejected.length,
       // Kept apart from `stored`: a reply is not a position, and a caller that adds the two up would
-      // read a device's answer as one more fix.
+      // read a device's answer as one more fix. `repliesDuplicate` is an answer we already had.
       replies: answered,
+      repliesDuplicate: answeredDuplicate,
       // The caller waited for exactly this: the stages behind the number it just got, so a slow
       // forward can be attributed without turning on debug logging on a live server.
       timings: outcome.timings,
