@@ -197,17 +197,7 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
 
       <div>
         <span className="mb-1.5 block text-[12px] font-medium text-ink-dim">{t.alerts.form.tabs.devices}</span>
-        <select value={group} onChange={(e) => { setGroup(e.target.value); setPage(1); }} aria-label={t.alerts.form.tabs.devices}
-          className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-2 text-[12.5px] text-ink outline-none focus:border-brand">
-          <option value="all">{t.alerts.rules.allDevices}</option>
-          <option value="none">{t.alerts.form.notInGroup}</option>
-          {groups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </div>
-
-      {/* One box: the search and the two links above the devices, the devices in two columns, and the
-          pager inside the box at its foot. */}
-      <div className="rounded-[10px] border border-line p-3">
+        {/* Above the box: the search and the two links, the way the platform lays them out. */}
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <div className="relative h-[30px] min-w-0 flex-1">
             <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
@@ -225,6 +215,15 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
             </button>
           </div>
         </div>
+
+        {/* The box: the group picker at its top, the devices in two columns, the pager at its foot. */}
+        <div className="rounded-[10px] border border-line p-3">
+          <select value={group} onChange={(e) => { setGroup(e.target.value); setPage(1); }} aria-label={t.alerts.form.tabs.devices}
+            className="mb-2 h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand">
+            <option value="all">{t.alerts.rules.allDevices}</option>
+            <option value="none">{t.alerts.form.notInGroup}</option>
+            {groups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
 
         <div className="grid gap-x-6 sm:grid-cols-2">
           {shown.map((device) => {
@@ -257,6 +256,7 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -451,10 +451,17 @@ function ScheduleTab() {
 
   return (
     <div className="space-y-3">
+      {/* «جدول» with its own checkbox, as the platform draws it: a checkbox, not a switch. */}
+      <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink">
+        <input type="checkbox" checked={schedule?.enabled ?? false}
+          onChange={(e) => setValue('schedule', { enabled: e.target.checked, days: days.length ? days : SCHEDULE_PRESETS.always().days }, { shouldDirty: true })}
+          className="size-4 shrink-0 accent-brand" />
+        {t.alerts.form.schedule}
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         {(['workdays', 'weekend', 'always'] as const).map((key) => (
           <button key={key} type="button" onClick={() => setPreset(key)}
-            className="h-[30px] rounded-[8px] border border-line px-3 text-[12px] text-ink transition hover:bg-shell-2">
+            className="h-[34px] rounded-[8px] border border-line px-3 text-[12px] text-ink transition hover:bg-shell-2">
             {key === 'workdays' ? t.alerts.form.workdays : key === 'weekend' ? t.alerts.form.weekend : t.alerts.form.always}
           </button>
         ))}

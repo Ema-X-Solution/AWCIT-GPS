@@ -71,7 +71,7 @@ export const EVENT_COLUMNS = ['time', 'device', 'alert', 'type', 'message', 'spe
 export type EventColumn = (typeof EVENT_COLUMNS)[number];
 
 /** The grid the «جدول» tab draws: seven days, eight three-hour slots from 00:00. */
-export const SLOT_LABELS = ['00', '03', '06', '09', '12', '15', '18', '21'] as const;
+export const SLOT_LABELS = ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'] as const;
 
 /** What the form holds while it is open: everything a rule has except the ids and the timestamps. */
 export type RuleDraft = Omit<AlertRule, 'id' | 'createdAt' | 'updatedAt'>;
