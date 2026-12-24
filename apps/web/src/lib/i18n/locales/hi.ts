@@ -173,9 +173,9 @@ export const hi: Strings = {
     type: {
       overspeed: 'ओवरस्पीड', stop_duration: 'रुकने की अवधि', offline_duration: 'ऑफ़लाइन अवधि',
       move_duration: 'चलने की अवधि', ignition_duration: 'इग्निशन अवधि', idle_duration: 'आइडल अवधि',
-      ignition_change: 'इग्निशन चालू / बंद', movement_start: 'चलना शुरू',
-      driver_change: 'ड्राइवर बदला', driver_change_permission: 'ड्राइवर बदलने की अनुमति', fuel: 'ईंधन (भरना / चोरी)',
-      geofence_enter: 'ज़ोन में', geofence_exit: 'ज़ोन से बाहर', geofence_both: 'ज़ोन में/बाहर', sos: 'SOS', distance: 'दूरी',
+      ignition_change: 'इग्निशन - बंद / चालू', movement_start: 'चलना शुरू',
+      driver_change: 'ड्राइवर बदला', driver_change_permission: 'ड्राइवर बदलने की अनुमति', fuel: 'ईंधन - भरना / चोरी',
+      geofence_enter: 'ज़ोन - में', geofence_exit: 'ज़ोन - बाहर', geofence_both: 'ज़ोन - में / बाहर', sos: 'SOS', distance: 'दूरी',
       poi_stop_duration: 'POI - रुकने की अवधि', poi_idle_duration: 'POI - आइडल अवधि',
       task_status: 'कार्य स्थिति', device_expiry: 'डिवाइस समाप्ति',
     },

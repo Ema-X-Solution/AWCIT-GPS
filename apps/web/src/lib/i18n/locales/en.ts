@@ -174,9 +174,9 @@ export const en: Strings = {
     type: {
       overspeed: 'Speeding', stop_duration: 'Stop duration', offline_duration: 'Offline duration',
       move_duration: 'Move duration', ignition_duration: 'Ignition duration', idle_duration: 'Idle duration',
-      ignition_change: 'Ignition on / off', movement_start: 'Movement start',
-      driver_change: 'Driver change', driver_change_permission: 'Driver change permission', fuel: 'Fuel (fill / theft)',
-      geofence_enter: 'Zone in', geofence_exit: 'Zone out', geofence_both: 'Zone in/out', sos: 'SOS', distance: 'Distance',
+      ignition_change: 'Ignition - off / on', movement_start: 'Movement start',
+      driver_change: 'Driver change', driver_change_permission: 'Driver change permission', fuel: 'Fuel - fill / theft',
+      geofence_enter: 'Zone - in', geofence_exit: 'Zone - out', geofence_both: 'Zone - in / out', sos: 'SOS', distance: 'Distance',
       poi_stop_duration: 'POI - stop duration', poi_idle_duration: 'POI - idle duration',
       task_status: 'Task status', device_expiry: 'Device expiry',
     },
