@@ -24,6 +24,12 @@ interface Props<K extends string> {
    * split its row; it is the same strip either way. Defaults to `columns`.
    */
   phoneColumns?: number;
+  /**
+   * One row, however many tabs there are: each tab keeps its own width and the strip scrolls
+   * sideways instead of wrapping. For a form whose nine tabs wrapped and left four of them alone on
+   * a second row, which reads as a second group of tabs rather than one strip.
+   */
+  scroll?: boolean;
   className?: string;
 }
 
@@ -48,15 +54,17 @@ const PHONE_COLUMNS: Record<number, string> = {
  * how the vehicle form has always behaved. A strip that wraps never scrolls sideways: no tab is ever
  * outside it.
  */
-export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6, phoneColumns, className = '' }: Props<K>) {
+export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6, phoneColumns, scroll = false, className = '' }: Props<K>) {
   const wide = COLUMNS[columns] ?? COLUMNS[6];
   const phone = phoneColumns && phoneColumns !== columns ? PHONE_COLUMNS[phoneColumns] : '';
   return (
-    <div role="tablist" className={`grid border-b border-line bg-shell-2 ${wide} ${phone} ${className}`}>
+    <div role="tablist"
+      className={`${scroll ? 'flex overflow-x-auto' : `grid ${wide} ${phone}`} border-b border-line bg-shell-2 ${className}`}>
       {tabs.map((tab) => (
         <button key={tab.key} type="button" role="tab" disabled={tab.disabled}
           aria-selected={active === tab.key} onClick={() => !tab.disabled && onChange(tab.key)}
-          className={`relative h-11 min-w-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
+          className={`relative h-11 border-s border-line pb-0.5 text-[11px] transition first:border-s-0 sm:text-[13px] ${
+            scroll ? 'shrink-0 whitespace-nowrap px-2.5' : 'min-w-0 truncate px-1 sm:px-2'} ${
             active === tab.key
               ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
               : tab.disabled
