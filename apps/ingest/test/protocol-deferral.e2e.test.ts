@@ -106,6 +106,7 @@ run('replay defers on a switch that flips mid-pass', () => {
       new DeviceRepo(prisma as never, { mark: () => undefined } as never),
       prisma as never,
       status as unknown as ProtocolStatus,
+      { save: async () => ({ stored: 0, duplicate: 0, unknown: 0 }) } as never,
     );
   };
 

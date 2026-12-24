@@ -63,7 +63,12 @@ export type ForwardRejectReason =
   | 'missing-time'
   | 'bad-attributes'
   | 'bad-coordinates'
-  | 'bad-speed';
+  | 'bad-speed'
+  /**
+   * A frame the device sent back, not a fix it took. Never stored as a position on any path; a frame
+   * that carries an answer text is stored as that answer instead (see `toForwardReply`).
+   */
+  | 'command-reply';
 
 export interface ForwardRecord {
   /**
@@ -140,6 +145,55 @@ export function toForwardReply(
   };
 }
 
+/**
+ * Whether a forwarded record is a frame the device sent back rather than a fix it took.
+ *
+ * Two shapes reach us, both decoded by Traccar from a Teltonika codec 12 frame:
+ *
+ * 1. An answer with text. Traccar puts it in `result`, and `toForwardReply` reads it as the reply it is.
+ * 2. An answer with no text: the truck weight sensor's axle line (`UUUUww...SSS`), which Traccar turns
+ *    into `axle1..8` and `loadTruck` instead of a `result`. It carries the codec 12 type marker and no
+ *    satellite count, because a real Teltonika AVL record always carries `sat` (the codec 8 header has
+ *    the field unconditionally) while a serial frame only inherits the last fix.
+ *
+ * `type` alone is NOT a signal: fourteen other protocols Traccar decodes set `type` on their real
+ * positions (GT06, Ruptela, Suntech, GL200 among them), so it is only read together with the axle keys
+ * that no position carries.
+ */
+export function isCommandReplyFrame(position: TraccarPositionJson): boolean {
+  const attributes = (position.attributes ?? {}) as Record<string, unknown>;
+  if (typeof attributes.result === 'string' && attributes.result.trim() !== '') return true;
+  return attributes.type !== undefined && attributes.axle1 !== undefined;
+}
+
+/** What one forwarded row turned out to be: a fix, the device's answer, or a row we cannot read. */
+export type ForwardReading =
+  | { kind: 'record'; record: ForwardRecord }
+  | { kind: 'reply'; reply: ForwardReply }
+  | { kind: 'rejected'; reason: ForwardRejectReason; detail: string };
+
+/**
+ * Reads one forwarded row once, for every path that stores what Traccar forwards.
+ *
+ * The live endpoint and the replay job used to classify rows on their own, and the replay job had no
+ * reply check at all: a device answer Traccar had already stored was replayed into `positions` as a
+ * fix (production, 2026-12-23 and 2026-12-24: fourteen rows). One classifier, used by both, is what
+ * keeps a path from growing its own rule again.
+ */
+export function readForwardRow(
+  position: TraccarPositionJson,
+  device?: TraccarDeviceJson,
+  uniqueId?: string,
+): ForwardReading {
+  const reply = toForwardReply(position, device, uniqueId);
+  if (reply) return { kind: 'reply', reply };
+  const record = toForwardRecord(position, device, uniqueId);
+  if (typeof record === 'string') {
+    return { kind: 'rejected', reason: record, detail: (device?.uniqueId ?? uniqueId ?? 'no identifier') };
+  }
+  return { kind: 'record', record };
+}
+
 /** Knots to km/h. Traccar reports speed in knots whatever the protocol. */
 const KNOTS_TO_KMH = 1.852;
 
@@ -174,6 +228,9 @@ export function toForwardRecord(
   // a serial has to be readable here, and a value that is not an identifier at all is refused rather
   // than hashed into a device's identity.
   if (!isDeviceIdentifier(identifier)) return 'invalid-identifier';
+  // A frame the device sent back is not a fix, whichever path handed it over. Refused here as well as
+  // in `readForwardRow`, so a caller that reaches for this converter directly still cannot store one.
+  if (isCommandReplyFrame(position)) return 'command-reply';
 
   const fixTime = iso(position.fixTime);
   const deviceTime = iso(position.deviceTime) ?? fixTime;
@@ -340,19 +397,12 @@ export function parseForwardBody(body: unknown): ParsedForward {
       out.rejected.push({ reason: 'unknown-shape', detail: 'no position' });
       continue;
     }
-    // The reply is read first: a record that answered a command has no coordinates, and would otherwise
-    // be refused here as a bad position.
-    const reply = toForwardReply(position, wrapped.device);
-    if (reply) {
-      out.replies.push(reply);
-      continue;
-    }
-    const result = toForwardRecord(position, wrapped.device);
-    if (typeof result === 'string') {
-      out.rejected.push({ reason: result, detail: wrapped.device?.uniqueId ?? 'no identifier' });
-    } else {
-      out.records.push(result);
-    }
+    // The reply is read first: a record that answered a command has no coordinates of its own, and
+    // would otherwise be refused here as a bad position - or, worse, stored as one.
+    const reading = readForwardRow(position, wrapped.device);
+    if (reading.kind === 'reply') out.replies.push(reading.reply);
+    else if (reading.kind === 'rejected') out.rejected.push({ reason: reading.reason, detail: reading.detail });
+    else out.records.push(reading.record);
   }
   return out;
 }
