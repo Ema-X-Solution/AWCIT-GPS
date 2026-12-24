@@ -65,8 +65,9 @@ export function TasksPanel({ tasks, query, onQuery, onAdd, onTableView, menuFor,
             </button>
             {onAdd && (
               <button type="button" onClick={onAdd} aria-label={t.tasks.addTitle} title={t.tasks.addTitle} data-testid="task-add"
-                className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
+                className="flex h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white transition hover:bg-brand-strong">
                 <PlusIcon className="size-[14px]" />
+                <span>{t.tasks.addTitle}</span>
               </button>
             )}
           </div>

@@ -201,8 +201,9 @@ export function TasksTablePage() {
             )}
             <button type="button" onClick={() => { resetGroup({ name: '' }); setGroupDialog({ group: null }); }}
               aria-label={tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupDialogTitle} data-testid="task-table-add"
-              className="grid h-[34px] w-[52px] shrink-0 place-items-center rounded-lg bg-[#0aa5ca] text-white transition hover:bg-[#0a94b8]">
+              className="flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#0aa5ca] px-3 text-[12px] font-semibold text-white transition hover:bg-[#0a94b8]">
               <PlusIcon className="size-[14px]" />
+              <span>{tab === 'tasks' ? t.tasks.addTitle : t.tasks.groupShort}</span>
             </button>
           </div>
         )}
