@@ -131,7 +131,7 @@ export function SharingPage() {
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-line text-ink-dim">
-              <th className="w-10 px-2 py-2.5"><span className="sr-only">{t.share.active}</span></th>
+              <th className="w-10 px-2 py-2.5" aria-label={t.share.active} />
               <th className="px-2 py-2.5 text-start font-semibold">{t.share.active}</th>
               <th className="px-2 py-2.5 text-start font-semibold">{t.share.name}</th>
               <th className="px-2 py-2.5 text-start font-semibold">{t.share.link}</th>
