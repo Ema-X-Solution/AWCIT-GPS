@@ -90,4 +90,49 @@ export class PreferencesService {
     });
     return value;
   }
+
+  async getAlertsTable(userId: string): Promise<AlertsTablePrefs> {
+    const row = await this.prisma.userPreference.findUnique({ where: { userId } });
+    return normalizeAlertsTable((row?.alertsTable ?? {}) as Record<string, unknown>);
+  }
+
+  async setAlertsTable(userId: string, input: Record<string, unknown>): Promise<AlertsTablePrefs> {
+    const value = normalizeAlertsTable(input);
+    await this.prisma.userPreference.upsert({
+      where: { userId },
+      create: { userId, alertsTable: value as unknown as Prisma.InputJsonValue },
+      update: { alertsTable: value as unknown as Prisma.InputJsonValue },
+    });
+    return value;
+  }
+}
+
+/** The events table's columns, in the platform's own order, and the six it opens with. */
+export const ALERT_COLUMNS = ['time', 'device', 'alert', 'type', 'message', 'speed'] as const;
+
+export interface AlertsTablePrefs {
+  columns: string[];
+  sort: string;
+  dir: 'asc' | 'desc';
+  pageSize: number;
+}
+
+export const DEFAULT_ALERT_PREFS: AlertsTablePrefs = {
+  columns: [...ALERT_COLUMNS], sort: 'time', dir: 'desc', pageSize: 20,
+};
+
+/**
+ * The same rule as the vehicles table: an unknown column, sort or size falls back to the default
+ * instead of rejecting the save, so a value written by an older build cannot break the screen.
+ */
+export function normalizeAlertsTable(raw: Record<string, unknown>): AlertsTablePrefs {
+  const known = (key: unknown): key is string => typeof key === 'string' && (ALERT_COLUMNS as readonly string[]).includes(key);
+  const columns = Array.isArray(raw.columns) ? raw.columns.filter(known) : [];
+  const pageSize = Number(raw.pageSize);
+  return {
+    columns: columns.length ? [...new Set(columns)] : [...ALERT_COLUMNS],
+    sort: known(raw.sort) ? raw.sort : 'time',
+    dir: raw.dir === 'asc' ? 'asc' : 'desc',
+    pageSize: (PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_ALERT_PREFS.pageSize,
+  };
 }

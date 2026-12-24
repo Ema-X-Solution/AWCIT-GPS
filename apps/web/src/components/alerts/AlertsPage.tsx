@@ -11,6 +11,8 @@ import {
 import type { Geofence, Vehicle } from '@/lib/types';
 import { notify } from '@/components/ui/toast';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { GearIcon } from '@/components/ui/icons';
+import { WidgetsDialog, WIDGETS_INITIAL, type WidgetsState } from '@/components/vehicles/WidgetsDialog';
 import { AlertsPanel } from './AlertsPanel';
 import { AlertsTablePage } from './AlertsTablePage';
 import { AlertRulesPage } from './AlertRulesPage';
@@ -44,6 +46,23 @@ export function AlertsPage() {
   const [landmarks, setLandmarks] = useState<ZoneChoice[]>([]);
   const [form, setForm] = useState<{ open: boolean; rule: AlertRule | null }>({ open: false, rule: null });
   const [rulesVersion, setRulesVersion] = useState(0);
+  // The panel column's gear opens the same widget-apps chooser the vehicle strip's gear opens; the
+  // dialog and its state type are the vehicle screen's, imported rather than copied.
+  const [widgets, setWidgets] = useState<WidgetsState>(WIDGETS_INITIAL);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api<WidgetsState>('/preferences/widgets')
+      .then((saved) => { if (alive) setWidgets({ ...WIDGETS_INITIAL, ...saved }); })
+      .catch(() => {
+        try {
+          const raw = window.localStorage.getItem('awcit.widgets');
+          if (raw && alive) setWidgets({ ...WIDGETS_INITIAL, ...(JSON.parse(raw) as Partial<WidgetsState>) });
+        } catch { /* a browser with no storage keeps the defaults */ }
+      });
+    return () => { alive = false; };
+  }, []);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -152,9 +171,25 @@ export function AlertsPage() {
           onSelect={(event) => setSelected(event)} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
           onTable={() => setView('table')} onRules={() => setView('rules')} menuFor={menuFor}
           folded={folded} onFold={setFolded} loading={loading} />
+        {/* The panel column's foot, where the platform keeps its gear: the widget-apps chooser. */}
+        <button type="button" onClick={() => setWidgetsOpen(true)} aria-label={t.widgets.apps} title={t.widgets.apps}
+          className="pointer-events-auto mt-auto grid size-[23px] shrink-0 place-items-center rounded-[6px] text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+          <GearIcon className="size-[23px]" />
+        </button>
       </div>
 
       {ruleForm}
+
+      <WidgetsDialog open={widgetsOpen} value={widgets}
+        onSave={(next) => {
+          setWidgets(next);
+          try { window.localStorage.setItem('awcit.widgets', JSON.stringify(next)); } catch { /* nothing to do */ }
+          api<WidgetsState>('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) })
+            .then((saved) => setWidgets({ ...WIDGETS_INITIAL, ...saved }))
+            .catch(() => {});
+          setWidgetsOpen(false);
+        }}
+        onClose={() => setWidgetsOpen(false)} />
     </div>
   );
 }
