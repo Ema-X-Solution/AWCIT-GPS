@@ -190,6 +190,7 @@ export const hi: Strings = {
       soundOff: 'अलर्ट ध्वनि बंद',
       time: 'समय', device: 'डिवाइस', alert: 'अलर्ट', type: 'प्रकार', message: 'संदेश', speed: 'गति',
       columns: 'कॉलम सेटिंग्स', selectAll: 'सभी चुनें', selected: (n: number) => `${n} चुने गए`,
+      list: 'सूची', deleteRow: 'हटाएँ',
       deleteSelected: 'चुने हुए हटाएँ', from: 'तारीख से', to: 'तारीख तक', search: 'खोज',
       perPage: 'प्रति पृष्ठ', page: (a: number, b: number) => `${a} / ${b}`, empty: 'कोई डेटा नहीं मिला।',
       deleteTitle: 'अलर्ट हटाएँ', deleteBody: 'क्या आप वाकई हटाना चाहते हैं?', confirm: 'ठीक', cancel: 'रद्द करें',

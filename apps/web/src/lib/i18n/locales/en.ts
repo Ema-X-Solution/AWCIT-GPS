@@ -191,6 +191,7 @@ export const en: Strings = {
       soundOff: 'Alert sound off',
       time: 'Time', device: 'Device', alert: 'Alert', type: 'Type', message: 'Message', speed: 'Speed',
       columns: 'Column settings', selectAll: 'Select all', selected: (n: number) => `${n} selected`,
+      list: 'List', deleteRow: 'Delete',
       deleteSelected: 'Delete selected', from: 'Date from', to: 'Date to', search: 'Search',
       perPage: 'Per page', page: (a: number, b: number) => `${a} of ${b}`, empty: 'No data found.',
       deleteTitle: 'Delete alerts', deleteBody: 'Are you sure you want to delete?', confirm: 'OK', cancel: 'Cancel',

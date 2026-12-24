@@ -2,7 +2,7 @@
  *  wherever it appears. Outlined and solid shapes are mixed the way the platform's own menu is. */
 import type { ComponentType } from 'react';
 
-export type MenuIconKey = 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share' | 'sharings' | 'activate' | 'alerts';
+export type MenuIconKey = 'historyHour' | 'historyToday' | 'historyYesterday' | 'commands' | 'edit' | 'follow' | 'share' | 'sharings' | 'activate' | 'alerts' | 'delete';
 
 type P = { className?: string };
 const line = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
@@ -93,6 +93,16 @@ const Alerts = ({ className }: P) => (
   </svg>
 );
 
+/** Deleting a row: the bin the platform puts beside «حذف». */
+const Delete = ({ className }: P) => (
+  <svg {...line} className={className}>
+    <path d="M4 6.5h16" />
+    <path d="M9.5 6.5V4.6h5v1.9" />
+    <path d="M6.6 6.5l.9 12.3a1.6 1.6 0 0 0 1.6 1.5h5.8a1.6 1.6 0 0 0 1.6-1.5l.9-12.3" />
+    <path d="M10.2 10.4v6.2M13.8 10.4v6.2" />
+  </svg>
+);
+
 export const MENU_ICONS: Record<MenuIconKey, ComponentType<P>> = {
   historyHour: HistoryHour,
   historyToday: HistoryToday,
@@ -104,4 +114,5 @@ export const MENU_ICONS: Record<MenuIconKey, ComponentType<P>> = {
   sharings: Sharings,
   activate: Activate,
   alerts: Alerts,
+  delete: Delete,
 };

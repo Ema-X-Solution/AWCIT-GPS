@@ -190,6 +190,7 @@ export const zh: Strings = {
       soundOff: '提醒声音已关闭',
       time: '时间', device: '设备', alert: '提醒', type: '类型', message: '消息', speed: '速度',
       columns: '列设置', selectAll: '全选', selected: (n: number) => `已选 ${n}`,
+      list: '列表', deleteRow: '删除',
       deleteSelected: '删除所选', from: '起始日期', to: '结束日期', search: '搜索',
       perPage: '每页', page: (a: number, b: number) => `${a} / ${b}`, empty: '未找到任何数据。',
       deleteTitle: '删除提醒', deleteBody: '确定要删除吗？', confirm: '确定', cancel: '取消',

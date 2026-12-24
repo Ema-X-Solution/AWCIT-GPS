@@ -16,6 +16,8 @@ interface Props {
   onPageSize: (size: PageSize) => void;
   /** The ladder this table offers; the platform's own two unless a screen says otherwise. */
   sizes?: PageSize[];
+  /** The box that jumps to a page. The alerts table hides it, because the platform's has none. */
+  showJump?: boolean;
 }
 
 /** Up to five page numbers around the current one, so a long result set stays one row tall. */
@@ -29,7 +31,7 @@ function windowOf(page: number, totalPages: number): number[] {
  * The footer under the table, in the platform's own order: rows per page and the total, then the
  * page numbers, then the box that jumps to one, the whole run sitting against the far end.
  */
-export function TablePagination({ page, totalPages, total, pageSize, onPage, onPageSize, sizes = SIZES }: Props) {
+export function TablePagination({ page, totalPages, total, pageSize, onPage, onPageSize, sizes = SIZES, showJump = true }: Props) {
   const t = useT();
   const [jump, setJump] = useState('');
   const go = () => {
@@ -67,12 +69,12 @@ export function TablePagination({ page, totalPages, total, pageSize, onPage, onP
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
+      {showJump && <div className="flex items-center gap-2">
         <span>{t.table.goToPage}</span>
         <input value={jump} onChange={(e) => setJump(e.target.value.replace(/[^\d]/g, '').slice(0, 5))}
           onKeyDown={(e) => { if (e.key === 'Enter') go(); }} onBlur={go} inputMode="numeric" dir="ltr"
           className="h-[25px] w-8 rounded-lg border border-[#dde3e8] bg-shell px-1 text-center text-[12px] text-[#30313d] outline-none" />
-      </div>
+      </div>}
     </div>
   );
 }

@@ -196,6 +196,7 @@ export const ar = {
       soundOff: 'صوت التنبيه متوقف',
       time: 'وقت', device: 'جهاز', alert: 'تنبيه', type: 'النوع', message: 'رسالة', speed: 'السرعة',
       columns: 'إعدادات الأعمدة', selectAll: 'تحديد الكل', selected: (n: number) => `تم تحديد ${n}`,
+      list: 'قائمة', deleteRow: 'حذف',
       deleteSelected: 'حذف المحدد', from: 'التاريخ من', to: 'التاريخ الى', search: 'بحث',
       perPage: 'لكل صفحة', page: (a: number, b: number) => `${a} من ${b}`, empty: 'لم يتم العثور على أي بيانات.',
       deleteTitle: 'حذف التنبيهات', deleteBody: 'هل أنت متأكد من عملية الحذف ؟', confirm: 'نأك', cancel: 'الغاء',
