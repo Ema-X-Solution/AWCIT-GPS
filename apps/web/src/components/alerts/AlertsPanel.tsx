@@ -37,7 +37,6 @@ export function AlertsPanel({
   events, query, onQuery, selectedId, onSelect, onAdd, onTable, onRules, menuFor, folded, onFold, loading,
 }: Props) {
   const t = useT();
-  const [showSearch, setShowSearch] = useState(true);
   // The chime's switch: the operator's own, kept per browser, and the only setting the alerts screen
   // owns globally (everything else about a notification belongs to its rule).
   const [muted, setMutedState] = useState(false);
@@ -76,34 +75,28 @@ export function AlertsPanel({
       </div>
 
       <div className="flex h-14 shrink-0 items-center gap-1.5 px-2">
-        {onAdd && (
-          <button type="button" onClick={onAdd} aria-label={t.alerts.panel.add} title={t.alerts.panel.add}
-            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
-            <PlusIcon className="size-[14px]" />
+        {/* The search sits at the start edge of the row, and the three commands at the end: the table,
+            the rules and the blue plus, last. */}
+        <div className="relative h-[30px] w-[138px] shrink-0 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
+          <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.alerts.panel.search} aria-label={t.alerts.panel.search}
+            className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
+        </div>
+        <div className="ms-auto flex items-center gap-1.5">
+          <button type="button" onClick={onTable} aria-label={t.alerts.panel.table} title={t.alerts.panel.table}
+            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
+            <ListIcon className="size-[15px]" />
           </button>
-        )}
-        <button type="button" onClick={onTable} aria-label={t.alerts.panel.table} title={t.alerts.panel.table}
-          className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
-          <ListIcon className="size-[15px]" />
-        </button>
-        <button type="button" onClick={onRules} aria-label={t.alerts.panel.rules} title={t.alerts.panel.rules}
-          className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
-          <BellIcon className="size-[15px]" />
-        </button>
-        <button type="button" onClick={() => setShowSearch((v) => !v)} aria-label={t.alerts.panel.search} title={t.alerts.panel.search}
-          aria-expanded={showSearch}
-          className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
-          <SearchIcon className="size-[15px]" />
-        </button>
-        {/* The search sits in the toolbar row, 138px wide and pill-shaped, the way the platform keeps it
-            there instead of on a row of its own. */}
-        {showSearch && (
-          <div className="relative h-[30px] w-[138px] shrink-0 overflow-hidden rounded-[10px] bg-[#F3F5F7]">
-            <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.alerts.panel.search} aria-label={t.alerts.panel.search}
-              className="h-full w-full border-0 bg-[#F3F5F7] ps-[30px] pe-2 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-            <SearchIcon className="pointer-events-none absolute start-[10px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
-          </div>
-        )}
+          <button type="button" onClick={onRules} aria-label={t.alerts.panel.rules} title={t.alerts.panel.rules}
+            className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] text-brand transition hover:bg-shell-2">
+            <BellIcon className="size-[15px]" />
+          </button>
+          {onAdd && (
+            <button type="button" onClick={onAdd} aria-label={t.alerts.panel.add} title={t.alerts.panel.add}
+              className="grid h-[32px] w-[38px] shrink-0 place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
+              <PlusIcon className="size-[14px]" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
