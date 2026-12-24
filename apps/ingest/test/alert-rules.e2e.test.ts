@@ -7,6 +7,7 @@ import { AlertRuleEngine } from '../src/processing/alert-rules/rule-engine.servi
 import { RuleStateStore } from '../src/processing/alert-rules/rule-state.store';
 import { TripStore } from '../src/processing/trip-store.service';
 import { VehicleProcessor } from '../src/processing/vehicle-processor.service';
+import { alertMessage } from '../src/processing/alert-rules/messages';
 
 /**
  * The rules engine against a real migrated database, through the same processor a packet reaches.
@@ -150,7 +151,10 @@ run('alert rules, end to end', () => {
     const rows = await prisma.alert.findMany({ where: { vehicleId } });
     expect(rows).toHaveLength(1);
     expect(rows[0].ruleId).toBeNull();
-    expect(rows[0].message).toBeNull();
+    // The fixed check writes its own line and its speed now, the same wording a rule of the same type
+    // writes: a row with nothing in «رسالة» told an operator that something happened, not what.
+    expect(rows[0].message).toBe(alertMessage('overspeed', { speedKmh: 75, limitKmh: 60 }));
+    expect(rows[0].speedKmh).toBe(75);
     await prisma.vehicle.update({ where: { id: vehicleId }, data: { speedLimitKmh: null } });
   });
 
