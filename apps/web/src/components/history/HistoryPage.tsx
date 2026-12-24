@@ -73,12 +73,9 @@ export function HistoryPage() {
   const [playing, setPlaying] = useState(false);
   const request = useRef(0);
 
-  // The device the link names wins; without one the first vehicle is picked, so the day shows at once.
+  // Load vehicle choices only. A URL-provided device stays selected from initial state; without one, the operator chooses.
   useEffect(() => {
-    api<Vehicle[]>('/vehicles').then((list) => {
-      setVehicles(list);
-      setVehicleId((current) => current || list[0]?.id || '');
-    }).catch(() => setVehicles([]));
+    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
   }, []);
 
   const backwards = range.to < range.from;
@@ -113,10 +110,16 @@ export function HistoryPage() {
   }, [data]);
 
   useEffect(() => {
-    if (!vehicleId) return;
-    if (backwards) { setError(t.history.backwards); return; }
-    setError(null);
     const id = ++request.current;
+    if (!vehicleId) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      setPlaying(false);
+      return;
+    }
+    if (backwards) { setError(t.history.backwards); setLoading(false); return; }
+    setError(null);
     setLoading(true);
     fetchHistory(vehicleId, range.from, range.to, stopSec, includeInvalid)
       .then((day) => { if (request.current === id) setData(day); })
@@ -136,7 +139,17 @@ export function HistoryPage() {
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}
-        onVehicle={(id) => { setVehicleId(id); setNoDevice(false); if (!id) setData(null); }}
+        onVehicle={(id) => {
+          setVehicleId(id);
+          setNoDevice(false);
+          if (!id) {
+            setData(null);
+            setSelected(null);
+            setPlaying(false);
+            setCursor(0);
+            setStripAway(false);
+          }
+        }}
         from={range.from}
         to={range.to}
         onRange={(from, to) => setRange({ from, to })}
@@ -158,14 +171,14 @@ export function HistoryPage() {
       />
       {/* The strip is put away by hiding it, not by unmounting it: the player's clock lives inside the
           dock, so destroying the dock stopped the playback. */}
-      {data && data.segments.length > 0 && (
+      {vehicleId && data && data.segments.length > 0 && (
         <div className={stripAway ? 'hidden' : undefined} data-history-dock-host>
           <HistoryDock day={data} cursor={cursor} onCursor={setCursor} onPlaying={setPlaying} onClear={() => { setData(null); setSelected(null); }} onAway={() => setStripAway(true)} panelCollapsed={panelCollapsed} />
         </div>
       )}
       {/* The strip is put away: one button in the bottom-left corner, clear of the map's compass and its
           credit line, brings it back. Its glyph is the strip itself, not the screen's clock. */}
-      {stripAway && data && data.segments.length > 0 && (
+      {stripAway && vehicleId && data && data.segments.length > 0 && (
         <button type="button" onClick={() => setStripAway(false)} title={t.history.open} aria-label={t.history.open}
           data-history-strip-away
           className="absolute end-3 bottom-3 z-[1000] grid size-[35px] place-items-center rounded-[10px] bg-shell text-[#0AA5CA] shadow-[0_5px_15px_rgba(0,0,0,.08),0_15px_35px_rgba(60,66,87,.2)]">

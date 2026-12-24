@@ -48,7 +48,7 @@ export function AlertsPage() {
   const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<AlertEventsPage>('/alerts/events?pageSize=200&sort=time&dir=desc');
+      const data = await api<AlertEventsPage>('/alerts/events?pageSize=200&sort=occurredAt&dir=desc');
       setEvents(data.rows);
     } catch {
       setEvents([]);
@@ -64,7 +64,7 @@ export function AlertsPage() {
   useEffect(() => {
     api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
     api<Geofence[]>('/geofences').then(setZones).catch(() => setZones([]));
-    api<DriverChoice[]>('/drivers').then(setDrivers).catch(() => setDrivers([]));
+    api<{ rows: DriverChoice[] }>('/drivers').then((data) => setDrivers(data.rows)).catch(() => setDrivers([]));
     // «المعالم المهمة» live behind the map controller's own endpoint, which the landmarks screen uses.
     api<{ id: string; name: string }[]>('/landmarks').then(setLandmarks).catch(() => setLandmarks([]));
   }, []);
@@ -134,7 +134,7 @@ export function AlertsPage() {
 
       {/* The panel floats over the map, inset from the rail on the start edge, the way the platform
           hangs it under the map's own controls. */}
-      <div className="pointer-events-none absolute inset-y-0 end-3 top-3 z-[1100] flex max-h-[calc(100%-1.5rem)] flex-col">
+      <div className="pointer-events-none absolute inset-y-0 start-3 top-3 z-[1100] flex max-h-[calc(100%-1.5rem)] flex-col">
         <AlertsPanel events={shown} query={query} onQuery={setQuery} selectedId={selected?.id ?? null}
           onSelect={(event) => setSelected(event)} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
           onTable={() => setView('table')} onRules={() => setView('rules')} menuFor={menuFor}

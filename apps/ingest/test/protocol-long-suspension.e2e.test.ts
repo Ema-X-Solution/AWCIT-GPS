@@ -110,6 +110,7 @@ run('a long suspension is recovered from the cursor, not from the retention floo
       new DeviceRepo(prisma as never, { mark: () => undefined } as never),
       prisma as never,
       active,
+      { save: async () => ({ stored: 0, duplicate: 0, unknown: 0 }) } as never,
     );
   };
 

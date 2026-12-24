@@ -9,7 +9,8 @@ import { ForwardIngest } from './forward-ingest.service';
 import { tripFault } from './failpoint';
 import { TraccarClient } from './traccar-client';
 import { TraccarPositionsSql } from './traccar-positions-sql';
-import { ForwardRecord, TraccarPositionJson, toForwardRecord } from './traccar-payload';
+import { ForwardRecord, ForwardReply, TraccarPositionJson, readForwardRow } from './traccar-payload';
+import { CommandReplyWriter } from './command-reply-writer.service';
 
 export interface ReplaySummary {
   from: string;
@@ -51,6 +52,11 @@ export interface ReplaySummary {
   alreadyRead: number;
   /** Records the pipeline refused for good, written to replay_rejections with their reason. */
   rejected: number;
+  /**
+   * Rows that were the device's answer to a command, not a fix. Stored as answers in the command log,
+   * never in `positions`. Counted so a caller can see they were handled rather than lost.
+   */
+  replies: number;
   /** Positions that could not be read into a record at all. */
   unreadable: number;
   /** Records neither stored, duplicated, rejected nor unreadable: a bug, and the device is held back. */
@@ -144,6 +150,8 @@ interface SweepResult {
   allowanceStopped: number;
   /** Rows the sweep could not turn into a record, so they can never be proven by a receipt. */
   rejected: number;
+  /** Rows that answered a command: stored as answers, never as positions, and never "missing". */
+  replies: number;
 }
 
 /** Pages one sweep window may walk before it gives up for this pass. */
@@ -234,6 +242,9 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     private readonly devices: DeviceRepo,
     private readonly prisma: PrismaService,
     private readonly protocols: ProtocolStatus,
+    // The device's answers, written where the command log reads them. A replay is the second path that
+    // sees Traccar's rows, and a row that answered a command must leave it the same way on both.
+    private readonly replies: CommandReplyWriter,
   ) {}
 
   /**
@@ -372,6 +383,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       duplicate: 0,
       alreadyRead: 0,
       rejected: 0,
+      replies: 0,
       unreadable: 0,
       unaccounted: 0,
       failed: 0,
@@ -560,7 +572,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         `Replay ${summary.to}: ${summary.completed}/${summary.eligible} device(s) complete` +
           `${summary.pending ? `, ${summary.pending} pending` : ''}, ${summary.unmappedDevices} waiting for a Traccar id, ` +
           `${summary.chunks} chunk(s), read ${summary.read}, stored ${summary.stored}, already had ${summary.duplicate}, ` +
-          `rejected ${summary.rejected}, unreadable ${summary.unreadable}, unaccounted ${summary.unaccounted}, ` +
+          `rejected ${summary.rejected}, answers ${summary.replies}, unreadable ${summary.unreadable}, ` +
+          `unaccounted ${summary.unaccounted}, ` +
           `${summary.failed} failed${summary.budgetExhausted ? ', budget exhausted' : ''} (${Date.now() - started} ms)`,
       );
       return summary;
@@ -602,6 +615,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       capReached: 0,
       allowanceStopped: 0,
       rejected: 0,
+      replies: 0,
     };
 
     if (!this.config.replay.enabled || !this.config.replay.sweep.enabled) return result;
@@ -804,6 +818,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
           `receipts written ${result.receiptsWritten}, remaining known ${result.remainingKnown}, ` +
           `pages ${result.pages}, windows ${result.windows}, ` +
           `cap reached ${result.capReached}, allowance stopped ${result.allowanceStopped}, rejected ${result.rejected}, ` +
+          `answers ${result.replies}, ` +
           `deferred ${result.deferred}, deferred records ${result.deferredRecords}, ` +
           `rss ${Math.round(mem.rss / 1e6)}MB, heap ${Math.round(mem.heapUsed / 1e6)}MB` +
           // The counts are what this pass could see. A walk that stopped on the page cap or on the
@@ -895,9 +910,30 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         });
         const known = new Set(have.map((r) => r.traccarPositionId.toString()));
         const missing = proven.filter((p) => !known.has(String(p.id)));
-        if (missing.length > 0) {
-          result.missing += missing.length;
-          const late = missing.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
+        // A device's answer never gets a receipt, because nothing will ever store it as a position: it
+        // would be reported "missing" on every pass for ever. It is written to the command log here
+        // instead, the same row the live path writes, and the writer recognises a repeat so a pass over
+        // the same window cannot add the same answer twice.
+        const answers: ForwardReply[] = [];
+        const missingPositions = missing.filter((position) => {
+          const reading = readForwardRow(position, undefined, device.imei);
+          if (reading.kind === 'reply') {
+            answers.push(reading.reply);
+            return false;
+          }
+          return true;
+        });
+        if (answers.length > 0) {
+          result.replies += answers.length;
+          try {
+            await this.replies.save(answers);
+          } catch (error) {
+            this.log.warn(`${device.imei}: ${answers.length} answer(s) the sweep read were not stored: ${(error as Error).message}`);
+          }
+        }
+        if (missingPositions.length > 0) {
+          result.missing += missingPositions.length;
+          const late = missingPositions.filter((p) => p.serverTime !== undefined && new Date(p.serverTime) < graceEdge);
           result.late += late.length;
           if (late.length > 0) {
             this.log.warn(
@@ -905,19 +941,20 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
                 `have no receipt${reconcile ? ' in the reconciliation window' : ''}; recovering them now`,
             );
           }
-          const take = missing.slice(0, Math.max(0, budget.left));
+          const take = missingPositions.slice(0, Math.max(0, budget.left));
           budget.left -= take.length;
           const records: ForwardRecord[] = [];
           const refused = new Map<string, number>();
           for (const position of take) {
-            const record = toForwardRecord(position, undefined, device.imei);
-            if (typeof record === 'string') {
+            const reading = readForwardRow(position, undefined, device.imei);
+            if (reading.kind !== 'record') {
               // A row the converter refuses can never be proven by a receipt: count it with its reason
               // instead of dropping it, so the window is not reported as merely "missing".
+              const reason = reading.kind === 'rejected' ? reading.reason : 'command-reply';
               result.rejected++;
-              refused.set(record, (refused.get(record) ?? 0) + 1);
+              refused.set(reason, (refused.get(reason) ?? 0) + 1);
             } else {
-              records.push(record);
+              records.push(reading.record);
             }
           }
           if (refused.size > 0) {
@@ -1089,11 +1126,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         pageRejections = pageRejections.concat(outcome.rejections);
         spent += positions.length - outcome.alreadyRead;
         // The page balances against what Traccar returned, record by record: every position read is
-        // either stored, already present, refused for good with a reason, or unreadable.
-        const accounted = outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.alreadyRead;
+        // either stored, already present, refused for good with a reason, unreadable, or the device's
+        // answer to a command (which is stored as that answer and is not a position).
+        const accounted =
+          outcome.stored + outcome.duplicate + outcome.rejected + outcome.unreadable + outcome.replies + outcome.alreadyRead;
         if (
           accounted !== positions.length ||
-          outcome.submitted + outcome.unreadable + outcome.alreadyRead !== positions.length
+          outcome.submitted + outcome.unreadable + outcome.replies + outcome.alreadyRead !== positions.length
         ) {
           summary.unaccounted += Math.abs(positions.length - accounted);
           return {
@@ -1104,7 +1143,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
             error:
               `${positions.length} position(s) read, ${accounted} accounted for ` +
               `(stored ${outcome.stored}, duplicate ${outcome.duplicate}, rejected ${outcome.rejected}, ` +
-              `unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
+              `answers ${outcome.replies}, unreadable ${outcome.unreadable}, already past the cursor ${outcome.alreadyRead})`,
           };
         }
         const last = positions[positions.length - 1];
@@ -1200,12 +1239,13 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     stored: number;
     duplicate: number;
     rejected: number;
+    replies: number;
     unreadable: number;
     alreadyRead: number;
     cursor: ReplayCursor | null;
     rejections: Rejection[];
   }> {
-    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, unreadable: 0, alreadyRead: 0 };
+    const counts = { submitted: 0, stored: 0, duplicate: 0, rejected: 0, replies: 0, unreadable: 0, alreadyRead: 0 };
     let furthest: ReplayCursor | null = null;
     // Traccar returns a window, not a stream in cursor order, so it is ordered here before anything
     // is skipped or counted: the cursor is only meaningful if the rows are walked in its order.
@@ -1217,7 +1257,20 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     });
     const chunkRejections = new Map<string, Rejection>();
     let batch: ForwardRecord[] = [];
+    let answers: ForwardReply[] = [];
     const flush = async (): Promise<void> => {
+      // The answers go first, through their own writer: a reply that cannot be stored is a lost line in
+      // the command log, never a lost position, so its failure cannot take the batch with it.
+      if (answers.length > 0) {
+        const pending = answers;
+        answers = [];
+        try {
+          const saved = await this.replies.save(pending);
+          if (saved.duplicate > 0) this.log.log(`${imei}: ${saved.duplicate} answer(s) were already stored`);
+        } catch (error) {
+          this.log.warn(`${imei}: ${pending.length} answer(s) were not stored: ${(error as Error).message}`);
+        }
+      }
       if (batch.length === 0) return;
       const outcome = await this.ingest.ingest(batch, 'replay');
       counts.submitted += outcome.received;
@@ -1241,16 +1294,27 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         counts.alreadyRead++;
         continue;
       }
-      const record = toForwardRecord(position, undefined, imei);
-      if (typeof record === 'string') {
-        counts.unreadable++;
-        const key = `${deviceId}|unreadable:${record}`;
-        const existing = chunkRejections.get(key);
-        if (existing) existing.records++;
-        else chunkRejections.set(key, { deviceId, reason: `unreadable:${record}`, records: 1, from, to });
+      const reading = readForwardRow(position, undefined, imei);
+      if (reading.kind === 'reply') {
+        // An answer is accounted for, and the cursor follows it: re-reading the row next pass would only
+        // find the same answer again. It is never a position and never a rejection.
+        answers.push(reading.reply);
+        counts.replies++;
+        if (position.serverTime && typeof position.id === 'number' && position.id > 0) {
+          furthest = maxCursor(furthest, { serverTime: new Date(position.serverTime), positionId: BigInt(position.id) });
+        }
+        if (answers.length >= BATCH) await flush();
         continue;
       }
-      batch.push(record);
+      if (reading.kind === 'rejected') {
+        counts.unreadable++;
+        const key = `${deviceId}|unreadable:${reading.reason}`;
+        const existing = chunkRejections.get(key);
+        if (existing) existing.records++;
+        else chunkRejections.set(key, { deviceId, reason: `unreadable:${reading.reason}`, records: 1, from, to });
+        continue;
+      }
+      batch.push(reading.record);
       // The cursor follows the row that was handed to the pipeline, whether it lands as a new row or
       // as a duplicate: both mean this row is accounted for. A row with no serverTime or no id cannot
       // be placed in the order, so it never moves the cursor.
@@ -1264,6 +1328,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     summary.stored += counts.stored;
     summary.duplicate += counts.duplicate;
     summary.rejected += counts.rejected;
+    summary.replies += counts.replies;
     summary.unreadable += counts.unreadable;
     summary.alreadyRead += counts.alreadyRead;
     return { ...counts, cursor: furthest, rejections: [...chunkRejections.values()] };

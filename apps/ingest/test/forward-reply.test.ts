@@ -1,4 +1,4 @@
-import { parseForwardBody, toForwardReply } from '../src/forward/traccar-payload';
+import { parseForwardBody, toForwardRecord, toForwardReply } from '../src/forward/traccar-payload';
 
 /** What Traccar 6.18.1 forwards for a Teltonika codec 12 answer: a position with a `result`, no fix. */
 const answer = {
@@ -79,5 +79,87 @@ describe('a forwarded device answer', () => {
     expect(parsed.replies).toHaveLength(1);
     expect(parsed.records).toHaveLength(1);
     expect(parsed.rejected).toEqual([]);
+  });
+});
+
+/**
+ * The shape production actually stored fourteen times (2026-12-23/24): a codec 12 answer that Traccar
+ * dressed with the device's last fix. `raw.type`/`raw.result` in the row are Traccar's `type` and
+ * `result` after the bounded-attribute prefix; this is what arrives before it.
+ */
+const productionAnswer = {
+  position: {
+    id: 0,
+    attributes: {
+      type: 6,
+      result: 'Param ID:101 Value:1',
+      hours: 26768000,
+      distance: 60300,
+      totalDistance: 70390,
+      io240: 0,
+      motion: false,
+    },
+    deviceId: 21,
+    protocol: 'teltonika',
+    serverTime: '2026-12-23T01:20:21.620+00:00',
+    deviceTime: '2026-12-23T01:20:21.620+00:00',
+    fixTime: '2026-12-23T01:20:19.000+00:00',
+    valid: true,
+    latitude: 26.43659,
+    longitude: 50.09342,
+    altitude: 4,
+    speed: 0,
+    course: 190,
+  },
+  device: { id: 21, name: '862129085093692', uniqueId: '862129085093692', status: 'online' },
+};
+
+describe('a command answer is never a position', () => {
+  it('reads the production shape as an answer, with the fix Traccar attached left out', () => {
+    const parsed = parseForwardBody(productionAnswer);
+    expect(parsed.records).toEqual([]);
+    expect(parsed.rejected).toEqual([]);
+    expect(parsed.replies).toHaveLength(1);
+    expect(parsed.replies[0].text).toBe('Param ID:101 Value:1');
+    expect(parsed.replies[0].identifier).toBe('862129085093692');
+  });
+
+  it('refuses the answer even when the converter is called directly', () => {
+    // Every path that stores what Traccar forwards goes through one classifier, and the converter
+    // underneath refuses the frame on its own as well: a caller cannot store it by skipping the first.
+    expect(toForwardRecord(productionAnswer.position as never, productionAnswer.device)).toBe('command-reply');
+  });
+
+  it('refuses a codec 12 axle answer, which has no text at all', () => {
+    // The truck weight sensor's answer: Traccar turns `UUUUww...SSS` into axle keys instead of a result,
+    // and the frame still inherits the last fix.
+    const axle = {
+      ...productionAnswer,
+      position: {
+        ...productionAnswer.position,
+        attributes: { type: 6, axle1: 1200, loadTruck: 3400, loadTrailer: 0 },
+      },
+    };
+    const parsed = parseForwardBody(axle);
+    expect(parsed.records).toEqual([]);
+    expect(parsed.replies).toEqual([]);
+    expect(parsed.rejected[0]?.reason).toBe('command-reply');
+  });
+
+  it('keeps a real position that carries a type attribute from another protocol', () => {
+    // Fourteen protocols Traccar decodes set `type` on their real positions (GT06, Ruptela, Suntech,
+    // GL200 among them). Reading `type` alone as "an answer" would have thrown those fixes away.
+    const gt06 = {
+      position: {
+        ...productionAnswer.position,
+        protocol: 'gt06',
+        attributes: { type: 18, sat: 9, ignition: true, power: 12.4, battery: 4.1 },
+      },
+      device: { id: 22, name: '869000000000779', uniqueId: '869000000000779', status: 'online' },
+    };
+    const parsed = parseForwardBody(gt06);
+    expect(parsed.replies).toEqual([]);
+    expect(parsed.records).toHaveLength(1);
+    expect(parsed.records[0].position.latitude).toBe(26.43659);
   });
 });

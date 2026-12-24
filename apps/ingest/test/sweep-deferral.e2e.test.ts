@@ -113,6 +113,7 @@ run('a sweep over a suspended protocol is deferred, not completed', () => {
       devices,
       prisma as never,
       protocols as never,
+      { save: async () => ({ stored: 0, duplicate: 0, unknown: 0 }) } as never,
     );
 
   const row = (id: number, at: Date) => ({
