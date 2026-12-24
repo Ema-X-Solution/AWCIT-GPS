@@ -1,0 +1,285 @@
+'use client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { tokenRole } from '@/lib/auth';
+import { useT } from '@/lib/i18n';
+import { notify } from '@/components/ui/toast';
+import { formatTime } from '@/lib/format';
+import { EVENT_COLUMNS, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type EventColumn } from '@/lib/alerts';
+import type { PageSize, Vehicle } from '@/lib/types';
+import { ChevronIcon, CloseIcon, FilterIcon, GearIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
+import { RowMenu, type MenuAction } from '@/components/ui/RowMenu';
+import { TablePagination } from '@/components/ui/TablePagination';
+
+interface Props {
+  vehicles: Vehicle[];
+  onBack: () => void;
+  /** Opens the event's moment on the map, from the row's menu. */
+  onShow: (event: AlertEventRow) => void;
+}
+
+/**
+ * The events table the panel's ☰ opens: the platform's own six columns, all sortable, a checkbox per
+ * row with a select-all, the two date fields and the device filter above them, and the page footer
+ * under them. There is no read state and no per-type filter, because the screen we mirror has none:
+ * an event is a thing that happened.
+ */
+export function AlertsTablePage({ vehicles, onBack, onShow }: Props) {
+  const t = useT();
+  const a = t.alerts.table;
+  const isAdmin = tokenRole() === 'admin';
+  const [rows, setRows] = useState<AlertEventRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
+  const [query, setQuery] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [vehicleIds, setVehicleIds] = useState<string[]>([]);
+  const [sort, setSort] = useState<EventColumn>('time');
+  const [dir, setDir] = useState<'asc' | 'desc'>('desc');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const q = new URLSearchParams({ page: String(page), pageSize: String(pageSize), sort, dir });
+      if (query.trim()) q.set('q', query.trim());
+      if (from) q.set('from', from);
+      if (to) q.set('to', to);
+      if (vehicleIds.length) q.set('vehicles', vehicleIds.join(','));
+      const data = await api<AlertEventsPage>(`/alerts/events?${q}`);
+      setRows(data.rows);
+      setTotal(data.total);
+    } catch {
+      setRows([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, pageSize, sort, dir, query, from, to, vehicleIds]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const allChecked = rows.length > 0 && rows.every((r) => selected.includes(r.id));
+
+  const sortBy = (column: EventColumn) => {
+    if (column === sort) setDir(dir === 'asc' ? 'desc' : 'asc');
+    else { setSort(column); setDir('asc'); }
+  };
+
+  async function removeSelected() {
+    try {
+      await api('/alerts/events', { method: 'DELETE', body: JSON.stringify({ ids: selected }) });
+      setSelected([]);
+      setConfirm(false);
+      notify.success(a.deleted);
+      await load();
+    } catch {
+      notify.error(t.common.error);
+    }
+  }
+
+  const menuFor = (event: AlertEventRow): MenuAction[] => [
+    { key: 'show', label: t.alerts.panel.preview, icon: 'edit', onSelect: () => onShow(event) },
+  ];
+
+  const arrow = (column: EventColumn) => (sort === column ? (dir === 'asc' ? '▲' : '▼') : '');
+  const head = (column: EventColumn, label: string) => (
+    <th key={column} className="border-b border-line px-2 py-2 text-start font-medium">
+      <button type="button" onClick={() => sortBy(column)} className="flex items-center gap-1">
+        {label}<span className="text-[9px]">{arrow(column)}</span>
+      </button>
+    </th>
+  );
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-shell">
+      {/* The breadcrumb back to the map, the way the zones screen returns from its own table. */}
+      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
+        <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
+          <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{t.alerts.title}</button>
+          <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
+          <span className="truncate text-ink">{t.alerts.table.time}</span>
+        </nav>
+        <div className="relative ms-auto h-[34px] w-[260px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={a.search} aria-label={a.search}
+            className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+        </div>
+      </div>
+
+      {/* The filters: the devices, then the two dates. */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <DeviceFilter vehicles={vehicles} value={vehicleIds} onChange={(next) => { setVehicleIds(next); setPage(1); }} />
+        <label className="flex items-center gap-1.5 text-[12px] text-ink-dim">
+          {a.from}
+          <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }}
+            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand" />
+        </label>
+        <label className="flex items-center gap-1.5 text-[12px] text-ink-dim">
+          {a.to}
+          <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }}
+            className="h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand" />
+        </label>
+
+        <div className="ms-auto flex items-center gap-2">
+          {isAdmin && selected.length > 0 && (
+            <button type="button" onClick={() => setConfirm(true)}
+              className="flex h-[30px] items-center gap-1.5 rounded-[8px] border border-danger/40 px-2.5 text-[12px] font-medium text-danger transition hover:bg-danger/5">
+              <TrashIcon className="size-3.5" />{a.deleteSelected}
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1 text-[11px] text-ink-dim" title={a.columns}>
+            <GearIcon className="size-3.5" />
+          </span>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full border-collapse text-[12px]">
+          <thead>
+            <tr className="text-ink-dim">
+              <th className="w-10 border-b border-line px-2 py-2">
+                <input type="checkbox" aria-label={a.selectAll} checked={allChecked}
+                  onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} />
+              </th>
+              {head('time', a.time)}
+              {head('device', a.device)}
+              {head('alert', a.alert)}
+              {head('type', a.type)}
+              {head('message', a.message)}
+              {head('speed', a.speed)}
+              <th className="w-10 border-b border-line px-2 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-12 text-center">
+                  <SearchIcon className="mx-auto mb-2 size-8 text-[#C9D1DC]" />
+                  <p className="text-ink-dim">{loading ? '…' : a.empty}</p>
+                </td>
+              </tr>
+            )}
+            {rows.map((event) => (
+              <tr key={event.id} className="hover:bg-shell-2">
+                <td className="border-b border-line px-2 py-2">
+                  <input type="checkbox" aria-label={eventTitle(t, event)} checked={selected.includes(event.id)}
+                    onChange={() => setSelected((s) => (s.includes(event.id) ? s.filter((id) => id !== event.id) : [...s, event.id]))} />
+                </td>
+                <td className="whitespace-nowrap border-b border-line px-2 py-2 text-ink">{formatTime(event.occurredAt, t.dateLocale)}</td>
+                <td className="border-b border-line px-2 py-2 text-ink">{event.vehicle.name}</td>
+                <td className="border-b border-line px-2 py-2 text-ink">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: event.rule?.color ?? '#7d7d7d' }} />
+                    <span className="truncate">{eventTitle(t, event)}</span>
+                  </span>
+                </td>
+                <td className="border-b border-line px-2 py-2 text-ink-dim">{typeLabel(t, event.type)}</td>
+                <td className="border-b border-line px-2 py-2 text-ink-dim">{event.message ?? ''}</td>
+                <td className="border-b border-line px-2 py-2 tabular-nums text-ink-dim">{event.speedKmh == null ? '' : Math.round(event.speedKmh)}</td>
+                <td className="border-b border-line px-2 py-2">
+                  <RowMenu label={t.alerts.panel.options} soonLabel={t.nav.soon} items={menuFor(event)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <TablePagination page={page} totalPages={totalPages} total={total} pageSize={pageSize}
+        onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} />
+
+      {confirm && (
+        <ConfirmBulk title={a.deleteTitle} body={a.deleteBody} confirmLabel={a.confirm} cancelLabel={a.cancel}
+          count={selected.length} onConfirm={removeSelected} onCancel={() => setConfirm(false)} />
+      )}
+    </div>
+  );
+}
+
+/** The device filter: «مع الأجهزة», a checklist of the fleet with select-all and a search. */
+function DeviceFilter({ vehicles, value, onChange }: { vehicles: Vehicle[]; value: string[]; onChange: (next: string[]) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const shown = useMemo(
+    () => vehicles.filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase())),
+    [vehicles, query],
+  );
+
+  return (
+    <div ref={box} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className="flex h-[30px] items-center gap-1.5 rounded-[8px] border border-line bg-shell px-2.5 text-[12px] text-ink-dim">
+        <FilterIcon className="size-3.5" />
+        <span className="max-w-[140px] truncate">{value.length ? `${t.alerts.rules.withDevices} (${value.length})` : t.alerts.rules.withDevices}</span>
+        <ChevronIcon className="size-3" />
+      </button>
+      {open && (
+        <div className="absolute start-0 top-[34px] z-30 w-[240px] rounded-[10px] bg-shell p-2 shadow-lg ring-1 ring-line">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.alerts.form.search} aria-label={t.alerts.form.search}
+            className="mb-1 h-[28px] w-full rounded-[6px] bg-shell-2 px-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          <div className="mb-1 flex items-center gap-2 text-[11.5px] font-semibold text-brand">
+            <button type="button" onClick={() => onChange([...new Set([...value, ...shown.map((v) => v.id)])])}>{t.alerts.form.selectAll}</button>
+            <span className="h-3 w-px bg-line" aria-hidden />
+            <button type="button" onClick={() => onChange([])}>{t.alerts.form.clearAll}</button>
+          </div>
+          <ul className="max-h-[200px] overflow-y-auto">
+            {shown.map((v) => {
+              const on = value.includes(v.id);
+              return (
+                <li key={v.id}>
+                  <label className="flex h-[28px] cursor-pointer items-center gap-2 rounded-[6px] px-1 text-[12px] text-ink hover:bg-shell-2">
+                    <input type="checkbox" checked={on} onChange={() => onChange(on ? value.filter((id) => id !== v.id) : [...value, v.id])} className="size-[14px]" />
+                    <span className="truncate">{v.name}</span>
+                  </label>
+                </li>
+              );
+            })}
+            {shown.length === 0 && <li className="px-1 py-2 text-[12px] text-ink-dim">{t.alerts.table.empty}</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The delete question for a selection, in the platform's own two-button shape. */
+function ConfirmBulk({ title, body, confirmLabel, cancelLabel, count, onConfirm, onCancel }: {
+  title: string; body: string; confirmLabel: string; cancelLabel: string; count: number;
+  onConfirm: () => void; onCancel: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[20000] grid place-items-center bg-navy-950/55 p-4" onMouseDown={onCancel}>
+      <div role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl bg-shell p-4 shadow-2xl ring-1 ring-line">
+        <div className="mb-2 flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-[15px] font-bold text-ink">{title}</h2>
+          <button type="button" onClick={onCancel} aria-label={cancelLabel} className="grid size-7 place-items-center rounded-lg text-ink-dim hover:bg-shell-2">
+            <CloseIcon className="size-4" />
+          </button>
+        </div>
+        <p className="text-sm text-ink">{body}</p>
+        <p className="mt-1 text-[12px] text-ink-dim tabular-nums">{count}</p>
+        <div className="mt-4 flex items-center gap-2">
+          <button type="button" onClick={onConfirm} className="h-[34px] rounded-[8px] bg-brand px-4 text-[12px] font-bold text-white transition hover:bg-brand-strong">{confirmLabel}</button>
+          <button type="button" onClick={onCancel} className="h-[34px] rounded-[8px] border border-brand px-4 text-[12px] font-bold text-brand-ink transition hover:bg-brand-soft">{cancelLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
