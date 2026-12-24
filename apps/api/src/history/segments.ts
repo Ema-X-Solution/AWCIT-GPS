@@ -90,21 +90,42 @@ export function segmentHistory(points: HistoryPoint[], stopSec: number): { segme
     distanceM: 0, maxSpeedKmh: 0, movingSec: 0, stoppedSec: 0, points: 1,
   }];
 
+  // A standstill shorter than the threshold is a red light inside the drive it happened in: it is no
+  // record of its own, and it does not cut that drive in two. So the short standstills are dropped
+  // first, and the drives on either side of one join back into the single stretch they always were.
+  const kept: Run[] = [];
   for (const run of runs) {
+    const seconds = Math.max(0, Math.round((points[run.to].ts - points[run.from].ts) / 1000));
+    if (!run.moving && seconds < stopSec) continue;
+    const lastKept = kept[kept.length - 1];
+    if (run.moving && lastKept && lastKept.moving) {
+      lastKept.to = run.to;
+      continue;
+    }
+    kept.push({ moving: run.moving, from: run.from, to: run.to });
+  }
+
+  for (const run of kept) {
     const from = points[run.from];
     const to = points[run.to];
-    const seconds = Math.max(0, Math.round((to.ts - from.ts) / 1000));
-    // A short standstill is part of the drive it happened in.
-    if (!run.moving && seconds < stopSec) continue;
     let runDistance = 0;
     let runMax = 0;
+    // The time inside the stretch, split the way the day's own totals split it: the time between two
+    // readings belongs to the earlier one's state, so a minute at a red light is stopped time even
+    // when it sits inside a drive.
+    let runMoving = 0;
+    let runStopped = 0;
     for (let i = run.from; i <= run.to; i += 1) {
       const p = points[i];
       if (p.speedKmh > runMax) runMax = p.speedKmh;
-      if (i > run.from && run.moving) {
-        const prev = points[i - 1];
-        runDistance += distanceMeters(prev.lat, prev.lon, p.lat, p.lon);
-      }
+      if (i === run.from) continue;
+      const prev = points[i - 1];
+      const dt = Math.max(0, (p.ts - prev.ts) / 1000);
+      if (prev.moving) runMoving += dt;
+      else runStopped += dt;
+      // Only a step between two moving readings adds distance, so the readings a vehicle sends while
+      // it stands still never grow the stretch's own length.
+      if (prev.moving && p.moving) runDistance += distanceMeters(prev.lat, prev.lon, p.lat, p.lon);
     }
     segments.push({
       index: segments.length,
@@ -115,8 +136,8 @@ export function segmentHistory(points: HistoryPoint[], stopSec: number): { segme
       end: { lat: to.lat, lon: to.lon },
       distanceM: Math.round(runDistance),
       maxSpeedKmh: runMax,
-      movingSec: run.moving ? seconds : 0,
-      stoppedSec: run.moving ? 0 : seconds,
+      movingSec: Math.round(runMoving),
+      stoppedSec: Math.round(runStopped),
       points: run.to - run.from + 1,
     });
   }

@@ -307,6 +307,8 @@ export const ar = {
   },
   history: {
     map: { ruler: 'المسطرة', rulerOn: 'على', rulerOff: 'عن', rulerClear: 'تنظيف', centre: 'تمركز على العربية', route: 'المسار', arrows: 'الأسهم', stops: 'المواقف', events: 'التنبيهات', expand: 'ملء الشاشة', noEvents: 'مفيش تنبيهات على المسار ده' },
+    /** The red header of an alert's own card in the records list. */
+    eventsTitle: 'الأحداث',
     title: 'السجل', device: 'جهاز', devicePlaceholder: 'يختار جهاز...', searchDevice: 'ابحث باسم الجهاز', noDeviceMatch: 'لا يوجد جهاز بهذا الاسم', date: 'تاريخ',
     presets: {
       today: 'اليوم', yesterday: 'أمس', twoDays: 'قبل 2 أيام', threeDays: 'قبل 3 أيام',

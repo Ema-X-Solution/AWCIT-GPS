@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import type { HistorySegment, SegmentKind } from '@/lib/history';
+import type { HistoryEvent, HistorySegment, SegmentKind } from '@/lib/history';
 import { EyeIcon } from '../ui/icons';
+import { HistoryEventCard } from './HistoryEventCard';
 
 /** The card's own colour and glyph, as the reference draws them: start and end grey, parking teal, driving green. */
 const LOOK: Record<SegmentKind, { bg: string; glyph: string }> = {
@@ -49,6 +50,8 @@ interface Props {
   segments: HistorySegment[];
   selected: number | null;
   onSelect: (index: number) => void;
+  /** The day's alerts, in the order they fired: each one is its own card after the record it belongs to. */
+  events: HistoryEvent[];
 }
 
 /**
@@ -66,7 +69,7 @@ interface Props {
  * top speed. The rows we have no data for - the driver, the engine hours, the address - are a dash,
  * never a zero and never an invented number.
  */
-export function HistoryRecords({ segments, selected, onSelect }: Props) {
+export function HistoryRecords({ segments, events, selected, onSelect }: Props) {
   const t = useT();
   // No accordion: the reference lets two cards stand open at once, each keeping its own block.
   const [open, setOpen] = useState<number[]>([]);
@@ -86,7 +89,26 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
     else if (s.kind === 'driving') ordinals.set(s.index, ++driveNo);
   });
 
-  if (segments.length === 0) return null;
+  // Each alert goes after the record whose window holds the moment it fired. One that fired exactly
+  // on a boundary - the last reading of a stop and the first of the drive after it share a timestamp
+  // - belongs to the record that starts there, which is how the reference lists it.
+  const byRecord = new Map<number, HistoryEvent[]>();
+  if (segments.length > 0) {
+    for (const e of events) {
+      const at = Date.parse(e.occurredAt);
+      let slot = segments.findIndex((s) => at >= s.startedAt && at <= s.endedAt);
+      if (slot < 0) {
+        slot = at < segments[0].startedAt ? 0 : segments.length - 1;
+      } else {
+        while (slot + 1 < segments.length && at === segments[slot].endedAt && segments[slot + 1].startedAt === at) slot += 1;
+      }
+      const list = byRecord.get(segments[slot].index) ?? [];
+      list.push(e);
+      byRecord.set(segments[slot].index, list);
+    }
+  }
+
+  if (segments.length === 0 && events.length === 0) return null;
 
   const stamp = (ms: number) => `${clock(ms)} ${date(ms)}`;
 
@@ -124,7 +146,8 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
         }
 
         return (
-          <div key={s.index} data-history-record={s.index} onClick={() => onSelect(s.index)}
+          <Fragment key={s.index}>
+          <div data-history-record={s.index} onClick={() => onSelect(s.index)}
             className={`relative flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-[12px] border border-field-line p-2 text-start ${selected === s.index ? 'bg-field' : ''}`}>
             {/* The header: the reference's 22px row of a 22px circle and a 12/500 title, 8px apart. */}
             <div className="flex h-[22px] items-center gap-2">
@@ -196,6 +219,8 @@ export function HistoryRecords({ segments, selected, onSelect }: Props) {
               </button>
             </div>
           </div>
+          {(byRecord.get(s.index) ?? []).map((e) => <HistoryEventCard key={e.id} event={e} />)}
+          </Fragment>
         );
       })}
     </div>

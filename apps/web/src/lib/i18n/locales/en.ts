@@ -300,6 +300,8 @@ export const en: Strings = {
   },
   history: {
     map: { ruler: 'Ruler', rulerOn: 'On', rulerOff: 'Off', rulerClear: 'Clear', centre: 'Centre on the vehicle', route: 'Route', arrows: 'Arrows', stops: 'Stops', events: 'Events', expand: 'Full screen', noEvents: 'No events on this route' },
+    /** The red header of an alert's own card in the records list. */
+    eventsTitle: 'Events',
     title: 'History', device: 'Device', devicePlaceholder: 'Choose a device...', searchDevice: 'Search devices by name', noDeviceMatch: 'No device matches', date: 'Date',
     presets: {
       today: 'Today', yesterday: 'Yesterday', twoDays: '2 days ago', threeDays: '3 days ago',

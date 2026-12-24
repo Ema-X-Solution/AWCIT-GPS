@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { fetchHistory, HistoryDay } from '@/lib/history';
+import { fetchHistory, HistoryDay, HistoryEvent } from '@/lib/history';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
@@ -12,6 +12,9 @@ import { HistoryDock } from './HistoryDock';
 
 // Leaflet touches `window`, so the day only draws in the browser.
 const HistoryLayer = dynamic(() => import('./HistoryLayer').then((m) => m.HistoryLayer), { ssr: false });
+
+/** One list, reused: a fresh [] on every render would re-run the map's drawing effect for nothing. */
+const NO_EVENTS: HistoryEvent[] = [];
 
 const today = () => {
   const now = new Date();
@@ -137,7 +140,7 @@ export function HistoryPage() {
     <div className="relative h-full overflow-hidden">
       {/* The day, drawn on the shell's own map: the fleet's tiles, centre and cars are the ones the
           vehicles screen left, and the route is laid over them. */}
-      <HistoryLayer day={data} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
+      <HistoryLayer day={data} events={data?.events ?? NO_EVENTS} selected={selected} onSelect={setSelected} cursor={cursor} playing={playing} />
       <HistoryPanel
         vehicles={vehicles}
         vehicleId={vehicleId}

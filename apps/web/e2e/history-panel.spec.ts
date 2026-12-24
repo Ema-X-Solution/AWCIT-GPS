@@ -33,6 +33,14 @@ function day(vehicleId: string, from: string, to: string, stopSec: number, inclu
       { ts: start + 1_860_000, lat: 24.75, lon: 46.65, speedKmh: 0, altitude: 604, valid: true },
     ],
     totals: { distanceM: 8200, maxSpeedKmh: 92, movingSec: 1800, stoppedSec: 1200, points: 52, firstAt: start, lastAt: start + 3_060_000 },
+    // The day's alerts: one inside the drive, two in the same spot inside the stop. The screen lists
+    // them as their own cards after the record whose time holds them, and marks each place once.
+    events: [
+      { id: 'e-1', type: 'overspeed', message: 'تجاوز السرعه: السرعه 92 كم/س والحد 80 كم/س', occurredAt: new Date(start + 1_000_000).toISOString(), lat: 24.72, lon: 46.62, speedKmh: 92 },
+      { id: 'e-2', type: 'stop_duration', message: 'مدة التوقف: توقف لمدة 20 دقيقه', occurredAt: new Date(start + 2_000_000).toISOString(), lat: 24.75, lon: 46.65, speedKmh: 0 },
+      { id: 'e-3', type: 'stop_duration', message: 'مدة التوقف: توقف لمدة 21 دقيقه', occurredAt: new Date(start + 2_100_000).toISOString(), lat: 24.75, lon: 46.65, speedKmh: 0 },
+    ],
+    eventsTruncated: false,
   };
 }
 
@@ -113,6 +121,19 @@ test('asks for the day it shows, reloads by itself, and refuses a range that run
   // The map is the shell's one map, so it also carries the fleet's markers; the day's own pins are
   // the three this screen draws: the start, the station and the end.
   await expect(page.locator('[data-history-map] .history-pin')).toHaveCount(3);
+
+  // The day's alerts are cards of their own, after the record whose time holds each one: the drive's
+  // alert follows the drive, the stop's two follow the stop, in the order they fired.
+  const list = page.locator('[data-history-records] > div');
+  await expect(page.locator('[data-history-event]')).toHaveCount(3);
+  await expect(list.nth(2)).toHaveAttribute('data-history-event', 'e-1');
+  await expect(list.nth(4)).toHaveAttribute('data-history-event', 'e-2');
+  await expect(list.nth(5)).toHaveAttribute('data-history-event', 'e-3');
+  // The card carries the alert's own text, not the rule's name, and its own moment.
+  await expect(page.locator('[data-history-event="e-2"]')).toContainText('مدة التوقف: توقف لمدة 20 دقيقه');
+  await expect(page.locator('[data-history-event="e-2"]')).toContainText('Events');
+  // One red pin per place: the two alerts that fired in the same spot share the stop's pin.
+  await expect(page.locator('[data-history-map] .history-event-pin')).toHaveCount(2);
 
   // Selecting a record opens its own pin popup.
   // The card sits in the panel's own scroll area under the summary; the click is forced because the

@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import { LinesSkeleton, SkeletonBar } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
-import type { HistoryDay, PresetKey } from '@/lib/history';
+import type { HistoryDay, HistoryEvent, PresetKey } from '@/lib/history';
 import { CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 import { HistoryDatePicker } from './HistoryDatePicker';
 import { downloadText, historyCsv, historyGpx, historyKml } from '@/lib/history-export';
+
+/** One list, reused: a fresh [] on every render would re-run the list's grouping for nothing. */
+const NO_EVENTS: HistoryEvent[] = [];
 
 /** The stop thresholds the platform offers, in seconds: 5 seconds to 5 hours, three minutes by default. */
 export const STOP_OPTIONS = [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600, 7200, 18000];
@@ -276,10 +279,10 @@ export function HistoryPanel(props: Props) {
         {/* The records are on their way: the panel keeps its height with the bars of a list. */}
         {props.loading && !props.data && <LinesSkeleton lines={6} className="px-1 py-2" />}
 
-        {props.data && props.data.segments.length > 0 && (
-          <HistoryRecords segments={props.data.segments} selected={props.selected} onSelect={props.onSelect} />
+        {props.data && (props.data.segments.length > 0 || (props.data.events ?? []).length > 0) && (
+          <HistoryRecords segments={props.data.segments} events={props.data.events ?? NO_EVENTS} selected={props.selected} onSelect={props.onSelect} />
         )}
-        {props.data && props.data.segments.length === 0 && (
+        {props.data && props.data.segments.length === 0 && (props.data.events ?? []).length === 0 && (
           <p data-history-empty className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-dim"><SearchIcon className="size-4" />{t.history.empty}</p>
         )}
       </div>
