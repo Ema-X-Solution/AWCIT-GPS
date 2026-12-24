@@ -101,13 +101,13 @@ function Column({ icon, title, children, width, actions, order }: {
   order?: number;
 }) {
   return (
-    <section style={order === undefined ? undefined : { order }} className={`flex min-h-[184px] min-w-0 flex-col overflow-hidden rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+    <section style={order === undefined ? undefined : { order }} className={`flex min-h-[184px] max-h-[360px] min-w-0 flex-col rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#DDE3E8] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>
         {actions}
       </header>
-      <div className="flex-1 px-2.5 py-0.5">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-0.5">{children}</div>
     </section>
   );
 }
