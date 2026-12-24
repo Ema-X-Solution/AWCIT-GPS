@@ -26,4 +26,11 @@ export const ingestConfig = {
    */
   lateArrivalGraceDays: int('LATE_ARRIVAL_GRACE_DAYS', 7),
   rawPacketRetentionDays: int('RAW_PACKET_RETENTION_DAYS', 14),
+  /**
+   * The fleet's own offset from UTC, for the weekly grid of an alert rule. The grid is stored as
+   * Sunday 00:00 first in the fleet's local time, and positions carry UTC, so the engine has to know
+   * which local hour a position fell in. The default is Saudi Arabia (UTC+3), where this fleet and its
+   * client are; a fleet elsewhere sets ALERT_SCHEDULE_UTC_OFFSET_MINUTES.
+   */
+  alertScheduleUtcOffsetMinutes: int('ALERT_SCHEDULE_UTC_OFFSET_MINUTES', 180),
 };

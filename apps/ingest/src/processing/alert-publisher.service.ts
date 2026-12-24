@@ -4,6 +4,12 @@ import { PrismaService } from '../persistence/prisma.service';
 
 export interface NewAlert {
   type: AlertType; vehicleId: string; geofenceId?: string; occurredAt: Date; lat: number; lon: number; data?: Prisma.InputJsonObject;
+  /** The rule that fired. Null on the fixed checks, which carry no rule. */
+  ruleId?: string;
+  /** What the rule said, written now so the events table reads after the rule is edited. */
+  message?: string;
+  /** The vehicle's speed at the moment it fired, in km/h. */
+  speedKmh?: number;
 }
 
 /** Saves an alert and tells the api so browsers show it on screen. */
@@ -15,11 +21,24 @@ export class AlertPublisher {
     // One alert per (vehicle, rule, position). A second run over the same position - a retry after the
     // worker died between the insert and the job's marker - inserts nothing and announces nothing,
     // instead of raising the same alert twice.
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      INSERT INTO alerts (type, vehicle_id, geofence_id, occurred_at, lat, lon, data)
-      VALUES (${a.type}::"AlertType", ${a.vehicleId}::uuid, ${a.geofenceId}::uuid, ${a.occurredAt}, ${a.lat}, ${a.lon}, ${a.data ? JSON.stringify(a.data) : null}::jsonb)
-      ON CONFLICT (vehicle_id, type, occurred_at) DO NOTHING
-      RETURNING id`;
+    //
+    // The rule is part of the key (migration 0059): two rules of the same type can fire at the same
+    // position - a 90 km/h overspeed rule and a 120 km/h one, both broken at once - and each is its own
+    // alert. The fixed checks carry no rule, so they keep the older key over the rows where rule_id is
+    // null; the two partial indexes are what make each of these statements a real ON CONFLICT target.
+    const rows = a.ruleId
+      ? await this.prisma.$queryRaw<Array<{ id: string }>>`
+          INSERT INTO alerts (type, vehicle_id, geofence_id, occurred_at, lat, lon, data, rule_id, message, speed_kmh)
+          VALUES (${a.type}::"AlertType", ${a.vehicleId}::uuid, ${a.geofenceId ?? null}::uuid, ${a.occurredAt}, ${a.lat}, ${a.lon},
+                  ${a.data ? JSON.stringify(a.data) : null}::jsonb, ${a.ruleId}::uuid, ${a.message ?? null}, ${a.speedKmh ?? null})
+          ON CONFLICT (vehicle_id, type, occurred_at, rule_id) WHERE rule_id IS NOT NULL DO NOTHING
+          RETURNING id`
+      : await this.prisma.$queryRaw<Array<{ id: string }>>`
+          INSERT INTO alerts (type, vehicle_id, geofence_id, occurred_at, lat, lon, data, message, speed_kmh)
+          VALUES (${a.type}::"AlertType", ${a.vehicleId}::uuid, ${a.geofenceId ?? null}::uuid, ${a.occurredAt}, ${a.lat}, ${a.lon},
+                  ${a.data ? JSON.stringify(a.data) : null}::jsonb, ${a.message ?? null}, ${a.speedKmh ?? null})
+          ON CONFLICT (vehicle_id, type, occurred_at) WHERE rule_id IS NULL DO NOTHING
+          RETURNING id`;
     const id = rows[0]?.id;
     if (!id) return;
     await this.prisma.$executeRaw`SELECT pg_notify('alert_created', ${id})`;

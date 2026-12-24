@@ -3,6 +3,9 @@ import { createTestPrisma } from './support/test-database';
 import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../src/persistence/prisma.service';
 import { AlertPublisher } from '../src/processing/alert-publisher.service';
+import { AlertRuleCache } from '../src/processing/alert-rules/rule-cache.service';
+import { AlertRuleEngine } from '../src/processing/alert-rules/rule-engine.service';
+import { RuleStateStore } from '../src/processing/alert-rules/rule-state.store';
 import { TripStore } from '../src/processing/trip-store.service';
 import { VehicleProcessor } from '../src/processing/vehicle-processor.service';
 
@@ -21,7 +24,8 @@ function reading(at: Date, speedKmh: number): NormalizedPosition {
 function instance(): { processor: VehicleProcessor; prisma: PrismaService } {
   const prisma = new PrismaService();
   return {
-    processor: new VehicleProcessor(prisma, new TripStore(prisma), new AlertPublisher(prisma)),
+    processor: new VehicleProcessor(prisma, new TripStore(prisma), new AlertPublisher(prisma),
+      new AlertRuleEngine(new AlertRuleCache(prisma), new RuleStateStore(prisma), new AlertPublisher(prisma))),
     prisma,
   };
 }
