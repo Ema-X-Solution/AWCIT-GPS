@@ -11,13 +11,16 @@ import {
 import type { Geofence, Vehicle } from '@/lib/types';
 import { notify } from '@/components/ui/toast';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { GearIcon } from '@/components/ui/icons';
+import { WidgetsDialog, WIDGETS_INITIAL, type WidgetsState } from '@/components/vehicles/WidgetsDialog';
 import { AlertsPanel } from './AlertsPanel';
 import { AlertsTablePage } from './AlertsTablePage';
 import { AlertRulesPage } from './AlertRulesPage';
 import { AlertRuleDialog, type DeviceChoice, type DriverChoice, type ZoneChoice } from './AlertRuleDialog';
-import type { AlertMoment } from './AlertMap';
+import type { AlertMoment } from './AlertMomentLayer';
 
-const AlertMap = dynamic(() => import('./AlertMap'), { ssr: false });
+// Leaflet touches `window`, so the pin only loads in the browser.
+const AlertMomentLayer = dynamic(() => import('./AlertMomentLayer').then((m) => m.AlertMomentLayer), { ssr: false });
 
 type View = 'map' | 'table' | 'rules';
 
@@ -38,20 +41,41 @@ export function AlertsPage() {
   const [selected, setSelected] = useState<AlertEventRow | null>(null);
   const [folded, setFolded] = useState(false);
   const [loading, setLoading] = useState(false);
+  // A failed read is a failure the panel shows and can retry, never an empty list.
+  const [failed, setFailed] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [zones, setZones] = useState<Geofence[]>([]);
   const [drivers, setDrivers] = useState<DriverChoice[]>([]);
   const [landmarks, setLandmarks] = useState<ZoneChoice[]>([]);
   const [form, setForm] = useState<{ open: boolean; rule: AlertRule | null }>({ open: false, rule: null });
   const [rulesVersion, setRulesVersion] = useState(0);
+  // The panel column's gear opens the same widget-apps chooser the vehicle strip's gear opens; the
+  // dialog and its state type are the vehicle screen's, imported rather than copied.
+  const [widgets, setWidgets] = useState<WidgetsState>(WIDGETS_INITIAL);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api<WidgetsState>('/preferences/widgets')
+      .then((saved) => { if (alive) setWidgets({ ...WIDGETS_INITIAL, ...saved }); })
+      .catch(() => {
+        try {
+          const raw = window.localStorage.getItem('awcit.widgets');
+          if (raw && alive) setWidgets({ ...WIDGETS_INITIAL, ...(JSON.parse(raw) as Partial<WidgetsState>) });
+        } catch { /* a browser with no storage keeps the defaults */ }
+      });
+    return () => { alive = false; };
+  }, []);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<AlertEventsPage>('/alerts/events?pageSize=200&sort=occurredAt&dir=desc');
+      const data = await api<AlertEventsPage>('/alerts/events?pageSize=20&sort=occurredAt&dir=desc');
       setEvents(data.rows);
+      setFailed(false);
     } catch {
       setEvents([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -119,32 +143,60 @@ export function AlertsPage() {
     );
   }
 
+  // The rule form is mounted by the view that can open it, not only by the map. The rules list opens
+  // it too - «إضافة قاعدة» and the row's «تعديل» - and while this element lived in the map's return
+  // alone, both buttons set the state and nothing drew the dialog.
+  const ruleForm = (
+    <AlertRuleDialog open={form.open} rule={form.rule} devices={devices}
+      zones={zones.map((z) => ({ id: z.id, name: z.name }))} drivers={drivers} pois={landmarks}
+      onClose={() => setForm({ open: false, rule: null })}
+      onSaved={(message) => { setForm({ open: false, rule: null }); notify.success(message); setRulesVersion((v) => v + 1); }} />
+  );
+
   if (view === 'rules') {
     return (
-      <AlertRulesPage vehicles={vehicles} onBack={() => setView('map')}
-        onAdd={() => setForm({ open: true, rule: null })}
-        onEdit={(rule) => setForm({ open: true, rule })}
-        onChanged={() => setRulesVersion((v) => v + 1)} />
+      <>
+        <AlertRulesPage vehicles={vehicles} onBack={() => setView('map')}
+          onAdd={() => setForm({ open: true, rule: null })}
+          onEdit={(rule) => setForm({ open: true, rule })}
+          onChanged={() => setRulesVersion((v) => v + 1)} />
+        {ruleForm}
+      </>
     );
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-shell-2">
-      <AlertMap moment={moment} />
+    <div className="relative h-full w-full overflow-hidden">
+      {/* The pin of the event that is open, on the shell's own map: the fleet, the tiles and the
+          centre are the ones the vehicles screen left, not a map of this screen's own. */}
+      <AlertMomentLayer moment={moment} />
 
       {/* The panel floats over the map, inset from the rail on the start edge, the way the platform
           hangs it under the map's own controls. */}
       <div className="pointer-events-none absolute inset-y-0 start-3 top-3 z-[1100] flex max-h-[calc(100%-1.5rem)] flex-col">
         <AlertsPanel events={shown} query={query} onQuery={setQuery} selectedId={selected?.id ?? null}
-          onSelect={(event) => setSelected(event)} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
+          onSelect={(event) => setSelected(event)} failed={failed} onRetry={() => { void loadEvents(); }} onAdd={isAdmin ? () => setForm({ open: true, rule: null }) : undefined}
           onTable={() => setView('table')} onRules={() => setView('rules')} menuFor={menuFor}
           folded={folded} onFold={setFolded} loading={loading} />
+        {/* The panel column's foot, where the platform keeps its gear: the widget-apps chooser. */}
+        <button type="button" onClick={() => setWidgetsOpen(true)} aria-label={t.widgets.apps} title={t.widgets.apps}
+          className="pointer-events-auto mt-auto grid size-[23px] shrink-0 place-items-center rounded-[6px] text-ink-dim transition hover:bg-shell-2 hover:text-ink">
+          <GearIcon className="size-[23px]" />
+        </button>
       </div>
 
-      <AlertRuleDialog open={form.open} rule={form.rule} devices={devices}
-        zones={zones.map((z) => ({ id: z.id, name: z.name }))} drivers={drivers} pois={landmarks}
-        onClose={() => setForm({ open: false, rule: null })}
-        onSaved={(message) => { setForm({ open: false, rule: null }); notify.success(message); setRulesVersion((v) => v + 1); }} />
+      {ruleForm}
+
+      <WidgetsDialog open={widgetsOpen} value={widgets}
+        onSave={(next) => {
+          setWidgets(next);
+          try { window.localStorage.setItem('awcit.widgets', JSON.stringify(next)); } catch { /* nothing to do */ }
+          api<WidgetsState>('/preferences/widgets', { method: 'PUT', body: JSON.stringify(next) })
+            .then((saved) => setWidgets({ ...WIDGETS_INITIAL, ...saved }))
+            .catch(() => {});
+          setWidgetsOpen(false);
+        }}
+        onClose={() => setWidgetsOpen(false)} />
     </div>
   );
 }

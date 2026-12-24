@@ -16,3 +16,11 @@ export class WidgetsDto {
   @IsOptional() @IsArray() picked?: unknown[];
   @IsOptional() @IsArray() order?: unknown[];
 }
+
+/** The events table's settings. Unknown keys and unknown columns are dropped, not rejected. */
+export class AlertsTableDto {
+  @IsOptional() @IsArray() columns?: unknown[];
+  @IsOptional() @IsString() sort?: string;
+  @IsOptional() @IsString() dir?: string;
+  @IsOptional() @Type(() => Number) @IsInt() pageSize?: number;
+}

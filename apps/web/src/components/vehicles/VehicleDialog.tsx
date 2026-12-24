@@ -4,6 +4,7 @@ import { FormActions } from '@/components/ui/form';
 import { useEffect, useRef, useState } from 'react';
 
 import { Modal } from '../ui/Modal';
+import { TabStrip } from '../ui/TabStrip';
 import { ObjectArrowIcon } from '../ui/icons';
 import { SensorsTab } from './window/SensorsTab';
 import { ExpensesTab } from './window/ExpensesTab';
@@ -86,22 +87,12 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
       <form onSubmit={submit} className="flex flex-col">
-        {/* The platform's strip: six tabs to a row, the last three wrapped onto a second row that
-            starts on the inline-start edge. No tab is ever outside the strip and it never scrolls. */}
-        <div className="grid grid-cols-6 border-b border-line bg-shell-2" role="tablist">
-          {tabs.map((x) => (
-            <button key={x.key} type="button" role="tab" disabled={x.disabled}
-              aria-selected={tab === x.key} onClick={() => !x.disabled && setTab(x.key)}
-              className={`relative h-11 min-w-0 truncate border-s border-line px-1 pb-0.5 text-[11px] transition first:border-s-0 sm:px-2 sm:text-[13px] ${
-                tab === x.key
-                  ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
-                  : x.disabled
-                    ? 'cursor-not-allowed bg-shell-3/40 text-ink-dim/60'
-                    : 'text-ink hover:bg-shell/70'}`}>
-              {x.label}
-            </button>
-          ))}
-        </div>
+        {/* The platform's strip: six tabs to a row, the rest wrapped onto a second row that starts on
+            the inline-start edge. No tab is ever outside the strip and it never scrolls. This form is
+            the reference the shared strip was taken from, so it draws exactly what it drew before. */}
+        {/* Six to a row on a desktop; three on a phone, where six leaves each Arabic label a few
+            letters and cuts it. */}
+        <TabStrip tabs={tabs} active={tab} onChange={setTab} phoneColumns={3} />
 
         <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:min-h-[19rem] sm:space-y-3 sm:px-5 sm:py-4">
           {tab === 'main' && (

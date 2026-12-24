@@ -1,12 +1,11 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { tokenRole } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { LinesSkeleton } from '@/components/ui/Skeleton';
-import type { Vehicle } from '@/lib/types';
 import { EMPTY_DRAFT, draftFrom, taskSchema, toTaskBody, type Task } from '@/lib/tasks';
 import type { MenuAction } from '@/components/ui/RowMenu';
 import { FormProvider, useZodForm } from '@/components/ui/form';
@@ -14,10 +13,11 @@ import { notify } from '@/components/ui/toast';
 import { TasksIcon } from '@/components/ui/icons';
 import { TasksPanel } from './TasksPanel';
 import { TaskForm } from './TaskForm';
+// Leaflet touches `window`, so the pin only loads in the browser.
+const TaskPinLayer = dynamic(() => import('./TaskPinLayer').then((m) => m.TaskPinLayer), { ssr: false });
 
 import { useTasks } from './useTasks';
 
-const TaskMap = dynamic(() => import('./TaskMap'), { ssr: false });
 // Leaflet touches `window`, and the picker draws a map of its own: it only loads in the browser.
 const AddressPicker = dynamic(() => import('./AddressPicker').then((m) => m.AddressPicker), { ssr: false });
 
@@ -33,7 +33,6 @@ export function TasksPage() {
   const router = useRouter();
   const isAdmin = tokenRole() === 'admin';
   const { rows, groups, vehicles, query, setQuery, loading, failed, refresh } = useTasks();
-  const [fleet, setFleet] = useState<Vehicle[]>([]);
   const [form, setForm] = useState<FormState>(null);
   const [picker, setPicker] = useState(false);
   const [confirm, setConfirm] = useState<Task | null>(null);
@@ -44,8 +43,6 @@ export function TasksPage() {
   const taskForm = useZodForm(rules, { defaultValues: EMPTY_DRAFT });
   const { watch, setValue, reset, handleSubmit } = taskForm;
   const draft = watch();
-
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setFleet).catch(() => setFleet([])); }, []);
 
   const openCreate = () => { reset({ ...EMPTY_DRAFT }); setForm({ mode: 'create' }); };
   const openEdit = (task: Task) => { reset(draftFrom(task)); setForm({ mode: 'edit', task }); };
@@ -86,7 +83,9 @@ export function TasksPage() {
 
   return (
     <div className="relative h-full w-full">
-      <TaskMap vehicles={fleet} point={point} />
+      {/* The pickup point on the shell's own map: the same map and the same cars as the vehicles
+          screen, with this screen's one pin over them. */}
+      <TaskPinLayer point={point} />
 
       <div className="absolute start-3 top-3 z-[1000] flex max-h-[calc(100dvh-1.5rem)] items-start">
         <TasksPanel tasks={rows} query={query} onQuery={setQuery} onAdd={isAdmin && !form ? openCreate : undefined}

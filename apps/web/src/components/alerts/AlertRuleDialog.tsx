@@ -8,6 +8,7 @@ import {
 } from '@/lib/alerts';
 import { FormActions, FormProvider, useZodForm, useFormContext } from '@/components/ui/form';
 import { Modal } from '@/components/ui/Modal';
+import { TabStrip } from '@/components/ui/TabStrip';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { BellIcon, ChevronIcon, SearchIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
@@ -54,6 +55,8 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
   const form = useZodForm(ruleSchema, { defaultValues: defaults as unknown as RuleFormValues });
   const { register, handleSubmit, reset, watch, setValue, formState } = form;
   const type = watch('type') as AlertRuleType;
+  // The strip every dialog in the app draws: the vehicle form's cells, not a row of underlined words.
+  const tabCells = useMemo(() => TABS.map((key) => ({ key, label: t.alerts.form.tabs[key] })), [t]);
   const lists = useMemo<RuleLists>(() => ({
     drivers: (Array.isArray(drivers) ? drivers : []).map((d) => ({ key: d.id, label: d.name })),
     zones: (Array.isArray(zones) ? zones : []).map((z) => ({ key: z.id, label: z.name })),
@@ -108,16 +111,8 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     <Modal open title={rule ? t.alerts.form.editTitle : t.alerts.form.title} onClose={onClose} closeLabel={t.common.close}
       width="max-w-[690px]" frame="form" headerIcon={<BellIcon className="size-4 text-brand" />}>
       <FormProvider {...form}>
-        <form onSubmit={submit} noValidate>
-          <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b border-line px-4">
-            {TABS.map((key) => (
-              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-                className={`relative h-[42px] shrink-0 px-3 text-[12.5px] transition ${tab === key ? 'font-semibold text-brand-ink' : 'text-ink-dim hover:text-ink'}`}>
-                {t.alerts.form.tabs[key]}
-                {tab === key && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-brand" />}
-              </button>
-            ))}
-          </div>
+        <form onSubmit={submit} noValidate className="flex max-h-[calc(100dvh-7rem)] flex-col">
+          <TabStrip tabs={tabCells} active={tab} onChange={setTab} phoneColumns={3} className="shrink-0" />
 
           <ListsContext.Provider value={lists}>
           {missing.length > 0 && (
@@ -125,7 +120,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
               {missingMessage(t, missing[0])}
             </p>
           )}
-          <div className="h-[557px] overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'devices' && <DevicesTab devices={devices} />}
             {tab === 'type' && <TypeTab />}
             {tab === 'geofence' && <GeofenceTab zones={zones} />}
@@ -141,9 +136,11 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
           </div>
           </ListsContext.Provider>
 
-          <div className="flex items-center gap-3 border-t border-line px-4 py-3">
-            {/* Both buttons together at «حفظ»'s own end, «الغاء» outermost, as the platform draws them. */}
-            <FormActions together submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
+          <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
+            {/* Our own footer, as every other form in the app draws it: «حفظ» at its end, «الغاء» at
+                the other, from the shared FormActions. The dialog's body scrolls under it, never the
+                whole dialog. */}
+            <FormActions submitLabel={t.alerts.form.save} cancelLabel={t.alerts.form.cancel} onCancel={onClose} submitting={saving} />
           </div>
         </form>
       </FormProvider>
@@ -162,99 +159,100 @@ function DevicesTab({ devices }: { devices: DeviceChoice[] }) {
   const { register, watch, setValue } = useFormContext();
   const selected = (watch('deviceIds') as string[] | undefined) ?? [];
   const [query, setQuery] = useState('');
-  // The platform pages the fleet inside the tab, ten at a time, rather than handing the operator one
-  // long column; the search narrows the whole fleet and the pager follows it.
+  // The group the box is showing. It starts on «كل الأجهزة» rather than the platform's «ليست في مجموعة»:
+  // a device that sits in a group would otherwise be missing from the list an operator opens, which
+  // reads as lost devices rather than as a filter.
+  const [group, setGroup] = useState('all');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
 
-  const matches = devices.filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const groups = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const device of devices) if (device.groupId) map.set(device.groupId, device.groupName ?? device.groupId);
+    return [...map.entries()];
+  }, [devices]);
+
+  const inGroup = (device: DeviceChoice) =>
+    group === 'all' ? true : group === 'none' ? !device.groupId : device.groupId === group;
+  const matches = devices.filter((device) => inGroup(device) && device.name.toLowerCase().includes(query.trim().toLowerCase()));
   const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const shown = matches.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
-  const groups = useMemo(() => {
-    const byGroup = new Map<string, { name: string; items: DeviceChoice[] }>();
-    for (const device of shown) {
-      const key = device.groupId ?? 'none';
-      const entry = byGroup.get(key) ?? { name: device.groupName ?? t.alerts.form.notInGroup, items: [] };
-      entry.items.push(device);
-      byGroup.set(key, entry);
-    }
-    const list = [...byGroup.entries()];
-    // «ليست في مجموعة» first, then the groups by name - the platform's own order.
-    list.sort((a, b) => (a[0] === 'none' ? -1 : b[0] === 'none' ? 1 : a[1].name.localeCompare(b[1].name, 'ar')));
-    return list;
-  }, [shown, t]);
+  const toggle = (id: string, on: boolean) =>
+    setValue('deviceIds', on ? [...new Set([...selected, id])] : selected.filter((x) => x !== id), { shouldDirty: true });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
         <label htmlFor="rule-name" className="mb-1.5 block text-[12px] font-medium text-ink-dim">{t.alerts.form.name}</label>
         <input id="rule-name" {...register('name')} placeholder={t.alerts.form.namePlaceholder}
           className="h-[34px] w-full rounded-[8px] border border-line bg-shell px-3 text-[12.5px] text-ink outline-none focus:border-brand" />
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-medium text-ink-dim">{t.alerts.form.tabs.devices}</span>
-        <div className="relative ms-auto w-[200px]">
-          <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
-          <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.alerts.form.search} aria-label={t.alerts.form.search}
-            className="h-[30px] w-full rounded-full bg-shell-2 ps-3 pe-8 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
-        </div>
-      </div>
-
-      <p className="text-[11px] text-ink-dim">{t.alerts.form.devicesHint}</p>
-
-      <div className="space-y-3">
-        {groups.map(([key, group]) => {
-          const items = group.items;
-          return (
-            <fieldset key={key} className="rounded-[10px] border border-line p-3">
-              <legend className="px-1 text-[12px] font-semibold text-ink">{group.name}</legend>
-              <div className="mb-1 flex items-center gap-3 text-[11.5px] font-semibold text-brand">
-                <button type="button" onClick={() => setValue('deviceIds', [...new Set([...selected, ...items.map((d) => d.id)])], { shouldDirty: true })}>
-                  {t.alerts.form.selectAll}
-                </button>
-                <span className="h-3 w-px bg-line" aria-hidden />
-                <button type="button" onClick={() => setValue('deviceIds', selected.filter((id) => !items.some((d) => d.id === id)), { shouldDirty: true })}>
-                  {t.alerts.form.clearAll}
-                </button>
-              </div>
-              <div className="grid gap-x-6 sm:grid-cols-2">
-                {items.map((device) => {
-                  const on = selected.includes(device.id);
-                  return (
-                    <label key={device.id} className="flex cursor-pointer items-center gap-2 py-[5px] text-[12.5px] text-ink">
-                      <input type="checkbox" checked={on} onChange={() => setValue('deviceIds', on ? selected.filter((id) => id !== device.id) : [...selected, device.id], { shouldDirty: true })} className="size-[15px] shrink-0 rounded" />
-                      <span className="truncate">{device.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          );
-        })}
-        {shown.length === 0 && <p className="py-6 text-center text-[12px] text-ink-dim">{t.alerts.table.empty}</p>}
-      </div>
-
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-1">
-          <button type="button" onClick={() => setPage(Math.max(1, current - 1))} disabled={current <= 1}
-            aria-label={t.table.prevPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
-            <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
-          </button>
-          {Array.from({ length: pages }, (_, i) => i + 1).slice(Math.max(0, current - 3), Math.max(0, current - 3) + 5).map((n) => (
-            <button key={n} type="button" onClick={() => setPage(n)} aria-current={n === current ? 'page' : undefined}
-              className={`grid size-6 place-items-center rounded-lg text-[12px] transition hover:bg-shell-2 ${n === current ? 'border border-line font-semibold text-ink' : 'text-ink-dim'}`}>
-              {n}
+      <div>
+        <span className="mb-1.5 block text-[12px] font-medium text-ink-dim">{t.alerts.form.tabs.devices}</span>
+        {/* Above the box: the search and the two links, the way the platform lays them out. */}
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="relative h-[30px] min-w-0 flex-1">
+            <SearchIcon className="pointer-events-none absolute end-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-dim" />
+            <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={t.alerts.form.search}
+              aria-label={t.alerts.form.search}
+              className="h-[30px] w-full rounded-full bg-shell-2 ps-3 pe-8 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
+          </div>
+          <div className="flex items-center gap-2 text-[11.5px] font-semibold text-brand">
+            <button type="button" onClick={() => setValue('deviceIds', [...new Set([...selected, ...matches.map((d) => d.id)])], { shouldDirty: true })}>
+              {t.alerts.form.selectAll}
             </button>
-          ))}
-          <button type="button" onClick={() => setPage(Math.min(pages, current + 1))} disabled={current >= pages}
-            aria-label={t.table.nextPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
-            <ChevronIcon className="size-3 rtl:rotate-180" />
-          </button>
+            <span className="h-3 w-px bg-line" aria-hidden />
+            <button type="button" onClick={() => setValue('deviceIds', selected.filter((id) => !matches.some((d) => d.id === id)), { shouldDirty: true })}>
+              {t.alerts.form.clearAll}
+            </button>
+          </div>
         </div>
-      )}
+
+        {/* The box: the group picker at its top, the devices in two columns, the pager at its foot. */}
+        <div className="rounded-[10px] border border-line p-3">
+          <select value={group} onChange={(e) => { setGroup(e.target.value); setPage(1); }} aria-label={t.alerts.form.tabs.devices}
+            className="mb-2 h-[30px] rounded-[8px] border border-line bg-shell px-2 text-[12px] text-ink outline-none focus:border-brand">
+            <option value="all">{t.alerts.rules.allDevices}</option>
+            <option value="none">{t.alerts.form.notInGroup}</option>
+            {groups.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+
+        <div className="grid gap-x-6 sm:grid-cols-2">
+          {shown.map((device) => {
+            const on = selected.includes(device.id);
+            return (
+              <label key={device.id} className="flex cursor-pointer items-center gap-2 rounded-[6px] px-1 py-[6px] text-[12.5px] text-ink hover:bg-shell-2">
+                <input type="checkbox" checked={on} onChange={(e) => toggle(device.id, e.target.checked)} className="size-[15px] shrink-0 rounded" />
+                <span className="truncate">{device.name}</span>
+              </label>
+            );
+          })}
+        </div>
+        {shown.length === 0 && <p className="py-6 text-center text-[12px] text-ink-dim">{t.alerts.table.empty}</p>}
+
+        {pages > 1 && (
+          <div className="mt-2 flex items-center justify-center gap-1">
+            <button type="button" onClick={() => setPage(Math.max(1, current - 1))} disabled={current <= 1}
+              aria-label={t.table.prevPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
+              <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
+            </button>
+            {Array.from({ length: pages }, (_, i) => i + 1).slice(Math.max(0, current - 3), Math.max(0, current - 3) + 5).map((n) => (
+              <button key={n} type="button" onClick={() => setPage(n)} aria-current={n === current ? 'page' : undefined}
+                className={`grid size-6 place-items-center rounded-lg text-[12px] transition hover:bg-shell-2 ${n === current ? 'border border-line font-semibold text-ink' : 'text-ink-dim'}`}>
+                {n}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPage(Math.min(pages, current + 1))} disabled={current >= pages}
+              aria-label={t.table.nextPage} className="grid size-6 place-items-center rounded-lg text-ink-dim transition hover:bg-shell-2 disabled:opacity-40">
+              <ChevronIcon className="size-3 rtl:rotate-180" />
+            </button>
+          </div>
+        )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -448,10 +446,17 @@ function ScheduleTab() {
 
   return (
     <div className="space-y-3">
+      {/* «جدول» with its own checkbox, as the platform draws it: a checkbox, not a switch. */}
+      <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink">
+        <input type="checkbox" checked={schedule?.enabled ?? false}
+          onChange={(e) => setValue('schedule', { enabled: e.target.checked, days: days.length ? days : SCHEDULE_PRESETS.always().days }, { shouldDirty: true })}
+          className="size-4 shrink-0 accent-brand" />
+        {t.alerts.form.schedule}
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         {(['workdays', 'weekend', 'always'] as const).map((key) => (
           <button key={key} type="button" onClick={() => setPreset(key)}
-            className="h-[30px] rounded-[8px] border border-line px-3 text-[12px] text-ink transition hover:bg-shell-2">
+            className="h-[34px] rounded-[8px] border border-line px-3 text-[12px] text-ink transition hover:bg-shell-2">
             {key === 'workdays' ? t.alerts.form.workdays : key === 'weekend' ? t.alerts.form.weekend : t.alerts.form.always}
           </button>
         ))}

@@ -113,13 +113,16 @@ try {
         devices: rows.length,
         verdicts: counts,
         // A stored Traccar id that the verdict would clear, or one it would set, is a correction, and
-        // it is only proposed: --apply writes routes, --apply-bindings is what moves a pairing.
+        // it is only proposed: --apply writes routes, --apply-bindings is what moves a pairing. A row
+        // whose stored binding already matches Traccar is not a correction and is not listed, so a
+        // run that has been applied proposes nothing the next time it is read.
         proposedCorrections: rows
-          .filter((r) => r.clearTraccarId || r.setTraccarId !== undefined)
+          .filter((r) => r.clearTraccarId || r.setTraccarId !== undefined || r.setTraccarUniqueId !== undefined)
           .map((r) => ({
             imei: r.imei,
             ...(r.clearTraccarId ? { clearTraccarDeviceId: r.clearTraccarId } : {}),
             ...(r.setTraccarId !== undefined ? { setTraccarDeviceId: r.setTraccarId } : {}),
+            ...(r.setTraccarUniqueId !== undefined ? { setTraccarUniqueId: r.setTraccarUniqueId } : {}),
           })),
         applied: outcome.applied,
         bindingsApplied: outcome.bindingsApplied,

@@ -45,3 +45,13 @@ test('refuses --db followed by another flag', () => {
   assert.match(r.stderr, /--db needs a postgres URL/);
   assert.doesNotMatch(r.stderr, /connect|ECONNREFUSED/i);
 });
+
+test('--apply on its own reads no --db at all, and uses DATABASE_URL', () => {
+  // The reported repro (#96): `--apply` alone. The old parser took args[indexOf('--db') + 1] with
+  // indexOf returning -1, so args[0] - the flag itself - was read as the database URL. It must not
+  // be refused as a bad --db value; it must go on to use DATABASE_URL, which here cannot be reached.
+  const r = run(['--apply']);
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.stderr, /--db needs a postgres URL/);
+  assert.match(r.stderr, /can't reach database|ECONNREFUSED|connect/i);
+});

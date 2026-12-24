@@ -173,9 +173,9 @@ export const zh: Strings = {
     type: {
       overspeed: '超速', stop_duration: '停车时长', offline_duration: '离线时长',
       move_duration: '行驶时长', ignition_duration: '点火时长', idle_duration: '怠速时长',
-      ignition_change: '点火开 / 关', movement_start: '开始行驶',
-      driver_change: '更换司机', driver_change_permission: '更换司机许可', fuel: '燃油（加油 / 盗油）',
-      geofence_enter: '进入围栏', geofence_exit: '离开围栏', geofence_both: '进出围栏', sos: 'SOS', distance: '里程',
+      ignition_change: '点火 - 关 / 开', movement_start: '开始行驶',
+      driver_change: '更换司机', driver_change_permission: '更换司机许可', fuel: '燃油 - 加油 / 盗油',
+      geofence_enter: '围栏 - 进入', geofence_exit: '围栏 - 离开', geofence_both: '围栏 - 进出', sos: 'SOS', distance: '里程',
       poi_stop_duration: 'POI - 停车时长', poi_idle_duration: 'POI - 怠速时长',
       task_status: '任务状态', device_expiry: '设备到期',
     },

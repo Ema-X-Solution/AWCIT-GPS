@@ -1,7 +1,7 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { LoadError } from '@/components/ui/LoadError';
 import { useMapLayers, type Kind } from './useMapLayers';
-import dynamic from 'next/dynamic';
 
 import type { Landmark, Road } from '@/lib/types';
 import { ICONS_PER_PAGE, LANDMARK_ICONS, type LandmarkDraft, type RoadDraft } from '@/lib/maplayers';
@@ -13,7 +13,8 @@ import { FormActions, FormProvider, readError, useFormContext } from '@/componen
 import { LandmarkGlyph } from './LandmarkGlyph';
 import type { useT } from '@/lib/i18n';
 
-const MapLayersMap = dynamic(() => import('./MapLayersMap'), { ssr: false });
+// Leaflet touches `window`, so the drawing only loads in the browser.
+const MapLayersLayer = dynamic(() => import('./MapLayersLayer').then((m) => m.MapLayersLayer), { ssr: false });
 
 export type { MapGroup } from './useMapLayers';
 
@@ -204,8 +205,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
     <div className="flex h-[58px] shrink-0 items-center gap-2 px-2 py-3">
       <div className="relative h-[34px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-[#F3F5F7]">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={m.search} aria-label={m.search}
-          className="h-full w-full border-0 bg-[#F3F5F7] ps-[36px] pe-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
-        <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
+          className="h-full w-full border-0 bg-[#F3F5F7] px-3 text-[12px] font-medium text-ink outline-none placeholder:text-[#C5CAD3]" />
       </div>
       {!form && (
         <button type="button" onClick={openCreate} aria-label={isLandmark ? m.addLandmark : m.addRoad}
@@ -291,7 +291,7 @@ export function MapLayersPage({ kind }: { kind: Kind }) {
   return (
     <div className="relative h-full w-full">
       {failed && <LoadError />}
-      <MapLayersMap
+      <MapLayersLayer
         landmarks={showOnMap ? landmarks : []}
         roads={showOnMap ? roads : []}
         draftPin={form && isLandmark && landmark.lat != null && landmark.lon != null ? { lat: landmark.lat, lon: landmark.lon } : null}

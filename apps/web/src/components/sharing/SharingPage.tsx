@@ -8,6 +8,7 @@ import { shareDate, shareUrl } from '@/lib/shares';
 import { CheckIcon, PlusIcon, SearchIcon } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
+import { TabStrip } from '@/components/ui/TabStrip';
 import { FormActions } from '@/components/ui/form';
 
 const field =
@@ -265,15 +266,9 @@ export function SharingPage() {
 
       <Modal open={!!dialog} title={t.share.addTitle} onClose={() => setDialog(null)} closeLabel={t.share.cancel} width="max-w-xl">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void saveShare(); }}>
-          <div className="flex items-center gap-1 border-b border-line">
-            {dialogTabs.map((d) => (
-              <button key={d.key} type="button" onClick={() => setDialogTab(d.key)} aria-pressed={dialogTab === d.key}
-                className={`-mb-px border-b-2 px-3 py-2 text-[13px] font-semibold transition ${
-                  dialogTab === d.key ? 'border-brand text-brand-ink' : 'border-transparent text-ink-dim hover:text-ink'}`}>
-                {d.label}
-              </button>
-            ))}
-          </div>
+          {/* The same band the other two dialogs draw, flush with the dialog's edges: the body's own
+              padding is taken back so the strip sits under the header like theirs does. */}
+          <TabStrip tabs={dialogTabs} active={dialogTab} onChange={setDialogTab} columns={5} phoneColumns={3} className="-mx-4 -mt-4" />
 
           {dialogTab === 'main' && (<>
             <label className="flex items-center justify-end gap-2">

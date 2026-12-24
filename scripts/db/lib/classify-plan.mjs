@@ -54,12 +54,17 @@ export function classify(device, traccar) {
       reason: `stored traccar_device_id ${storedId} disagrees with Traccar's ${traccarId} for this identifier`,
     };
   }
+  // A correction is only a correction if it changes something. Handing back the binding
+  // unconditionally made an applied run look unapplied: the next dry run read the same verdict,
+  // printed the same `setTraccarDeviceId`, and the runbook that reads proposedCorrections before
+  // deciding to apply could not tell "already applied" from "not applied yet".
+  const storedUniqueId = device.traccarUniqueId ?? null;
   return {
     route: 'gateway',
     verdict: 'gateway',
     reason: `protocol ${entry.id} is decoded by Traccar, and Traccar holds device ${traccarId} with this identifier`,
-    setTraccarId: traccarId,
-    setTraccarUniqueId: normalized,
+    ...(storedId !== traccarId ? { setTraccarId: traccarId } : {}),
+    ...(storedUniqueId !== normalized ? { setTraccarUniqueId: normalized } : {}),
   };
 }
 
@@ -78,9 +83,11 @@ export async function applyVerdicts(prisma, rows, { bindings }) {
     if (!r.route) continue;
     const data = { route: r.route };
     let movesBinding = false;
-    if (bindings && r.setTraccarId !== undefined) {
-      data.traccarDeviceId = r.setTraccarId;
-      data.traccarUniqueId = r.setTraccarUniqueId;
+    // The two columns move together when both are stale, but a verdict that only corrects one of
+    // them (a device already bound by id, still missing its unique id) writes only what it named.
+    if (bindings && (r.setTraccarId !== undefined || r.setTraccarUniqueId !== undefined)) {
+      if (r.setTraccarId !== undefined) data.traccarDeviceId = r.setTraccarId;
+      if (r.setTraccarUniqueId !== undefined) data.traccarUniqueId = r.setTraccarUniqueId;
       movesBinding = true;
     }
     if (bindings && r.clearTraccarId) {

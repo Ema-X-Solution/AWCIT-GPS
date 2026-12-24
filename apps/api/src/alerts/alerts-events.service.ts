@@ -47,7 +47,7 @@ export class AlertEventsService {
         where,
         include: {
           vehicle: { select: { id: true, name: true, plate: true } },
-          rule: { select: { id: true, name: true, color: true } },
+          rule: { select: { id: true, name: true, color: true, type: true, params: true } },
         },
         orderBy: orderFor(query.sort, query.dir),
         skip: (page - 1) * pageSize,

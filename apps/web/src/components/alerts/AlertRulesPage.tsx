@@ -92,21 +92,24 @@ export function AlertRulesPage({ vehicles, onBack, onAdd, onEdit, onChanged }: P
   const paged = rules.slice((current - 1) * pageSize, current * pageSize);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-shell">
+    // The same layer as the events table, and for the same reason: a full page over the shell's map.
+    <div className="relative z-[1100] flex h-full min-h-0 flex-col bg-shell">
       <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3">
         <nav className="flex min-w-0 items-center gap-1 text-[12px] text-ink-dim">
           <button type="button" onClick={onBack} className="truncate transition hover:text-brand-ink">{t.alerts.title}</button>
           <ChevronIcon className="size-3 rotate-180 rtl:rotate-0" />
           <span className="truncate text-ink">{t.alerts.table.list}</span>
         </nav>
-        <div className="relative ms-auto h-[34px] w-[240px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        {/* The search sits at the start edge of the filter row, the way the platform keeps it there and
+            the way the events table beside it does. */}
+        <div className="relative h-[34px] w-[212px] shrink-0 overflow-hidden rounded-[20px] border border-[#DDE3E8] bg-[#F3F5F7]">
           <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder={r.search} aria-label={r.search}
             className="h-full w-full border-0 bg-[#F3F5F7] ps-[33px] pe-2 text-[12px] text-ink outline-none placeholder:text-ink-dim" />
           <SearchIcon className="pointer-events-none absolute start-[13px] top-1/2 size-3 -translate-y-1/2 text-[#6B7485]" />
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         {isAdmin && (
           <button type="button" onClick={onAdd} aria-label={r.add} title={r.add}
             className="grid h-[30px] w-[38px] place-items-center rounded-[8px] bg-brand text-white transition hover:bg-brand-strong">
