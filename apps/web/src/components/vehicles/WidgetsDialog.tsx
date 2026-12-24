@@ -116,7 +116,7 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
     <div className="fixed inset-0 z-[20000] grid place-items-center bg-black/30"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={t.widgets.apps}
-        className="flex h-[474px] w-[690px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)]">
+        className="flex h-[474px] w-[690px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[16px] bg-shell shadow-[0_5px_12px_rgba(0,0,0,0.3)] max-md:h-auto max-md:max-h-[calc(100dvh-2rem)] max-md:overflow-y-auto">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[#DDE3E8] px-4">
           <WidgetsIcon className="size-4 shrink-0 text-brand" />
           <h2 className="flex-1 text-start text-[16px] font-medium text-[color:var(--strip-ink)]">{t.widgets.apps}</h2>
@@ -126,7 +126,7 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 px-5 pt-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 max-md:overflow-visible max-md:pb-4">
           <div className="flex flex-col items-start gap-3">
             <label className="flex h-[21px] cursor-pointer items-center gap-2 text-[12px] text-[color:var(--strip-ink)]">
               <Tick checked={draft.isDefault} onChange={() => setDraft({ ...draft, isDefault: !draft.isDefault })} />
@@ -141,14 +141,16 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
           {/* The reference fades the whole grid while افتراضي is ticked, at half opacity, and the boxes
               stay usable underneath it; untick it and the grid comes back to full strength. */}
           <div className={`mt-[26px] transition-opacity ${draft.isDefault ? 'opacity-50' : 'opacity-100'}`}>
-          <div className="grid grid-cols-3 gap-2">
+          {/* Two boxes to a row on a phone: at 366 wide a three-column grid leaves the label about
+              thirty pixels and cuts every word in it to its first two letters. */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {order.map((key) => {
               const on = draft.picked.includes(key);
               return (
                 <div key={key}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => drop(key)}
-                  className={`flex h-10 items-center gap-2 rounded-[10px] border border-[#DDE3E8] bg-shell px-3 text-[12px] text-[color:var(--strip-ink)] ${dragKey === key ? 'opacity-50' : ''}`}>
+                  className={`flex h-10 items-center gap-2 rounded-[10px] border border-[#DDE3E8] bg-shell px-3 text-[12px] text-[color:var(--strip-ink)] max-sm:h-auto max-sm:min-h-[46px] max-sm:py-1.5 max-sm:text-[11px] ${dragKey === key ? 'opacity-50' : ''}`}>
                   <span draggable onDragStart={() => setDragKey(key)} onDragEnd={() => setDragKey(null)}
                     title={labels.apps} aria-hidden
                     className="shrink-0 cursor-grab text-[#AAB3C0] active:cursor-grabbing">
@@ -156,7 +158,7 @@ export function WidgetsDialog({ open, value, onSave, onClose }: Props) {
                   </span>
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                     <Tick checked={on} onChange={() => toggle(key)} />
-                    <span className="min-w-0 flex-1 truncate text-start">{boxLabel(key)}</span>
+                    <span className="min-w-0 flex-1 break-words text-start leading-tight">{boxLabel(key)}</span>
                   </label>
                 </div>
               );
