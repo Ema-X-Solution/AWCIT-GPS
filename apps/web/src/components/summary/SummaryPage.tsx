@@ -110,6 +110,9 @@ export function SummaryPage() {
   const alerts = dataOf<AlertCounts>('latest_events');
   const tasks = dataOf<TaskCounts>('latest_tasks');
 
+  // A figure nobody has read yet is drawn as a bar, never as a zero: each card fills in its own tile
+  // the moment its answer lands, and a re-read of a card already on screen keeps the old number.
+  const ready = (name: SummaryCardName) => Boolean(cards[name]?.data);
   const count = (key: string) => devices?.rows.find((r) => r.key === key)?.count ?? 0;
   const totalDistance = distance?.series.reduce((sum, row) => sum + row.values.reduce((a, b) => a + b, 0), 0) ?? 0;
   const days = Math.max(1, distance?.buckets.length ?? 1);
@@ -251,22 +254,22 @@ export function SummaryPage() {
           {/* The five figures that answer the screen's question before any chart is read. */}
           <section className="sum-grid sum-kpis" style={{ flex: 'none', gridTemplateRows: 'auto' }}>
             <div className="sum-col" style={{ gridColumn: 'span 3', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
-              <Kpi label={s.devices} value={total.toLocaleString('en-US')} sub={s.status.total} />
+              <Kpi label={s.devices} value={total.toLocaleString('en-US')} sub={s.status.total} loading={!ready('device_status_counts')} />
             </div>
             <div className="sum-col" style={{ gridColumn: 'span 3', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
               <Kpi label={s.status.online} value={online.toLocaleString('en-US')} tone="ok"
-                sub={`${Math.round(share(online, Math.max(1, total)) * 100)}%`} />
+                sub={`${Math.round(share(online, Math.max(1, total)) * 100)}%`} loading={!ready('device_status_counts')} />
             </div>
             <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
               <Kpi label={s.status.offline} value={count('offline').toLocaleString('en-US')} tone="bad"
-                sub={`${Math.round(share(count('offline'), Math.max(1, total)) * 100)}%`} />
+                sub={`${Math.round(share(count('offline'), Math.max(1, total)) * 100)}%`} loading={!ready('device_status_counts')} />
             </div>
             <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
               <Kpi label={s.distanceTravelled} value={km(totalDistance)} unit={s.km} tone="accent"
-                sub={`${km(totalDistance / days)} ${s.km} / ${s.period.day}`} />
+                sub={`${km(totalDistance / days)} ${s.km} / ${s.period.day}`} loading={!ready('device_distance')} />
             </div>
             <div className="sum-col" style={{ gridColumn: 'span 2', background: T.white, border: `1px solid ${T.line}`, borderRadius: 14 }}>
-              <Kpi label={s.openTasks} value={openTasks.toLocaleString('en-US')} sub={s.tasksOpenHint} />
+              <Kpi label={s.openTasks} value={openTasks.toLocaleString('en-US')} sub={s.tasksOpenHint} loading={!ready('latest_tasks')} />
             </div>
           </section>
 
@@ -275,8 +278,10 @@ export function SummaryPage() {
               <div className="sum-col sum-col-8">
                 <SummaryCard card={cardFor('device_distance')!} period={period} wide fill
                   onPeriod={(next) => { setPeriod(next); void load('device_distance', next); }}
-                  hint={`${km(totalDistance)} ${s.km}`}
-                  figure={<span style={{ fontSize: 20, fontWeight: 700, color: T.ink, fontVariantNumeric: 'tabular-nums' }}>{km(totalDistance)}<span style={{ fontSize: 11, fontWeight: 500, color: T.dim, marginInlineStart: 4 }}>{s.km}</span></span>}>
+                  hint={ready('device_distance') ? `${km(totalDistance)} ${s.km}` : undefined}
+                  figure={ready('device_distance')
+                    ? <span style={{ fontSize: 20, fontWeight: 700, color: T.ink, fontVariantNumeric: 'tabular-nums' }}>{km(totalDistance)}<span style={{ fontSize: 11, fontWeight: 500, color: T.dim, marginInlineStart: 4 }}>{s.km}</span></span>
+                    : undefined}>
                   {body(cardFor('device_distance')!)}
                 </SummaryCard>
               </div>
@@ -291,7 +296,8 @@ export function SummaryPage() {
             {cardFor('latest_events') && (
               <div className="sum-col sum-col-7">
                 <SummaryCard card={cardFor('latest_events')!} period={period} fill
-                  onPeriod={(next) => void load('latest_events', next)} hint={`${alertTotal.toLocaleString('en-US')} ${s.inPeriod}`}>
+                  onPeriod={(next) => void load('latest_events', next)}
+                  hint={ready('latest_events') ? `${alertTotal.toLocaleString('en-US')} ${s.inPeriod}` : undefined}>
                   {body(cardFor('latest_events')!)}
                 </SummaryCard>
               </div>
