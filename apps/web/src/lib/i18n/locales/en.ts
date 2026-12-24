@@ -76,6 +76,7 @@ export const en: Strings = {
     points: (n: number) => `${n} points`, undoPoint: 'Remove the last point',
     perPage: (n: number) => `${n} items per page`, jumpToPage: 'Go to page',
     deleteTitle: 'Delete', deleteBody: 'Are you sure you want to delete?', confirm: 'Confirm',
+    incomplete: 'Complete the item before saving.',
     saved: 'Saved', deleted: 'Deleted',
     showOnMap: 'Show', hiddenOnMap: 'Points of interest are hidden on the map.',
   },
@@ -397,7 +398,7 @@ export const en: Strings = {
     groupSaved: 'Saved successfully', groupDeleted: 'Deleted',
   },
   theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
-  common: { retry: 'Retry', clear: 'Clear', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save', previous: 'Previous', next: 'Next' },
+  common: { retry: 'Retry', clear: 'Clear', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save', saved: 'Saved', previous: 'Previous', next: 'Next' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
   window: {
     title: 'Device window', plate: 'Plate', group: 'Group', lastConnection: 'Last connection',

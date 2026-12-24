@@ -76,6 +76,7 @@ export const zh: Strings = {
     points: (n: number) => `${n} 个点`, undoPoint: '删除最后一个点',
     perPage: (n: number) => `每页 ${n} 项`, jumpToPage: '跳到页面',
     deleteTitle: '删除', deleteBody: '您确定要删除吗？', confirm: '确认',
+    incomplete: '保存前请补全信息。',
     saved: '已保存', deleted: '已删除',
     showOnMap: '显示', hiddenOnMap: '地图上的兴趣点已隐藏。',
   },
@@ -396,7 +397,7 @@ export const zh: Strings = {
     groupSaved: '保存成功', groupDeleted: '已删除',
   },
   theme: { light: '切换到浅色模式', dark: '切换到深色模式' },
-  common: { retry: '重试', clear: '清除', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭', save: '保存', previous: '上一页', next: '下一页' },
+  common: { retry: '重试', clear: '清除', error: '出错了', ago: '前', never: '从未连接', language: '语言', meter: '米', cancel: '取消', close: '关闭', save: '保存', saved: '已保存', previous: '上一页', next: '下一页' },
   time: { now: '刚刚', minutes: (n: number) => `${n} 分钟前`, hours: (n: number) => `${n} 小时前`, days: (n: number) => `${n} 天前` },
   window: {
     title: '设备窗口', plate: '车牌', group: '分组', lastConnection: '最后连接',

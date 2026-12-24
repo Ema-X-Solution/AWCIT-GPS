@@ -64,7 +64,7 @@ export function DeviceDialog({ open, device, vehicles, protocols, onClose, onSav
           }),
         });
       }
-      notify.success(t.settings.save);
+      notify.success(t.common.saved);
       onSaved();
       onClose();
     } catch (error) {

@@ -80,6 +80,7 @@ export const ar = {
     points: (n: number) => `${n} نقطة`, undoPoint: 'إزالة آخر نقطة',
     perPage: (n: number) => `${n} عنصر لكل صفحة`, jumpToPage: 'أنتقل إلى الصفحة',
     deleteTitle: 'حذف', deleteBody: 'هل انت متاكد من عملية الحذف ؟', confirm: 'تأكيد',
+    incomplete: 'أكمل بيانات العنصر قبل الحفظ',
     saved: 'حفظ بنجاح', deleted: 'تم الحذف',
     showOnMap: 'يعرض', hiddenOnMap: 'يتم إخفاء نقاط الاهتمام على الخريطة.',
   },
@@ -404,7 +405,7 @@ export const ar = {
     groupSaved: 'حفظ بنجاح', groupDeleted: 'تم الحذف',
   },
   theme: { light: 'التحويل إلى الوضع الفاتح', dark: 'التحويل إلى الوضع الداكن' },
-  common: { retry: 'إعادة المحاولة', clear: 'مسح', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ', previous: 'السابق', next: 'التالي' },
+  common: { retry: 'إعادة المحاولة', clear: 'مسح', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ', saved: 'تم الحفظ', previous: 'السابق', next: 'التالي' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
   window: {
     title: 'نافذة الجهاز', plate: 'اللوحة', group: 'المجموعة', lastConnection: 'آخر اتصال',

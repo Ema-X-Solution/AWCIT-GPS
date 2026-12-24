@@ -76,6 +76,7 @@ export const hi: Strings = {
     points: (n: number) => `${n} बिंदु`, undoPoint: 'अंतिम बिंदु हटाएं',
     perPage: (n: number) => `प्रति पृष्ठ ${n} आइटम`, jumpToPage: 'पृष्ठ पर जाएं',
     deleteTitle: 'हटाएं', deleteBody: 'क्या आप वाकई हटाना चाहते हैं?', confirm: 'पुष्टि करें',
+    incomplete: 'सहेजने से पहले विवरण पूरा करें।',
     saved: 'सहेजा गया', deleted: 'हटा दिया गया',
     showOnMap: 'दिखाएं', hiddenOnMap: 'मानचित्र पर रुचि के बिंदु छिपे हैं।',
   },
@@ -396,7 +397,7 @@ export const hi: Strings = {
     groupSaved: 'सफलतापूर्वक सहेजा गया', groupDeleted: 'हटा दिया गया',
   },
   theme: { light: 'लाइट मोड पर जाएँ', dark: 'डार्क मोड पर जाएँ' },
-  common: { retry: 'पुनः प्रयास', clear: 'साफ़ करें', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें', previous: 'पिछला', next: 'अगला' },
+  common: { retry: 'पुनः प्रयास', clear: 'साफ़ करें', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें', saved: 'सहेजा गया', previous: 'पिछला', next: 'अगला' },
   time: { now: 'अभी', minutes: (n: number) => `${n} मिनट पहले`, hours: (n: number) => `${n} घंटे पहले`, days: (n: number) => `${n} दिन पहले` },
   window: {
     title: 'डिवाइस विंडो', plate: 'नंबर प्लेट', group: 'समूह', lastConnection: 'अंतिम कनेक्शन',
