@@ -65,8 +65,8 @@ export function AlertsPanel({
         </button>
         <BellIcon className="size-4 shrink-0 text-brand" />
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium text-ink">{t.alerts.title}</h1>
-        <button type="button" role="switch" aria-checked={!muted} aria-label={muted ? t.alerts.panel.soundOff : t.alerts.panel.soundOn}
-          title={muted ? t.alerts.panel.soundOff : t.alerts.panel.soundOn}
+        <button type="button" role="switch" aria-checked={!muted} aria-label={muted ? t.alerts.table.soundOff : t.alerts.table.soundOn}
+          title={muted ? t.alerts.table.soundOff : t.alerts.table.soundOn}
           onClick={() => setMuted(!muted)}
           className={`relative grid size-8 shrink-0 place-items-center rounded-[8px] transition hover:bg-shell-2 ${muted ? 'text-ink-dim' : 'text-brand'}`}>
           <BellIcon className="size-[15px]" />

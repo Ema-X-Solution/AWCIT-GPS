@@ -708,6 +708,9 @@ model Alert {
 
   @@index([createdAt(sort: Desc)])
   @@index([vehicleId, createdAt(sort: Desc)])
+  /// The events table's own query asks for one rule's events; migration 0058 creates this index and
+  /// this line is what makes the schema agree with it.
+  @@index([ruleId])
   @@map("alerts")
 }
 
