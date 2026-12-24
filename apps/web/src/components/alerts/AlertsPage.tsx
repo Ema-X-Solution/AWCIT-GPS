@@ -83,6 +83,14 @@ export function AlertsPage() {
 
   useEffect(() => { void loadEvents(); }, [loadEvents, rulesVersion]);
 
+  // The rail's «التنبيهات» row, clicked while this screen is already open, brings it back to the
+  // default view: the map and the panel, with nothing selected and no dialog left open.
+  useEffect(() => {
+    const reset = () => { setView('map'); setSelected(null); setForm({ open: false, rule: null }); };
+    window.addEventListener('awcit:nav-reset', reset);
+    return () => window.removeEventListener('awcit:nav-reset', reset);
+  }, []);
+
   // The lists the form needs, from the screens that own them. A failure here leaves the form with an
   // empty list rather than an empty dialog.
   useEffect(() => {
