@@ -39,7 +39,10 @@ export function TemplateDialog({ open, template, devices, onClose, onSaved }: Pr
     message: z.string(),
     deviceIds: z.array(z.string()),
   });
-  const form = useZodForm(schema, { defaultValues: { title: '', scope: 'all' as const, message: '', deviceIds: [] } });
+  // The values type comes from the schema, named explicitly: the empty `deviceIds` literal would
+  // otherwise be inferred as `never[]` and the device list could never be filled.
+  type TemplateValues = z.infer<typeof schema>;
+  const form = useZodForm<TemplateValues>(schema, { defaultValues: { title: '', scope: 'all', message: '', deviceIds: [] } });
   const { register, setValue, watch, reset, handleSubmit, formState } = form;
   const values = watch();
   const picked = values.deviceIds;

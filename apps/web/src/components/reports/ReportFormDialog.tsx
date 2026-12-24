@@ -102,7 +102,10 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     }
   }), [r]);
 
-  const form = useZodForm(rules, {
+  // The values type comes from the schema, named explicitly: the empty arrays in the defaults would
+  // otherwise be inferred as `never[]`, and no device, weekday, meta or e-mail could be added.
+  type ReportValues = z.infer<typeof rules>;
+  const form = useZodForm<ReportValues>(rules, {
     defaultValues: {
       title: '', typeId: 1, format: 'html', from: '', to: '', weekdays: [], dayFrom: '00:00', dayTo: '23:59',
       vehicleIds: [], speedLimit: '', stops: '', metas: [], skipEmpty: false, emails: [''], daily: false, dailyTime: '',

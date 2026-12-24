@@ -47,8 +47,11 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
     // text itself stays editable, because a template is a starting point, not a lock.
     templateId: z.string(),
   });
-  const form = useZodForm(schema, {
-    defaultValues: { deviceIds: [], kind: 'custom' as const, text: '', side: 'front' as const, autoSend: true, templateId: '' },
+  // The values type comes from the schema, named explicitly: with only the defaults to go on, the
+  // form infers `deviceIds` as `never[]` from the empty literal and then refuses every string[].
+  type CommandValues = z.infer<typeof schema>;
+  const form = useZodForm<CommandValues>(schema, {
+    defaultValues: { deviceIds: [], kind: 'custom', text: '', side: 'front', autoSend: true, templateId: '' },
   });
   const { setValue, watch, reset, handleSubmit, formState } = form;
   const values = watch();

@@ -61,7 +61,11 @@ export function useSharing() {
     password: z.string().min(8, t.share.accountPassword),
     role: z.enum(['admin', 'viewer']),
   }), [t.share.accountEmail, t.share.accountPassword]);
-  const accountStore = useZodForm(accountRules, { defaultValues: { email: '', password: '', role: 'viewer' as const } });
+  // Named explicitly so the role stays the whole union: inferred from the literal it would be 'viewer'
+  // alone, and the screen could never set an admin.
+  const accountStore = useZodForm<{ email: string; password: string; role: 'admin' | 'viewer' }>(
+    accountRules, { defaultValues: { email: '', password: '', role: 'viewer' } },
+  );
 
   /** A patch of the share form, written field by field into its store. */
   function setForm(part: Partial<ShareForm>) {

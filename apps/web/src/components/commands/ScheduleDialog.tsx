@@ -55,13 +55,16 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
     week: z.array(z.object({ on: z.boolean(), time: z.string() })),
   });
   const blankWeek = () => Array.from({ length: 7 }, () => ({ on: false, time: '08:00' }));
-  const form = useZodForm(schema, {
+  // The values type comes from the schema, named explicitly: the empty `deviceIds` literal would
+  // otherwise be inferred as `never[]` and no device could ever be added to a schedule.
+  type ScheduleValues = z.infer<typeof schema>;
+  const form = useZodForm<ScheduleValues>(schema, {
     defaultValues: {
-      deviceIds: [], kind: 'custom' as const, text: '', side: 'front' as const, autoSend: true,
+      deviceIds: [], kind: 'custom', text: '', side: 'front', autoSend: true,
       // A quarter of an hour from now, rounded to the minute: far enough to finish the form, near
       // enough that the operator usually only adjusts it.
       when: localInput(Date.now() + 15 * 60_000),
-      recurrence: 'exact' as const,
+      recurrence: 'exact',
       minute: new Date().getMinutes() || 1, time: '08:00', day: 1, week: blankWeek(),
     },
   });
