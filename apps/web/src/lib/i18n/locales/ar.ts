@@ -547,7 +547,6 @@ export const ar = {
     total: 'العدد', noData: 'لا توجد بيانات', options: 'خيارات',
     period: { day: 'يوم', week: 'أسبوع', month: 'شهر' },
     status: { total: 'العدد', online: 'متصل', offline: 'غير متصل', never_connected: 'أبدًا متصل', expired: 'منتهية' },
-    alert: { geofence_enter: 'داخل المنطقة', geofence_exit: 'خارج المنطقة', overspeed: 'تجاوز السرعة' },
     task: { new: 'مهمة جديدة', in_progress: 'المهمة قيد التقدم', done: 'تمت المهمة', failed: 'فشلت المهمة' },
     km: 'كم', openTasks: 'مهام مفتوحة', tasksOpenHint: 'جديدة + قيد التنفيذ', devicesHint: 'الحالة الآن', inPeriod: 'خلال الفترة',
     updatedAt: 'آخر تحديث',

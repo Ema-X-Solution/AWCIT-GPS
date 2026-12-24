@@ -535,7 +535,6 @@ export const hi: Strings = {
     total: 'कुल', noData: 'कोई डेटा नहीं', options: 'विकल्प',
     period: { day: 'दिन', week: 'सप्ताह', month: 'महीना' },
     status: { total: 'कुल', online: 'जुड़ा हुआ', offline: 'जुड़ा नहीं', never_connected: 'कभी नहीं जुड़ा', expired: 'समाप्त' },
-    alert: { geofence_enter: 'क्षेत्र के अंदर', geofence_exit: 'क्षेत्र के बाहर', overspeed: 'अधिक गति' },
     task: { new: 'नया कार्य', in_progress: 'चल रहा है', done: 'पूरा हुआ', failed: 'विफल' },
     km: 'किमी', openTasks: 'खुले कार्य', tasksOpenHint: 'नए + चल रहे', devicesHint: 'अभी की स्थिति', inPeriod: 'अवधि में',
     updatedAt: 'अद्यतन',

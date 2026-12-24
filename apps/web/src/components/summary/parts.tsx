@@ -30,7 +30,7 @@ export function RankRow({ label, count, share, color }: { label: string; count: 
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, padding: '9px 0' }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, flexShrink: 0 }} />
       {/* The label gives way before the number does: it shrinks to an ellipsis, the count never moves. */}
-      <span style={{ flex: '0 1 auto', minWidth: 0, maxWidth: 132, fontSize: 12, color: T.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+      <span style={{ flex: '0 1 auto', minWidth: 0, maxWidth: 176, fontSize: 12, color: T.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
       <span style={{ position: 'relative', flex: '1 1 24px', minWidth: 16, height: 8, borderRadius: 4, background: T.soft, overflow: 'hidden' }}>
         <span style={{ position: 'absolute', insetBlock: 0, insetInlineStart: 0, width: `${Math.max(2, Math.round(share * 100))}%`, borderRadius: 4, background: color }} />
       </span>

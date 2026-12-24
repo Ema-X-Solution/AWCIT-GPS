@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
+import { ALERT_RULE_TYPE_CODES } from '@awcit/core';
 import { PrismaService } from '../common/prisma.service';
 import { apiConfig } from '../config/api.config';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
@@ -21,8 +22,9 @@ export interface OverviewCardAnswer {
   data: unknown;
 }
 
-/** The alert types this system can raise, in the reference's row order. */
-export const ALERT_ORDER = ['geofence_enter', 'geofence_exit', 'overspeed'] as const;
+/** The alert types this system can raise: the twenty the rules screen offers, in the platform's own
+ * order. Read from core, so a type added to the rules cannot go missing from this card. */
+export const ALERT_ORDER = ALERT_RULE_TYPE_CODES;
 /** The task states, in the reference's row order. */
 export const TASK_ORDER = ['new', 'in_progress', 'done', 'failed'] as const;
 /** The device rows, in the reference's order: the total first, then the four states. */

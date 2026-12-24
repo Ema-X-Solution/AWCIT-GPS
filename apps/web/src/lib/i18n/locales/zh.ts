@@ -535,7 +535,6 @@ export const zh: Strings = {
     total: '总数', noData: '暂无数据', options: '选项',
     period: { day: '日', week: '周', month: '月' },
     status: { total: '总数', online: '在线', offline: '离线', never_connected: '从未连接', expired: '已到期' },
-    alert: { geofence_enter: '进入区域', geofence_exit: '离开区域', overspeed: '超速' },
     task: { new: '新任务', in_progress: '进行中', done: '已完成', failed: '失败' },
     km: '公里', openTasks: '未完成任务', tasksOpenHint: '新建 + 进行中', devicesHint: '当前状态', inPeriod: '本期间',
     updatedAt: '更新于',
