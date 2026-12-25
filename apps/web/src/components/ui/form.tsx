@@ -64,8 +64,11 @@ interface FieldProps {
  * does not have to thread `control` and `errors` through its props.
  */
 export function Field({ name, label, hint, children, className = '' }: FieldProps) {
-  const { formState: { errors } } = useFormContext();
-  const error = readError(errors, name);
+  // A dialog that draws its fields without a FormProvider still renders: the label, the control and
+  // the hint are all here, and only the error line is missing. Reading the context unconditionally
+  // took the whole page down when one form forgot the provider.
+  const form = useFormContext();
+  const error = readError(form?.formState?.errors ?? {}, name);
   return (
     <div className={className}>
       <label className="mb-1.5 block text-[12px] font-medium text-ink-dim" htmlFor={name}>{label}</label>

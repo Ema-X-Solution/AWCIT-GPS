@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { CloseIcon, SearchIcon } from '@/components/ui/icons';
-import { Field, FormActions, useZodForm } from '@/components/ui/form';
+import { Field, FormActions, FormProvider, useZodForm } from '@/components/ui/form';
 import { Switch } from '@/components/ui/Switch';
 import { notify } from '@/components/ui/toast';
 import type { VehicleGroup } from '@/lib/use-groups';
@@ -117,6 +117,7 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
           </button>
         </div>
 
+        <FormProvider {...form}>
         <form onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3">
             <Field name="name" label={t.groups.nameLabel}>
@@ -190,6 +191,7 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
             <FormActions submitLabel={t.groups.save} cancelLabel={t.groups.cancel} onCancel={onClose} submitting={formState.isSubmitting} />
           </div>
         </form>
+        </FormProvider>
       </div>
     </div>
   );
