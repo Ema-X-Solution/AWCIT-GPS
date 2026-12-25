@@ -4,6 +4,7 @@ import {
   IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { RECURRENCES, Recurrence } from './schedule.logic';
+import { MAX_OFFSET } from '../common/validators';
 
 /**
  * The two kinds the first phase sends: a free-text command, and the camera request.
@@ -72,7 +73,7 @@ export class CommandsQuery {
   @IsOptional() @IsIn(COMMAND_SORT_KEYS as unknown as string[]) sort?: CommandSortKey;
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_OFFSET) offset?: number;
 }
 
 export const TIME_REQUIRED = 'وقت الجدول مطلوب';
@@ -108,7 +109,7 @@ export class CreateScheduleDto {
 
   /** The exact time it is due, for «الوقت بالضبط» only: an ISO instant the screen built. */
   @ValidateIf((o: CreateScheduleDto) => o.recurrence === 'exact' || (o.recurrence as string) === 'once')
-  @IsDateString({}, { message: TIME_REQUIRED })
+  @IsDateString({ strict: true }, { message: TIME_REQUIRED })
   runAt?: string;
 
   @IsIn(RECURRENCES as unknown as string[])
@@ -142,5 +143,5 @@ export class CreateScheduleDto {
 /** GET /commands/schedules: the schedule table, soonest first. */
 export class SchedulesQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_OFFSET) offset?: number;
 }

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isUUID } from 'class-validator';
 import type { PrismaService } from '../common/prisma.service';
 
 /** What ties a request, or a live socket, to the sign-in it came from. */
@@ -12,6 +13,8 @@ export const hashToken = (token: string): string => createHash('sha256').update(
  * changed since, or this session was signed out. Read on every request, so each takes effect at once.
  */
 export async function liveAccount(prisma: PrismaService, session: SessionRef) {
+  // A signed token that names no account is not a session; asking the database with it is an error.
+  if (!isUUID(session.userId)) return null;
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
     select: {

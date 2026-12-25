@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
+import { MAX_OFFSET } from '../common/validators';
 
 /** Who a template is for: the whole fleet, or the devices it names. */
 export const TEMPLATE_SCOPES = ['all', 'devices'] as const;
@@ -41,5 +42,5 @@ export class TemplatesQuery {
   @IsOptional() @IsIn(TEMPLATE_SORT_KEYS as unknown as string[]) sort?: TemplateSortKey;
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_OFFSET) offset?: number;
 }

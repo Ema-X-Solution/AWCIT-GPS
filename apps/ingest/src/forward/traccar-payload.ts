@@ -173,6 +173,18 @@ export type ForwardReading =
   | { kind: 'rejected'; reason: ForwardRejectReason; detail: string };
 
 /**
+ * The same value with the characters PostgreSQL cannot hold replaced: NUL, and half of a surrogate pair.
+ * A tracker that reads its own memory wrong sends them inside a text attribute, and one such row failed
+ * the write for every record beside it, was answered 503, and came back on each retry.
+ */
+function storable<T>(value: T): T {
+  if (typeof value === 'string') return value.replace(/[\0\p{Surrogate}]/gu, '\ufffd') as T;
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(storable) as T;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [storable(key), storable(item)])) as T;
+}
+
+/**
  * Reads one forwarded row once, for every path that stores what Traccar forwards.
  *
  * The live endpoint and the replay job used to classify rows on their own, and the replay job had no
@@ -181,10 +193,12 @@ export type ForwardReading =
  * keeps a path from growing its own rule again.
  */
 export function readForwardRow(
-  position: TraccarPositionJson,
-  device?: TraccarDeviceJson,
+  rawPosition: TraccarPositionJson,
+  rawDevice?: TraccarDeviceJson,
   uniqueId?: string,
 ): ForwardReading {
+  const position = storable(rawPosition);
+  const device = storable(rawDevice);
   const reply = toForwardReply(position, device, uniqueId);
   if (reply) return { kind: 'reply', reply };
   const record = toForwardRecord(position, device, uniqueId);

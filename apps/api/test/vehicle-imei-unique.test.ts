@@ -73,6 +73,23 @@ run('one vehicle per IMEI', () => {
     await prisma.vehicle.deleteMany({ where: { id: { in: [a.body.id as string, b.body.id as string] } } });
   });
 
+  test('an activated vehicle can be edited with its own number, and nobody else can take it', async () => {
+    const own = await create('imei-test g', IMEI).expect(201);
+    const other = await create('imei-test h', OTHER).expect(201);
+    await prisma.device.create({
+      data: { imei: IMEI, vehicleId: own.body.id as string, identifiers: { create: { type: 'imei', value: IMEI, normalized: IMEI, isPrimary: true } } },
+    });
+    const edit = (id: string) => request(app.getHttpServer()).patch(`/vehicles/${id}`).set(auth()).send({ name: 'imei-test g2', electronUnitId: IMEI });
+    await edit(own.body.id as string).expect(200);
+    await edit(other.body.id as string).expect(409);
+
+    // The tracker's number stays taken for others even when the vehicle's own column no longer says it.
+    await prisma.vehicle.update({ where: { id: own.body.id as string }, data: { electronUnitId: null } });
+    await edit(other.body.id as string).expect(409);
+    await edit(own.body.id as string).expect(200);
+    await clean();
+  });
+
   test('a number a registered device answers to cannot become a vehicle’s', async () => {
     const vehicle = await create('imei-test e').expect(201);
     await prisma.device.create({ data: { imei: IMEI, vehicleId: vehicle.body.id as string } });

@@ -8,6 +8,7 @@ import { PrismaService } from '../common/prisma.service';
 import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { mapPrismaError } from '../common/prisma-errors';
 import { AlertRuleDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
+import { uuidList } from '../common/validators';
 
 const UNKNOWN_ZONE = 'الحدود الجغرافية غير موجودة';
 const UNKNOWN_DEVICE = 'الجهاز غير موجود';
@@ -55,7 +56,7 @@ export class AlertRulesService {
    */
   async list(actor: Actor | undefined, query: RuleListQuery) {
     const scope = await vehicleScope(this.prisma, actor);
-    const vehicles = (query.vehicles ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+    const vehicles = uuidList(query.vehicles, 'vehicles');
     const rows = await this.prisma.alertRule.findMany({
       where: {
         ...(query.type ? { type: query.type as AlertRuleType } : {}),

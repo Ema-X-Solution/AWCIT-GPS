@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import { IsArray, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
 import { STATE_KEYS } from './status-options';
+import { MAX_AGE_MINUTES, MAX_AGE_SECONDS } from '../common/validators';
 
 /** Sort keys the table accepts, mapped to columns in vehicles.sql.ts. */
 export const TABLE_SORTS = ['name', 'plate', 'status', 'speedKmh', 'lastSeen', 'simExpires', 'group', 'imei'] as const;
@@ -21,11 +22,11 @@ export class VehicleFilterQuery {
   state?: string[];
 
   /** Seconds since the last position: the "من" of the last-contact range. */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_SECONDS)
   seenFromSeconds?: number;
 
   /** Seconds since the last position: the "إلى" of the last-contact range. */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_SECONDS)
   seenToSeconds?: number;
 
   /**
@@ -33,10 +34,10 @@ export class VehicleFilterQuery {
    * online=N keeps the vehicles contacted within the last N minutes,
    * offline=M keeps the ones last contacted M minutes ago or earlier.
    */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_MINUTES)
   online?: number;
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_MINUTES)
   offline?: number;
 
   /** A group id, or "none" for the vehicles that are in no group. */
@@ -62,7 +63,7 @@ export class ListVehiclesQuery extends VehicleFilterQuery {
   @IsOptional() @IsIn(['asc', 'desc'])
   dir?: 'asc' | 'desc';
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10_000)
   page?: number;
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
@@ -77,7 +78,7 @@ export class VehicleTableQuery extends VehicleFilterQuery {
   @IsOptional() @IsIn(['asc', 'desc'])
   dir: 'asc' | 'desc' = 'asc';
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10_000)
   page: number = 1;
 
   @IsOptional() @Type(() => Number) @IsIn(PAGE_SIZES as unknown as number[])

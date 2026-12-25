@@ -166,7 +166,7 @@ export class ReportsController {
       zonesInstead: dto.zonesInstead ?? false,
       lang: dto.lang ?? 'ar',
       weekdays: dto.weekdays ?? [],
-      tz: dto.tz && dto.tz.length <= 64 ? dto.tz : 'UTC',
+      tz: zone(dto.tz),
       title: dto.title ?? null,
       geofenceIds: dto.geofenceIds ?? [],
       minStopMinutes: dto.minStopMinutes ?? null,

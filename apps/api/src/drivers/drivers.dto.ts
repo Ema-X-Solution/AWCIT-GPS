@@ -3,6 +3,7 @@ import {
   ArrayUnique, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
+import { MAX_OFFSET } from '../common/validators';
 
 /** The two messages the platform's own form shows, kept word for word. */
 export const NAME_REQUIRED = 'حقل الاسم مطلوب';
@@ -54,5 +55,5 @@ export class DriversQuery {
   /** «مع الأجهزة»: only the drivers who are on at least one of these cars. */
   @IsOptional() @Transform(toStringList) @IsArray() @IsUUID('all', { each: true }) vehicleIds?: string[];
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_OFFSET) offset?: number;
 }

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsArray, IsBoolean, IsISO8601, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
@@ -94,7 +95,7 @@ type Authed = { user: Actor };
 class SetVehicleAccessDto {
   @IsArray() @IsUUID('4', { each: true }) userIds!: string[];
   /** An end date for the share, or nothing for one that does not expire. */
-  @IsOptional() @IsString() expiresAt?: string | null;
+  @IsOptional() @Transform(({ value }) => (value === '' ? null : value)) @IsISO8601({ strict: true }) expiresAt?: string | null;
 }
 
 @Controller('vehicles')

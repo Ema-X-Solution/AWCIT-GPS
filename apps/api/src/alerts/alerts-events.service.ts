@@ -3,6 +3,7 @@ import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
 import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { AlertEventsQuery } from './alert-rules.dto';
+import { uuidList } from '../common/validators';
 
 const PAGE_SIZE = 20;
 
@@ -18,7 +19,7 @@ export class AlertEventsService {
 
   async list(actor: Actor | undefined, query: AlertEventsQuery) {
     const scope = await vehicleScope(this.prisma, actor);
-    const vehicles = (query.vehicles ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+    const vehicles = uuidList(query.vehicles, 'vehicles');
     const vehicleIds = scopedVehicleIds(scope, vehicles);
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? PAGE_SIZE;
