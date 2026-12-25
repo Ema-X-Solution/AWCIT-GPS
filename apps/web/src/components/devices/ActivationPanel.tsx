@@ -5,96 +5,121 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
-import { APN_PRESETS, MANUFACTURERS, manufacturerOf } from '@/lib/activation-panel';
-import { submitActivation, type ActivationErrors } from '@/lib/activation-prepare';
-import { Device, Vehicle } from '@/lib/types';
+import { APN_PRESETS } from '@/lib/activation-panel';
+import { activationErrors, submitActivation, type ActivationErrors } from '@/lib/activation-request';
+import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 import { Select, T, paletteVars } from '@/components/reports/injaz-ui';
-import { ChevronIcon, CloseIcon, DeviceIcon, ListIcon } from '@/components/ui/icons';
+import { ChevronIcon, DeviceIcon, ListIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
 
 /**
- * The activation panel, drawn the way the platform AWCIT compares with draws it: the map's own list
- * column turns into it, so the map stays where it was and the column is the one thing that changes.
+ * The activation panel: one vehicle that has no device yet, the model of the tracker that goes on it,
+ * and the APN when one is known. One column, one button, one transaction.
  *
- * One column of the six labelled fields and «تهيئة». No tabs, no name, no IMEI, no phone number, and no
- * device of its own: every device in the list already exists, and preparing one records the APN
- * configuration on it.
+ * There is no device field and no IMEI field. The vehicle is the identity - the api reads the
+ * identifier from the vehicle record - so the panel never asks for a number the vehicle is supposed
+ * to already carry, and it says so plainly when the vehicle carries none.
  */
 export function ActivationPanel() {
   const t = useT();
   const a = t.activationPanel;
   const { theme } = useTheme();
   const router = useRouter();
-  const [devices, setDevices] = useState<Device[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [deviceId, setDeviceId] = useState('');
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [manufacturers, setManufacturers] = useState<{ name: string; count: number }[]>([]);
+  const [models, setModels] = useState<CatalogItem[]>([]);
+  const [vehicleId, setVehicleId] = useState('');
   const [manufacturer, setManufacturer] = useState('');
+  const [modelId, setModelId] = useState('');
   const [configId, setConfigId] = useState('');
-  const [apnName, setApnName] = useState('');
+  const [apn, setApn] = useState('');
   const [apnUsername, setApnUsername] = useState('');
   const [apnPassword, setApnPassword] = useState('');
   const [errors, setErrors] = useState<ActivationErrors>({});
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
 
-  // The devices the operator can prepare, and the vehicles that name them in the list.
+  // The vehicles, the devices that already claim one, and the manufacturers the catalog offers. A
+  // vehicle with a device is not a candidate here: activating it is what the device screens do.
   useEffect(() => {
     let alive = true;
     void (async () => {
       try {
-        const [list, cars] = await Promise.all([
+        const [list, cars, catalog] = await Promise.all([
           api<{ rows: Device[] }>('/devices?limit=200&offset=0'),
           api<Vehicle[]>('/vehicles'),
+          api<CatalogPage>('/device-catalog?limit=1&onlyAvailable=1'),
         ]);
         if (!alive) return;
         setDevices(list.rows ?? []);
         setVehicles(cars ?? []);
+        setManufacturers(catalog.facets?.manufacturers ?? []);
       } catch {
-        if (alive) setDevices([]);
+        if (alive) { setDevices([]); setVehicles([]); }
       }
     })();
     return () => { alive = false; };
-  }, []);
+  }, [reload]);
 
-  const vehicleName = useMemo(() => {
-    const byId = new Map(vehicles.map((v) => [v.id, v.name]));
-    return (id: string | null | undefined) => (id ? byId.get(id) ?? '' : '');
-  }, [vehicles]);
+  // The models of the chosen manufacturer, from the catalog: a model whose protocol is switched off
+  // is never offered, because a device of it could not report.
+  useEffect(() => {
+    let alive = true;
+    if (!manufacturer) { setModels([]); return () => { alive = false; }; }
+    void (async () => {
+      try {
+        const page = await api<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&manufacturer=${encodeURIComponent(manufacturer)}`);
+        if (alive) setModels(page.items ?? []);
+      } catch {
+        if (alive) setModels([]);
+      }
+    })();
+    return () => { alive = false; };
+  }, [manufacturer]);
 
-  // The manufacturer narrows the devices: only the brands AWCIT sells are listed, so the choice is a
-  // filter rather than a note.
-  const deviceOptions = useMemo(() => devices
-    .filter((d) => !manufacturer || manufacturerOf(d.model ?? '') === manufacturer)
-    .map((d) => {
-      const car = vehicleName(d.vehicleId);
-      return { key: d.id, label: car ? `${car} · ${d.imei}` : d.imei };
-    }), [devices, manufacturer, vehicleName]);
+  const vehicleOptions = useMemo(() => {
+    const taken = new Set(devices.map((d) => d.vehicleId).filter((id): id is string => Boolean(id)));
+    return vehicles.filter((v) => !taken.has(v.id)).map((v) => ({ key: v.id, label: v.name }));
+  }, [vehicles, devices]);
+
+  const modelOptions = useMemo(
+    () => models.map((m) => ({ key: m.id, label: m.displayName })),
+    [models],
+  );
 
   // Choosing the APN configuration fills the APN name, which stays editable.
   useEffect(() => {
     const preset = APN_PRESETS.find((p) => p.key === configId);
-    if (preset) setApnName(preset.apn);
+    if (preset) setApn(preset.apn);
   }, [configId]);
 
-  const chosenDevice = deviceOptions.find((o) => o.key === deviceId);
-  const chosenConfig = APN_PRESETS.find((p) => p.key === configId);
-
-  /** A change to the device clears its message, and any change drops the last success line. */
+  /** A change to a field clears its message, and any change drops the last failure line. */
   function edit(next: () => void, field?: keyof ActivationErrors) {
     next();
+    setFailed('');
     if (field) setErrors((prev) => ({ ...prev, [field]: undefined }));
   }
 
-  async function prepare() {
-    setBusy(true);
+  async function activate() {
+    const input = { vehicleId, modelId, configId, apn, apnUsername, apnPassword };
+    const missing = activationErrors(input);
+    setErrors(missing);
     setFailed('');
+    if (Object.keys(missing).length > 0) return;
+
+    setBusy(true);
     try {
-      const result = await submitActivation({ deviceId, configId, apnName, apnUsername, apnPassword });
+      const result = await submitActivation(input);
       if (result.ok) {
-        setErrors({});
-        notify.success(a.saved);
+        setVehicleId(''); setModelId(''); setConfigId('');
+        setApn(''); setApnUsername(''); setApnPassword('');
+        notify.success(a.activated);
+        setReload((n) => n + 1);
       } else {
         setErrors(result.errors);
+        setFailed(result.errors.imei ? a.imeiMissing : result.message || t.common.error);
       }
     } catch {
       setFailed(t.common.error);
@@ -119,25 +144,22 @@ export function ActivationPanel() {
       </div>
 
       <div style={{ minHeight: 0, flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Field label={a.device} error={errors.deviceId && a.deviceRequiredMessage}>
-          {chosenDevice ? (
-            <div data-testid="activation-device-chip"
-              style={{ display: 'flex', alignItems: 'center', gap: 6, height: 34, borderRadius: 10, border: `1px solid ${errors.deviceId ? '#DF1B41' : T.line}`, background: T.field, paddingInline: 10 }}>
-              <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: T.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{chosenDevice.label}</span>
-              <button type="button" onClick={() => edit(() => setDeviceId(''))} aria-label={a.clearDevice} title={a.clearDevice}
-                style={{ display: 'grid', placeItems: 'center', width: 20, height: 20, borderRadius: 6, color: T.dim }}>
-                <CloseIcon className="size-3.5" />
-              </button>
-            </div>
-          ) : (
-            <Select value={deviceId} options={deviceOptions} onChange={(id) => edit(() => setDeviceId(id), 'deviceId')}
-              placeholder={a.chooseDevice} searchable width="100%" placeholderColor={T.dim} invalid={Boolean(errors.deviceId)} />
-          )}
+        <Field label={a.vehicle} error={errors.vehicleId && a.vehicleRequiredMessage}>
+          <Select value={vehicleId} options={vehicleOptions} onChange={(id) => edit(() => setVehicleId(id), 'vehicleId')}
+            placeholder={vehicleOptions.length ? a.chooseVehicle : a.noVehicles} searchable width="100%"
+            placeholderColor={T.dim} invalid={Boolean(errors.vehicleId)} />
         </Field>
 
-        <Field label={a.manufacturer} hint={a.manufacturerHint}>
-          <Select value={manufacturer} options={MANUFACTURERS.map((m) => ({ key: m.key, label: m.label }))}
-            onChange={setManufacturer} placeholder={a.chooseManufacturer} searchable width="100%" placeholderColor={T.dim} />
+        <Field label={a.manufacturer}>
+          <Select value={manufacturer} options={manufacturers.map((m) => ({ key: m.name, label: m.name }))}
+            onChange={(name) => edit(() => { setManufacturer(name); setModelId(''); })}
+            placeholder={a.chooseManufacturer} searchable width="100%" placeholderColor={T.dim} />
+        </Field>
+
+        <Field label={a.model} error={errors.modelId && a.modelRequiredMessage}>
+          <Select value={modelId} options={modelOptions} onChange={(id) => edit(() => setModelId(id), 'modelId')}
+            placeholder={a.chooseModel} searchable width="100%" placeholderColor={T.dim}
+            invalid={Boolean(errors.modelId)} disabled={!manufacturer} />
         </Field>
 
         <Field label={a.apnConfig}>
@@ -146,22 +168,22 @@ export function ActivationPanel() {
         </Field>
 
         <Field label={a.apn}>
-          <input value={apnName} onChange={(e) => setApnName(e.target.value)} placeholder={a.apnPlaceholder} style={fieldStyle} data-testid="activation-apn-name" />
+          <input value={apn} onChange={(e) => edit(() => setApn(e.target.value))} placeholder={a.apnPlaceholder} style={fieldStyle} data-testid="activation-apn-name" />
         </Field>
         <Field label={a.apnUser}>
-          <input value={apnUsername} onChange={(e) => setApnUsername(e.target.value)} placeholder={a.apnUserPlaceholder} style={fieldStyle} />
+          <input value={apnUsername} onChange={(e) => edit(() => setApnUsername(e.target.value))} placeholder={a.apnUserPlaceholder} style={fieldStyle} />
         </Field>
         <Field label={a.apnPass}>
-          <input type="password" value={apnPassword} onChange={(e) => setApnPassword(e.target.value)} placeholder={a.apnPassPlaceholder} style={fieldStyle} />
+          <input type="password" value={apnPassword} onChange={(e) => edit(() => setApnPassword(e.target.value))} placeholder={a.apnPassPlaceholder} style={fieldStyle} />
         </Field>
 
         {failed && <p role="alert" style={{ fontSize: 12, color: '#DF1B41' }}>{failed}</p>}
       </div>
 
       <div style={{ flexShrink: 0, padding: 12, borderTop: `1px solid ${T.line}` }}>
-        <button type="button" data-testid="activation-prepare" disabled={busy} onClick={() => void prepare()}
+        <button type="button" data-testid="activation-activate" disabled={busy} onClick={() => void activate()}
           style={{ height: 34, width: '100%', borderRadius: 8, background: T.accent, color: '#fff', fontSize: 13, fontWeight: 600, opacity: busy ? 0.7 : 1 }}>
-          {a.prepare}
+          {a.activate}
         </button>
       </div>
     </div>

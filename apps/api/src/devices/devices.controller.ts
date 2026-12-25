@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor } from '../common/vehicle-scope';
-import { CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
+import { ActivateVehicleDto, CreateDeviceDto, UpdateDeviceDto } from './devices.dto';
 import { ListDevicesQuery } from './devices.query';
 import { DevicesService } from './devices.service';
 import { CapacityService } from './capacity.service';
@@ -30,6 +30,17 @@ export class DevicesController {
 
   @Post() create(@Body() dto: CreateDeviceDto) {
     return this.service.create(dto);
+  }
+
+  /**
+   * The activation panel's one button: a vehicle that has no device gets one, linked, with its APN
+   * preparation, in a single transaction.
+   *
+   * Declared before `:id/...` so a literal path is never read as an id.
+   */
+  @Post('activate')
+  activate(@Body() dto: ActivateVehicleDto, @Req() req: Authed) {
+    return this.service.activateVehicle(dto, req.user);
   }
 
   @Patch(':id')

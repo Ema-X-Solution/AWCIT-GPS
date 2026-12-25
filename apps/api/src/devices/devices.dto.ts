@@ -46,6 +46,21 @@ export class CreateDeviceDto extends SimApnDto {
   @IsOptional() @IsUUID() vehicleId?: string;
 }
 
+/**
+ * Activating a vehicle that has no device yet: the model, and the APN when one is known.
+ *
+ * There is no IMEI here on purpose. The activation panel has no IMEI field - the vehicle is the
+ * identity - so the identifier is read from the vehicle record itself. When the vehicle carries none
+ * the answer is a 422 naming `imei`, not a device registered under an invented value.
+ */
+export class ActivateVehicleDto extends SimApnDto {
+  @IsUUID() vehicleId!: string;
+  /** The catalog row the panel picked; its protocol is the protocol the device is registered as. */
+  @IsUUID() modelId!: string;
+  /** The APN preset the operator picked, when one was picked. */
+  @IsOptional() @IsString() configId?: string;
+}
+
 export class UpdateDeviceDto extends SimApnDto {
   @IsOptional() @IsString() model?: string;
   /** Switching a device off takes its vehicle out of the active ones (the "inactive" state). */

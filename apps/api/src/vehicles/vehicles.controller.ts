@@ -12,6 +12,14 @@ class CreateVehicleDto {
   @IsString() @MinLength(1) @Matches(/\S/) name!: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
+  /**
+   * The identifier the vehicle carries, typed once in the dialog: the tracker's IMEI, or the unit id
+   * Electron AVL knows the car by. It is saved whether or not the activation block is ticked, because
+   * the activation panel registers the device later from this value alone.
+   */
+  @IsOptional() @IsString() @Matches(/^(?:\d{15}|(?=.*[^0-9])[\s\S]+)$/, {
+    message: 'a numeric identifier must be a 15-digit IMEI',
+  }) electronUnitId?: string | null;
   /** Omitted or null means no limit: the overspeed rule does not run for this vehicle. */
   @IsOptional() @IsInt() @Min(10) @Max(250) speedLimitKmh?: number | null;
 }
@@ -24,6 +32,10 @@ class UpdateVehicleDto {
   @IsOptional() @IsString() @MinLength(1) @Matches(/\S/) name?: string;
   @IsOptional() @IsString() plate?: string;
   @IsOptional() @IsString() type?: string;
+  /** The vehicle's own identifier, saved from the dialog's IMEI field with or without activation. */
+  @IsOptional() @IsString() @Matches(/^(?:\d{15}|(?=.*[^0-9])[\s\S]+)$/, {
+    message: 'a numeric identifier must be a 15-digit IMEI',
+  }) electronUnitId?: string | null;
   /**
    * A number sets the limit, null clears it, and leaving it out keeps the current value. The column is
    * nullable since 0028: before that a null here reached the database and came back as a 500.

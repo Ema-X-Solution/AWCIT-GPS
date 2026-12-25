@@ -487,6 +487,11 @@ export const zh: Strings = {
   },
   activationPanel: {
     title: '激活 GPS 设备', back: '返回', toTable: '设备表',
+    vehicle: '无设备车辆', chooseVehicle: '选择车辆...', noVehicles: '无设备车辆',
+    model: '型号', chooseModel: '选择型号...',
+    activate: '激活', activated: '设备已在车辆上激活。',
+    vehicleRequiredMessage: '车辆字段为必填。', modelRequiredMessage: '型号字段为必填。',
+    imeiMissing: '这辆车没有记录标识符，因此无法为其注册设备。',
     device: '设备', chooseDevice: '选择设备...',
     manufacturer: '设备制造商', chooseManufacturer: '选择制造商...',
     manufacturerHint: '如果 GPS 设备不在列表中，请手动配置。',

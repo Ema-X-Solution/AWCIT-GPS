@@ -30,6 +30,11 @@ interface Props<K extends string> {
    * a second row, which reads as a second group of tabs rather than one strip.
    */
   scroll?: boolean;
+  /**
+   * The tight strip the object form uses: 34px cells, a 3px underline and the chosen tab in the
+   * brand's own colour, as the platform AWCIT compares with draws it.
+   */
+  compact?: boolean;
   className?: string;
 }
 
@@ -54,27 +59,49 @@ const PHONE_COLUMNS: Record<number, string> = {
  * how the vehicle form has always behaved. A strip that wraps never scrolls sideways: no tab is ever
  * outside it.
  */
-export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6, phoneColumns, scroll = false, className = '' }: Props<K>) {
+export function TabStrip<K extends string>({ tabs, active, onChange, columns = 6, phoneColumns, scroll = false, compact = false, className = '' }: Props<K>) {
   const wide = COLUMNS[columns] ?? COLUMNS[6];
   const phone = phoneColumns && phoneColumns !== columns ? PHONE_COLUMNS[phoneColumns] : '';
+  // The tight strip is one row of equal cells whatever their labels are: the count decides the
+  // columns, and every cell truncates its own word rather than taking a wider slice of the row.
+  // The tight strip draws the six tabs the compared platform draws on its first row, and puts the
+  // rest on a second row of the same height: nothing truncates, and the first row still reads the
+  // way the reference does.
+  const rows = compact
+    ? Array.from({ length: Math.ceil(tabs.length / 6) }, (_, i) => tabs.slice(i * 6, i * 6 + 6))
+    : [tabs as readonly TabCell<K>[]];
+  const cell = (tab: TabCell<K>) => (
+    <button key={tab.key} type="button" role="tab" disabled={tab.disabled}
+      aria-selected={active === tab.key} onClick={() => !tab.disabled && onChange(tab.key)}
+      className={`relative border-s border-line transition first:border-s-0 ${compact ? 'h-[34px] min-w-0 truncate px-1 pb-0 text-[11px]' : 'h-11 pb-0.5'} ${
+        compact ? '' : scroll
+          ? 'shrink-0 whitespace-nowrap px-2 text-[11px] sm:text-[12px]'
+          : 'min-w-0 truncate px-1 text-[11px] sm:px-2 sm:text-[13px]'} ${
+        active === tab.key
+          ? compact
+            ? 'bg-white font-medium text-brand after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-brand'
+            : 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
+          : tab.disabled
+            ? 'cursor-not-allowed bg-shell-3/40 text-ink-dim/60'
+            : `${compact ? 'text-ink-dim' : 'text-ink'} hover:bg-shell/70`}`}>
+      {tab.label}
+    </button>
+  );
+  if (compact) {
+    return (
+      <div className={`border-b border-line bg-shell-2 ${className}`}>
+        {rows.map((row, i) => (
+          <div role="tablist" key={i} className={`grid ${COLUMNS[row.length] ?? COLUMNS[6]} ${i ? 'border-t border-line' : ''}`}>
+            {row.map(cell)}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div role="tablist"
       className={`${scroll ? 'flex overflow-x-auto' : `grid ${wide} ${phone}`} border-b border-line bg-shell-2 ${className}`}>
-      {tabs.map((tab) => (
-        <button key={tab.key} type="button" role="tab" disabled={tab.disabled}
-          aria-selected={active === tab.key} onClick={() => !tab.disabled && onChange(tab.key)}
-          className={`relative h-11 border-s border-line pb-0.5 transition first:border-s-0 ${
-            scroll
-              ? 'shrink-0 whitespace-nowrap px-2 text-[11px] sm:text-[12px]'
-              : 'min-w-0 truncate px-1 text-[11px] sm:px-2 sm:text-[13px]'} ${
-            active === tab.key
-              ? 'bg-shell text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[5px] after:bg-brand'
-              : tab.disabled
-                ? 'cursor-not-allowed bg-shell-3/40 text-ink-dim/60'
-                : 'text-ink hover:bg-shell/70'}`}>
-          {tab.label}
-        </button>
-      ))}
+      {tabs.map(cell)}
     </div>
   );
 }

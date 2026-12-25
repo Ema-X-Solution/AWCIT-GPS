@@ -43,7 +43,7 @@ rows AS (
          v.last_attributes -> 'batteryLevelPct' AS "batteryJson",
          v.last_attributes          AS "lastAttributes",
          ps.satellites              AS "satellites",
-         d.imei, d.model, d.protocol,
+         coalesce(d.imei, v.electron_unit_id) AS imei, d.model, d.protocol,
          d.last_seen_at      AS "lastSeenAt",
          s.has_device     AS "hasDevice",
          s.device_enabled AS "deviceEnabled",

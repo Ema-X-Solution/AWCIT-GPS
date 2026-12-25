@@ -499,6 +499,11 @@ export const ar = {
   },
   activationPanel: {
     title: 'تفعيل جهاز GPS', back: 'رجوع', toTable: 'جدول الأجهزة',
+    vehicle: 'سيارات بدون جهاز', chooseVehicle: 'يختار عربية...', noVehicles: 'سيارات بدون جهاز',
+    model: 'الموديل', chooseModel: 'يختار الموديل...',
+    activate: 'تفعيل', activated: 'تم تفعيل الجهاز على العربية.',
+    vehicleRequiredMessage: 'حقل العربية مطلوب.', modelRequiredMessage: 'حقل الموديل مطلوب.',
+    imeiMissing: 'العربية دي مالهاش معرّف مسجّل، فمش ممكن يتسجّل لها جهاز.',
     device: 'جهاز', chooseDevice: 'يختار جهاز...',
     manufacturer: 'الشركة المصنعة للجهاز', chooseManufacturer: 'يختار الشركة المصنعة للجهاز...',
     manufacturerHint: 'إذا لم يكن جهاز GPS مدرجًا في القائمة ، فيرجى تهيئته يدويًا.',

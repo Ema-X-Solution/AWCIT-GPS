@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
 import {
   identifierProblem,
@@ -10,7 +10,7 @@ import { PublishedModelRow, resolveTypedModel } from './device-catalog.logic';
 import { mapPrismaError } from '../common/prisma-errors';
 import { PrismaService } from '../common/prisma.service';
 import { ProtocolStatusReader } from './protocol-status.service';
-import { CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
+import { ActivateVehicleDto, CreateDeviceDto, SimApnDto, UpdateDeviceDto } from './devices.dto';
 import { Actor, assertVehicleAccess, vehicleScope } from '../common/vehicle-scope';
 import { ListDevicesQuery } from './devices.query';
 
@@ -227,6 +227,103 @@ export class DevicesService {
     // The same bounds as creation: a slow database must not turn a real update into a 500.
     }, { timeout: 30_000, maxWait: 10_000 });
     return publicDevice(updated);
+  }
+
+  /**
+   * Activates a vehicle that has no device: registers the tracker, links it, and records the APN
+   * preparation - all in one transaction, so there is no state where a device exists on a vehicle
+   * without the rest of what the operator asked for.
+   *
+   * The activation panel has no IMEI field: the vehicle is the identity. So the identifier is read
+   * from the vehicle record. The only identifier a vehicle carries today is `electron_unit_id` (the
+   * unit Electron AVL knows the car by), which is empty on every row of this database - when it is
+   * empty there is nothing to register, and the answer says so instead of inventing a value.
+   */
+  async activateVehicle(dto: ActivateVehicleDto, actor?: Actor) {
+    await assertVehicleAccess(this.prisma, actor, dto.vehicleId);
+    const vehicle = await this.prisma.vehicle.findUnique({
+      where: { id: dto.vehicleId },
+      select: { id: true, electronUnitId: true },
+    });
+    if (!vehicle) throw new NotFoundException('vehicle not found');
+
+    const row = await this.prisma.deviceModelCatalog.findUnique({
+      where: { id: dto.modelId },
+      select: { id: true, displayName: true, protocolId: true },
+    });
+    if (!row) {
+      throw new UnprocessableEntityException({ message: 'validation failed', errors: { modelId: true } });
+    }
+    if (!row.protocolId) {
+      throw new UnprocessableEntityException({
+        message: `model "${row.displayName}" names no protocol, so a device of it cannot be registered`,
+        errors: { modelId: true },
+      });
+    }
+    const registration = protocolForRegistration(row.protocolId);
+    if (!registration.ok) {
+      throw new BadRequestException(
+        registration.reason === 'unknown'
+          ? `unknown protocol "${row.protocolId}"`
+          : `protocol "${row.protocolId}" is catalogued but not enabled, so a device of it could never report`,
+      );
+    }
+    const entry = registration.entry;
+    const protocol = row.protocolId;
+
+    // The identifier the vehicle already carries. Nothing is generated: a made-up IMEI is a device
+    // that never reports and nobody finds out until the customer calls.
+    const value = (vehicle.electronUnitId ?? '').trim();
+    if (!value) {
+      throw new UnprocessableEntityException({
+        message: 'this vehicle carries no identifier, so a device cannot be registered for it',
+        errors: { imei: true },
+      });
+    }
+    const problem = identifierProblem(value);
+    if (problem) {
+      throw new UnprocessableEntityException({ message: `identifier ${problem}`, errors: { imei: true } });
+    }
+    const normalized = normalizeDeviceIdentifier(entry.identifierType, value);
+    const sim = simFields(dto);
+    const prepared = Boolean(dto.configId?.trim() || dto.apn?.trim() || dto.apnUsername?.trim() || dto.apnPassword);
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await this.assertProtocolActive(tx, protocol);
+        await this.claimVehicle(tx, dto.vehicleId, null);
+        const device = await tx.device.create({
+          data: {
+            imei: value, model: row.displayName, modelId: row.id, protocol,
+            route: entry.defaultRoute, vehicleId: dto.vehicleId, ...sim,
+          },
+        });
+        await tx.deviceIdentifier.create({
+          data: { deviceId: device.id, type: entry.identifierType, value, normalized, isPrimary: true },
+        });
+        // The preparation row is written only when the operator gave something to prepare with: a
+        // device registered with no network data is a finished activation, not half of one.
+        if (prepared) {
+          await tx.deviceConfig.create({
+            data: {
+              deviceId: device.id,
+              configId: dto.configId?.trim() || null,
+              apnName: dto.apn?.trim() || null,
+              apnUsername: dto.apnUsername?.trim() || null,
+              apnPasswordCipher: (sim.apnPasswordCipher as string | null | undefined) ?? null,
+              createdById: actor?.sub ?? null,
+            },
+          });
+        }
+        return publicDevice(device);
+      }, { timeout: 30_000, maxWait: 10_000 });
+    } catch (error) {
+      const target = (error as { meta?: { target?: string | string[] } })?.meta?.target;
+      if ((error as { code?: string })?.code === 'P2002' && String(target).includes('vehicle_id')) {
+        throw new BadRequestException('vehicle already has a device; a vehicle carries one device at a time');
+      }
+      mapPrismaError(error, { unique: 'Identifier already registered' });
+    }
   }
 
   /**

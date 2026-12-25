@@ -10,9 +10,9 @@ import { SensorsTab } from './window/SensorsTab';
 import { ExpensesTab } from './window/ExpensesTab';
 
 /** The object form's own type: 12px label above a 30px field, as the platform draws it. */
-const labelCls = 'block text-[12px] font-medium text-ink';
-const field = 'h-[30px] w-full rounded-[10px] bg-shell-2 px-3 text-[12px] font-medium text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:ring-brand disabled:opacity-60';
-const hint = 'text-[11.5px] text-ink-dim';
+const labelCls = 'block text-[11px] font-medium text-ink';
+const field = 'h-[26px] w-full rounded-[4px] bg-white px-2 text-[11.5px] text-ink outline-none ring-1 ring-line placeholder:text-ink-dim focus:ring-brand disabled:opacity-60';
+const hint = 'text-[10.5px] text-ink-dim';
 const required = <span className="ms-0.5 text-danger">*</span>;
 
 /** dd/mm/yyyy on screen in every browser, ISO in the form: the native picker still opens from the calendar button. */
@@ -31,7 +31,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 
   return (
     <label className="block space-y-1">
-      <span className="text-[12px] font-medium text-ink">{label}</span>
+      <span className="text-[11px] font-medium text-ink">{label}</span>
       <span className="relative flex items-center">
         <input className={`${field} ps-9`} dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy"
           value={text} onChange={(e) => commit(e.target.value)} />
@@ -62,17 +62,17 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
     manufacturers, models, catalogBusy, pickedModel,
   } = useVehicleDialog({ open, onClose, vehicle, device, onSaved });
 
-  const pair = (children: React.ReactNode) => <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">{children}</div>;
+  const pair = (children: React.ReactNode) => <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">{children}</div>;
   const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string; star?: boolean; disabled?: boolean }) => (
     <label className="block space-y-1">
-      <span className="text-[12px] font-medium text-ink">{label}{extra?.star && required}</span>
+      <span className="text-[11px] font-medium text-ink">{label}{extra?.star && required}</span>
       <input className={field} type={extra?.type ?? 'text'} dir={extra?.dir} placeholder={extra?.placeholder}
         disabled={extra?.disabled} value={String(form[key])} onChange={onText(key)} />
     </label>
   );
   const color = (key: keyof Form, label: string) => (
-    <label className="flex h-[30px] items-center justify-between gap-2 rounded-[10px] bg-shell-2 px-3">
-      <span className="text-[12px] font-medium text-ink">{label}</span>
+    <label className="flex h-[30px] items-center justify-between gap-2 rounded-[4px] bg-white px-2 ring-1 ring-line">
+      <span className="text-[11px] font-medium text-ink">{label}</span>
       <span className="flex items-center gap-2">
         <span className="font-mono text-[11px] text-ink-dim" dir="ltr">{String(form[key])}</span>
         <input type="color" value={String(form[key])} onChange={onText(key)}
@@ -82,7 +82,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
   );
 
   return (
-    <Modal open={open} frame="form" width="max-w-[690px]" closeLabel={t.common.close} onClose={onClose}
+    <Modal open={open} frame="form" variant="object" width="max-w-[570px]" closeLabel={t.common.close} onClose={onClose}
       title={editing ? t.dialog.editTitle(vehicle?.name ?? '') : t.dialog.deviceTitle}
       headerIcon={<ObjectArrowIcon className="size-4 text-[#0aa5ca]" />}
       >
@@ -90,31 +90,31 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
         {/* One row for the whole strip: nine tabs wrapped onto a second row left four of them alone
             there, reading as a second group. Each tab keeps its own width and the strip scrolls
             sideways when the dialog is narrower than the row. */}
-        <TabStrip tabs={tabs} active={tab} onChange={setTab} scroll />
+        <TabStrip tabs={tabs} active={tab} onChange={setTab} scroll compact />
 
-        <div className="max-h-[calc(100dvh-15rem)] space-y-2.5 overflow-y-auto px-4 py-3 sm:space-y-3 sm:px-5 sm:py-4">
+        <div className="max-h-[calc(100dvh-13rem)] space-y-2 overflow-y-auto px-3.5 py-3">
           {tab === 'main' && (
             <>
               <label className="block space-y-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.name}{required}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.name}{required}</span>
                 <input className={field} value={form.name} onChange={onText('name')} placeholder={t.dialog.namePlaceholder} />
               </label>
               <label className="block space-y-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.imei}{required}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.imei}{required}</span>
                 <input className={field} value={form.imei} onChange={onText('imei')}
                   disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
               </label>
 
-              <label className="flex items-center gap-2 pt-1">
-                <input type="checkbox" className="size-4 accent-brand" checked={form.activate}
+              <label className="flex items-center gap-2 pt-0.5">
+                <input type="checkbox" className="size-3.5 accent-brand" checked={form.activate}
                   onChange={(e) => set('activate')(e.target.checked)} />
-                <span className="text-[12px] font-medium text-ink">{t.dialog.activate}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.activate}</span>
               </label>
 
               {form.activate && (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <label className="block space-y-1">
-                    <span className="text-[12px] font-medium text-ink">{t.dialog.manufacturer}</span>
+                    <span className="text-[11px] font-medium text-ink">{t.dialog.manufacturer}</span>
                     <select className={field} value={form.manufacturer}
                       onChange={(e) => { set('manufacturer')(e.target.value); set('modelId')(''); }}>
                       <option value="">{t.dialog.chooseManufacturer}</option>
@@ -124,7 +124,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-[12px] font-medium text-ink">{t.dialog.deviceModel}</span>
+                    <span className="text-[11px] font-medium text-ink">{t.dialog.deviceModel}</span>
                     <select className={field} value={form.modelId} disabled={!form.manufacturer || catalogBusy}
                       onChange={(e) => set('modelId')(e.target.value)}>
                       <option value="">{t.dialog.chooseModel}</option>
@@ -133,7 +133,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-[12px] font-medium text-ink">{t.dialog.apnConfig}</span>
+                    <span className="text-[11px] font-medium text-ink">{t.dialog.apnConfig}</span>
                     <select className={field} disabled value="">
                       <option value="">{t.dialog.apnConfigMissing}</option>
                     </select>
@@ -154,7 +154,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
 
           {tab === 'cameras' && (
             <label className="block space-y-1">
-              <span className="text-[12px] font-medium text-ink">{t.dialog.cameraModel}</span>
+              <span className="text-[11px] font-medium text-ink">{t.dialog.cameraModel}</span>
               <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
               <span className={hint}>{t.dialog.camerasHint}</span>
             </label>
@@ -163,7 +163,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           {tab === 'icons' && (
             <>
               <label className="block space-y-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.iconType}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.iconType}</span>
                 <select className={field} value={form.iconType} onChange={onText('iconType')}>
                   <option value="arrow">{t.dialog.iconArrow}</option>
                   <option value="side">{t.dialog.iconSide}</option>
@@ -192,7 +192,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               {pair(<>
                 {text('vin', t.dialog.vin, { dir: 'ltr' })}
                 <label className="block space-y-1">
-                  <span className="text-[12px] font-medium text-ink">{t.dialog.deviceModel}</span>
+                  <span className="text-[11px] font-medium text-ink">{t.dialog.deviceModel}</span>
                   <input className={field} disabled value={pickedModel?.displayName ?? device?.model ?? ''} placeholder="—" />
                 </label>
               </>)}
@@ -212,7 +212,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
           {tab === 'accuracy' && (
             <>
               <label className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.gpsCheck}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.gpsCheck}</span>
                 <input type="checkbox" className="size-4 accent-brand" checked={form.gpsCheck}
                   onChange={(e) => set('gpsCheck')(e.target.checked)} />
               </label>
@@ -225,7 +225,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                 {text('fuelTheftThreshold', t.dialog.fuelTheft, { type: 'number' })}
               </>)}
               <label className="block space-y-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.fuelChangeAfterStop}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.fuelChangeAfterStop}</span>
                 <select className={field} disabled value=""><option value="">{t.dialog.noSource}</option></select>
               </label>
             </>
@@ -235,7 +235,7 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
             <>
               {color('trailColor', t.dialog.trailColor)}
               <label className="block space-y-1">
-                <span className="text-[12px] font-medium text-ink">{t.dialog.tailLength}</span>
+                <span className="text-[11px] font-medium text-ink">{t.dialog.tailLength}</span>
                 <select className={field} disabled value=""><option value="">{t.dialog.tailLengthMissing}</option></select>
               </label>
               {text('trailDistanceKm', t.dialog.trailDistance, { type: 'number' })}

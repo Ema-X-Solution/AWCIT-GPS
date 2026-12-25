@@ -488,6 +488,11 @@ export const en: Strings = {
   },
   activationPanel: {
     title: 'Activate a GPS device', back: 'Back', toTable: 'Devices table',
+    vehicle: 'Vehicles without a device', chooseVehicle: 'Choose a vehicle...', noVehicles: 'Vehicles without device',
+    model: 'Model', chooseModel: 'Choose the model...',
+    activate: 'Activate', activated: 'The device was activated on the vehicle.',
+    vehicleRequiredMessage: 'The vehicle field is required.', modelRequiredMessage: 'The model field is required.',
+    imeiMissing: 'This vehicle carries no identifier, so a device cannot be registered for it.',
     device: 'Device', chooseDevice: 'Choose a device...',
     manufacturer: 'Device manufacturer', chooseManufacturer: 'Choose the manufacturer...',
     manufacturerHint: 'If the GPS device is not in the list, set it up manually.',
