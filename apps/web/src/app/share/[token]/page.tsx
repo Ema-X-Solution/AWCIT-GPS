@@ -2,21 +2,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { wsBase } from '@/lib/realtime';
 import { Landmark, Road, Vehicle } from '@/lib/types';
 import { statusesAt } from '@/lib/vehicle-status';
+import { vehiclePopupHtml } from '@/components/map/vehicle-popup';
 
 // Leaflet touches `window` at module scope, so the map loads in the browser only - the same way
 // every other screen mounts it. Imported statically it broke server rendering of this page.
 const MapView = dynamic(() => import('@/components/map/MapView'), { ssr: false });
 
-/** What the public api sends for one vehicle: the position the page draws, and nothing else. */
+/** What the public api sends for one vehicle: the dashboard card's rows, and nothing beside them. */
 interface PublicVehicle {
   id: string; name: string; plate: string | null; lat: number | null; lon: number | null;
   speedKmh: number | null; heading: number | null; lastPositionAt: string | null;
-  address: string | null; ignition: boolean | null;
+  address: string | null; ignition: boolean | null; status?: string | null;
+  satellites?: number | null; altitude?: number | null; stoppedSince?: string | null;
+  batteryPct?: number | null;
+  io?: Record<string, number | boolean | string> | null;
+  driver?: { name: string } | null;
+  device?: { model: string | null; protocol: string | null } | null;
 }
 
 interface PublicShare {
@@ -36,13 +41,12 @@ const RETRY_NO_TICKET_MS = 5_000;
 const RETRY_CLOSED_MS = 300;
 
 /**
- * What a share link opens: the vehicles the link covers, on the map, read-only, with nothing but their
- * name, plate and last position. No sign-in, and no other vehicle anywhere on the page.
+ * What a share link opens: the vehicles the link covers, on the map, read-only, with the same card the
+ * dashboard draws under it. No sign-in, and no other vehicle anywhere on the page.
  *
  * The page keeps itself current: it asks the api for a one-minute ticket, opens the live socket with
  * it, and asks again when the server closes the socket. A push carries only a vehicle of this share,
- * and every field the page shows - the marker, the speed, the status, the address, the last update -
- * is read from the same state, so they move together with no refresh.
+ * in the same shape the first read returned, so the marker and every row of the card move together.
  */
 export default function SharePage() {
   const t = useT();
@@ -52,6 +56,8 @@ export default function SharePage() {
   const [error, setError] = useState(false);
   /** The last push per vehicle, laid over what the first read returned. */
   const [live, setLive] = useState<Record<string, PublicVehicle>>({});
+  /** Ticks once a second: the stop duration and the offline window are read from the clock. */
+  const [now, setNow] = useState(() => Date.now());
 
   const readShare = () =>
     fetch(`/api/public/shares/${encodeURIComponent(token)}`)
@@ -100,6 +106,7 @@ export default function SharePage() {
         if (message.type !== 'vehicle' || !message.vehicle?.id) return;
         const patch = message.vehicle;
         setLive((prev) => ({ ...prev, [patch.id]: patch }));
+        setNow(Date.now());
       };
       ws.onclose = () => {
         if (stopped) return;
@@ -118,6 +125,13 @@ export default function SharePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, data?.available]);
 
+  // A card with a stop duration in it ticks in front of the reader, exactly as it does on the map.
+  useEffect(() => {
+    if (!data?.available) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [data?.available]);
+
   /** Every vehicle the link covers, with the last push laid over the first read. */
   const covered = useMemo<PublicVehicle[]>(() => {
     const rows = data?.vehicles ?? (data?.vehicle ? [data.vehicle] : []);
@@ -125,20 +139,35 @@ export default function SharePage() {
   }, [data, live]);
 
   const vehicles = useMemo<Vehicle[]>(() => {
-    // Only the fields the map draws are known here; the rest of the row never leaves the api.
     const rows = covered.map((v) => ({
       id: v.id, name: v.name, plate: v.plate, lat: v.lat, lon: v.lon, speedKmh: v.speedKmh,
       heading: v.heading, lastPositionAt: v.lastPositionAt, address: v.address, ignition: v.ignition,
+      satellites: v.satellites ?? null, altitude: v.altitude ?? null, stoppedSince: v.stoppedSince ?? null,
+      batteryPct: v.batteryPct ?? null, io: v.io ?? null, driver: v.driver ?? null, device: v.device ?? null,
     } as unknown as Vehicle));
-    // The public payload carries no status, and the marker's colour is the status: without this the
-    // arrow was drawn with an undefined fill, which a browser paints black. The status is worked out
-    // the same way every other screen works it out, from the last position and the clock - so it turns
-    // offline on its own, and back to moving when a push brings a fresh position.
-    return statusesAt(rows, Date.now());
-  }, [covered]);
+    // The public payload carries no status of its own to trust for long: it is worked out the same way
+    // every other screen works it out, from the last position and the clock, so it turns offline on its
+    // own and back to moving when a push brings a fresh position.
+    return statusesAt(rows, now);
+  }, [covered, now]);
 
   const single = covered.length === 1 ? covered[0] : null;
-  const statusText = single ? (t.status as Record<string, string>)[String(vehicles[0]?.status ?? '')] ?? '' : '';
+  const cardHtml = useMemo(() => {
+    if (!single || !data?.available) return '';
+    const vehicle = vehicles[0];
+    if (!vehicle) return '';
+    // The dashboard's own card, with its rows, order and icons; only the controls a signed-in operator
+    // would use are left off, because this page writes nothing.
+    return vehiclePopupHtml(vehicle, t.popup, {
+      device: null,
+      facts: {
+        satellites: single.satellites ?? null,
+        altitude: single.altitude ?? null,
+        stoppedSince: single.stoppedSince ?? null,
+      },
+      now, expanded: true, readOnly: true,
+    });
+  }, [single, vehicles, data?.available, t, now]);
 
   return (
     <div className="flex h-dvh flex-col bg-shell">
@@ -146,14 +175,8 @@ export default function SharePage() {
         <h1 className="text-[16px] font-bold text-ink">
           {covered.length > 1 ? `${covered.length} ${t.share.tabDevices}` : (covered[0]?.name ?? t.share.watchTitle)}
         </h1>
-        {single?.plate && <span className="text-[12.5px] text-ink-dim">{single.plate}</span>}
         {covered.length > 1 && <span className="text-[12.5px] text-ink-dim">{covered.map((v) => v.name).join(' · ')}</span>}
         <span className="rounded-full bg-shell-2 px-2.5 py-1 text-[11.5px] font-semibold text-ink-dim ring-1 ring-line">{t.share.readOnly}</span>
-        {single?.lastPositionAt && (
-          <span className="ms-auto text-[12px] text-ink-dim">
-            {t.share.lastSeen}: {formatTime(single.lastPositionAt, t.dateLocale)}
-          </span>
-        )}
       </header>
       <main className="relative min-h-0 flex-1">
         {(error || (data && !data.available)) ? (
@@ -170,28 +193,12 @@ export default function SharePage() {
             poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
         )}
       </main>
-      {single && data?.available && !error && (
-        // The card under the map. Every value here comes from the same state the marker does, so a push
-        // that moves the vehicle also moves these numbers.
-        <section className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-line px-4 py-3 text-[13px] sm:grid-cols-4">
-          <div>
-            <div className="text-[11.5px] text-ink-dim">{t.share.lastSeen}</div>
-            <div className="font-semibold text-ink">
-              {single.lastPositionAt ? formatTime(single.lastPositionAt, t.dateLocale) : '—'}
-            </div>
-          </div>
-          <div>
-            <div className="text-[11.5px] text-ink-dim">{t.vehicle.speed}</div>
-            <div className="font-semibold text-ink">{Math.round(single.speedKmh ?? 0)} {t.vehicle.kmh}</div>
-          </div>
-          <div>
-            <div className="text-[11.5px] text-ink-dim">{t.status.moving ? t.status.moving : 'Status'}</div>
-            <div className="font-semibold text-ink">{statusText || String(vehicles[0]?.status ?? '')}</div>
-          </div>
-          <div className="col-span-2 sm:col-span-1">
-            <div className="text-[11.5px] text-ink-dim">{t.vehicle.address}</div>
-            <div className="truncate font-semibold text-ink" title={single.address ?? ''}>{single.address ?? '—'}</div>
-          </div>
+      {cardHtml && !error && (
+        // The dashboard's vehicle card, under the map instead of floating over it: same rows, same
+        // order, same labels, same icons - and every value in it comes from the same state the marker
+        // does, so a push moves the card and the arrow together.
+        <section className="border-t border-line bg-white" data-share-card>
+          <div dangerouslySetInnerHTML={{ __html: cardHtml }} />
         </section>
       )}
     </div>

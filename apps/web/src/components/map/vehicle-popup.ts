@@ -65,6 +65,13 @@ const CROSS = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" strok
 
 export interface PopupState {
   device: Device | null;
+  /**
+   * The public share card: the same rows, without the controls that only make sense to a signed-in
+   * operator. Nothing here writes anything - the kebab opens the vehicle's other tabs, the tabs switch
+   * the row set, the eye flies the map and the close dismisses - so on a share link the card is the
+   * rows alone, all of them shown at once.
+   */
+  readOnly?: boolean;
   /** The vehicle's own record, which carries the three facts the list does not. */
   facts: VehicleFacts | null;
   now: number;
@@ -88,7 +95,9 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
   const address = !hasAddress
     ? DASH
     : `<a class="map-popup__address" href="${maps}" target="_blank" rel="noopener noreferrer">${escapeHtml(vehicle.address!.trim())}</a>`
-      + `<button type="button" class="map-popup__eye" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${EYE}</button>`;
+      + (state.readOnly
+        ? ''
+        : `<button type="button" class="map-popup__eye" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${EYE}</button>`);
 
   const engine = vehicle.ignition === null ? DASH : vehicle.ignition ? escapeHtml(s.running) : escapeHtml(s.stopped);
   const satellitesOf = state.facts ? state.facts.satellites : vehicle.satellites ?? null;
@@ -96,8 +105,12 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
   const course = vehicle.heading === null || vehicle.heading === undefined ? DASH : `${Math.round(vehicle.heading)}°`;
   const altitudeOf = state.facts ? state.facts.altitude : vehicle.altitude ?? null;
   const plate = vehicle.plate && vehicle.plate.trim() ? escapeHtml(vehicle.plate) : DASH;
-  const model = state.device?.model ? escapeHtml(state.device.model) : DASH;
-  const protocol = state.device?.protocol ? escapeHtml(state.device.protocol) : DASH;
+  // A share link is handed the device with the vehicle, because the card's reader has no session to
+  // ask /devices with; the dashboard keeps reading it from the device endpoint as before.
+  const modelOf = state.device?.model ?? vehicle.device?.model ?? null;
+  const protocolOf = state.device?.protocol ?? vehicle.device?.protocol ?? null;
+  const model = modelOf ? escapeHtml(modelOf) : DASH;
+  const protocol = protocolOf ? escapeHtml(protocolOf) : DASH;
 
   const base = [
     row(s.address, address, ' map-popup__row--address'),
@@ -110,7 +123,8 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     row(s.count, escapeHtml(odometer(vehicle, s))),
   ].join('');
 
-  const more = state.expanded ? [
+  const expanded = state.readOnly ? true : state.expanded;
+  const more = expanded ? [
     row(s.location, escapeHtml(coordinates(vehicle))),
     row(s.altitude, altitudeOf === null || altitudeOf === undefined ? DASH : `${Math.round(altitudeOf)} ${s.metre}`),
     row(s.course, escapeHtml(course)),
@@ -124,20 +138,28 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     `<button type="button" class="map-popup__tab${active ? ' is-active' : ''}" data-popup-tab="${key}" aria-label="${escapeHtml(label)}">`
     + `<span class="map-popup__${glyph}"></span></button>`;
 
-  return `<div class="map-popup" data-vehicle-id="${escapeHtml(vehicle.id)}">`
-    + '<div class="map-popup__head">'
-    + `<button type="button" class="map-popup__locate" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${ARROW}</button>`
-    + `<div class="map-popup__name" title="${escapeHtml(vehicle.name)}">${escapeHtml(vehicle.name)}</div>`
-    + '<div class="map-popup__tabs">'
-    + tab('main', !state.expanded, 'menu', s.details)
-    + tab('more', state.expanded, 'dots', state.expanded ? s.collapse : s.expand)
-    + '</div>'
-    + `<button type="button" class="map-popup__kebab" data-popup-menu aria-label="${escapeHtml(s.options)}" title="${escapeHtml(s.options)}"></button>`
-    + `<button type="button" class="map-popup__close" data-popup-close aria-label="${escapeHtml(s.close)}">${CROSS}</button>`
-    + '</div>'
+  const head = state.readOnly
+    ? '<div class="map-popup__head">'
+      + `<div class="map-popup__name" title="${escapeHtml(vehicle.name)}">${escapeHtml(vehicle.name)}</div>`
+      + '</div>'
+    : '<div class="map-popup__head">'
+      + `<button type="button" class="map-popup__locate" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${ARROW}</button>`
+      + `<div class="map-popup__name" title="${escapeHtml(vehicle.name)}">${escapeHtml(vehicle.name)}</div>`
+      + '<div class="map-popup__tabs">'
+      + tab('main', !expanded, 'menu', s.details)
+      + tab('more', expanded, 'dots', expanded ? s.collapse : s.expand)
+      + '</div>'
+      + `<button type="button" class="map-popup__kebab" data-popup-menu aria-label="${escapeHtml(s.options)}" title="${escapeHtml(s.options)}"></button>`
+      + `<button type="button" class="map-popup__close" data-popup-close aria-label="${escapeHtml(s.close)}">${CROSS}</button>`
+      + '</div>';
+
+  return `<div class="map-popup${state.readOnly ? ' map-popup--readonly' : ''}" data-vehicle-id="${escapeHtml(vehicle.id)}">`
+    + head
     + '<div class="map-popup__body">'
     + `<div class="map-popup__rows">${base}${more}</div>`
-    + `<button type="button" class="map-popup__more" data-popup-more aria-label="${escapeHtml(state.expanded ? s.collapse : s.expand)}"><span class="map-popup__dots"></span></button>`
+    + (state.readOnly
+      ? ''
+      : `<button type="button" class="map-popup__more" data-popup-more aria-label="${escapeHtml(expanded ? s.collapse : s.expand)}"><span class="map-popup__dots"></span></button>`)
     + '</div></div>';
 }
 

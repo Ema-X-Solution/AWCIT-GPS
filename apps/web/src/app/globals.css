@@ -298,6 +298,12 @@ html[lang='hi'] { --font-sans: var(--font-noto-hi), var(--font-cairo), system-ui
 .map-popup__row dt { font-weight: 600; text-align: start; padding-inline-end: 16px; }
 .map-popup__row dd { margin: 0; font-weight: 400; text-align: start; padding-inline-start: 16px; }
 .map-popup__row--address { line-height: 19px; min-height: 24px; }
+
+/* The share page prints the vehicle card under the map instead of over it: the same card, laid flat,
+   with the rows that only a signed-in operator can act on left off (vehicle-popup.ts, readOnly). */
+.map-popup--readonly { border-radius: 0; padding-bottom: 8px; }
+.map-popup--readonly .map-popup__head { border-bottom: 0; }
+.map-popup--readonly .map-popup__rows { padding: 0 16px; }
 /* A record's card is the vehicle card's frame around a record's rows. */
 .map-popup--record { width: 322px; }
 .map-popup--record .map-popup__row dd { white-space: nowrap; }

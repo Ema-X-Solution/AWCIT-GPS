@@ -4,6 +4,8 @@ import { newShareToken, openShareToken, sealShareToken, shareTokenLookup, shareT
 import { CreateShareDto, UpdateShareDto } from './shares.dto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { publicVehicleCard, PublicCardDevice } from '../common/public-vehicle';
+import { VehiclesService } from '../vehicles/vehicles.service';
 
 const VEHICLE_FIELDS = { select: { id: true, name: true, plate: true } };
 
@@ -68,7 +70,38 @@ const OPEN_INCLUDE = {
 
 @Injectable()
 export class SharesService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly vehiclesService: VehiclesService,
+  ) {}
+
+  /**
+   * The public cards of the vehicles a link covers: the dashboard card's rows, worked out the same way
+   * the dashboard works them out (the vehicle's own record carries the status, the driver and the io
+   * map; the newest position carries the satellites and the altitude; the device carries the model and
+   * the protocol), then cut down by publicVehicleCard.
+   */
+  private async publicVehicles(ids: string[]): Promise<Record<string, unknown>[]> {
+    if (!ids.length) return [];
+    const devices = await this.prisma.device.findMany({
+      where: { vehicleId: { in: ids } },
+      select: { vehicleId: true, model: true, protocol: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const deviceOf = new Map<string, PublicCardDevice>();
+    for (const device of devices) {
+      if (device.vehicleId && !deviceOf.has(device.vehicleId)) {
+        deviceOf.set(device.vehicleId, { model: device.model, protocol: device.protocol });
+      }
+    }
+    const cards: Record<string, unknown>[] = [];
+    for (const id of ids) {
+      const full = await this.vehiclesService.get(id).catch(() => null);
+      if (full) cards.push(publicVehicleCard(full as unknown as Record<string, unknown>, deviceOf.get(id) ?? null));
+    }
+    return cards;
+  }
 
   /**
    * A one-minute ticket that opens the live socket for one share, and for nothing else.
@@ -211,11 +244,7 @@ export class SharesService {
     const now = new Date();
     if (!share || share.revokedAt) return { available: false, reason: 'revoked' as const };
     if (share.expiresAt && share.expiresAt.getTime() <= now.getTime()) return { available: false, reason: 'expired' as const };
-    const vehicles = share.vehicles.map(({ vehicle: v }) => ({
-      id: v.id, name: v.name, plate: v.plate,
-      lat: v.lastLat, lon: v.lastLon, speedKmh: v.lastSpeedKmh, heading: v.lastHeading,
-      lastPositionAt: v.lastPositionAt, address: v.lastAddress, ignition: v.ignition,
-    }));
+    const vehicles = await this.publicVehicles(share.vehicles.map(({ vehicle }) => vehicle.id));
     return {
       available: true as const,
       name: share.name,

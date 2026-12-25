@@ -8,6 +8,7 @@ import { PrismaService } from '../common/prisma.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { PgListener } from './pg-listener.service';
 import { CommandsService } from '../commands/commands.service';
+import { publicVehicleCard } from '../common/public-vehicle';
 
 /**
  * What a broadcast reads about each account: its version, and the ended sessions that could belong to
@@ -33,17 +34,25 @@ function sessionCheck(accounts: { id: string; sessionVersion: number; revokedSes
 }
 
 /**
- * The fields a public share link draws, and nothing else. A share socket never receives the rest of the
- * row - no driver, no device, no account - even though the session socket does.
+ * A share socket is sent the same card the dashboard draws, built by the same function the first read
+ * uses (common/public-vehicle.ts), so the two can never drift apart. The device is read only when a
+ * share is actually watching that vehicle.
  */
-const PUBLIC_VEHICLE_FIELDS = [
-  'id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading', 'lastPositionAt', 'address', 'ignition',
-] as const;
-
-function publicVehicle(vehicle: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const key of PUBLIC_VEHICLE_FIELDS) out[key] = vehicle[key] ?? null;
-  return out;
+async function shareCard(
+  prisma: PrismaService,
+  vehicle: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const id = typeof vehicle.id === 'string' ? vehicle.id : null;
+  const device = id
+    ? await prisma.device
+      .findFirst({
+        where: { vehicleId: id },
+        select: { model: true, protocol: true },
+        orderBy: { createdAt: 'asc' },
+      })
+      .catch(() => null)
+    : null;
+  return publicVehicleCard(vehicle, device);
 }
 
 /**
@@ -79,8 +88,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
       try {
         const vehicle = await this.vehicles.get(id);
         await this.broadcast(id, { type: 'vehicle', vehicle });
-        this.broadcastToShares(id, vehicle as unknown as Record<string, unknown>);
-      } catch { /* vehicle deleted */ }
+        this.broadcastToShares(id, vehicle as unknown as Record<string, unknown>).catch(() => undefined);      } catch { /* vehicle deleted */ }
     });
     // A device that reported: the activation screens and the device table follow this instead of
     // polling. The ingest already collects the marks into one message per second, so this handler is
@@ -185,14 +193,23 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
    * to those sockets: alerts, device reports and command replies go through broadcast/broadcastToAdmins,
    * which only ever see session sockets, so a public link cannot learn that anything else exists.
    */
-  private broadcastToShares(vehicleId: string, vehicle: Record<string, unknown>): void {
+  private async broadcastToShares(vehicleId: string, vehicle: Record<string, unknown>): Promise<void> {
     const now = Date.now();
-    let data: string | null = null;
+    let watching = false;
+    for (const client of this.server.clients) {
+      const entry = this.shares.get(client);
+      if (entry && entry.expires > now && entry.vehicles.has(vehicleId) && client.readyState === WebSocket.OPEN) {
+        watching = true;
+        break;
+      }
+    }
+    // No share is watching this vehicle: nothing to build, and no device read.
+    if (!watching) return;
+    const data = JSON.stringify({ type: 'vehicle', vehicle: await shareCard(this.prisma, vehicle) });
     for (const client of this.server.clients) {
       const entry = this.shares.get(client);
       if (!entry || entry.expires <= now || !entry.vehicles.has(vehicleId)) continue;
       if (client.readyState !== WebSocket.OPEN) continue;
-      data ??= JSON.stringify({ type: 'vehicle', vehicle: publicVehicle(vehicle) });
       client.send(data);
     }
   }
