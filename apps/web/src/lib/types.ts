@@ -38,6 +38,8 @@ export interface Vehicle {
   stoppedSince?: string | null;
   /** The io values the card's sensor rows read (io_16, io_199, io_21, io_67, io_113, io_239). */
   io?: Record<string, number | boolean | string> | null;
+  /** The device's model and protocol, when the api sent them with the vehicle (a share link has no session to ask /devices with). */
+  device?: { model: string | null; protocol: string | null } | null;
   /** The driver this car is assigned to on the drivers screen; null until one is assigned. */
   driver?: VehicleDriver | null;
   // Dialog tabs (present once the vehicle is saved with them).
