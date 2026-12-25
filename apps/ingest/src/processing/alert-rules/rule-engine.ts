@@ -101,6 +101,40 @@ function text(params: RuleParams, key: string): string | null {
 /** Whole minutes between two instants, for a message a person reads. */
 const minutesBetween = (from: number, to: number): number => Math.max(0, Math.round((to - from) / MINUTE_MS));
 
+/** Whether a rule may fire at an instant: no weekly grid, or the grid covers that instant. */
+export function ruleArmed(rule: Pick<RuleSpec, 'scheduleEnabled' | 'schedule'>, ts: number, utcOffsetMinutes: number): boolean {
+  return !rule.scheduleEnabled || scheduleCovers(rule.schedule, new Date(ts), utcOffsetMinutes);
+}
+
+/**
+ * What the fixed overspeed and zone checks must stand down on at one instant.
+ *
+ * Only a rule that is armed at that instant covers the fixed check. A rule whose weekly grid is
+ * currently off does not fire, so it must not silence the vehicle's own limit or the zone's own
+ * switches either: that pairing left nights and weekends with no alert at all. When the grid turns
+ * back on, the rule covers again and the fixed check stands down, so one event still alerts once.
+ */
+export function fixedCheckCoverage(
+  rules: RuleSpec[], ts: number, utcOffsetMinutes: number,
+): { overspeed: boolean; zones: Map<string, { enter: boolean; exit: boolean }> } {
+  const zones = new Map<string, { enter: boolean; exit: boolean }>();
+  let overspeed = false;
+  for (const rule of rules) {
+    if (!ruleArmed(rule, ts, utcOffsetMinutes)) continue;
+    if (rule.type === 'overspeed') overspeed = true;
+    if (rule.type === 'geofence_enter' || rule.type === 'geofence_exit' || rule.type === 'geofence_both') {
+      for (const zone of rule.zones) {
+        const current = zones.get(zone.id) ?? { enter: false, exit: false };
+        zones.set(zone.id, {
+          enter: current.enter || rule.type === 'geofence_enter' || rule.type === 'geofence_both',
+          exit: current.exit || rule.type === 'geofence_exit' || rule.type === 'geofence_both',
+        });
+      }
+    }
+  }
+  return { overspeed, zones };
+}
+
 /** The result of one rule's evaluation: the state to keep, and the alert if it fired. */
 interface Outcome { state: RuleState; alert: RuleAlert | null }
 
@@ -114,7 +148,7 @@ const quiet = (state: RuleState): Outcome => ({ state, alert: null });
  * stop still knows when the stop began.
  */
 export function evaluateRule(rule: RuleSpec, previous: RuleState, sample: Sample, ctx: EvalContext): Outcome {
-  const armed = !rule.scheduleEnabled || scheduleCovers(rule.schedule, new Date(sample.ts), ctx.utcOffsetMinutes);
+  const armed = ruleArmed(rule, sample.ts, ctx.utcOffsetMinutes);
   const outcome = evaluate(rule, previous, sample, ctx);
   if (!outcome.alert) return outcome;
   return armed ? outcome : quiet(outcome.state);
