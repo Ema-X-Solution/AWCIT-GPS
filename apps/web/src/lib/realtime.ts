@@ -12,7 +12,7 @@ export type RealtimeMessage =
   /** A device answered a command, and the answer was matched to it. Admins only. */
   | { type: 'command.reply'; commandId: string; device: { id: string; name: string }; reply: { text: string; at: string } };
 
-function wsBase(): string {
+export function wsBase(): string {
   return process.env.NEXT_PUBLIC_WS_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 }
 

@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../common/prisma.service';
 import { newShareToken, openShareToken, sealShareToken, shareTokenLookup, shareTokenSupported } from './share-token';
 import { CreateShareDto, UpdateShareDto } from './shares.dto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 
 const VEHICLE_FIELDS = { select: { id: true, name: true, plate: true } };
 
@@ -66,7 +68,28 @@ const OPEN_INCLUDE = {
 
 @Injectable()
 export class SharesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+
+  /**
+   * A one-minute ticket that opens the live socket for one share, and for nothing else.
+   *
+   * The ticket names the share and the vehicles it covers, so the gateway never has to decide what a
+   * stranger may see: it is signed for exactly this share, spent once, and refused as soon as the
+   * share is revoked or expired - the page asks for a new one every minute, so a revoked link stops
+   * moving within that minute and cannot open a socket again.
+   */
+  async wsTicket(token: string) {
+    const share = await this.prisma.vehicleShare.findUnique({
+      where: { token },
+      select: { id: true, revokedAt: true, expiresAt: true, vehicles: { select: { vehicleId: true } } },
+    });
+    if (!share || share.revokedAt || (share.expiresAt && share.expiresAt.getTime() <= Date.now())) {
+      throw new NotFoundException('share not available');
+    }
+    const claims = { scope: 'share', share: share.id, vehicles: share.vehicles.map((row) => row.vehicleId) };
+    const ticket = await this.jwt.signAsync(claims, { expiresIn: '60s', jwtid: randomUUID() });
+    return { ticket, expiresIn: 60 };
+  }
 
   async list(vehicleId?: string, q?: string) {
     const term = q?.trim();

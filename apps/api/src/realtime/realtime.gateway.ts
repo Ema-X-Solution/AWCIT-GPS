@@ -33,8 +33,26 @@ function sessionCheck(accounts: { id: string; sessionVersion: number; revokedSes
 }
 
 /**
+ * The fields a public share link draws, and nothing else. A share socket never receives the rest of the
+ * row - no driver, no device, no account - even though the session socket does.
+ */
+const PUBLIC_VEHICLE_FIELDS = [
+  'id', 'name', 'plate', 'lat', 'lon', 'speedKmh', 'heading', 'lastPositionAt', 'address', 'ignition',
+] as const;
+
+function publicVehicle(vehicle: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of PUBLIC_VEHICLE_FIELDS) out[key] = vehicle[key] ?? null;
+  return out;
+}
+
+/**
  * Pushes vehicle updates and new alerts to logged-in browsers. Connect with /ws?token=<ticket>,
  * where the ticket comes from GET /auth/ws-ticket and lives for a minute.
+ *
+ * A share link connects the same way with a ticket from POST /api/public/shares/:token/ws-ticket. That
+ * socket is a different kind of client: it carries the vehicles of one share, and it is sent position
+ * updates for those vehicles only - never an alert, a device or a command reply.
  */
 @Injectable()
 @WebSocketGateway({ path: '/ws' })
@@ -45,6 +63,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   /** Tickets already spent, kept until they would have expired anyway. */
   private readonly spent = new Map<string, number>();
   private readonly sessions = new WeakMap<WebSocket, { expires: number; session: SessionRef }>();
+  /** Share sockets: the vehicles that share covers, and when their ticket runs out. */
+  private readonly shares = new WeakMap<WebSocket, { expires: number; vehicles: Set<string> }>();
 
   constructor(
     private readonly jwt: JwtService,
@@ -56,7 +76,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   onModuleInit(): void {
     this.listener.on('vehicle_updated', async (id: string) => {
-      try { await this.broadcast(id, { type: 'vehicle', vehicle: await this.vehicles.get(id) }); } catch { /* vehicle deleted */ }
+      try {
+        const vehicle = await this.vehicles.get(id);
+        await this.broadcast(id, { type: 'vehicle', vehicle });
+        this.broadcastToShares(id, vehicle as unknown as Record<string, unknown>);
+      } catch { /* vehicle deleted */ }
     });
     // A device that reported: the activation screens and the device table follow this instead of
     // polling. The ingest already collects the marks into one message per second, so this handler is
@@ -94,11 +118,37 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   async handleConnection(client: WebSocket, req: IncomingMessage): Promise<void> {
     const token = new URL(req.url ?? '', 'http://x').searchParams.get('token') ?? '';
-    let payload: { sub?: string; scope?: string; exp?: number; jti?: string; ver?: number; ses?: string };
+    let payload: {
+      sub?: string; scope?: string; exp?: number; jti?: string; ver?: number; ses?: string;
+      share?: string; vehicles?: string[];
+    };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
       client.close(4401, 'unauthorized');
+      return;
+    }
+    // A share link opens a socket of its own. The ticket names the share and the vehicles it covers, so
+    // this socket can only ever hear about those vehicles, and only about their position. It is spent
+    // once like a session ticket, and the share is read again here: a link revoked between the page
+    // asking for a ticket and the socket opening does not open a socket.
+    if (payload.scope === 'share') {
+      if (!payload.share || !Array.isArray(payload.vehicles) || !payload.jti || !this.spend(payload.jti, payload.exp ?? 0)) {
+        client.close(4401, 'unauthorized');
+        return;
+      }
+      const share = await this.prisma.vehicleShare
+        .findUnique({ where: { id: payload.share }, select: { revokedAt: true, expiresAt: true } })
+        .catch(() => null);
+      if (!share || share.revokedAt || (share.expiresAt && share.expiresAt.getTime() <= Date.now())) {
+        client.close(4401, 'unauthorized');
+        return;
+      }
+      const ttlMs = (payload.exp ?? 0) * 1000 - Date.now();
+      if (ttlMs <= 0) return client.close(4401, 'expired');
+      this.shares.set(client, { expires: Date.now() + ttlMs, vehicles: new Set(payload.vehicles) });
+      const shareTimer = setTimeout(() => client.close(4401, 'expired'), Math.max(0, ttlMs));
+      client.on('close', () => clearTimeout(shareTimer));
       return;
     }
     // A session token is not a socket ticket: it may do more than listen, so only a ticket opens this.
@@ -128,6 +178,23 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     if (this.spent.has(jti)) return false;
     this.spent.set(jti, exp * 1000);
     return true;
+  }
+
+  /**
+   * A share socket hears about the vehicle it was opened for, and nothing else. This is the only writer
+   * to those sockets: alerts, device reports and command replies go through broadcast/broadcastToAdmins,
+   * which only ever see session sockets, so a public link cannot learn that anything else exists.
+   */
+  private broadcastToShares(vehicleId: string, vehicle: Record<string, unknown>): void {
+    const now = Date.now();
+    let data: string | null = null;
+    for (const client of this.server.clients) {
+      const entry = this.shares.get(client);
+      if (!entry || entry.expires <= now || !entry.vehicles.has(vehicleId)) continue;
+      if (client.readyState !== WebSocket.OPEN) continue;
+      data ??= JSON.stringify({ type: 'vehicle', vehicle: publicVehicle(vehicle) });
+      client.send(data);
+    }
   }
 
   private openSessions(): Map<WebSocket, SessionRef> {
