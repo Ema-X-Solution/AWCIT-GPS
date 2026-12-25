@@ -10,6 +10,7 @@ import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bit
 import { DevicePicker } from './DevicePicker';
 import { SkeletonBar } from '@/components/ui/Skeleton';
 import { useZodForm } from '@/components/ui/form';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Props {
   open: boolean;
@@ -117,7 +118,7 @@ export function CommandDialog({ open, devices, selected, onClose, onSent }: Prop
       setResults(answer.rows ?? []);
     } catch (e) {
       // The api's own refusal text is the useful one («النص كله أرقام سادس عشرية…»), so it is shown as is.
-      setError(e instanceof Error && e.message ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     }
   });
 

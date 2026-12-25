@@ -8,6 +8,7 @@ import {
 } from '@/lib/alerts';
 import { FormActions, FormProvider, useZodForm, useFormContext } from '@/components/ui/form';
 import { Modal } from '@/components/ui/Modal';
+import { apiErrorMessage } from '@/lib/api-error';
 import { TabStrip } from '@/components/ui/TabStrip';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { BellIcon, ChevronIcon, SearchIcon } from '@/components/ui/icons';
@@ -97,7 +98,7 @@ export function AlertRuleDialog({ open, rule, devices, zones, drivers, pois, onC
     } catch (error) {
       // Both places: the line under the form for the field the operator is looking at, and the toast
       // for the case where the dialog is scrolled away from it.
-      const message = error instanceof Error && error.message ? error.message : t.alerts.form.failed;
+      const message = apiErrorMessage(error, t);
       setFailure(message);
       notify.error(message);
     } finally {

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { apiErrorMessage } from '@/lib/api-error';
 import { CatalogItem, CatalogPage, Device, ProtocolOption, Vehicle } from '@/lib/types';
 import { FormActions } from '../ui/form';
 import { notify } from '../ui/toast';
@@ -81,7 +82,7 @@ export function DeviceDialog({ open, device, vehicles, protocols, onClose, onSav
       onSaved();
       onClose();
     } catch (error) {
-      setFailed(error instanceof Error && error.message ? error.message : t.common.error);
+      setFailed(apiErrorMessage(error, t));
     } finally {
       setBusy(false);
     }

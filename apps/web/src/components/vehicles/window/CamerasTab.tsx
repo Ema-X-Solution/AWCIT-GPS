@@ -8,6 +8,7 @@ import { notify } from '@/components/ui/toast';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Camera { id: string; vehicleId: string; cameraModelId: string; modelName: string; name: string | null; showPiece: boolean; ftpUsername: string | null; hasFtpPassword: boolean; createdAt: string }
 interface CameraModel { id: string; name: string }
@@ -60,7 +61,7 @@ export function CamerasTab({ vehicleId }: { vehicleId: string }) {
       setOpen(false);
       reload();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

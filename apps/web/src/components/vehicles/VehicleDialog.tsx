@@ -58,18 +58,22 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
  */
 export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props) {
   const {
-    t, tab, setTab, form, busy, error, editing, set, onText, tabs, submit,
+    t, tab, setTab, form, busy, error, editing, set, onText, fieldError, tabs, submit,
     manufacturers, models, catalogBusy, pickedModel,
   } = useVehicleDialog({ open, onClose, vehicle, device, onSaved });
 
   const pair = (children: React.ReactNode) => <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">{children}</div>;
-  const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string; star?: boolean; disabled?: boolean }) => (
-    <label className="block space-y-1">
-      <span className="text-[11px] font-medium text-ink">{label}{extra?.star && required}</span>
-      <input className={field} type={extra?.type ?? 'text'} dir={extra?.dir} placeholder={extra?.placeholder}
-        disabled={extra?.disabled} value={String(form[key])} onChange={onText(key)} />
-    </label>
-  );
+  const text = (key: keyof Form, label: string, extra?: { type?: string; dir?: string; placeholder?: string; star?: boolean; disabled?: boolean }) => {
+    const problem = fieldError(key);
+    return (
+      <label className="block space-y-1">
+        <span className="text-[11px] font-medium text-ink">{label}{extra?.star && required}</span>
+        <input className={field} type={extra?.type ?? 'text'} dir={extra?.dir} placeholder={extra?.placeholder}
+          disabled={extra?.disabled} value={String(form[key])} onChange={onText(key)} />
+        {problem && <span data-testid={`field-error-${key}`} className="block text-[11px] font-semibold text-danger">{problem}</span>}
+      </label>
+    );
+  };
   const color = (key: keyof Form, label: string) => (
     <label className="flex h-[30px] items-center justify-between gap-2 rounded-[4px] bg-white px-2 ring-1 ring-line">
       <span className="text-[11px] font-medium text-ink">{label}</span>
@@ -101,8 +105,15 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
               </label>
               <label className="block space-y-1">
                 <span className="text-[11px] font-medium text-ink">{t.dialog.imei}{required}</span>
-                <input className={field} value={form.imei} onChange={onText('imei')}
+                {/* Digits only, fifteen of them, and the box stops at fifteen: the api refuses any
+                    other numeric identifier, so the field cannot produce one. */}
+                <input className={field} value={form.imei} dir="ltr" inputMode="numeric" maxLength={15}
+                  data-testid="vehicle-imei"
+                  onChange={(e) => set('imei')(e.target.value.replace(/[^0-9]/g, ''))}
                   disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
+                {fieldError('imei') && (
+                  <span data-testid="vehicle-imei-error" className="block text-[11.5px] font-semibold text-danger">{fieldError('imei')}</span>
+                )}
               </label>
 
               <label className="flex items-center gap-2 pt-0.5">

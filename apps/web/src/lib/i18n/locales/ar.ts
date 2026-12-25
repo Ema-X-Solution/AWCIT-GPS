@@ -20,7 +20,7 @@ export const ar = {
     deviceModel: 'نوع الجهاز', chooseModel: 'يختار الجهاز...',
     apnConfig: 'تكوين APN', apnConfigMissing: 'لا توجد قائمة إعدادات APN عندنا',
     apn: 'اسم APN', apnUsername: 'اسم مستخدم APN', apnPassword: 'كلمة مرور APN',
-    imeiRequired: 'الـ IMEI مطلوب لما التفعيل يبقى مفعّل.', modelRequired: 'اختار الشركة والجهاز عشان التفعيل يتم.',
+    imeiRequired: 'رقم الـIMEI مطلوب عند تفعيل الجهاز.', modelRequired: 'يجب اختيار الشركة المصنعة والجهاز لإتمام التفعيل.',
     iconType: 'نوع الايقونة', iconArrow: 'سهم', iconSide: 'جانبي',
     colorMoving: 'متحرك', colorStopped: 'متوقف', colorOffline: 'غير متصل', colorEngine: 'المحرك خامل', colorBlocked: 'محظور',
     group: 'مجموعة', phone: 'رقم الهاتف', installDate: 'تاريخ التثبيت', registrationNo: 'التسجيل / رقم الاصول',
@@ -563,5 +563,20 @@ export const ar = {
     setupTitle: 'إعداد الملخص', setupHint: 'اختر الكروت التي تظهر في الملخص. الحفظ يسري على هذا المتصفح.',
     cancel: 'إلغاء', save: 'حفظ',
   },
+  errors: {
+    imeiInvalid: 'رقم الـIMEI غير صحيح، يجب أن يتكون من 15 رقمًا.',
+    identifierInvalid: 'الرقم التعريفي غير صحيح: يُسمح بالحروف والأرقام والرموز . _ : - وبحد أقصى 64 حرفًا.',
+    speedRange: 'يجب أن تكون السرعة القصوى بين 10 و250 كم/س.',
+    outOfRange: 'القيمة خارج النطاق المسموح به.',
+    saveFailed: 'تعذّر الحفظ، يرجى مراجعة البيانات والمحاولة مرة أخرى.',
+    network: 'تعذّر الاتصال بالخادم، يرجى التحقق من الشبكة والمحاولة مرة أخرى.',
+    session: 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى.',
+    forbidden: 'لا تملك صلاحية تنفيذ هذا الإجراء.',
+    notFound: 'العنصر المطلوب غير موجود.',
+    conflict: 'هذه العملية تتعارض مع بيانات موجودة بالفعل.',
+    tooMany: 'عدد المحاولات كبير في وقت قصير، يرجى الانتظار قليلًا والمحاولة مرة أخرى.',
+    server: 'حدث خطأ في الخادم، يرجى المحاولة بعد قليل.',
+  },
+
 };
 export type Strings = typeof ar;

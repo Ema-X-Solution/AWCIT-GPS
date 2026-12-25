@@ -551,4 +551,18 @@ export const zh: Strings = {
     setupTitle: '汇总设置', setupHint: '选择汇总中显示的卡片。保存仅对当前浏览器生效。',
     cancel: '取消', save: '保存',
   },
+  errors: {
+    imeiInvalid: 'The IMEI must be 15 digits',
+    identifierInvalid: 'The identifier may only use letters, digits, . _ : - and is at most 64 characters',
+    outOfRange: 'The value is outside the allowed range.',
+    speedRange: 'The speed limit must be between 10 and 250 km/h',
+    saveFailed: 'Could not save. Check the values and try again.',
+    network: 'Could not reach the server. Check the connection and try again.',
+    session: 'The session ended. Sign in again.',
+    forbidden: 'You are not allowed to do this.',
+    notFound: 'That item no longer exists.',
+    conflict: 'This conflicts with data that already exists.',
+    tooMany: 'Too many attempts in a short time. Wait a moment and try again.',
+    server: 'The server failed. Try again in a moment.',
+  },
 };

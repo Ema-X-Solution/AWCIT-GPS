@@ -9,6 +9,7 @@ import { TableSkeleton } from '@/components/ui/Skeleton';
 import { formatTableDate, formatTableTime } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Service {
   id: string; vehicleId: string; name: string; expiresAt: string | null; expired: boolean;
@@ -72,7 +73,7 @@ export function MaintenanceTab({ vehicleId }: { vehicleId: string }) {
       setOpen(false);
       reload();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

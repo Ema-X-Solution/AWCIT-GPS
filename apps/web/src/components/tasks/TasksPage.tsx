@@ -17,6 +17,7 @@ import { TaskForm } from './TaskForm';
 const TaskPinLayer = dynamic(() => import('./TaskPinLayer').then((m) => m.TaskPinLayer), { ssr: false });
 
 import { useTasks } from './useTasks';
+import { apiErrorMessage } from '@/lib/api-error';
 
 // Leaflet touches `window`, and the picker draws a map of its own: it only loads in the browser.
 const AddressPicker = dynamic(() => import('./AddressPicker').then((m) => m.AddressPicker), { ssr: false });
@@ -60,7 +61,7 @@ export function TasksPage() {
     } catch (e) {
       // The api answers a refused pickup address with the platform's own sentence; anything else is
       // shown as it came, because it is a bug worth seeing.
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

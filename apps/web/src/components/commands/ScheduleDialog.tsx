@@ -9,6 +9,7 @@ import { CheckIcon, ChevronIcon, ClockIcon } from '@/components/ui/icons';
 import { Field, KINDS, Radio, boxStyle, kindLabel, panelStyle } from './form-bits';
 import { DevicePicker } from './DevicePicker';
 import { useZodForm } from '@/components/ui/form';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Props {
   open: boolean;
@@ -139,7 +140,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
       });
       onSaved(answer.row);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     }
   });
 

@@ -9,6 +9,7 @@ import { createSavedReport, generateReport, updateSavedReport, type SavedReport 
 import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
 import { PeriodCalendar } from './PeriodCalendar';
 import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Props {
   open: boolean;
@@ -271,7 +272,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
         savedReportId: initial?.id,
       });
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     } finally {
       setBusy(null);
     }
@@ -285,7 +286,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
       const saved = initial ? await updateSavedReport(initial.id, body) : await createSavedReport(body);
       onSaved(saved);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     } finally {
       setBusy(null);
     }

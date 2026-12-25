@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { apiErrorMessage } from './api-error';
+import { ar } from './i18n/locales/ar';
 import type { PageSize, TableSortKey, VehicleTableResponse } from './types';
 import { VehicleFilter, lastSeenParams } from '@/components/vehicles/filter/vehicleFilter';
 
@@ -43,7 +45,7 @@ export function useVehicleTable(request: TableRequest) {
     setLoading(true);
     api<VehicleTableResponse>(`/vehicles/table?${query}`, { signal: ctrl.signal })
       .then((next) => { setData(next); setError(null); })
-      .catch((e: Error) => { if (e.name !== 'AbortError') setError(e.message); })
+      .catch((e: Error) => { if (e.name !== 'AbortError') setError(apiErrorMessage(e, ar)); })
       .finally(() => setLoading(false));
     return () => ctrl.abort();
   }, [query, tick]);
