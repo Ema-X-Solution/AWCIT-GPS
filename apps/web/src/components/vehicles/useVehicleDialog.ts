@@ -97,12 +97,15 @@ function vehicleSchema(messages: { imeiRequired: string; imeiInvalid: string; sp
     range('fuelIncreaseThreshold', 0, 100);
     range('fuelTheftThreshold', 0, 100);
     range('trailDistanceKm', 0, 50);
-    if (!registering || !draft.activate) return;
     // A tracker registered from this form is an IMEI: fifteen digits, nothing else. A gateway that
     // answers to a serial is registered from the activation screen, which takes any identifier.
+    // The number is saved on the car whether or not the activation block is ticked, so it is read
+    // as an IMEI the moment it is typed - a half-typed one is refused where it was typed, not by the
+    // api after the save.
     const imei = draft.imei.trim();
+    if (imei && !/^\d{15}$/.test(imei)) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiInvalid });
+    if (!registering || !draft.activate) return;
     if (!imei) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiRequired });
-    else if (!/^\d{15}$/.test(imei)) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiInvalid });
     if (!draft.modelId) ctx.addIssue({ code: 'custom', path: ['modelId'], message: messages.modelRequired });
   });
 }
@@ -149,7 +152,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     [imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired, editing],
   );
   const store = useZodForm(rules, { defaultValues: EMPTY });
-  const { watch, getValues, setValue, reset, handleSubmit, formState, setError } = store;
+  const { watch, getValues, setValue, reset, handleSubmit, formState, setError, trigger } = store;
   const form = watch();
   const manufacturer = watch('manufacturer');
 
@@ -299,14 +302,18 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     if (errors.imei || errors.modelId) setTab('main');
   });
 
-  /** The activation block's own message, shown where the form's error line already sits. */
-  const error = readError(formState.errors, 'imei') ?? readError(formState.errors, 'modelId');
+  /**
+   * The message for the activation block. The IMEI is not repeated here: it is read under the field
+   * it was typed in, and a second copy lower down the tab only made the same sentence look like two
+   * different problems.
+   */
+  const error = readError(formState.errors, 'modelId');
   /** The message under one field, so a rule that fails is read where it was typed. */
   const fieldError = (name: keyof Form) => readError(formState.errors, name);
 
   return {
     t, tab, setTab, form, busy: formState.isSubmitting, error,
-    editing, tabRow, edges, setEdges, set, onText, fieldError,
+    editing, tabRow, edges, setEdges, set, onText, fieldError, trigger,
     tabs, submit, manufacturers, models, catalogBusy, pickedModel,
   };
 }
