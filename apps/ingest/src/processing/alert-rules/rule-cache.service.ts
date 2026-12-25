@@ -36,16 +36,13 @@ const TTL_MS = Number(process.env.ALERT_RULES_TTL_MS ?? 30_000);
 const DISTANCE_TTL_MS = Number(process.env.ALERT_DISTANCE_TTL_MS ?? 5 * 60_000);
 const LISTEN_ENABLED = process.env.ALERT_RULES_LISTEN !== '0';
 
-/** What the engine needs for one vehicle: its rules, and what the fixed checks must stand down on. */
+/** What the engine needs for one vehicle: its rules. What the fixed checks stand down on is decided
+ * per position from these rules' schedules (`fixedCheckCoverage`), never cached schedule-blind. */
 export interface VehicleRules {
   rules: RuleSpec[];
-  /** An enabled overspeed rule watches this vehicle, so the vehicle's own limit is not a second rule. */
-  overspeedRule: boolean;
-  /** The zones an enabled geofence rule watches, and which crossing it raises. */
-  zones: Map<string, { enter: boolean; exit: boolean }>;
 }
 
-const EMPTY: VehicleRules = { rules: [], overspeedRule: false, zones: new Map() };
+const EMPTY: VehicleRules = { rules: [] };
 
 /** The types the engine can decide from positions. The rest are reported, never faked. */
 const POSITION_TYPES: ReadonlySet<AlertRuleType> = new Set<AlertRuleType>([
@@ -170,8 +167,6 @@ export class AlertRuleCache implements OnModuleDestroy {
 
     const pois = await this.pointsOfInterest(rows);
     const rules: RuleSpec[] = [];
-    const zones = new Map<string, { enter: boolean; exit: boolean }>();
-    let overspeedRule = false;
 
     for (const row of rows) {
       const type = row.type as AlertRuleType;
@@ -190,16 +185,8 @@ export class AlertRuleCache implements OnModuleDestroy {
       // A geofence rule with no zone it can read watches nothing; loading it would only cost a loop.
       if (isGeofence(type) && spec.zones.length === 0) continue;
       rules.push(spec);
-      if (type === 'overspeed') overspeedRule = true;
-      for (const zone of spec.zones) {
-        const current = zones.get(zone.id) ?? { enter: false, exit: false };
-        zones.set(zone.id, {
-          enter: current.enter || type === 'geofence_enter' || type === 'geofence_both',
-          exit: current.exit || type === 'geofence_exit' || type === 'geofence_both',
-        });
-      }
     }
-    return { rules, overspeedRule, zones };
+    return { rules };
   }
 
   /** Every landmark the rules of this load point at, read once and kept for the TTL. */
