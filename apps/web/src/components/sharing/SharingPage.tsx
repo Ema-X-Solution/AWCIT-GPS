@@ -88,7 +88,7 @@ export function SharingPage() {
     tab, setTab, accounts, editing, setEditing, chosen,
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
-    openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
+    openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs, createdLink, setCreatedLink,
     newAccount, setNewAccount, accountError, createAccount, changeRole,
     failed, accountStore, shareSubmitting,
   } = useSharing();
@@ -133,6 +133,20 @@ export function SharingPage() {
       </div>
 
       {tab === 'links' && (<>
+      {createdLink && (
+        <div role="status" className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-shell-2 px-3 py-2 ring-1 ring-line">
+          <span className="text-[12.5px] font-semibold text-ink">{t.share.newLink}</span>
+          <button type="button" title={createdLink}
+            onClick={() => { void navigator.clipboard.writeText(createdLink).catch(() => undefined); }}
+            className="max-w-[24rem] truncate rounded-lg bg-shell px-2 py-1 text-start text-[12px] text-brand-ink ring-1 ring-line hover:bg-shell-3">
+            {createdLink}
+          </button>
+          <button type="button" onClick={() => setCreatedLink(null)}
+            className="rounded-lg px-2 py-1 text-[12px] text-ink-dim ring-1 ring-line hover:bg-shell-3">
+            {t.share.cancel}
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}
           className="min-w-44 rounded-xl bg-shell-2 px-3 py-2 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand">
@@ -175,11 +189,15 @@ export function SharingPage() {
                   </span>
                 </td>
                 <td className="px-2 py-2.5">
-                  <button type="button" onClick={() => copy(row)}
-                    className="max-w-[16rem] truncate rounded-lg bg-shell-2 px-2 py-1 text-start text-[12px] text-brand-ink ring-1 ring-line hover:bg-shell-3"
-                    title={shareUrl(row.path)}>
-                    {copied === row.id ? t.share.copied : shareUrl(row.path)}
-                  </button>
+                  {row.path ? (
+                    <button type="button" onClick={() => copy(row)}
+                      className="max-w-[16rem] truncate rounded-lg bg-shell-2 px-2 py-1 text-start text-[12px] text-brand-ink ring-1 ring-line hover:bg-shell-3"
+                      title={shareUrl(row.path)}>
+                      {copied === row.id ? t.share.copied : shareUrl(row.path)}
+                    </button>
+                  ) : (
+                    <span className="text-[12px] text-ink-dim">{t.share.linkShownOnce}</span>
+                  )}
                 </td>
                 <td className="px-2 py-2.5 text-ink-dim">{row.expired ? t.share.yes : t.share.no}</td>
                 <td className="px-2 py-2.5 text-ink">{row.expiresAt ? shareDate(row.expiresAt) : t.share.noExpiry}</td>
@@ -188,7 +206,7 @@ export function SharingPage() {
                     <RowMenu label={t.share.rowActions} soonLabel={t.nav.soon}
                       items={[
                         { key: 'edit', label: t.share.rowEdit, icon: 'edit', onSelect: () => openEdit(row) },
-                        { key: 'preview', label: t.share.rowPreview, icon: 'follow', onSelect: () => window.open(shareUrl(row.path), '_blank', 'noopener') },
+                        ...(row.path ? [{ key: 'preview', label: t.share.rowPreview, icon: 'follow' as const, onSelect: () => window.open(shareUrl(row.path as string), '_blank', 'noopener') }] : []),
                         { key: 'delete', label: t.share.rowDelete, icon: 'alerts', onSelect: () => setDeleting(row) },
                       ]} />
                   </div>

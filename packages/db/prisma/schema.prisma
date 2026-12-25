@@ -741,13 +741,18 @@ model Alert {
 }
 
 // A share link for one vehicle, the way the platform's مشاركة screen hands a customer a link to
-// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at.
+// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at. Only its
+// SHA-256 is stored (`token_hash`, migration 0063) and the plaintext is answered once at creation,
+// so a database or backup leak is not a set of live links. `token` is the legacy plaintext column:
+// null on every row the current code writes, kept so a previous release still serving during a
+// deploy can write its rows, which the public route upgrades to a hash on first open.
 model VehicleShare {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
   description String?
   emails      String?
-  token       String    @unique
+  token       String?   @unique
+  tokenHash   String?   @unique @map("token_hash")
   expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
   revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)

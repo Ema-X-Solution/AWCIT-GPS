@@ -46,6 +46,7 @@ export const en: Strings = {
     noAccess: 'Sharing is for an admin account. Your account cannot open it.',
     active: 'Active', name: 'Name', link: 'Link', ended: 'Ended', expires: 'Expiry date',
     empty: 'No data found.', copy: 'Copy link', copied: 'Copied',
+    linkShownOnce: 'Link shown once at creation', newLink: 'Copy the link now; it will not be shown again',
     revoke: 'End share', addTitle: 'Share a vehicle', device: 'Vehicle', nameLabel: 'Name',
     expiresLabel: 'Expiry date (optional)', save: 'Save', cancel: 'Cancel', yes: 'Yes', no: 'No',
     noExpiry: 'No expiry', unavailable: 'This link is not available', expiredReason: 'This link has expired.',

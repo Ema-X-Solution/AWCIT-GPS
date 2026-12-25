@@ -46,6 +46,7 @@ export const zh: Strings = {
     noAccess: '分享仅限管理员账户，当前账户无权打开。',
     active: '有效', name: '名称', link: '链接', ended: '已结束', expires: '到期日期',
     empty: '未找到任何数据。', copy: '复制链接', copied: '已复制',
+    linkShownOnce: '链接仅在创建时显示一次', newLink: '请立即复制链接，之后将不再显示',
     revoke: '结束分享', addTitle: '分享车辆', device: '车辆', nameLabel: '名称',
     expiresLabel: '到期日期（可选）', save: '保存', cancel: '取消', yes: '是', no: '否',
     noExpiry: '不过期', unavailable: '此链接不可用', expiredReason: '此链接已过期。',

@@ -31,6 +31,8 @@ export function useSharing() {
   const [vehicleId, setVehicleId] = useState('');
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
+  /** The link a creation just minted: the only moment it can be shown, so it stays until dismissed. */
+  const [createdLink, setCreatedLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'links' | 'accounts'>('links');
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -104,6 +106,7 @@ export function useSharing() {
   }
 
   async function copy(row: Share) {
+    if (!row.path) return;
     try {
       await navigator.clipboard.writeText(shareUrl(row.path));
       setCopied(row.id);
@@ -155,7 +158,9 @@ export function useSharing() {
       if (dialog?.mode === 'edit' && dialog.share) {
         await api(`/shares/${dialog.share.id}`, { method: 'PATCH', body });
       } else {
-        await api('/shares', { method: 'POST', body });
+        const created = await api<Share>('/shares', { method: 'POST', body });
+        // Shown once: the api keeps only the token's hash, so this answer is the last copy.
+        if (created.path) setCreatedLink(shareUrl(created.path));
       }
       notify.success(t.common.saved);
       setDialog(null);
@@ -213,7 +218,7 @@ export function useSharing() {
     tab, setTab, accounts, editing, setEditing, chosen,
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
-    openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs,
+    openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs, createdLink, setCreatedLink,
     newAccount, setNewAccount, accountError, setAccountError, createAccount, changeRole,
     failed, accountStore, shareSubmitting: shareState.isSubmitting,
   };

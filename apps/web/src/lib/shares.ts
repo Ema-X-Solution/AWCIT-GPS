@@ -4,8 +4,10 @@ export interface Share {
   name: string;
   description: string | null;
   emails: string | null;
-  token: string;
-  path: string;
+  /** The plaintext token and its path, answered once at creation; null on every later read,
+   * because the api stores only the token's hash and cannot rebuild the link. */
+  token: string | null;
+  path: string | null;
   vehicleId: string | null;
   vehicleName: string;
   /** Every vehicle the link covers; the single fields above mirror the first one. */
