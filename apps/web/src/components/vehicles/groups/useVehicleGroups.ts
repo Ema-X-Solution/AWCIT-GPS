@@ -53,7 +53,7 @@ export function useVehicleGroups() {
       .then(([rows, fleet]) => {
         if (!alive) return;
         setGroups(rows);
-        setDevices(fleet.map((v) => ({ id: v.id, name: v.name, plate: v.plate ?? null, groupId: v.groupId })));
+        setDevices(fleet.map((v) => ({ id: v.id, name: v.name, plate: v.plate ?? null, groupId: v.groupId ?? null })));
       })
       .catch(() => { if (alive) setFailed(true); })
       .finally(() => { if (alive) setLoading(false); });
