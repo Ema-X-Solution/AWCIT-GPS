@@ -14,6 +14,7 @@ import type { AlertRuleType, RuleParams, RuleSchedule } from '@awcit/core';
 import { distanceMeters, scheduleCovers } from '@awcit/core';
 import { Fence, isInside } from '../geofence-detector';
 import { alertMessage } from './messages';
+import { NO_NOTIFICATIONS, RuleNotifySettings } from './rule-notifications';
 
 /** A zone a rule watches, resolved from the geofences table when the rules were cached. */
 export interface RuleZone { id: string; name: string; fence: Fence }
@@ -32,7 +33,11 @@ export interface RuleSpec {
   schedule: RuleSchedule | null;
   zones: RuleZone[];
   pois: RulePoi[];
+  /** What else happens when this rule fires: email, webhook, share email, device command. */
+  notify: RuleNotifySettings;
 }
+
+export { NO_NOTIFICATIONS };
 
 /** One position, as the rules see it. `moving` is decided by the vehicle's own accuracy settings. */
 export interface Sample {

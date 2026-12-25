@@ -231,7 +231,7 @@ export const en: Strings = {
       webhook: 'Webhook notifications', webhookSwitch: 'Call the webhook', webhookUrl: 'URL',
       webhookTitle: 'Title to publish for the event data', shareEmail: 'Email notification with the sharing link',
       shareEmailSwitch: 'Send the sharing email', shareEmailHint: 'Separate several addresses with a semicolon (;).',
-      command: 'Command', notSentYet: 'Email, webhook and sharing email are not sent yet: the settings are only saved, and the alert shows inside the system.', commandNotSentYet: 'The command is not sent automatically yet: the setting is only saved.', commandActive: 'Active', commandType: 'Type', commandHint: 'The command sent to the device when the alert fires.',
+      command: 'Command', notSentYet: 'Email and sharing email need SMTP configured on the server; the webhook is called when the alert fires.', commandNotSentYet: 'The command is sent to the device when the alert fires.', commandActive: 'Active', commandType: 'Type', commandHint: 'The command sent to the device when the alert fires.',
       noZones: 'No zones yet: add a zone first.',
       noDrivers: 'No drivers yet: add a driver first.',
       noLandmarks: 'No landmarks yet: add a landmark first.',

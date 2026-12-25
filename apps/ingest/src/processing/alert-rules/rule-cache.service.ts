@@ -181,6 +181,12 @@ export class AlertRuleCache implements OnModuleDestroy {
         schedule: (row.schedule ?? null) as RuleSchedule | null,
         zones: zonesOf(row.zones.map((z) => z.geofence.id), params, zoneRows),
         pois: poisOf(params, pois),
+        notify: {
+          emailEnabled: row.emailEnabled, emails: row.emails,
+          webhookEnabled: row.webhookEnabled, webhookUrl: row.webhookUrl, webhookTitle: row.webhookTitle,
+          shareEmailEnabled: row.shareEmailEnabled, shareEmails: row.shareEmails,
+          commandEnabled: row.commandEnabled, commandType: row.commandType,
+        },
       };
       // A geofence rule with no zone it can read watches nothing; loading it would only cost a loop.
       if (isGeofence(type) && spec.zones.length === 0) continue;

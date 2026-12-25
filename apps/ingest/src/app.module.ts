@@ -14,6 +14,8 @@ import { Geocoder } from './geocode/geocoder.service';
 import { FrameHandler } from './processing/frame-handler.service';
 import { AlertPublisher } from './processing/alert-publisher.service';
 import { AlertSweep } from './processing/alert-rules/alert-sweep.service';
+import { AlertNotifier } from './processing/alert-rules/alert-notifier.service';
+import { Mailer } from './processing/alert-rules/smtp-mailer';
 import { AlertRuleCache } from './processing/alert-rules/rule-cache.service';
 import { AlertRuleEngine } from './processing/alert-rules/rule-engine.service';
 import { RuleStateStore } from './processing/alert-rules/rule-state.store';
@@ -58,6 +60,9 @@ import { ElectronForwarderService } from './electron/electron-forwarder.service'
     // vehicle, and the evaluation itself, which runs on every live position a vehicle sends.
     AlertRuleCache,
     RuleStateStore,
+    // What a fired rule does beside the alert: email, webhook, share email, device command.
+    Mailer,
+    AlertNotifier,
     AlertRuleEngine,
     // The two types no position can decide (a vehicle gone quiet, a SIM about to expire), on a timer.
     AlertSweep,

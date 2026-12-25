@@ -230,7 +230,7 @@ export const zh: Strings = {
       webhook: 'Webhook 通知', webhookSwitch: '调用 Webhook', webhookUrl: '链接',
       webhookTitle: '发布事件数据时使用的标题', shareEmail: '带分享链接的邮件通知',
       shareEmailSwitch: '发送分享邮件', shareEmailHint: '多个地址用分号（;）分隔。',
-      command: '指令', notSentYet: '邮件、webhook 和分享邮件暂不发送：仅保存设置，告警会在系统内显示。', commandNotSentYet: '指令暂不自动发送：仅保存设置。', commandActive: '启用', commandType: '类型', commandHint: '提醒触发时发送给设备的指令。',
+      command: '指令', notSentYet: '电子邮件和分享邮件需要在服务器上配置 SMTP；警报触发时会调用 webhook。', commandNotSentYet: '警报触发时会向设备发送命令。', commandActive: '启用', commandType: '类型', commandHint: '提醒触发时发送给设备的指令。',
       noZones: '尚无地理围栏：请先添加围栏。',
       noDrivers: '尚无司机：请先添加司机。',
       noLandmarks: '尚无重要地标：请先添加地标。',

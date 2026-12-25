@@ -26,6 +26,7 @@ const moving = (seconds: number, speedKmh = 60, overrides: Partial<Sample> = {})
 function rule(overrides: Partial<RuleSpec> & Pick<RuleSpec, 'type'>): RuleSpec {
   return {
     id: 'rule-1', name: 'قاعدة', params: {}, scheduleEnabled: false, schedule: null, zones: [], pois: [],
+    notify: { emailEnabled: false, emails: null, webhookEnabled: false, webhookUrl: null, webhookTitle: null, shareEmailEnabled: false, shareEmails: null, commandEnabled: false, commandType: null },
     ...overrides,
   };
 }

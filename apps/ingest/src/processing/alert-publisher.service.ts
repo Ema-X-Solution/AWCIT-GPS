@@ -23,8 +23,12 @@ type Executor = Pick<PrismaService, '$queryRaw' | '$executeRaw'>;
 export class AlertPublisher {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** `db` lets a caller write inside its own transaction - the sweeper holds a lock for its tick. */
-  async publish(a: NewAlert, db: Executor = this.prisma): Promise<void> {
+  /**
+   * `db` lets a caller write inside its own transaction - the sweeper holds a lock for its tick.
+   * Answers the new alert's id, or null when this alert was already raised: notifications run
+   * only for an alert that actually landed, never for a duplicate the conflict clause swallowed.
+   */
+  async publish(a: NewAlert, db: Executor = this.prisma): Promise<string | null> {
     // One alert per (vehicle, rule, position). A second run over the same position - a retry after the
     // worker died between the insert and the job's marker - inserts nothing and announces nothing,
     // instead of raising the same alert twice.
@@ -47,7 +51,8 @@ export class AlertPublisher {
           ON CONFLICT (vehicle_id, type, occurred_at) WHERE rule_id IS NULL DO NOTHING
           RETURNING id`;
     const id = rows[0]?.id;
-    if (!id) return;
+    if (!id) return null;
     await db.$executeRaw`SELECT pg_notify('alert_created', ${id})`;
+    return id;
   }
 }

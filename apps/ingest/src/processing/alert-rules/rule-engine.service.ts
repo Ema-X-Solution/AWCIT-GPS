@@ -13,6 +13,7 @@ import { ingestConfig } from '../../config/ingest.config';
 import { AlertRuleCache, VehicleRules } from './rule-cache.service';
 import { RuleStateStore } from './rule-state.store';
 import { EvalContext, evaluateRule, RuleSpec, RuleState, Sample } from './rule-engine';
+import { AlertNotifier } from './alert-notifier.service';
 
 @Injectable()
 export class AlertRuleEngine implements OnModuleInit {
@@ -22,6 +23,7 @@ export class AlertRuleEngine implements OnModuleInit {
     private readonly cache: AlertRuleCache,
     private readonly states: RuleStateStore,
     private readonly alerts: AlertPublisher,
+    private readonly notifier?: AlertNotifier,
   ) {}
 
   /** Starts the rule-change listener once, when the ingest boots. */
@@ -61,7 +63,7 @@ export class AlertRuleEngine implements OnModuleInit {
             changed.set(rule.id, outcome.state);
           }
           if (!outcome.alert) continue;
-          await this.alerts.publish({
+          const alertId = await this.alerts.publish({
             type: outcome.alert.type as AlertType,
             vehicleId,
             geofenceId: outcome.alert.geofenceId,
@@ -73,6 +75,17 @@ export class AlertRuleEngine implements OnModuleInit {
             speedKmh: sample.speedKmh,
             data: outcome.alert.data,
           });
+          // The rule's email/webhook/share/command settings, executed beside the alert and never
+          // awaited on the position path: a slow relay must not delay the next batch. Only for an
+          // alert that landed - a swallowed duplicate notifies nobody twice.
+          if (alertId && this.notifier) {
+            void this.notifier.notify(rule.notify, {
+              alertId, ruleId: rule.id, ruleName: rule.name, type: outcome.alert.type, vehicleId,
+              occurredAt: new Date(sample.ts), message: outcome.alert.message,
+              lat: sample.lat, lon: sample.lon, speedKmh: sample.speedKmh,
+              data: outcome.alert.data,
+            }).catch(() => undefined);
+          }
         }
       }
       await this.states.save(vehicleId, [...changed.entries()].map(([ruleId, state]) => ({ ruleId, state })));
