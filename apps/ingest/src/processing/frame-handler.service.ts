@@ -9,6 +9,7 @@ import { VehicleState } from '../persistence/vehicle-state.service';
 import { sanitizeRecords, futureTimeRejections } from './record-guard';
 import { routeAllows, routeEnforcementEnabled } from '../forward/routing';
 import { ProtocolStatus } from '../persistence/protocol-status.service';
+import { deviceAuthMode, directIpAllowed } from '../forward/device-auth';
 
 export interface HandlerResult {
   /** Bytes to send back to the device, if any. */
@@ -31,7 +32,7 @@ export class FrameHandler {
     private readonly protocols: ProtocolStatus,
   ) {}
 
-  async handle(frame: ParsedFrame, device: KnownDevice | undefined, imei: string | null): Promise<HandlerResult> {
+  async handle(frame: ParsedFrame, device: KnownDevice | undefined, imei: string | null, remoteAddress?: string): Promise<HandlerResult> {
     switch (frame.kind) {
       case 'login': {
         const known = await this.devices.findByImei(frame.imei);
@@ -42,6 +43,17 @@ export class FrameHandler {
         if (!known.enabled) {
           this.log.warn(`Rejected disabled IMEI ${frame.imei}`);
           return { reply: frame.ack(false), close: true };
+        }
+        // The direct login frame carries only the IMEI - the protocol has no credential field - so
+        // under REQUIRE_DEVICE_AUTH=1 the source address is the only thing that can be checked:
+        // logins are refused unless the address is in DEVICE_AUTH_DIRECT_IP_ALLOWLIST (a private
+        // APN/VPN egress, typically). Audit mode logs and lets the session in.
+        if (deviceAuthMode() !== 'off' && !directIpAllowed(remoteAddress)) {
+          if (deviceAuthMode() === 'enforce') {
+            this.log.warn(`Rejected direct login for ${frame.imei} from ${remoteAddress ?? 'unknown'}: not in DEVICE_AUTH_DIRECT_IP_ALLOWLIST`);
+            return { reply: frame.ack(false), close: true };
+          }
+          this.log.warn(`Device auth audit: direct login for ${frame.imei} from ${remoteAddress ?? 'unknown'} would be refused (not allowlisted)`);
         }
         if (routeEnforcementEnabled() && !routeAllows(known.route, 'direct')) {
           // A gateway device is Traccar's to decode. Accepting it here too would give one device two

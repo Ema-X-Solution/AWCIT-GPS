@@ -360,6 +360,10 @@ model Device {
   /// Stored, not derived: the refusal happens in the ingest and leaves no position behind, so a screen
   /// that only read positions could never say why a connected device is not moving. Migration 0041.
   futureRejectedAt DateTime? @map("future_rejected_at") @db.Timestamptz(3)
+  /// SHA-256 hex of this device's optional auth secret (docs/DEVICE-AUTH.md). NULL = not
+  /// provisioned. Only checked when REQUIRE_DEVICE_AUTH is set; the secret itself is never stored.
+  /// Migration 0065.
+  authSecretHash  String?   @map("auth_secret_hash")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The SIM and APN a device needs. All optional: a device can be registered before its SIM is known.

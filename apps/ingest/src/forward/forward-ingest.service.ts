@@ -13,6 +13,7 @@ import { ForwardRecord } from './traccar-payload';
 import { WriteCoalescer } from '../persistence/write-coalescer';
 import { forwardConfig } from './forward.config';
 import { DeadLetters } from '../persistence/dead-letter.service';
+import { deviceAuthMode, deviceAuthVerdict } from './device-auth';
 
 /** One request's records, waiting with others for a single commit. */
 interface PendingWrite {
@@ -88,7 +89,8 @@ export interface ForwardOutcome {
       | 'traccar-id-varies'
       | 'binding-changed'
       | 'protocol-mismatch'
-      | 'protocol-suspended';
+      | 'protocol-suspended'
+      | 'device-auth';
     records: number;
   }>;
   /**
@@ -137,6 +139,8 @@ export class ForwardIngest {
   };
   /** Rejections by reason since the process started: the 200 ACK must still be countable. */
   private readonly rejectedByReason = new Map<string, number>();
+  /** Records that would fail device auth while REQUIRE_DEVICE_AUTH=audit (accepted, but counted). */
+  private deviceAuthAuditFailures = 0;
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -242,6 +246,29 @@ export class ForwardIngest {
       if (!device.enabled) {
         await this.reject(outcome, origin, identifier, 'disabled', group);
         continue;
+      }
+      // Optional per-device authentication (REQUIRE_DEVICE_AUTH, off by default - existing devices
+      // are unaffected until an operator provisions secrets and turns it on). In audit mode a
+      // failing record is counted and logged but accepted, so the fleet can be provisioned
+      // against real traffic before enforcement starts refusing anything.
+      const authMode = deviceAuthMode();
+      if (authMode !== 'off') {
+        const failing = group.filter((r) => deviceAuthVerdict(device.authSecretHash, r.deviceAuth) !== 'ok');
+        if (failing.length > 0) {
+          const verdict = deviceAuthVerdict(device.authSecretHash, failing[0].deviceAuth);
+          if (authMode === 'audit') {
+            this.deviceAuthAuditFailures += failing.length;
+            this.log.warn(
+              `Device auth audit: ${failing.length} record(s) from ${identifier} would be refused (${verdict})`,
+            );
+          } else {
+            this.log.warn(`Refused ${failing.length} forwarded record(s) from ${identifier}: device auth ${verdict}`);
+            await this.reject(outcome, origin, identifier, 'device-auth', failing);
+            const passing = group.filter((r) => !failing.includes(r));
+            if (passing.length === 0) continue;
+            group.splice(0, group.length, ...passing);
+          }
+        }
       }
       // The operator's switch: a suspended protocol does not receive live records, whatever Traccar
       // forwarded. The refusal is counted and named, so a forwarder sending into a switched-off
@@ -403,6 +430,7 @@ export class ForwardIngest {
     protocolUnknown: number;
     /** Rejected records by reason; each one is also a dead-letter row. */
     rejectedByReason: Record<string, number>;
+    deviceAuth: { mode: string; auditFailures: number };
     /** Forward requests, which is what Traccar retries: one record can arrive several times. */
     requests: number;
     /** Positions actually written. Requests above this number are retries of records we already had. */
@@ -419,6 +447,7 @@ export class ForwardIngest {
     return {
       ...this.totals,
       rejectedByReason: Object.fromEntries(this.rejectedByReason),
+      deviceAuth: { mode: deviceAuthMode(), auditFailures: this.deviceAuthAuditFailures },
       requests: this.totals.batches,
       uniquePositions: this.totals.stored,
       timings: {

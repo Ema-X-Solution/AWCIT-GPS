@@ -3,6 +3,7 @@ import type { Prisma } from '@awcit/db';
 import { PrismaService } from '../persistence/prisma.service';
 import { DeviceRepo } from '../persistence/device-repo.service';
 import { ForwardReply } from './traccar-payload';
+import { deviceAuthMode, deviceAuthVerdict } from './device-auth';
 
 /**
  * The device's answers, written where the api can read them and linked to a command there.
@@ -25,16 +26,24 @@ export class CommandReplyWriter {
   ) {}
 
   /** Writes the replies it can place, and reports how many it did. Never throws for one bad record. */
-  async save(replies: ForwardReply[]): Promise<{ stored: number; duplicate: number; unknown: number }> {
+  async save(replies: ForwardReply[]): Promise<{ stored: number; duplicate: number; unknown: number; unauthenticated: number }> {
     let stored = 0;
     let duplicate = 0;
     let unknown = 0;
+    let unauthenticated = 0;
     for (const reply of replies) {
       try {
         const device = await this.devices.findByIdentifier(reply.identifier);
         if (!device) {
           // Not a fault: a device that is not registered yet still talks. Counted, not logged per record.
           unknown++;
+          continue;
+        }
+        // A command reply is device speech too: under REQUIRE_DEVICE_AUTH=1 an answer that cannot
+        // prove it came from the device is not written into the command log. Audit mode counts
+        // through the forward path's metrics and lets the reply through, like positions.
+        if (deviceAuthMode() === 'enforce' && deviceAuthVerdict(device.authSecretHash, reply.deviceAuth) !== 'ok') {
+          unauthenticated++;
           continue;
         }
         // The same answer can reach us twice: Traccar retries a forward it did not get a 200 for, and
@@ -68,6 +77,6 @@ export class CommandReplyWriter {
       }
     }
     if (unknown > 0) this.log.warn(`${unknown} repl${unknown === 1 ? 'y' : 'ies'} from unregistered devices were dropped`);
-    return { stored, duplicate, unknown };
+    return { stored, duplicate, unknown, unauthenticated };
   }
 }
