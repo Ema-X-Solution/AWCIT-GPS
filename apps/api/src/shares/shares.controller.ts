@@ -43,4 +43,15 @@ export class SharesController {
   open(@Param('token') token: string) {
     return this.service.open(token);
   }
+
+  /**
+   * The ticket the public page opens its live socket with. POST, not GET: a ticket is a credential and
+   * does not belong in a URL that a browser, a proxy log or a shared history would keep.
+   */
+  @Public()
+  @Post('public/shares/:token/ws-ticket')
+  @HttpCode(200)
+  wsTicket(@Param('token') token: string) {
+    return this.service.wsTicket(token);
+  }
 }
