@@ -1,0 +1,30 @@
+# Front proxy for awcit.tech. This file is the source of truth for what runs on the VPS at
+# /opt/awcit-front-proxy/docker-compose.yml; the nginx config next to it is awcit-https.conf.
+# It is kept here so a change to the proxy can be reviewed like any other change, and so the
+# log rotation below is not a hand edit that exists only on the server.
+services:
+  front-proxy:
+    image: nginx:alpine
+    container_name: awcit-front-proxy
+    restart: unless-stopped
+    # Without these options the json-file driver keeps one file forever: it had grown to 44 MB in
+    # a week. 50 MB x 3 files bounds it at 150 MB and lets old requests age out.
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./conf.d:/etc/nginx/conf.d:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/acme-challenge:/var/www/acme-challenge:ro
+    networks:
+      - shared_ingress
+networks:
+  shared_ingress:
+    external: true
+    name: shared-ingress
