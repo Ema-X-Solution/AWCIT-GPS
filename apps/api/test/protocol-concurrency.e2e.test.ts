@@ -8,6 +8,7 @@ import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
 import { ListenerProbe } from '../src/devices/listener-probe';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.DEVICE_PROBE_HOSTS = 'teltonika=ingest,gt06=traccar';
@@ -69,7 +70,7 @@ run('protocol switch under concurrency', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
     const res = await request(app.getHttpServer()).post('/auth/login').send({ email: ADMIN, password: 'pw-123456' }).expect(201);
-    admin = { Authorization: `Bearer ${res.body.token}` };
+    admin = { Authorization: `Bearer ${sessionToken(res)}` };
   });
 
   beforeEach(async () => {

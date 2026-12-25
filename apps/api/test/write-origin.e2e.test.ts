@@ -5,6 +5,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 // Read once, when the config module loads, so it is set before anything imports it.
 process.env.JWT_SECRET = 'test-secret-test-secret';
@@ -47,7 +48,7 @@ run('cookie writes and the origin they come from', () => {
     await app.init();
 
     const login = await request(app.getHttpServer()).post('/auth/login').send({ email: 'origin@awcit.test', password: 'pw-123456' });
-    token = login.body.token as string;
+    token = sessionToken(login) as string;
     const setCookie = login.headers['set-cookie'];
     cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie ?? '').split(';')[0];
   });

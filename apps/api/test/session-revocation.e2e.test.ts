@@ -7,6 +7,7 @@ import request from 'supertest';
 import { WebSocket } from 'ws';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 
@@ -26,7 +27,7 @@ run('ending a session', () => {
   const account = async (role: 'admin' | 'viewer' = 'viewer') =>
     prisma.user.create({ data: { email: `session-${++count}-${tag}@awcit.test`, passwordHash, role } });
   const signIn = (email: string, password = OLD) => request(server()).post('/auth/login').send({ email, password });
-  const token = async (email: string, password = OLD): Promise<string> => (await signIn(email, password).expect(201)).body.token;
+  const token = async (email: string, password = OLD): Promise<string> => sessionToken((await signIn(email, password).expect(201)));
   const me = (value: string, status: number) => request(server()).get('/auth/me').set(as(value)).expect(status);
 
   beforeAll(async () => {

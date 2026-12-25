@@ -6,6 +6,7 @@ import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
 import { ListDevicesQuery } from '../src/devices/devices.query';
 import { DevicesService } from '../src/devices/devices.service';
+import { sessionToken } from './session-token';
 
 /**
  * GET /devices: what a caller asks for, and what a caller is allowed to see.
@@ -73,8 +74,8 @@ run('GET /devices', () => {
     // failing a test: the same bootstrap the other api suites use.
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
-    admin = (await login('list-admin@awcit.test')).body.token;
-    viewer = (await login('list-viewer@awcit.test')).body.token;
+    admin = sessionToken((await login('list-admin@awcit.test')));
+    viewer = sessionToken((await login('list-viewer@awcit.test')));
   });
 
   afterAll(async () => {

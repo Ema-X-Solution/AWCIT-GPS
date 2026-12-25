@@ -64,7 +64,9 @@ export class AuthController {
     const result = await this.auth.login(dto.email, dto.password);
     this.throttle.clear(key);
     res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
-    return result;
+    // The account only: the token travels in the HttpOnly cookie and nowhere a script (or a log
+    // of response bodies) can read it. The web client never read it from the body.
+    return { user: result.user };
   }
 
   @Get('me')

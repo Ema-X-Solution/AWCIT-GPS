@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -47,8 +48,8 @@ run('gprs templates', () => {
       prisma.device.create({ data: { imei: IMEIS[1], route: 'gateway' } }),
     ]);
     deviceA = a.id; deviceB = b.id;
-    admin = auth((await login(EMAILS[0])).body.token);
-    viewer = auth((await login(EMAILS[1])).body.token);
+    admin = auth(sessionToken((await login(EMAILS[0]))));
+    viewer = auth(sessionToken((await login(EMAILS[1]))));
   });
 
   afterAll(async () => {

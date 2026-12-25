@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -28,7 +29,7 @@ run('reports logs: the file, and the delete', () => {
   let generatedName = '';
 
   const login = async (email: string, password: string) =>
-    ({ Authorization: `Bearer ${(await request(app.getHttpServer()).post('/auth/login').send({ email, password })).body.token as string}` });
+    ({ Authorization: `Bearer ${sessionToken((await request(app.getHttpServer()).post('/auth/login').send({ email, password }))) as string}` });
 
   /** The bytes of a file response, exactly as they went over the wire. */
   const binary = (res: any, done: (err: Error | null, body?: Buffer) => void) => {

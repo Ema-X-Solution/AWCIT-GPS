@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -61,8 +62,8 @@ run('alerts', () => {
     carA = a.id; carB = b.id;
     zone = (await prisma.geofence.create({ data: { name: 'alerts zone', shape: 'circle', centerLat: 24.7, centerLon: 46.6, radiusM: 500 } })).id;
 
-    admin = auth((await login(ADMIN)).body.token);
-    viewer = auth((await login(VIEWER)).body.token);
+    admin = auth(sessionToken((await login(ADMIN))));
+    viewer = auth(sessionToken((await login(VIEWER))));
   });
 
   afterAll(async () => {

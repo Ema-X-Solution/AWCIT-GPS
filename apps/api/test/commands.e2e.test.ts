@@ -5,6 +5,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { CommandsService } from '../src/commands/commands.service';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 // Read when the api config is built, which happens on the dynamic import below.
 process.env.JWT_SECRET = 'test-secret-test-secret';
@@ -71,8 +72,8 @@ run('commands', () => {
     ]);
     linked = a.id; unlinked = b.id; disabled = c.id;
 
-    admin = auth((await login(EMAILS[0])).body.token);
-    viewer = auth((await login(EMAILS[1])).body.token);
+    admin = auth(sessionToken((await login(EMAILS[0]))));
+    viewer = auth(sessionToken((await login(EMAILS[1]))));
   });
 
   beforeEach(() => { calls = []; answer = { status: 200, body: {} }; });
