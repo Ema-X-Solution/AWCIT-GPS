@@ -1,0 +1,4 @@
+User-agent: *
+# A share link is a credential: anyone holding the URL sees the vehicle. It must never reach an index.
+Disallow: /share
+Disallow: /api/public/shares
