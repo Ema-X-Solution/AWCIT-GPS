@@ -10,7 +10,9 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * little tail pointing down at the car. The chip is always on, as the platform keeps it.
  */
 export function vehicleIcon(status: VehicleStatus, heading: number, selected: boolean, label?: { name: string; speedKmh: number | null; unit: string }, raised = false): L.DivIcon {
-  const color = STATUS_COLOR[status];
+  // A caller that hands over a vehicle without a status gets the offline colour rather than an
+  // undefined fill: an SVG painted with fill="undefined" comes out black on every browser.
+  const color = STATUS_COLOR[status] ?? STATUS_COLOR.offline;
   const speed = label?.speedKmh != null ? ` (${Math.round(label.speedKmh)} ${escapeHtml(label.unit)})` : '';
   // The name and speed sit in a white pill above the arrow, the way the platform Amr compares us
   // with draws it: 1px hairline, 10px radius, 12px text, a soft shadow, and a 17px gap over the
