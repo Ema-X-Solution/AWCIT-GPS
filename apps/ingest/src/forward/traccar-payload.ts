@@ -88,6 +88,12 @@ export interface ForwardRecord {
    * mismatch: some payload shapes do not carry it, and a position is still a position.
    */
   reportedProtocol?: string;
+  /**
+   * The per-device secret the record presented (`deviceAuth` attribute), when it presented one.
+   * Checked against the device's stored hash only when REQUIRE_DEVICE_AUTH is set, and never
+   * stored in the position's attributes. See docs/DEVICE-AUTH.md.
+   */
+  deviceAuth?: string;
   deviceTime?: Date;
   /** When Traccar stored the row. Absent on a record forwarded before Traccar saved it. */
   serverTime?: Date;
@@ -96,7 +102,8 @@ export interface ForwardRecord {
 
 export interface ParsedForward {
   records: ForwardRecord[];
-  rejected: Array<{ reason: ForwardRejectReason; detail: string }>;
+  /** Refused items, with the payload itself so the caller can dead-letter it instead of dropping it silently. */
+  rejected: Array<{ reason: ForwardRejectReason; detail: string; payload: unknown }>;
   /** What devices answered, kept apart from the positions: a reply has no coordinates and is not one. */
   replies: ForwardReply[];
 }
@@ -110,6 +117,8 @@ export interface ParsedForward {
  */
 export interface ForwardReply {
   identifier: string;
+  /** The per-device secret the reply presented, if any; stripped from the stored attributes. */
+  deviceAuth?: string;
   text: string;
   attributes: Record<string, unknown>;
   receivedAt: Date;
@@ -131,13 +140,17 @@ export function toForwardReply(
 ): ForwardReply | null {
   const identifier = (device?.uniqueId ?? uniqueId ?? '').trim();
   if (!isDeviceIdentifier(identifier)) return null;
-  const attributes = (position.attributes ?? {}) as Record<string, unknown>;
-  const text = typeof attributes.result === 'string' ? attributes.result.trim() : '';
+  const rawAttributes = (position.attributes ?? {}) as Record<string, unknown>;
+  const text = typeof rawAttributes.result === 'string' ? rawAttributes.result.trim() : '';
   if (text === '') return null;
+  // The presented secret is a credential, not reply content: it is carried apart for the auth
+  // check and removed from the attributes that get stored.
+  const { deviceAuth, ...attributes } = rawAttributes;
   const at = iso(position.serverTime) ?? iso(position.fixTime) ?? iso(position.deviceTime);
   const deviceId = (position as { deviceId?: unknown }).deviceId;
   return {
     identifier,
+    deviceAuth: typeof deviceAuth === 'string' && deviceAuth !== '' ? deviceAuth : undefined,
     text,
     attributes,
     receivedAt: at ? new Date(at) : new Date(),
@@ -352,6 +365,8 @@ export function toForwardRecord(
   const consumed = [
     'sat', 'ignition', 'motion', 'power', 'battery', 'io113', 'batteryLevel', 'rssi',
     'odometer', 'fuelLevel', 'fuel', 'driverUniqueId', 'vin',
+    // A presented device secret is a credential: consumed here, never stored as an attribute.
+    'deviceAuth',
   ];
   const extra = boundedRawAttributes(raw, consumed);
   Object.assign(attributes, extra.values);
@@ -380,6 +395,7 @@ export function toForwardRecord(
     traccarPositionId: traccarId !== undefined && traccarId > 0 ? BigInt(traccarId) : null,
     traccarDeviceId: num(position.deviceId) ?? device?.id ?? null,
     reportedProtocol: reportedProtocolOf(position) ?? undefined,
+    deviceAuth: typeof raw.deviceAuth === 'string' && raw.deviceAuth !== '' ? raw.deviceAuth : undefined,
     serverTime: position.serverTime ? new Date(position.serverTime) : undefined,
     position: {
       timestamp: new Date(fixTime),
@@ -405,20 +421,20 @@ export function parseForwardBody(body: unknown): ParsedForward {
   const items = Array.isArray(body) ? body : [body];
   for (const item of items) {
     if (typeof item !== 'object' || item === null) {
-      out.rejected.push({ reason: 'unknown-shape', detail: 'not an object' });
+      out.rejected.push({ reason: 'unknown-shape', detail: 'not an object', payload: item });
       continue;
     }
     const wrapped = item as TraccarForwardBody;
     const position = wrapped.position ?? (item as TraccarPositionJson);
     if (typeof position !== 'object' || position === null) {
-      out.rejected.push({ reason: 'unknown-shape', detail: 'no position' });
+      out.rejected.push({ reason: 'unknown-shape', detail: 'no position', payload: item });
       continue;
     }
     // The reply is read first: a record that answered a command has no coordinates of its own, and
     // would otherwise be refused here as a bad position - or, worse, stored as one.
     const reading = readForwardRow(position, wrapped.device);
     if (reading.kind === 'reply') out.replies.push(reading.reply);
-    else if (reading.kind === 'rejected') out.rejected.push({ reason: reading.reason, detail: reading.detail });
+    else if (reading.kind === 'rejected') out.rejected.push({ reason: reading.reason, detail: reading.detail, payload: item });
     else out.records.push(reading.record);
   }
   return out;

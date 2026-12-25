@@ -10,6 +10,9 @@ const TYPES = ALERT_RULE_TYPE_CODES as unknown as string[];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 /** Several addresses in one field, separated by semicolons, as the platform's own hint says. */
 const ADDRESSES = /^[^;@\s]+@[^;@\s]+\.[^;@\s]+(\s*;\s*[^;@\s]+@[^;@\s]+\.[^;@\s]+)*$/;
+/** A webhook the ingest may call: http(s) only, no credentials in the URL. Whether it resolves to
+ * a public address is checked again at call time in the ingest, where DNS answers are pinned. */
+const WEBHOOK_URL = /^https?:\/\/[^\s/@:]+(:\d{1,5})?(\/[^\s]*)?$/;
 
 /**
  * The six-tab form, as one body. Every field the form can send is here; which of them a given type
@@ -40,13 +43,13 @@ export class AlertRuleDto {
   @IsOptional() @IsBoolean() emailEnabled?: boolean;
   @IsOptional() @Matches(ADDRESSES) emails?: string | null;
   @IsOptional() @IsBoolean() webhookEnabled?: boolean;
-  @IsOptional() @IsString() @MaxLength(500) webhookUrl?: string | null;
+  @IsOptional() @Matches(WEBHOOK_URL) @MaxLength(500) webhookUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(120) webhookTitle?: string | null;
   @IsOptional() @IsBoolean() shareEmailEnabled?: boolean;
   @IsOptional() @Matches(ADDRESSES) shareEmails?: string | null;
 
   @IsOptional() @IsBoolean() commandEnabled?: boolean;
-  @IsOptional() @IsString() @MaxLength(60) commandType?: string | null;
+  @IsOptional() @IsIn(['photo', '']) commandType?: string | null;
 }
 
 /** Every field optional: the form sends what changed, and the row keeps the rest. */
@@ -71,13 +74,13 @@ export class UpdateAlertRuleDto {
   @IsOptional() @IsBoolean() emailEnabled?: boolean;
   @IsOptional() @Matches(ADDRESSES) emails?: string | null;
   @IsOptional() @IsBoolean() webhookEnabled?: boolean;
-  @IsOptional() @IsString() @MaxLength(500) webhookUrl?: string | null;
+  @IsOptional() @Matches(WEBHOOK_URL) @MaxLength(500) webhookUrl?: string | null;
   @IsOptional() @IsString() @MaxLength(120) webhookTitle?: string | null;
   @IsOptional() @IsBoolean() shareEmailEnabled?: boolean;
   @IsOptional() @Matches(ADDRESSES) shareEmails?: string | null;
 
   @IsOptional() @IsBoolean() commandEnabled?: boolean;
-  @IsOptional() @IsString() @MaxLength(60) commandType?: string | null;
+  @IsOptional() @IsIn(['photo', '']) commandType?: string | null;
 }
 
 /** The green switch in the rules list, on its own. */

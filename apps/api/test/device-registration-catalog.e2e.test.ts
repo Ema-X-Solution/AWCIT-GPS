@@ -7,6 +7,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.AWCIT_TEST_DATABASE_URL || process.env.DATABASE_URL ? describe : describe.skip;
@@ -59,7 +60,7 @@ run('registering a device from the device catalog', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
-    const login = (await request(app.getHttpServer()).post('/auth/login').send({ email: EMAIL, password: 'pw-123456' })).body.token as string;
+    const login = sessionToken((await request(app.getHttpServer()).post('/auth/login').send({ email: EMAIL, password: 'pw-123456' }))) as string;
     auth = { Authorization: `Bearer ${login}` };
   }, 240000);
 

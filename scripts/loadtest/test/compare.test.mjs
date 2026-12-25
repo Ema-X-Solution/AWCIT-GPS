@@ -13,9 +13,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { assertTestDatabaseUrl } from '../../lib/test-db-guard.mjs';
 
 const db = process.env.AWCIT_TEST_DATABASE_URL ?? process.env.DATABASE_URL;
-const skip = db ? false : 'needs DATABASE_URL pointing at a migrated database';
+// Cleanup deletes positions/devices: a set-but-production URL is refused, not skipped.
+if (db) assertTestDatabaseUrl(db, 'AWCIT_TEST_DATABASE_URL/DATABASE_URL');
+const skip = db ? false : 'needs DATABASE_URL pointing at a migrated _test database';
 const script = new URL('../compare.mjs', import.meta.url).pathname;
 
 const IMEI = '860000000000901';

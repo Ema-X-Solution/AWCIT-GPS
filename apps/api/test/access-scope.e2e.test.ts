@@ -6,6 +6,7 @@ import request from 'supertest';
 import { WebSocket } from 'ws';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 
@@ -42,7 +43,7 @@ run('one customer never reads another', () => {
     const adminRow = await prisma.user.create({ data: { email: `scope-admin-${tag}@awcit.test`, passwordHash, role: 'admin' } });
     const viewerRow = await prisma.user.create({ data: { email: `scope-viewer-${tag}@awcit.test`, passwordHash, role: 'viewer' } });
     const login = async (email: string) =>
-      (await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' })).body.token;
+      sessionToken((await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' })));
     admin = await login(adminRow.email);
     viewer = await login(viewerRow.email);
 

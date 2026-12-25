@@ -37,7 +37,7 @@ export class Connection {
         try {
           if (this.socket.destroyed) return;
           if (frame.kind === 'login') this.imei = frame.imei;
-          const result = await this.handler.handle(frame, this.device, this.imei);
+          const result = await this.handler.handle(frame, this.device, this.imei, this.socket.remoteAddress);
           if (result.device) this.device = result.device;
           if (result.reply) this.socket.write(result.reply);
           if (result.close) this.socket.end();

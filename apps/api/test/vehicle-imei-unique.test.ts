@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 /**
  * One tracker, one car.
@@ -41,7 +42,7 @@ run('one vehicle per IMEI', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
     const login = await request(app.getHttpServer()).post('/auth/login').send({ email: 'imei-admin@awcit.test', password: 'pw-123456' });
-    token = login.body.token as string;
+    token = sessionToken(login) as string;
   });
 
   afterAll(async () => {

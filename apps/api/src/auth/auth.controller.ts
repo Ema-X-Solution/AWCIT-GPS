@@ -10,6 +10,15 @@ class LoginDto {
   @IsString() @MinLength(1) password!: string;
 }
 
+class ForgotPasswordDto {
+  @IsEmail() email!: string;
+}
+
+class ResetPasswordDto {
+  @IsString() @MinLength(10) @MaxLength(200) token!: string;
+  @IsString() @MinLength(8) @MaxLength(200) newPassword!: string;
+}
+
 class ChangePasswordDto {
   @IsString() @MinLength(1) @MaxLength(200) currentPassword!: string;
   @IsString() @MinLength(8) @MaxLength(200) newPassword!: string;
@@ -64,7 +73,41 @@ export class AuthController {
     const result = await this.auth.login(dto.email, dto.password);
     this.throttle.clear(key);
     res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
-    return result;
+    // The account only: the token travels in the HttpOnly cookie and nowhere a script (or a log
+    // of response bodies) can read it. The web client never read it from the body.
+    return { user: result.user };
+  }
+
+  /**
+   * Password recovery by email. Always the same answer, account or not, so it cannot enumerate
+   * addresses; attempts are limited the way sign-ins are.
+   */
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: RequestInfo) {
+    const key = `forgot|${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}|${dto.email.trim().toLowerCase()}`;
+    const wait = this.throttle.take(key);
+    if (wait > 0) {
+      throw new HttpException(`Too many attempts. Try again in ${wait} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    await this.auth.requestPasswordReset(dto.email);
+    return { ok: true };
+  }
+
+  /** The link from the email, spent here. Every session of the account ends with the change. */
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: RequestInfo) {
+    const key = `reset|${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}`;
+    const wait = this.throttle.take(key);
+    if (wait > 0) {
+      throw new HttpException(`Too many attempts. Try again in ${wait} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    await this.auth.resetPasswordWithToken(dto.token, dto.newPassword);
+    this.throttle.clear(key);
+    return { ok: true };
   }
 
   @Get('me')

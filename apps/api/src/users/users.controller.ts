@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Req, BadRequestException } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Req, BadRequestException } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsArray, IsEmail, IsIn, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { hashPassword } from '@awcit/core';
@@ -97,6 +97,29 @@ export class UsersController {
   @HttpCode(204)
   async resetPassword(@Req() req: { user: { sub: string } }, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResetPasswordDto) {
     await this.auth.resetPassword(req.user.sub, id, dto.password);
+  }
+
+  /**
+   * Deletes an account (admin only, like the rest of this controller). Its sessions, vehicle
+   * access, preferences and alert reads go with it; rows that name it as their author keep the
+   * record with the author cleared. An admin cannot delete themselves, and the last admin cannot
+   * be deleted: either would lock the fleet out of its own administration.
+   */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Req() req: { user: { sub: string } }, @Param('id', ParseUUIDPipe) id: string) {
+    if (req.user.sub === id) throw new BadRequestException('you cannot delete your own account');
+    await this.prisma.$transaction(async (tx) => {
+      // Locked like the demotion guard: two deletions racing must not both count "two admins".
+      const admins = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM users WHERE role = 'admin' FOR UPDATE`;
+      const user = await tx.user.findUnique({ where: { id }, select: { role: true } });
+      if (!user) throw new NotFoundException();
+      if (user.role === 'admin' && admins.length <= 1) {
+        throw new BadRequestException('the last admin account cannot be deleted');
+      }
+      await tx.user.delete({ where: { id } });
+    });
   }
 
   @Put(':id/vehicles')

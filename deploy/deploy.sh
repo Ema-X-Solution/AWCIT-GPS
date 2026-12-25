@@ -109,16 +109,18 @@ rollback_proxy() {
   proxy_test && proxy_reload || log "warning: could not reload the proxy after the rollback"
 }
 
-# --- 1. free space if the host is nearly full ----------------------------
+# --- 1. warn if the host is nearly full (never prune) -------------------
 avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
 if [ "${avail_kb:-0}" -lt 3145728 ]; then
-  log "low disk (${avail_kb}K free), pruning unused images first"
-  docker image prune -a -f >/dev/null 2>&1 || true
+  # Never `docker image prune` here: the previous release's image is the rollback, and a prune
+  # under disk pressure is exactly how it disappears before anyone knows it is needed. The end of
+  # this script removes old builds of this project by name, keeping the live one and the one
+  # before it; anything else on the disk is a person's decision, not the deploy's.
+  log "WARNING: low disk (${avail_kb}K free); not pruning anything, the pull may fail"
 fi
 
 # --- 2. pull, check the database, then migrate ---------------------------
-# The prune above runs before the pull, because its whole point is to make room for it. Nothing else
-# touches the database until the preflight below has answered.
+# Nothing touches the database until the preflight below has answered.
 IMAGE="$NEW" "${COMPOSE[@]}" pull
 
 # The preflight decides whether this release may migrate with the slots still serving writes. It exits
@@ -173,12 +175,30 @@ case "$PREFLIGHT_CODE" in
     ;;
 esac
 
+# A fresh dump before the schema moves, and the deploy stops if it (or its offsite copy) fails:
+# restoring last night's archive because a migration went wrong loses a day of positions that a
+# dump taken a minute earlier would have kept. The logic lives in deploy/lib/pre-migrate-backup.sh
+# so its failure path can be tested without a server. BACKUP_OFFSITE_CMD may live in .env (the
+# deploy does not source it, so only that one line is read, never executed as shell).
+if [ -z "${BACKUP_OFFSITE_CMD:-}" ] && [ -f .env ]; then
+  BACKUP_OFFSITE_CMD="$(sed -n 's/^BACKUP_OFFSITE_CMD=//p' .env | tail -n 1)"
+  BACKUP_OFFSITE_CMD="${BACKUP_OFFSITE_CMD%\"}"; BACKUP_OFFSITE_CMD="${BACKUP_OFFSITE_CMD#\"}"
+  BACKUP_OFFSITE_CMD="${BACKUP_OFFSITE_CMD%'}"; BACKUP_OFFSITE_CMD="${BACKUP_OFFSITE_CMD#'}"
+  export BACKUP_OFFSITE_CMD
+fi
+. "$(dirname "$0")/lib/pre-migrate-backup.sh"
+. "$(dirname "$0")/lib/catalog-sync.sh"
+if ! pre_migrate_backup; then
+  restore_after_failed_release || true
+  exit 1
+fi
+
 log "running migrations with $NEW"
 IMAGE="$NEW" "${COMPOSE[@]}" run --rm -T --no-deps migrate
 
 # The protocol catalog is a projection of the registry the image carries, so the release writes it.
-# The logic lives in deploy/lib/catalog-sync.sh so its failure path can be tested without a server.
-. "$(dirname "$0")/lib/catalog-sync.sh"
+# (deploy/lib/catalog-sync.sh was sourced above, before the backup, so its restore path was
+# available if the backup failed with the write window open.)
 if ! run_catalog_sync_or_fail; then
   exit 1
 fi
@@ -276,6 +296,7 @@ printf '%s\n' "$NEW" > "$IMAGE_FILE"
 docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
   | awk -v keep="$keep_images" 'BEGIN { n = split(keep, k, " ") } $1 ~ /^ghcr\.io\/ema-x-solution\/awcit-gps:/ { for (i = 1; i <= n; i++) if ($1 == k[i]) next; print $2 }' \
   | sort -u | xargs -r docker rmi -f >/dev/null 2>&1 || true
-docker image prune -f >/dev/null || true
+# No `docker image prune` of any kind: dangling images are disk a person can reclaim, while a
+# prune here could take the rollback image with it.
 
 log "deployed $NEW on slot $NEXT"

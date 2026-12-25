@@ -12,6 +12,7 @@
 // It also captures each worker's own summary: a run where only one of two workers read anything is
 // not two workers, and the report has to be able to say so.
 import { execFileSync, spawn } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 export const psql = (db, sql) =>
   execFileSync('psql', [db, '-q', '-t', '-A', '-F', '\t', '-c', sql], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
@@ -27,6 +28,8 @@ export const sqlLiteral = (list) => list.map((v) => `'${v.replace(/'/g, "''")}'`
 
 /** Only the scenario's devices replay: the worker replays every enabled device, so the rest are off. */
 export const withScope = async (db, imeis, fn) => {
+  // It flips `enabled` across the fleet table: only a local _test database.
+  assertTestDatabaseUrl(db, 'loadtest database');
   const list = sqlLiteral(imeis);
   psql(db, 'DROP TABLE IF EXISTS arm_scope');
   psql(db, 'CREATE TABLE arm_scope AS SELECT id, enabled FROM devices');
@@ -47,6 +50,8 @@ export const withScope = async (db, imeis, fn) => {
  * as well: otherwise the second arm starts from a state the first one wrote.
  */
 export const clearDerived = (db, imeis) => {
+  // It deletes positions/trips/alerts: only a local _test database.
+  assertTestDatabaseUrl(db, 'loadtest database');
   const list = sqlLiteral(imeis);
   psql(
     db,

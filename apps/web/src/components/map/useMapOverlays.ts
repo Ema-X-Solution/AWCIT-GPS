@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { useEffect, type RefObject } from 'react';
 import type { Landmark, Road } from '@/lib/types';
 import type { MapTools } from './map-tools';
+import { escapeHtml } from '@/lib/escape-html';
 
 /** A pin drawn inline so a landmark never depends on Leaflet's default icon images. */
 function landmarkIcon(): L.DivIcon {
@@ -38,7 +39,7 @@ export function useMapOverlays(map: RefObject<L.Map | undefined>, extra: RefObje
     g.clearLayers();
     for (const p of poi) {
       L.marker([p.lat, p.lon], { title: p.name, icon: landmarkIcon() })
-        .bindTooltip(p.name, { direction: 'top', offset: [0, -30] })
+        .bindTooltip(escapeHtml(p.name), { direction: 'top', offset: [0, -30] })
         .addTo(g);
     }
     if (poi.length && !m.hasLayer(g)) m.addLayer(g);
@@ -53,7 +54,7 @@ export function useMapOverlays(map: RefObject<L.Map | undefined>, extra: RefObje
     for (const r of routes) {
       if ((r.points?.length ?? 0) > 1) {
         L.polyline(r.points.map((p): [number, number] => [p.lat, p.lon]), { color: r.color, weight: 5, opacity: 0.9 })
-          .bindTooltip(r.name)
+          .bindTooltip(escapeHtml(r.name))
           .addTo(g);
       }
     }

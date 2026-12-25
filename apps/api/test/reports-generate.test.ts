@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -76,9 +77,9 @@ run('reports generate: the list types', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
 
-    const token = (await request(app.getHttpServer())
+    const token = sessionToken((await request(app.getHttpServer())
       .post('/auth/login')
-      .send({ email: 'reports-generate@awcit.test', password: 'pw-123456' })).body.token as string;
+      .send({ email: 'reports-generate@awcit.test', password: 'pw-123456' }))) as string;
     auth = { Authorization: `Bearer ${token}` };
 
     moving = (await prisma.vehicle.create({ data: { name: 'reports-moving' } })).id;

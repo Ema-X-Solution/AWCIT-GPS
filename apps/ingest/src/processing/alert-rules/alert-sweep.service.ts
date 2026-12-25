@@ -23,13 +23,33 @@ import { AlertPublisher } from '../alert-publisher.service';
 import { RuleStateStore } from './rule-state.store';
 import { RuleState } from './rule-engine';
 import { alertMessage } from './messages';
+import { AlertNotifier } from './alert-notifier.service';
+import { AlertNotification, RuleNotifySettings } from './rule-notifications';
 import { expiryKey, formatDate, offlineDue, outageKey, quietMinutes, simExpiryMatches, startOfDay } from './sweep-conditions';
 
 /** The advisory lock this sweeper takes. Any constant works, as long as it is this one everywhere. */
 const LOCK_KEY = 771_204_001;
 
+/** The notification columns both sweep queries select beside the rule. */
+interface NotifyRow {
+  rule_name: string;
+  email_enabled: boolean; emails: string | null;
+  webhook_enabled: boolean; webhook_url: string | null; webhook_title: string | null;
+  share_email_enabled: boolean; share_emails: string | null;
+  command_enabled: boolean; command_type: string | null;
+}
+
+function notifyOf(row: NotifyRow): RuleNotifySettings {
+  return {
+    emailEnabled: row.email_enabled, emails: row.emails,
+    webhookEnabled: row.webhook_enabled, webhookUrl: row.webhook_url, webhookTitle: row.webhook_title,
+    shareEmailEnabled: row.share_email_enabled, shareEmails: row.share_emails,
+    commandEnabled: row.command_enabled, commandType: row.command_type,
+  };
+}
+
 /** A row the offline query answers: one rule and one vehicle it watches. */
-interface OfflineRow {
+interface OfflineRow extends NotifyRow {
   vehicle_id: string;
   rule_id: string;
   last_position_at: Date;
@@ -41,7 +61,7 @@ interface OfflineRow {
 }
 
 /** A row the expiry query answers. */
-interface ExpiryRow {
+interface ExpiryRow extends NotifyRow {
   vehicle_id: string;
   rule_id: string;
   sim_expires_at: Date;
@@ -66,6 +86,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly states: RuleStateStore,
     private readonly alerts: AlertPublisher,
+    private readonly notifier?: AlertNotifier,
   ) {}
 
   onModuleInit(): void {
@@ -90,14 +111,21 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
     if (this.running) return { offline: 0, expiry: 0 };
     this.running = true;
     try {
+      const pending: Array<{ settings: RuleNotifySettings; alert: AlertNotification }> = [];
       const result = await this.prisma.$transaction(async (tx) => {
         const lock = await tx.$queryRaw<Array<{ locked: boolean }>>`
           SELECT pg_try_advisory_xact_lock(${LOCK_KEY}::bigint) AS locked`;
         if (!lock[0]?.locked) return null;
-        const offline = await this.sweepOffline(tx, now);
-        const expiry = await this.sweepExpiry(tx, now);
+        const offline = await this.sweepOffline(tx, now, pending);
+        const expiry = await this.sweepExpiry(tx, now, pending);
         return { offline, expiry };
       }, { timeout: 30_000 });
+      // Notifications run after the commit, never inside it: an email about an alert a rollback
+      // erased would announce an outage that was never recorded, and a slow relay must not hold
+      // the advisory lock.
+      if (result && this.notifier) {
+        for (const item of pending) void this.notifier.notify(item.settings, item.alert).catch(() => undefined);
+      }
       if (!result) {
         this.log.debug('sweep skipped: another instance is sweeping');
         return { offline: 0, expiry: 0 };
@@ -118,10 +146,11 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
   }
 
   /** «المدة الغير متصلة»: vehicles that have gone quiet for longer than a rule allows. */
-  private async sweepOffline(tx: Prisma.TransactionClient, now: Date): Promise<number> {
+  private async sweepOffline(tx: Prisma.TransactionClient, now: Date, pending: Array<{ settings: RuleNotifySettings; alert: AlertNotification }>): Promise<number> {
     const rows = await tx.$queryRaw<OfflineRow[]>`
       SELECT v.id AS vehicle_id, r.id AS rule_id, v.last_position_at, v.last_lat, v.last_lon,
              (r.params->>'offlineMinutes')::int AS offline_minutes,
+             r.name AS rule_name, r.email_enabled, r.emails, r.webhook_enabled, r.webhook_url, r.webhook_title, r.share_email_enabled, r.share_emails, r.command_enabled, r.command_type,
              r.schedule_enabled, r.schedule
         FROM alert_rules r
         JOIN vehicles v
@@ -134,7 +163,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
          AND v.last_position_at <= ${now}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
     if (rows.length === 0) return 0;
 
-    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id));
+    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
     let fired = 0;
     for (const row of rows) {
       const minutes = row.offline_minutes;
@@ -153,29 +182,42 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
       if (state.alerted) continue;
 
       const quiet = quietMinutes(row.last_position_at, now) ?? minutes;
-      await this.alerts.publish({
+      const message = alertMessage('offline_duration', { minutes: quiet });
+      const data = { minutes: quiet, offlineMinutes: minutes, lastPositionAt: row.last_position_at.toISOString() };
+      const alertId = await this.alerts.publish({
         type: 'offline_duration',
         vehicleId: row.vehicle_id,
         occurredAt: now,
         lat: row.last_lat,
         lon: row.last_lon,
         ruleId: row.rule_id,
-        message: alertMessage('offline_duration', { minutes: quiet }),
+        message,
         speedKmh: 0,
-        data: { minutes: quiet, offlineMinutes: minutes, lastPositionAt: row.last_position_at.toISOString() },
+        data,
       }, tx);
-      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }]);
+      if (alertId) {
+        pending.push({
+          settings: notifyOf(row),
+          alert: {
+            alertId, ruleId: row.rule_id, ruleName: row.rule_name, type: 'offline_duration',
+            vehicleId: row.vehicle_id, occurredAt: now, message,
+            lat: row.last_lat, lon: row.last_lon, speedKmh: 0, data,
+          },
+        });
+      }
+      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }], tx);
       fired += 1;
     }
     return fired;
   }
 
   /** «انتهاء صلاحية الجهاز»: the SIM dates the rule asks about. */
-  private async sweepExpiry(tx: Prisma.TransactionClient, now: Date): Promise<number> {
+  private async sweepExpiry(tx: Prisma.TransactionClient, now: Date, pending: Array<{ settings: RuleNotifySettings; alert: AlertNotification }>): Promise<number> {
     const today = startOfDay(now).toISOString().slice(0, 10);
     const rows = await tx.$queryRaw<ExpiryRow[]>`
       SELECT v.id AS vehicle_id, r.id AS rule_id, v.sim_expires_at, v.last_lat, v.last_lon,
              (r.params->>'days')::int AS days, r.params->>'expiryState' AS expiry_state,
+             r.name AS rule_name, r.email_enabled, r.emails, r.webhook_enabled, r.webhook_url, r.webhook_title, r.share_email_enabled, r.share_emails, r.command_enabled, r.command_type,
              r.schedule_enabled, r.schedule
         FROM alert_rules r
         JOIN vehicles v
@@ -191,7 +233,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
                AND v.sim_expires_at <= (${today}::date + make_interval(days => (r.params->>'days')::int))))`;
     if (rows.length === 0) return 0;
 
-    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id));
+    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
     let fired = 0;
     for (const row of rows) {
       if (!simExpiryMatches(row.sim_expires_at, now, row.days, row.expiry_state)) continue;
@@ -204,25 +246,37 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
       const state: RuleState = previous.key === key ? previous : { ...previous, key, alerted: false };
       if (state.alerted) continue;
 
-      await this.alerts.publish({
+      const message = alertMessage('device_expiry', {
+        date: formatDate(row.sim_expires_at),
+        expired: row.expiry_state === 'sim_expired',
+      });
+      const data = {
+        simExpiresAt: startOfDay(row.sim_expires_at).toISOString().slice(0, 10),
+        expiryState: row.expiry_state,
+        days: row.days,
+      };
+      const alertId = await this.alerts.publish({
         type: 'device_expiry',
         vehicleId: row.vehicle_id,
         occurredAt: now,
         lat: row.last_lat,
         lon: row.last_lon,
         ruleId: row.rule_id,
-        message: alertMessage('device_expiry', {
-          date: formatDate(row.sim_expires_at),
-          expired: row.expiry_state === 'sim_expired',
-        }),
+        message,
         speedKmh: null,
-        data: {
-          simExpiresAt: startOfDay(row.sim_expires_at).toISOString().slice(0, 10),
-          expiryState: row.expiry_state,
-          days: row.days,
-        },
+        data,
       }, tx);
-      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }]);
+      if (alertId) {
+        pending.push({
+          settings: notifyOf(row),
+          alert: {
+            alertId, ruleId: row.rule_id, ruleName: row.rule_name, type: 'device_expiry',
+            vehicleId: row.vehicle_id, occurredAt: now, message,
+            lat: row.last_lat, lon: row.last_lon, speedKmh: null, data,
+          },
+        });
+      }
+      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }], tx);
       fired += 1;
     }
     return fired;

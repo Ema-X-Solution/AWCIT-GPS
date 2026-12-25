@@ -8,10 +8,12 @@
 // scenario deterministic (an exact speed profile at exact instants) at the cost of not exercising the
 // protocol; the protocol run is a separate acceptance step.
 import { psql, rows, sqlLiteral } from './arms.mjs';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 const KNOTS = 1.852;
 
 export const createScenarioDevices = ({ db, traccarDb, imeis, speedLimitKmh, name }) => {
+  assertTestDatabaseUrl(db, 'loadtest database');
   const created = [];
   for (const [i, imei] of imeis.entries()) {
     const traccarId = Number(
@@ -56,6 +58,9 @@ export const insertPositions = ({ traccarDb, traccarDeviceId, points }) => {
 };
 
 export const destroyScenario = ({ db, traccarDb, devices }) => {
+  // It deletes devices/vehicles/positions: only a local _test database for our side.
+  // (Traccar's own store is scoped by device id and is the gateway's disposable data.)
+  assertTestDatabaseUrl(db, 'loadtest database');
   const imeis = devices.map((d) => d.imei);
   const vehicles = devices.map((d) => d.vehicleId);
   psql(traccarDb, `DELETE FROM tc_positions WHERE deviceid IN (${devices.map((d) => d.traccarDeviceId).join(',')})`);

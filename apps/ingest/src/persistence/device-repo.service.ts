@@ -24,6 +24,8 @@ export interface KnownDevice {
   traccarDeviceId?: number | null;
   /** What Traccar calls this device. Checked against the identifier a forwarded record carries. */
   traccarUniqueId?: string | null;
+  /** SHA-256 hex of the device's optional auth secret; null when not provisioned. */
+  authSecretHash?: string | null;
 }
 
 const SELECT = {
@@ -35,6 +37,7 @@ const SELECT = {
   protocol: true,
   traccarDeviceId: true,
   traccarUniqueId: true,
+  authSecretHash: true,
 } as const;
 
 @Injectable()
@@ -77,7 +80,8 @@ export class DeviceRepo {
     const digitsMatch = type === 'imei';
     const rows = await this.prisma.$queryRaw<KnownDevice[]>`
       SELECT d.id, d.imei, d.vehicle_id AS "vehicleId", d.enabled, d.route, d.protocol,
-             d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId"
+             d.traccar_device_id AS "traccarDeviceId", d.traccar_unique_id AS "traccarUniqueId",
+             d.auth_secret_hash AS "authSecretHash"
         FROM devices d
        WHERE d.imei = ${value}
           OR upper(d.imei) = ${upper}

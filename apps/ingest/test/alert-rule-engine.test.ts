@@ -1,5 +1,5 @@
 import type { RuleSchedule } from '@awcit/core';
-import { EvalContext, evaluateRule, RuleSpec, RuleState, Sample } from '../src/processing/alert-rules/rule-engine';
+import { EvalContext, evaluateRule, fixedCheckCoverage, RuleSpec, RuleState, Sample } from '../src/processing/alert-rules/rule-engine';
 
 /**
  * The rule engine on its own: a position in, a decision per rule out.
@@ -26,6 +26,7 @@ const moving = (seconds: number, speedKmh = 60, overrides: Partial<Sample> = {})
 function rule(overrides: Partial<RuleSpec> & Pick<RuleSpec, 'type'>): RuleSpec {
   return {
     id: 'rule-1', name: 'قاعدة', params: {}, scheduleEnabled: false, schedule: null, zones: [], pois: [],
+    notify: { emailEnabled: false, emails: null, webhookEnabled: false, webhookUrl: null, webhookTitle: null, shareEmailEnabled: false, shareEmails: null, commandEnabled: false, commandType: null },
     ...overrides,
   };
 }
@@ -235,5 +236,36 @@ describe('what the engine will not guess', () => {
       const spec = rule({ type });
       expect(run(spec, [moving(0, 120), sample(600), moving(1200, 120)]).alerts).toHaveLength(0);
     }
+  });
+});
+
+describe('fixed-check coverage and the weekly grid', () => {
+  // T0 is Thursday 06:00 UTC. This grid arms Thursdays (day 4) in the 06:00-09:00 slot only.
+  const thursdayMorning: RuleSchedule = {
+    enabled: true,
+    days: Array.from({ length: 7 }, (_, day) =>
+      Array.from({ length: 8 }, (_, slot) => day === 4 && slot === 2)),
+  };
+  const speedRule = rule({ type: 'overspeed', scheduleEnabled: true, schedule: thursdayMorning });
+  const zoneRule = rule({ type: 'geofence_enter', scheduleEnabled: true, schedule: thursdayMorning, zones: [zone] });
+
+  it('an armed rule covers the fixed checks, so one event alerts once', () => {
+    const coverage = fixedCheckCoverage([speedRule, zoneRule], at(0), 0);
+    expect(coverage.overspeed).toBe(true);
+    expect(coverage.zones.get('zone-1')).toEqual({ enter: true, exit: false });
+  });
+
+  it('a rule outside its grid does not silence the fixed speed or zone checks', () => {
+    // Friday 06:00 UTC: the rules do not fire, so the vehicle's own limit and the zone's own
+    // switches must be the backstop instead of a blind spot.
+    const friday = at(24 * 3600);
+    const coverage = fixedCheckCoverage([speedRule, zoneRule], friday, 0);
+    expect(coverage.overspeed).toBe(false);
+    expect(coverage.zones.has('zone-1')).toBe(false);
+  });
+
+  it('a rule with no grid covers at every instant', () => {
+    const always = rule({ type: 'overspeed' });
+    expect(fixedCheckCoverage([always], at(24 * 3600), 0).overspeed).toBe(true);
   });
 });

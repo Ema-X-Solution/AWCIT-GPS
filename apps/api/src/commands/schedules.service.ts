@@ -4,7 +4,7 @@ import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { CreateScheduleDto, SchedulesQuery } from './commands.dto';
 import { CommandsService } from './commands.service';
-import { nextDue, nextRunFor, repeats, SchedulePlan } from './schedule.logic';
+import { legacyPlanFor, nextDue, nextRunFor, repeats, SchedulePlan } from './schedule.logic';
 
 /** One row of «الجدول», as the screen draws it. */
 export interface ScheduleView {
@@ -112,10 +112,13 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.prisma.scheduledCommand.findMany({ where: { status: 'running', updatedAt: { lt: cutoff } }, take: 20 });
     for (const row of stale) {
       const next = nextDue({ recurrence: row.recurrence, plan: row.plan as SchedulePlan | null, timezone: row.timezone, runAt: row.runAt });
+      // A pre-plan row gets its recovered plan written down now, so its anchor (the 31st, the
+      // weekday) survives the clamped instant it is about to be rescheduled to.
+      const recovered = row.plan ? null : legacyPlanFor({ recurrence: row.recurrence, timezone: row.timezone, runAt: row.runAt });
       const lastError = 'توقف التنفيذ قبل اكتماله، ولا يُعرف إن وصل الأمر للجهاز';
       await this.prisma.scheduledCommand.updateMany({
         where: { id: row.id, status: 'running', updatedAt: { lt: cutoff } },
-        data: next ? { status: 'pending', runAt: next, lastError } : { status: 'failed', lastError },
+        data: next ? { status: 'pending', runAt: next, lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) } : { status: 'failed', lastError },
       });
       this.log.warn(`schedule ${row.id} was left running by a process that stopped; closed`);
     }
@@ -159,15 +162,17 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     const lastError = failed > 0
       ? `${failed} من ${deviceIds.length}: ${(reasons[0] ?? 'لم يقبل الأمر').slice(0, 240)}`
       : null;
-    // A repeating schedule asks its own rule when it is next due, in the zone it was written in; a row
-    // saved before plans existed keeps the old arithmetic.
+    // A repeating schedule asks its own rule when it is next due, in the zone it was written in. A
+    // row saved before plans existed has its plan recovered from its stored instant and persisted
+    // below, so missed occurrences are skipped (no catch-up burst) and the monthly anchor holds.
     const next = nextDue({ recurrence: row.recurrence, plan: row.plan as SchedulePlan | null, timezone: row.timezone, runAt: row.runAt });
+    const recovered = row.plan ? null : legacyPlanFor({ recurrence: row.recurrence, timezone: row.timezone, runAt: row.runAt });
     // A one-off is finished either way; a repeating one goes back to pending at its next time, and keeps
     // a failure on the row so the operator sees it without the schedule stopping.
     await this.prisma.scheduledCommand.update({
       where: { id: row.id },
       data: next
-        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError }
+        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) }
         : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError },
     }).catch((error: Error) => this.log.warn(`schedule ${row.id} could not be closed: ${error.message}`));
     if (failed > 0) this.log.warn(`schedule ${row.id}: ${failed} device(s) did not take the command`);

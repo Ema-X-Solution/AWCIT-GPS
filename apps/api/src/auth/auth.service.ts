@@ -1,17 +1,24 @@
-import { randomUUID } from 'node:crypto';
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { BadRequestException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../common/prisma.service';
 import { hashPassword, verifyPassword } from '@awcit/core';
 import { hashToken, SessionRef } from './session';
+import { Mailer } from '../common/mailer.service';
 
 /** A well-formed hash of nothing: verified against when the email is unknown, to keep timing equal. */
 const DUMMY_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService, private readonly jwt: JwtService) {}
+  private readonly log = new Logger(AuthService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly mailer: Mailer = new Mailer(),
+  ) {}
 
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
@@ -82,6 +89,84 @@ export class AuthService {
     const claims = { sub: userId, scope: 'ws', ver: session?.version ?? 0, ses: session?.tokenHash ?? '' };
     const ticket = await this.jwt.signAsync(claims, { expiresIn: '60s', jwtid: randomUUID() });
     return { ticket, expiresIn: 60 };
+  }
+
+  /**
+   * Starts password recovery: a single-use link, valid an hour, emailed to the account.
+   *
+   * The answer is the same whether the address has an account or not, and whether mail is
+   * configured or not, so the endpoint cannot be used to enumerate accounts. Only the token's
+   * hash is stored. Asking again invalidates the previous link. Without SMTP configured
+   * (SMTP_HOST/SMTP_FROM) nothing is sent and the log says so; the token still exists, so
+   * configuring mail and asking again is all recovery needs.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: { id: true, email: true },
+    });
+    if (!user) return;
+    const token = randomBytes(32).toString('base64url');
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          tokenHash: createHash('sha256').update(token).digest('hex'),
+          userId: user.id,
+          expiresAt: new Date(Date.now() + 60 * 60_000),
+        },
+      }),
+      this.prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
+    ]);
+    const base = (process.env.APP_BASE_URL ?? '').trim().replace(/\/$/, '');
+    const link = base ? `${base}/reset-password?token=${encodeURIComponent(token)}` : null;
+    const sent = await this.mailer.send({
+      to: [user.email],
+      subject: 'AWCIT GPS - password reset / إعادة تعيين كلمة المرور',
+      text: [
+        'A password reset was requested for this account.',
+        link ? `Open this link within one hour to set a new password:\n${link}` : `Reset token (valid one hour): ${token}`,
+        'If you did not ask for this, ignore this email; your password is unchanged.',
+        '',
+        'تم طلب إعادة تعيين كلمة المرور لهذا الحساب.',
+        link ? 'افتح الرابط خلال ساعة لتعيين كلمة مرور جديدة.' : 'استخدم رمز إعادة التعيين خلال ساعة.',
+        'إذا لم تطلب ذلك، تجاهل هذه الرسالة؛ كلمة المرور لم تتغير.',
+      ].join('\n'),
+    });
+    if (!sent) this.log.warn('password reset email was not sent (mailer unconfigured or relay refused)');
+  }
+
+  /** Completes recovery: the token is spent, every session of the account ends with the change. */
+  async resetPasswordWithToken(token: string, next: string): Promise<void> {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const row = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true, expiresAt: true, usedAt: true },
+    });
+    if (!row || row.usedAt || row.expiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException('this reset link is invalid or has expired');
+    }
+    const passwordHash = await hashPassword(next);
+    await this.prisma.$transaction(async (tx) => {
+      // Spent first, matched on still-unused: two submissions of the same link race here and
+      // only the one that spends it may change the password.
+      const spent = await tx.passwordResetToken.updateMany({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (!spent.count) throw new BadRequestException('this reset link is invalid or has expired');
+      await tx.user.update({
+        where: { id: row.userId },
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: row.userId, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+    });
   }
 
   /** The signed-in account, for the dashboard shell. */

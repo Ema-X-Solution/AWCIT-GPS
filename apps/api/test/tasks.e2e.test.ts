@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -51,8 +52,8 @@ run('tasks', () => {
     ]);
     carA = a.id; carB = b.id;
 
-    admin = auth((await login('tasks-admin@awcit.test')).body.token);
-    viewer = auth((await login('tasks-viewer@awcit.test')).body.token);
+    admin = auth(sessionToken((await login('tasks-admin@awcit.test'))));
+    viewer = auth(sessionToken((await login('tasks-viewer@awcit.test'))));
   });
 
   afterAll(async () => {

@@ -10,12 +10,15 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { assertTestDatabaseUrl } from '../../lib/test-db-guard.mjs';
 
 // Resolved from this file, so the test runs from any checkout: three levels up is the repository root.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(path.join(repoRoot, 'package.json'));
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_refp_contract_test';
+// Cleanup deletes a device's positions: refuse anything but a local _test database.
+assertTestDatabaseUrl(process.env.DATABASE_URL, 'DATABASE_URL');
 const { createPrisma } = require('@awcit/db');
 const { CONTENT_HASH, resolveVerdicts } = await import('../lib/refingerprint-resolve.mjs');
 

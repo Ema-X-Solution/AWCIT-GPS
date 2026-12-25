@@ -1,4 +1,4 @@
-import { nextDue, nextRunFor, parseTime, partsIn, repeats } from '../src/commands/schedule.logic';
+import { legacyPlanFor, nextDue, nextRunFor, parseTime, partsIn, repeats } from '../src/commands/schedule.logic';
 
 /**
  * When a scheduled command is next due.
@@ -103,11 +103,40 @@ describe('the five rules', () => {
     expect(nextRunFor({ recurrence: 'once', plan: null, timezone: CAIRO }, new Date(runAt.getTime() - 1000))).toBeNull();
   });
 
-  it('a row with no plan falls back to the old arithmetic', () => {
-    // Saved before plans existed: the stored instant moves forward by a day on the server's clock.
+  it('a row with no plan recovers its rule from the stored instant', () => {
     const from = new Date(Date.UTC(2026, 11, 23, 18, 0));
     expect(nextDue({ recurrence: 'daily', plan: null, timezone: null, runAt: from }, from)?.toISOString())
       .toBe('2026-12-24T18:00:00.000Z');
     expect(nextDue({ recurrence: 'exact', plan: null, timezone: null, runAt: from }, from)).toBeNull();
+    expect(legacyPlanFor({ recurrence: 'monthly', plan: null, timezone: null, runAt: new Date(Date.UTC(2027, 0, 31, 9, 0)) }))
+      .toEqual({ day: 31, time: '09:00' });
+  });
+
+  it('a legacy row down for days skips missed occurrences instead of bursting', () => {
+    // Due hourly at :15, last due three days ago. The old arithmetic answered "an hour after the
+    // stored instant" - still in the past - so it fired again at once, every hour it had missed.
+    const runAt = new Date(Date.UTC(2026, 11, 20, 10, 15));
+    const now = new Date(Date.UTC(2026, 11, 23, 10, 20));
+    const next = nextDue({ recurrence: 'hourly', plan: null, timezone: null, runAt }, now);
+    expect(next?.toISOString()).toBe('2026-12-23T11:15:00.000Z');
+    expect(next!.getTime()).toBeGreaterThan(now.getTime());
+    // The stale-release shape: released long after it was due, it waits for its next time and is
+    // never immediately re-run.
+    const daily = nextDue(
+      { recurrence: 'daily', plan: null, timezone: null, runAt: new Date(Date.UTC(2026, 11, 20, 8, 0)) },
+      now,
+    );
+    expect(daily?.toISOString()).toBe('2026-12-24T08:00:00.000Z');
+  });
+
+  it('a legacy monthly row on the 31st returns to the 31st after February', () => {
+    const jan31 = new Date(Date.UTC(2027, 0, 31, 9, 0));
+    const plan = legacyPlanFor({ recurrence: 'monthly', plan: null, timezone: null, runAt: jan31 });
+    const feb = nextDue({ recurrence: 'monthly', plan: null, timezone: null, runAt: jan31 }, jan31);
+    expect(feb?.toISOString()).toBe('2027-02-28T09:00:00.000Z');
+    // With the recovered plan persisted (what the service now writes), March is the 31st again -
+    // not the 28th the clamped instant alone would have derived.
+    const mar = nextDue({ recurrence: 'monthly', plan, timezone: 'UTC', runAt: feb! }, feb!);
+    expect(mar?.toISOString()).toBe('2027-03-31T09:00:00.000Z');
   });
 });

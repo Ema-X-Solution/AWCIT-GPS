@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../common/prisma.service';
 import { CreateShareDto, UpdateShareDto } from './shares.dto';
 import { Injectable } from '@nestjs/common';
@@ -14,20 +14,28 @@ const SHARE_INCLUDE = {
 
 interface ShareRecord {
   id: string; name: string; description: string | null; emails: string | null;
-  token: string; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date;
+  /** Legacy plaintext, null once hashed. Never selected for a list answer's link. */
+  token: string | null; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date;
   vehicles: { vehicle: { id: string; name: string; plate: string | null } }[];
   geofences: { geofenceId: string }[];
   landmarks: { landmarkId: string }[];
   roads: { roadId: string }[];
 }
 
-function toRow(s: ShareRecord, now = new Date()) {
+/** The hash a share token is stored and looked up by. The token itself is never stored. */
+export function shareTokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function toRow(s: ShareRecord, now = new Date(), plaintextToken?: string) {
   const expired = !!s.expiresAt && s.expiresAt.getTime() <= now.getTime();
   const vehicles = s.vehicles.map((v) => v.vehicle);
   const first = vehicles[0];
   return {
     id: s.id, name: s.name, description: s.description, emails: s.emails,
-    token: s.token, path: `/share/${s.token}`,
+    // The plaintext exists in exactly one answer: the creation that minted it. Every later read
+    // answers null, because only the hash is stored and a hash cannot rebuild the link.
+    token: plaintextToken ?? null, path: plaintextToken ? `/share/${plaintextToken}` : null,
     vehicles, vehicleIds: vehicles.map((v) => v.id),
     // The first vehicle is repeated here so older screens keep drawing a row.
     vehicleId: first?.id ?? null, vehicleName: first?.name ?? '', plate: first?.plate ?? null,
@@ -65,12 +73,14 @@ export class SharesService {
 
   async create(dto: CreateShareDto) {
     const vehicleIds = dto.vehicleIds ?? [];
+    const token = randomBytes(24).toString('base64url');
     const created = await this.prisma.vehicleShare.create({
       data: {
         name: dto.name.trim(),
         description: dto.description?.trim() || null,
         emails: dto.emails?.trim() || null,
-        token: randomBytes(24).toString('base64url'),
+        token: null,
+        tokenHash: shareTokenHash(token),
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
         vehicles: { create: vehicleIds.map((vehicleId) => ({ vehicleId })) },
         geofences: { create: (dto.geofenceIds ?? []).map((geofenceId) => ({ geofenceId })) },
@@ -79,7 +89,7 @@ export class SharesService {
       },
       include: SHARE_INCLUDE,
     });
-    return toRow(created);
+    return toRow(created, new Date(), token);
   }
 
   async createForVehicle(vehicleId: string, dto: CreateShareDto) {
@@ -136,30 +146,43 @@ export class SharesService {
   }
 
   async open(token: string) {
-    const share = await this.prisma.vehicleShare.findUnique({
-      where: { token },
-      include: {
-        vehicles: {
-          include: {
-            vehicle: {
-              select: {
-                id: true, name: true, plate: true, lastLat: true, lastLon: true, lastSpeedKmh: true,
-                lastPositionAt: true, lastHeading: true, lastAddress: true, ignition: true,
-              },
+    const include = {
+      vehicles: {
+        include: {
+          vehicle: {
+            select: {
+              id: true, name: true, plate: true, lastLat: true, lastLon: true, lastSpeedKmh: true,
+              lastPositionAt: true, lastHeading: true, lastAddress: true, ignition: true,
             },
           },
         },
-        geofences: {
-          include: {
-            geofence: {
-              select: { id: true, name: true, shape: true, color: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
-            },
-          },
-        },
-        landmarks: { include: { landmark: true } },
-        roads: { include: { road: true } },
       },
+      geofences: {
+        include: {
+          geofence: {
+            select: { id: true, name: true, shape: true, color: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
+          },
+        },
+      },
+      landmarks: { include: { landmark: true } },
+      roads: { include: { road: true } },
+    } as const;
+    // By hash, the way every current row is stored. The plaintext lookup is the dual path for a
+    // row a previous release wrote during a deploy (plaintext, no hash): it opens, and is upgraded
+    // to a hash with its plaintext cleared so it does not stay readable at rest.
+    let share = await this.prisma.vehicleShare.findUnique({
+      where: { tokenHash: shareTokenHash(token) },
+      include,
     });
+    if (!share) {
+      share = await this.prisma.vehicleShare.findUnique({ where: { token }, include });
+      if (share) {
+        await this.prisma.vehicleShare.update({
+          where: { id: share.id },
+          data: { token: null, tokenHash: shareTokenHash(token) },
+        }).catch(() => undefined);
+      }
+    }
     const now = new Date();
     if (!share || share.revokedAt) return { available: false, reason: 'revoked' as const };
     if (share.expiresAt && share.expiresAt.getTime() <= now.getTime()) return { available: false, reason: 'expired' as const };

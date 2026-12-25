@@ -5,6 +5,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -49,7 +50,7 @@ run('api end to end', () => {
     await login('admin@awcit.test', 'nope').then((r) => expect(r.status).toBe(401));
     const r = await login('admin@awcit.test');
     expect(r.status).toBe(201);
-    token = r.body.token;
+    token = sessionToken(r);
   });
 
   test('sign-in sets an HttpOnly session cookie and the api accepts it without a bearer', async () => {
@@ -70,7 +71,7 @@ run('api end to end', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const v = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية التنبيه' }).expect(201);
     const alert = await prisma.alert.create({ data: { type: 'overspeed', vehicleId: v.body.id, occurredAt: new Date(), data: { speedKmh: 120, limitKmh: 90 } } });
-    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerToken = sessionToken((await login('viewer@awcit.test')));
     const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
     // The viewer sees this vehicle only because it is shared with them.
     const viewer = await prisma.user.findUniqueOrThrow({ where: { email: 'viewer@awcit.test' } });
@@ -102,7 +103,7 @@ run('api end to end', () => {
       .send({ vehicleIds: [v.body.id] }).expect(200);
     expect(set.body.vehicleIds).toEqual([v.body.id]);
 
-    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerToken = sessionToken((await login('viewer@awcit.test')));
     const seen = await request(app.getHttpServer()).get('/vehicles').set({ Authorization: `Bearer ${viewerToken}` }).expect(200);
     expect(seen.body.map((x: { id: string }) => x.id)).toEqual([v.body.id]);
 
@@ -114,7 +115,7 @@ run('api end to end', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const shared = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية العميل' }).expect(201);
     const hidden = await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'عربية تانية' }).expect(201);
-    const viewerToken = (await login('viewer@awcit.test')).body.token;
+    const viewerToken = sessionToken((await login('viewer@awcit.test')));
     const viewerAuth = { Authorization: `Bearer ${viewerToken}` };
 
     // Nothing shared yet: a viewer account gets an empty fleet, not everybody's.
@@ -201,7 +202,7 @@ run('api end to end', () => {
   });
 
   test('viewer can read but not create', async () => {
-    const t = (await login('viewer@awcit.test')).body.token;
+    const t = sessionToken((await login('viewer@awcit.test')));
     const auth = { Authorization: `Bearer ${t}` };
     await request(app.getHttpServer()).get('/vehicles').set(auth).expect(200);
     // 403, not 401: the session is valid, this account may not write. A 401 makes the web client
@@ -214,7 +215,7 @@ run('api end to end', () => {
     const created = await prisma.user.create({
       data: { email: 'demoted@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' },
     });
-    const t = (await login('demoted@awcit.test')).body.token;
+    const t = sessionToken((await login('demoted@awcit.test')));
     const auth = { Authorization: `Bearer ${t}` };
     await request(app.getHttpServer()).post('/vehicles').set(auth).send({ name: 'before' }).expect(201);
     await prisma.user.update({ where: { id: created.id }, data: { role: 'viewer' } });

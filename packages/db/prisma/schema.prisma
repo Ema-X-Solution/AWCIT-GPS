@@ -48,6 +48,7 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   revokedSessions RevokedSession[]
+  passwordResetTokens PasswordResetToken[]
   preference    UserPreference?
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
@@ -69,6 +70,20 @@ model RevokedSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("revoked_sessions")
+}
+
+/// A password-recovery link, named by its token's hash (migration 0064). Single-use, one hour.
+model PasswordResetToken {
+  tokenHash String    @id @map("token_hash")
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 /// One «تهيئة»: the APN configuration an operator prepared a device with.
@@ -360,6 +375,10 @@ model Device {
   /// Stored, not derived: the refusal happens in the ingest and leaves no position behind, so a screen
   /// that only read positions could never say why a connected device is not moving. Migration 0041.
   futureRejectedAt DateTime? @map("future_rejected_at") @db.Timestamptz(3)
+  /// SHA-256 hex of this device's optional auth secret (docs/DEVICE-AUTH.md). NULL = not
+  /// provisioned. Only checked when REQUIRE_DEVICE_AUTH is set; the secret itself is never stored.
+  /// Migration 0065.
+  authSecretHash  String?   @map("auth_secret_hash")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The SIM and APN a device needs. All optional: a device can be registered before its SIM is known.
@@ -737,13 +756,18 @@ model Alert {
 }
 
 // A share link for one vehicle, the way the platform's مشاركة screen hands a customer a link to
-// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at.
+// watch a vehicle until a date. The token is the whole secret; revoking sets revoked_at. Only its
+// SHA-256 is stored (`token_hash`, migration 0063) and the plaintext is answered once at creation,
+// so a database or backup leak is not a set of live links. `token` is the legacy plaintext column:
+// null on every row the current code writes, kept so a previous release still serving during a
+// deploy can write its rows, which the public route upgrades to a hash on first open.
 model VehicleShare {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
   description String?
   emails      String?
-  token       String    @unique
+  token       String?   @unique
+  tokenHash   String?   @unique @map("token_hash")
   expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
   revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1041,6 +1065,25 @@ model RawPacket {
 
   @@index([receivedAt])
   @@map("raw_packets")
+}
+
+/// A record the ingest refused for good, kept with its reason and a bounded, redacted copy of its
+/// payload. The forward endpoint still answers 200 for these (a 4xx would make Traccar retry a
+/// request that will never succeed), so this table is what makes that acknowledgement honest:
+/// refused data is accounted for and inspectable instead of silently dropped. Purged on the
+/// raw-packet retention schedule. Migration 0064.
+model IngestDeadLetter {
+  id         BigInt   @id @default(autoincrement())
+  /// Which path refused it: `forward`, `forward-parse` or `replay`.
+  source     String
+  identifier String?
+  reason     String
+  payload    Json
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([receivedAt])
+  @@index([reason, receivedAt])
+  @@map("ingest_dead_letters")
 }
 
 /// Where the replay job got to. Durable so a restart continues instead of re-reading the whole

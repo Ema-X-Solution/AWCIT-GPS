@@ -5,6 +5,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -44,7 +45,7 @@ run('vehicles screen', () => {
     await app.init();
 
     const login = async (email: string) =>
-      (await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' })).body.token as string;
+      sessionToken((await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' }))) as string;
     auth = { Authorization: `Bearer ${await login('admin@awcit.test')}` };
     viewer = { Authorization: `Bearer ${await login('viewer@awcit.test')}` };
 

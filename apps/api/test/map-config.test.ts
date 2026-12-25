@@ -5,6 +5,7 @@ import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 process.env.ESRI_API_KEY = 'test-esri-key';
@@ -29,9 +30,9 @@ run('map config', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
 
-    const token = (
+    const token = sessionToken((
       await request(app.getHttpServer()).post('/auth/login').send({ email: 'map-viewer@awcit.test', password: 'pw-123456' })
-    ).body.token as string;
+    )) as string;
     auth = { Authorization: `Bearer ${token}` };
   });
 

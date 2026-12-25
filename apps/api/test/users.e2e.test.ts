@@ -4,6 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword, verifyPassword } from '@awcit/core';
 import { createTestPrisma } from './support/test-database';
+import { sessionToken } from './session-token';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -40,7 +41,7 @@ run('accounts', () => {
     await app.init();
 
     const login = async (email: string) =>
-      (await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' })).body.token as string;
+      sessionToken((await request(app.getHttpServer()).post('/auth/login').send({ email, password: 'pw-123456' }))) as string;
     admin = { Authorization: `Bearer ${await login('admin@awcit.test')}` };
   });
 
@@ -61,7 +62,7 @@ run('accounts', () => {
 
     const signedIn = await request(app.getHttpServer()).post('/auth/login')
       .send({ email: 'new.customer@example.com', password: 'pw-123456' }).expect(201);
-    viewer = { Authorization: `Bearer ${signedIn.body.token}` };
+    viewer = { Authorization: `Bearer ${sessionToken(signedIn)}` };
     expect(signedIn.body.user.role).toBe('viewer');
   });
 
@@ -117,7 +118,7 @@ run('accounts', () => {
     const survivor = await prisma.user.findFirstOrThrow({ where: { role: 'admin' } });
     const again = await request(app.getHttpServer()).post('/auth/login')
       .send({ email: survivor.email, password: 'pw-123456' }).expect(201);
-    admin = { Authorization: `Bearer ${again.body.token}` };
+    admin = { Authorization: `Bearer ${sessionToken(again)}` };
   });
 
   it('lists every account with its role and vehicle count', async () => {
