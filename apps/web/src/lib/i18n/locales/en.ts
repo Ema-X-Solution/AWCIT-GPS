@@ -130,6 +130,7 @@ export const en: Strings = {
   },
   navShort: { vehicles: 'Vehicles', alerts: 'Alerts', history: 'History', reports: 'Reports', geofences: 'Zones', logout: 'Exit' },
   list: {
+    deleteTitle: 'Delete vehicle', deleteBody: (name: string) => `“${name}” will be deleted with its positions and trips. This cannot be undone.`, deleteAction: 'Delete', deleted: 'Vehicle deleted',
     addNew: 'Add new', title: 'Vehicles', search: 'Search by name or plate', searchShort: 'Search', groupsItem: 'Groups', vehicleCol: 'Vehicle', all: 'All', empty: 'No vehicles', add: 'Add vehicle', filters: 'Filters', fullView: 'Full view', select: 'Select vehicle', options: 'List options', clear: 'Clear selection', count: (n: number) => `${n} vehicles`, backToMap: 'Back to map', chooseStatus: 'Choose status...', selectAll: 'Select all', apply: 'Apply', addTitle: 'Add vehicle', ofTotal: (n: number) => `of ${n}`, emptyFiltered: 'No vehicles match the filter', clearFilter: 'Clear the filter',  },
   groups: {
     title: 'Groups', breadcrumb: 'Vehicles', search: 'Search',
@@ -168,7 +169,7 @@ export const en: Strings = {
     },
   },
 
-  menu: { edit: 'Edit', details: 'Details', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', followShort: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
+  menu: { delete: 'Delete', edit: 'Edit', details: 'Details', label: 'Vehicle options', lastHour: 'View last hour', today: 'View today', yesterday: 'View yesterday', commands: 'Send commands', follow: 'Follow', followShort: 'Follow', share: 'Share', options: 'List options' , sharings: 'Sharings', activateGps: 'Activate GPS device', alerts: 'Alerts' },
   follow: { on: (name: string) => `Following ${name}`, stop: 'Stop following' },
   alerts: {
     title: 'Alerts', empty: 'No alerts', markAll: 'Mark all as read',
@@ -564,6 +565,9 @@ export const en: Strings = {
     notFound: 'That item no longer exists.',
     conflict: 'This conflicts with data that already exists.',
     tooMany: 'Too many attempts in a short time. Wait a moment and try again.',
+    vehicleHasDevice: 'This vehicle still has a device — detach the device first.',
+    vehicleHasTasks: 'This vehicle still has tasks — delete or move them first.',
+    vehicleHasDriver: 'This vehicle is a driver\'s current vehicle — change that driver\'s vehicle first.',
     server: 'The server failed. Try again in a moment.',
   },
 };

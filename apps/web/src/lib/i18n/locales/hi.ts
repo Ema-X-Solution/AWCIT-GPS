@@ -129,6 +129,7 @@ export const hi: Strings = {
   },
   navShort: { vehicles: 'वाहन', alerts: 'अलर्ट', history: 'इतिहास', reports: 'रिपोर्ट', geofences: 'जोन', logout: 'बाहर' },
   list: {
+    deleteTitle: 'Delete vehicle', deleteBody: (name: string) => `“${name}” will be deleted with its positions and trips. This cannot be undone.`, deleteAction: 'Delete', deleted: 'Vehicle deleted',
     addNew: 'नया जोड़ें', title: 'वाहन', search: 'नाम या नंबर प्लेट से खोजें', searchShort: 'खोज', groupsItem: 'समूह', vehicleCol: 'वाहन', all: 'सभी', empty: 'कोई वाहन नहीं', add: 'वाहन जोड़ें', filters: 'फ़िल्टर', fullView: 'पूरा दृश्य', select: 'वाहन चुनें', options: 'सूची विकल्प', clear: 'चयन हटाएँ', count: (n: number) => `${n} वाहन`, backToMap: 'मैप पर लौटें', chooseStatus: 'स्थिति चुनें...', selectAll: 'सभी चुनें', apply: 'लागू करें', addTitle: 'वाहन जोड़ें', ofTotal: (n: number) => `${n} में से`, emptyFiltered: 'फ़िल्टर से कोई वाहन मेल नहीं खाता', clearFilter: 'फ़िल्टर हटाएँ',  },
   groups: {
     title: 'समूह', breadcrumb: 'वाहन', search: 'खोजें',
@@ -167,7 +168,7 @@ export const hi: Strings = {
     },
   },
 
-  menu: { edit: 'वाहन संपादित करें', details: 'विवरण', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', followShort: 'फ़ॉलो', share: 'साझा करें', options: 'सूची विकल्प' , sharings: 'Sharings', activateGps: 'GPS डिवाइस सक्रिय करें', alerts: 'अलर्ट' },
+  menu: { delete: 'Delete', edit: 'वाहन संपादित करें', details: 'विवरण', label: 'वाहन विकल्प', lastHour: 'पिछला एक घंटा देखें', today: 'आज देखें', yesterday: 'कल देखें', commands: 'निर्देश भेजें', follow: 'फ़ॉलो करें', followShort: 'फ़ॉलो', share: 'साझा करें', options: 'सूची विकल्प' , sharings: 'Sharings', activateGps: 'GPS डिवाइस सक्रिय करें', alerts: 'अलर्ट' },
   follow: { on: (name: string) => `${name} को फ़ॉलो कर रहे हैं`, stop: 'फ़ॉलो बंद करें' },
   alerts: {
     title: 'अलर्ट', empty: 'कोई अलर्ट नहीं', markAll: 'सभी को पढ़ा हुआ करें',
@@ -563,6 +564,9 @@ export const hi: Strings = {
     notFound: 'That item no longer exists.',
     conflict: 'This conflicts with data that already exists.',
     tooMany: 'Too many attempts in a short time. Wait a moment and try again.',
+    vehicleHasDevice: 'This vehicle still has a device — detach the device first.',
+    vehicleHasTasks: 'This vehicle still has tasks — delete or move them first.',
+    vehicleHasDriver: 'This vehicle is a driver\'s current vehicle — change that driver\'s vehicle first.',
     server: 'The server failed. Try again in a moment.',
   },
 };

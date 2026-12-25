@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
@@ -149,7 +149,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     [imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired, editing],
   );
   const store = useZodForm(rules, { defaultValues: EMPTY });
-  const { watch, getValues, setValue, reset, handleSubmit, formState } = store;
+  const { watch, getValues, setValue, reset, handleSubmit, formState, setError } = store;
   const form = watch();
   const manufacturer = watch('manufacturer');
 
@@ -285,6 +285,13 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       onSaved(saved);
       onClose();
     } catch (e) {
+      // A duplicate identifier is about one field, so it is read under that field: the api refuses
+      // the save with a 409 naming the number, and the main tab is where the number is typed.
+      if (e instanceof ApiError && e.status === 409) {
+        setTab('main');
+        setError('imei', { type: 'server', message: apiErrorMessage(e, t) });
+        return;
+      }
       notify.error(apiErrorMessage(e, t));
     }
   }, (errors) => {

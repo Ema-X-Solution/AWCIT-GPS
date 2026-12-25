@@ -133,6 +133,7 @@ export const ar = {
   },
   navShort: { vehicles: 'السيارات', alerts: 'التنبيهات', history: 'السجل', reports: 'التقارير', geofences: 'الحدود', logout: 'خروج' },
   list: {
+    deleteTitle: 'حذف العربية', deleteBody: (name: string) => `سيتم حذف «${name}» مع سجل مواقعها ورحلاتها. لا يمكن الرجوع في هذا الإجراء.`, deleteAction: 'حذف', deleted: 'تم حذف العربية',
     addNew: 'اضف جديد', title: 'السيارات', search: 'البحث بالاسم أو رقم اللوحة', searchShort: 'بحث', groupsItem: 'المجموعات', vehicleCol: 'السيارة', all: 'الكل', empty: 'لا توجد سيارات', add: 'إضافة سيارة', filters: 'عوامل التصفية', fullView: 'العرض الكامل', select: 'تحديد السيارة', options: 'خيارات القائمة', clear: 'إلغاء التحديد', count: (n: number) => `${n} سيارة`, backToMap: 'العودة إلى الخريطة', chooseStatus: 'اختيار الحالة...', selectAll: 'اختيار الكل', apply: 'تطبيق', addTitle: 'إضافة سيارة', ofTotal: (n: number) => `من ${n}`, emptyFiltered: 'لا توجد سيارات مطابقة للفلتر', clearFilter: 'تنضيف الفلتر',  },
   groups: {
     title: 'المجموعات', breadcrumb: 'السيارات', search: 'بحث',
@@ -171,7 +172,7 @@ export const ar = {
     },
   },
 
-  menu: { edit: 'تعديل', details: 'تفاصيل', label: 'خيارات السيارة', lastHour: 'عرض السجل الساعة الأخيرة', today: 'عرض السجل اليوم', yesterday: 'عرض السجل أمس', commands: 'ارسال الاوامر', follow: 'المتابعة', followShort: 'إتبع', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
+  menu: { delete: 'حذف', edit: 'تعديل', details: 'تفاصيل', label: 'خيارات السيارة', lastHour: 'عرض السجل الساعة الأخيرة', today: 'عرض السجل اليوم', yesterday: 'عرض السجل أمس', commands: 'ارسال الاوامر', follow: 'المتابعة', followShort: 'إتبع', share: 'المشاركة', options: 'خيارات القائمة' , sharings: 'Sharings', activateGps: 'تفعيل جهاز GPS', alerts: 'تنبيهات' },
   follow: { on: (name: string) => `متابعة ${name}`, stop: 'إيقاف المتابعة' },
   alerts: {
     title: 'التنبيهات', empty: 'لا توجد تنبيهات', markAll: 'تحديد الكل كمقروء',
@@ -576,6 +577,9 @@ export const ar = {
     conflict: 'هذه العملية تتعارض مع بيانات موجودة بالفعل.',
     tooMany: 'عدد المحاولات كبير في وقت قصير، يرجى الانتظار قليلًا والمحاولة مرة أخرى.',
     server: 'حدث خطأ في الخادم، يرجى المحاولة بعد قليل.',
+    vehicleHasDevice: 'لا يمكن حذف العربية لوجود جهاز مرتبط بها — افصل الجهاز أولًا.',
+    vehicleHasTasks: 'لا يمكن حذف العربية لوجود مهام مرتبطة بها — احذف المهام أو انقلها أولًا.',
+    vehicleHasDriver: 'لا يمكن حذف العربية لأنها العربية الحالية لأحد السائقين — غيّر عربية السائق أولًا.',
   },
 
 };
