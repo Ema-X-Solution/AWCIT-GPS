@@ -11,7 +11,7 @@ type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accur
 
 /** The platform's nine tabs, in its own order: the object form is the only place they live now that
  *  the read-only window is gone. الصيانة stays visible and switched off. */
-const TABS: TabKey[] = ['main', 'icons', 'advanced', 'sensors', 'maintenance', 'accuracy', 'trail', 'expenses', 'cameras'];
+const TABS: TabKey[] = ['main', 'icons', 'advanced', 'maintenance', 'accuracy', 'trail', 'sensors', 'expenses', 'cameras'];
 /** Tabs that hold real columns today. */
 const LIVE_TABS: TabKey[] = ['main', 'icons', 'advanced', 'sensors', 'accuracy', 'trail', 'expenses', 'cameras'];
 
@@ -211,6 +211,10 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       name: values.name.trim(),
       plate: values.plate.trim() || null,
       speedLimitKmh: Number(values.speedLimitKmh) || 100,
+      // The vehicle carries its own identifier: the IMEI typed here is saved on the car whether or not
+      // the activation block is ticked, so the activation panel can register the device later from the
+      // vehicle alone. It is the same field the block registers a device with today.
+      electronUnitId: values.imei.trim() || null,
       iconType: values.iconType,
       iconColorMoving: values.iconColorMoving, iconColorStopped: values.iconColorStopped,
       iconColorOffline: values.iconColorOffline, iconColorEngine: values.iconColorEngine, iconColorBlocked: values.iconColorBlocked,
@@ -241,7 +245,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       } else {
         saved = await api<Vehicle>('/vehicles', {
           method: 'POST',
-          body: JSON.stringify({ name: body.name, plate: body.plate ?? undefined, speedLimitKmh: body.speedLimitKmh }),
+          body: JSON.stringify({ name: body.name, plate: body.plate ?? undefined, speedLimitKmh: body.speedLimitKmh, electronUnitId: body.electronUnitId ?? undefined }),
         });
         saved = await api<Vehicle>(`/vehicles/${saved.id}`, { method: 'PATCH', body: JSON.stringify(body) });
         // The activation block: the same registration the activation screen makes, from this form.

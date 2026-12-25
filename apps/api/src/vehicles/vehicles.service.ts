@@ -152,7 +152,9 @@ export class VehiclesService {
         : null,
       // Group, device and SIM facts the list and the table columns show.
       groupId: v.groupId, groupName: v.group?.name ?? null,
-      imei: primary?.imei ?? null, deviceEnabled, simExpiresAt: v.simExpiresAt, lastSeenAt,
+      // The vehicle's own identifier is what the activation panel registers a device with; the IMEI
+      // column prefers the device that actually reports, and falls back to the value the car carries.
+      imei: primary?.imei ?? v.electronUnitId ?? null, electronUnitId: v.electronUnitId ?? null, deviceEnabled, simExpiresAt: v.simExpiresAt, lastSeenAt,
       // Dialog tabs, so the edit form opens on what is stored.
       phone: v.phone,
       installDate: v.installDate, simActivatedAt: v.simActivatedAt,
@@ -311,7 +313,7 @@ export class VehiclesService {
     };
   }
 
-  async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null }) {
+  async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null; electronUnitId?: string | null }) {
     return this.view(await this.prisma.vehicle.create({ data }));
   }
 

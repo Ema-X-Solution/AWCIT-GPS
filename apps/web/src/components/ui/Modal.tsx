@@ -18,12 +18,17 @@ interface Props {
    * a 16px radius. Everything else keeps the lighter default frame.
    */
   frame?: 'default' | 'form';
+  /**
+   * The object form drawn the way the platform AWCIT compares with draws it: a 52px header and the
+   * close button in its own bordered square. Opt-in, so the other forms keep the lighter frame.
+   */
+  variant?: 'object';
   /** The small glyph the form frame shows beside the title. */
   headerIcon?: React.ReactNode;
 }
 
 /** A light dialog over the whole app: dimmed backdrop, Escape or the backdrop closes it. */
-export function Modal({ open, title, onClose, children, width = 'max-w-md', closeLabel, frame = 'default', headerIcon }: Props) {
+export function Modal({ open, title, onClose, children, width = 'max-w-md', closeLabel, frame = 'default', variant, headerIcon }: Props) {
   const titleId = useId();
 
   useEffect(() => {
@@ -37,6 +42,7 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
 
   if (!open || typeof document === 'undefined') return null;
   const form = frame === 'form';
+  const object = form && variant === 'object';
   // Through the body, on the app's highest layer: an ancestor that makes its own stacking context
   // (the map screen does) can no longer keep a dialog behind the header, a menu or a map control.
   const dialog = (
@@ -45,12 +51,14 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', clos
         onMouseDown={(e) => e.stopPropagation()}
         className={`w-full ${width} max-h-[calc(100dvh-2rem)] rounded-2xl bg-shell shadow-2xl ring-1 ring-line ${form ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
         <div className={form
-          ? 'flex h-14 items-center gap-2 px-4'
+          ? `${object ? 'h-[52px] px-3.5' : 'h-14 px-4'} flex items-center gap-2`
           : 'flex items-center gap-2 border-b border-line px-4 py-3'}>
           {headerIcon && <span className="shrink-0">{headerIcon}</span>}
-          <h2 id={titleId} className={`min-w-0 flex-1 truncate ${form ? 'text-[16px] font-semibold' : 'text-[15px] font-bold'} text-ink`}>{title}</h2>
+          <h2 id={titleId} className={`min-w-0 flex-1 truncate ${form ? `${object ? 'text-[14px]' : 'text-[16px]'} font-semibold` : 'text-[15px] font-bold'} text-ink`}>{title}</h2>
           <button type="button" onClick={onClose} aria-label={closeLabel}
-            className={`grid shrink-0 place-items-center text-ink-dim hover:bg-shell-2 hover:text-ink ${form ? 'size-8 rounded-lg' : 'size-7 rounded-lg'}`}>
+            className={`grid shrink-0 place-items-center text-ink-dim hover:text-ink ${object
+              ? 'size-[26px] rounded-md border border-line hover:bg-shell-2'
+              : form ? 'size-8 rounded-lg hover:bg-shell-2' : 'size-7 rounded-lg hover:bg-shell-2'}`}>
             <CloseIcon className={form ? 'size-[18px]' : 'size-4'} />
           </button>
         </div>

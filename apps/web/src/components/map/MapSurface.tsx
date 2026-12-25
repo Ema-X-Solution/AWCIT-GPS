@@ -208,17 +208,19 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
 
         {/* The screen's top corner, in the reference's own order: full screen beside the language and
             the light/dark switch, on the page's inline-end edge. */}
-        <div className="absolute end-[60px] top-3 z-[1000] flex items-center gap-2">
-          <button type="button" onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
-            className={MAP_TOOL_BUTTON}>
-            <FullscreenIcon className="size-4" />
-          </button>
-          <ThemeToggle className={MAP_TOOL_BUTTON} />
-          <LanguageSwitcher variant="pill" />
-        </div>
+        {!OWN_RAIL_ROUTES.has(pathname ?? '') && (
+          <div className="absolute end-[60px] top-3 z-[1000] flex items-center gap-2">
+            <button type="button" onClick={fullscreen} data-app-fullscreen title={t.map.fullscreen} aria-label={t.map.fullscreen}
+              className={MAP_TOOL_BUTTON}>
+              <FullscreenIcon className="size-4" />
+            </button>
+            <ThemeToggle className={MAP_TOOL_BUTTON} />
+            <LanguageSwitcher variant="pill" />
+          </div>
+        )}
 
         {/* Tool rail on the inline-end edge of the map. */}
-        <MapRail tools={tools}
+        {!OWN_RAIL_ROUTES.has(pathname ?? '') && <MapRail tools={tools}
           onToggle={(key) => setTools((s) => {
             const next = { ...s, [key]: !s[key] };
             // The bubble switch decides the bubbles: off takes every one of them away, the tapped
@@ -228,7 +230,7 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
           })}
           onFit={() => setFitSignal((n) => n + 1)}
           onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
-          onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />
+          onFullscreen={fullscreen} layer={layer} onLayer={setLayer} />}
 
         {following && (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center">
@@ -289,3 +291,6 @@ const NO_FENCES: Geofence[] = [];
  * operator moves between these.
  */
 const MAP_ROUTES = new Set(['/', '/activation', '/alerts', '/tasks', '/geofences', '/landmarks', '/roads', '/history']);
+
+/** Screens that draw their own tool rail in the map's corner: the main rail steps aside there. */
+const OWN_RAIL_ROUTES = new Set(['/history']);

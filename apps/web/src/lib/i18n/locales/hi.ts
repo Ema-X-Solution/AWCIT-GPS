@@ -487,6 +487,11 @@ export const hi: Strings = {
   },
   activationPanel: {
     title: 'GPS डिवाइस सक्रिय करें', back: 'वापस', toTable: 'डिवाइस तालिका',
+    vehicle: 'बिना डिवाइस वाले वाहन', chooseVehicle: 'वाहन चुनें...', noVehicles: 'बिना डिवाइस वाले वाहन',
+    model: 'मॉडल', chooseModel: 'मॉडल चुनें...',
+    activate: 'सक्रिय करें', activated: 'डिवाइस वाहन पर सक्रिय कर दिया गया।',
+    vehicleRequiredMessage: 'वाहन फ़ील्ड आवश्यक है।', modelRequiredMessage: 'मॉडल फ़ील्ड आवश्यक है।',
+    imeiMissing: 'इस वाहन पर कोई पहचानकर्ता दर्ज नहीं है, इसलिए इसके लिए डिवाइस पंजीकृत नहीं हो सकता।',
     device: 'डिवाइस', chooseDevice: 'डिवाइस चुनें...',
     manufacturer: 'डिवाइस निर्माता', chooseManufacturer: 'निर्माता चुनें...',
     manufacturerHint: 'यदि GPS डिवाइस सूची में नहीं है, तो इसे मैन्युअल रूप से सेट करें।',
