@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { mapPrismaError } from '../common/prisma-errors';
 import { ImportTasksDto, SaveTaskDto, SaveTaskGroupDto, TasksQuery } from './tasks.dto';
 import {
@@ -15,8 +16,12 @@ export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** One page of the table, with the total so a full page can be told from the last one. */
-  async list(query: TasksQuery) {
-    const where = tasksWhere(query);
+  async list(actor: Actor | undefined, query: TasksQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
+    // A task on no vehicle belongs to nobody's fleet yet, so only an admin reads it.
+    const where: Prisma.TaskWhereInput = scope === null
+      ? tasksWhere(query)
+      : { AND: [tasksWhere(query), { vehicleId: { in: scope } }] };
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
     const [rows, total] = await this.prisma.$transaction([
@@ -24,6 +29,13 @@ export class TasksService {
       this.prisma.task.count({ where }),
     ]);
     return { rows: rows.map(toTaskView), total, limit, offset };
+  }
+
+  async getFor(actor: Actor | undefined, id: string) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const task = await this.get(id);
+    if (scope !== null && (!task.vehicleId || !scope.includes(task.vehicleId))) throw new NotFoundException(NOT_FOUND);
+    return task;
   }
 
   async get(id: string) {
@@ -156,10 +168,13 @@ export class TasksService {
   }
 
   /** The groups tab: each group with the number of tasks filed under it. */
-  async listGroups() {
+  async listGroups(actor: Actor | undefined) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const mine = scope === null ? undefined : { vehicleId: { in: scope } };
     const groups = await this.prisma.taskGroup.findMany({
+      ...(mine ? { where: { tasks: { some: mine } } } : {}),
       orderBy: [{ name: 'asc' }],
-      include: { _count: { select: { tasks: true } } },
+      include: { _count: { select: { tasks: mine ? { where: mine } : true } } },
     });
     return groups.map((g) => ({ id: g.id, name: g.name, taskCount: g._count.tasks, createdAt: g.createdAt, updatedAt: g.updatedAt }));
   }

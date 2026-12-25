@@ -1,5 +1,6 @@
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { mapPrismaError } from '../common/prisma-errors';
 import { assertShape } from './geofence-shape';
 import { CreateGeofenceGroupDto, GeofenceGroupsQuery, RenameGeofenceGroupDto, SetGeofenceGroupZonesDto } from './geofence-groups.dto';
@@ -16,9 +17,17 @@ export class GeofencesService {
     private readonly groups: GeofenceGroupsService,
   ) {}
 
-  async list() {
+  /**
+   * The zones an account may read: every one for an admin, and for any other account the zones tied to
+   * its own vehicles. A zone tied to no vehicle may be drawn around another customer's site, so it is
+   * the admin's until it is given to a vehicle.
+   */
+  async list(actor: Actor | undefined) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const mine = scope === null ? undefined : { vehicleId: { in: scope } };
     const rows = await this.prisma.geofence.findMany({
-      include: { vehicles: { select: { vehicleId: true } }, group: { select: { id: true, name: true } } },
+      ...(mine ? { where: { vehicles: { some: mine } } } : {}),
+      include: { vehicles: { ...(mine ? { where: mine } : {}), select: { vehicleId: true } }, group: { select: { id: true, name: true } } },
       orderBy: { name: 'asc' },
     });
     return rows.map(({ vehicles, group, ...g }) => ({
@@ -29,7 +38,9 @@ export class GeofencesService {
     }));
   }
 
-  listGroups(query: GeofenceGroupsQuery) { return this.groups.list(query); }
+  async listGroups(actor: Actor | undefined, query: GeofenceGroupsQuery) {
+    return this.groups.list(query, await vehicleScope(this.prisma, actor));
+  }
 
   createGroup(dto: CreateGeofenceGroupDto) { return this.groups.create(dto); }
 

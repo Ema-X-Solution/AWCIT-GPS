@@ -1,13 +1,24 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { mapPrismaError } from '../common/prisma-errors';
 import { DriversQuery, SaveDriverDto } from './drivers.dto';
-import { cleanName, cleanOptional, driversOrderBy, driversWhere, toDriverView } from './drivers.logic';
+import { cleanName, cleanOptional, driversOrderBy, driversWhere, toDriverView, type DriverWithVehicles } from './drivers.logic';
 
 /** What the include has to bring back for one row to be drawn: the cars, with their names. */
 const WITH_VEHICLES = { vehicles: { include: { vehicle: true } } } as const;
 const NOT_FOUND = 'driver not found';
+
+/** The same driver without the vehicles the account was not given. */
+function inScope(row: DriverWithVehicles, scope: string[] | null): DriverWithVehicles {
+  if (scope === null) return row;
+  return {
+    ...row,
+    vehicles: row.vehicles.filter((v) => scope.includes(v.vehicleId)),
+    currentVehicleId: row.currentVehicleId && scope.includes(row.currentVehicleId) ? row.currentVehicleId : null,
+  };
+}
 
 @Injectable()
 export class DriversService {
@@ -17,8 +28,11 @@ export class DriversService {
    * The drivers a page asks for. The answer carries the total as well as the rows: without it a full
    * page cannot be told from the last one.
    */
-  async list(query: DriversQuery) {
-    const where = driversWhere(query);
+  async listFor(actor: Actor | undefined, query: DriversQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const where: Prisma.DriverWhereInput = scope === null
+      ? driversWhere(query)
+      : { AND: [driversWhere(query), { vehicles: { some: { vehicleId: { in: scope } } } }] };
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
     const [rows, total] = await this.prisma.$transaction([
@@ -33,7 +47,15 @@ export class DriversService {
       }),
       this.prisma.driver.count({ where }),
     ]);
-    return { rows: rows.map(toDriverView), total, limit, offset };
+    return { rows: rows.map((row) => toDriverView(inScope(row, scope))), total, limit, offset };
+  }
+
+  /** One driver, for the account that asks: a driver on none of its vehicles is answered as missing. */
+  async getFor(actor: Actor | undefined, id: string) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const row = await this.prisma.driver.findUnique({ where: { id }, include: WITH_VEHICLES });
+    if (!row || (scope !== null && !row.vehicles.some((v) => scope.includes(v.vehicleId)))) throw new NotFoundException(NOT_FOUND);
+    return toDriverView(inScope(row, scope));
   }
 
   async get(id: string) {

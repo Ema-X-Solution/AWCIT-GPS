@@ -7,7 +7,7 @@ import { apiConfig } from '../config/api.config';
 export const Public = () => SetMetadata('isPublic', true);
 export const AdminOnly = () => SetMetadata('adminOnly', true);
 
-interface TokenPayload { sub: string; role?: string }
+interface TokenPayload { sub: string; role?: string; scope?: string }
 
 /** The session cookie the api sets at sign-in. HttpOnly: page scripts cannot read the token. */
 export const SESSION_COOKIE = 'awcit_session';
@@ -17,7 +17,9 @@ export function readCookie(header: string | undefined, name: string): string | u
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(rest.join('='));
+    if (key !== name) continue;
+    // A value that does not decode is not a session of ours: signed out, not a server error.
+    try { return decodeURIComponent(rest.join('=')); } catch { return undefined; }
   }
   return undefined;
 }
@@ -60,6 +62,8 @@ export class AuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException();
     }
+    // A scoped token is a ticket for one purpose (the live socket), never a session.
+    if (payload.scope) throw new UnauthorizedException();
     // The token proves who signed in; it is not the last word on the account. The user and the role
     // are read on every request, so deleting an account or changing a role takes effect at once
     // instead of waiting for the 12-hour token to expire.

@@ -1,4 +1,5 @@
-import { IsArray, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class PointDto {
   @IsNumber() @Min(-90) @Max(90) lat!: number;
@@ -27,14 +28,14 @@ export class UpdateLandmarkDto {
 export class CreateRoadDto {
   @IsString() @MinLength(1) @MaxLength(120) name!: string;
   @IsOptional() @IsString() @MaxLength(20) color?: string;
-  @IsArray() points!: PointDto[];
+  @IsArray() @ValidateNested({ each: true }) @Type(() => PointDto) points!: PointDto[];
   @IsOptional() @IsUUID('4') groupId?: string | null;
 }
 
 export class UpdateRoadDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
   @IsOptional() @IsString() @MaxLength(20) color?: string;
-  @IsOptional() @IsArray() points?: PointDto[];
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PointDto) points?: PointDto[];
   @IsOptional() @IsUUID('4') groupId?: string | null;
 }
 

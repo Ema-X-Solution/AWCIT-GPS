@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
-import { Actor, vehicleScope } from '../common/vehicle-scope';
+import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { AlertEventsService } from './alerts-events.service';
 import { AlertEventsQuery, AlertRuleDto, AlertRuleEnabledDto, DeleteAlertsDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
 import { AlertRulesService } from './alert-rules.service';
@@ -38,8 +38,8 @@ export class AlertsController {
   // ---- rules ----------------------------------------------------------------------------------
 
   @Get('rules')
-  listRules(@Query() query: RuleListQuery) {
-    return this.rules.list(query);
+  listRules(@Req() req: Authed, @Query() query: RuleListQuery) {
+    return this.rules.list(req.user, query);
   }
 
   @AdminOnly()
@@ -77,10 +77,10 @@ export class AlertsController {
   @Get()
   async list(@Req() req: Authed, @Query('vehicleId') vehicleId?: string, @Query('type') type?: string) {
     const scope = await vehicleScope(this.prisma, req.user);
+    const vehicleIds = scopedVehicleIds(scope, vehicleId ? [vehicleId] : []);
     const rows = await this.prisma.alert.findMany({
       where: {
-        ...(scope === null ? {} : { vehicleId: { in: scope } }),
-        ...(vehicleId ? { vehicleId } : {}),
+        ...(vehicleIds === null ? {} : { vehicleId: { in: vehicleIds } }),
         ...(type ? { type: type as never } : {}),
       },
       include: {

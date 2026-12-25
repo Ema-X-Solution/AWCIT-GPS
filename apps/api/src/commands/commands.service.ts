@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
-import { Actor } from '../common/vehicle-scope';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { CommandsQuery, SendCommandDto } from './commands.dto';
 import {
   AWAITING_ANSWER, NO_TRACCAR_DEVICE, describeAnswer, orderByFor, payloadFor, queuedIdFromAnswer, replyWindowStart,
@@ -166,18 +166,27 @@ export class CommandsService {
     }
   }
 
-  /** The log, newest first. */
-  async list(query: CommandsQuery) {
+  /** The log, newest first: the whole fleet's for an admin, its own vehicles' for any other account. */
+  async list(actor: Actor | undefined, query: CommandsQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
     const limit = query.limit ?? 50;
     const offset = query.offset ?? 0;
-    const where = query.deviceId ? { deviceId: query.deviceId } : {};
+    const where = {
+      ...(query.deviceId ? { deviceId: query.deviceId } : {}),
+      ...(scope === null ? {} : { device: { vehicleId: { in: scope } } }),
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deviceCommand.findMany({
         where, include: WITH_DEVICE, orderBy: orderByFor(query.sort, query.dir), take: limit, skip: offset,
       }),
       this.prisma.deviceCommand.count({ where }),
     ]);
-    return { rows: rows.map((row) => toView(row as unknown as RowWithDevice)), total, limit, offset };
+    // Which operator sent it is the operator's record, not the customer's.
+    const view = (row: unknown) => {
+      const full = toView(row as RowWithDevice);
+      return scope === null ? full : { ...full, createdByEmail: null };
+    };
+    return { rows: rows.map(view), total, limit, offset };
   }
 
   /**

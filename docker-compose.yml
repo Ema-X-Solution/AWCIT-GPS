@@ -98,12 +98,14 @@ services:
 
   web-blue:
     <<: *app
+    env_file: [] # the web server needs the api's address and no secret
     command: ["npm", "start", "-w", "@awcit/web"]
     environment: { API_URL: "http://api-blue:4000" } # the slot's own api, whatever .env says
     depends_on: { db: { condition: service_healthy } }
 
   web-green:
     <<: *app
+    env_file: [] # the web server needs the api's address and no secret
     command: ["npm", "start", "-w", "@awcit/web"]
     environment: { API_URL: "http://api-green:4000" }
     depends_on: { db: { condition: service_healthy } }

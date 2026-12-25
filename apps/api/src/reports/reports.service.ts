@@ -40,6 +40,29 @@ export interface GenerateInput {
   minStopMinutes?: number | null;
   /** Extra columns the output carries, by key: driver, plate, trailer. */
   metaColumns?: string[];
+  /** Set by the service, never by the caller: zones must be tied to one of these vehicles. */
+  zoneVehicleIds?: string[] | null;
+}
+
+/** An id no account has, so a request without an account matches no saved row. */
+const NOBODY = '00000000-0000-0000-0000-000000000000';
+
+/** The longest period one report may cover: a full year of history, with a few days to spare. */
+const MAX_RANGE_DAYS = 370;
+
+export function assertReportRange(from: Date, to: Date): void {
+  if (to.getTime() - from.getTime() > MAX_RANGE_DAYS * 86_400_000) {
+    throw new BadRequestException(`the period is longer than ${MAX_RANGE_DAYS} days`);
+  }
+}
+
+/** The zones a report reads: the chosen ones, inside the ones the account may see. */
+function zonesFor(input: GenerateInput | undefined): Prisma.GeofenceWhereInput {
+  return {
+    visible: true,
+    ...(input?.geofenceIds?.length ? { id: { in: input.geofenceIds } } : {}),
+    ...(input?.zoneVehicleIds ? { vehicles: { some: { vehicleId: { in: input.zoneVehicleIds } } } } : {}),
+  };
 }
 
 interface OdometerRow { vehicleId: string; firstOdo: number | null; lastOdo: number | null }
@@ -171,7 +194,8 @@ export class ReportsService {
   }
 
   async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
-    const doc = await this.buildBody(input, actor);
+    const zoneVehicleIds = await vehicleScope(this.prisma, actor);
+    const doc = await this.buildBody({ ...input, zoneVehicleIds }, actor);
     return withMetaColumns(doc, input.metaColumns ?? []);
   }
 
@@ -185,6 +209,7 @@ export class ReportsService {
     const to = input.to ?? new Date();
     const from = input.from ?? new Date(to.getTime() - 24 * 3600 * 1000);
     if (needsPeriod && to <= from) throw new BadRequestException('the period ends before it starts');
+    if (needsPeriod) assertReportRange(from, to);
     const vehicleIds = devices.map((d) => d.id);
 
     const base = {
@@ -651,7 +676,7 @@ export class ReportsService {
   private async geofenceInOutReport(slug: string, base: DocBase, vehicleIds: string[], from: Date, to: Date, input: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary' | 'totals'>> {
     const [zones, log] = await Promise.all([
       this.prisma.geofence.findMany({
-        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
+        where: zonesFor(input),
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -737,7 +762,7 @@ export class ReportsService {
   private async devicesInGeofence(base: DocBase, vehicleIds: string[], input?: GenerateInput): Promise<Pick<ReportDoc, 'columns' | 'rows' | 'summary'>> {
     const [zones, seen] = await Promise.all([
       this.prisma.geofence.findMany({
-        where: { visible: true, ...(input?.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
+        where: zonesFor(input),
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -890,7 +915,7 @@ export class ReportsService {
     const [runs, zones] = await Promise.all([
       this.overspeedRuns(vehicleIds, from, to, limit, input),
       this.prisma.geofence.findMany({
-        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
+        where: zonesFor(input),
         select: {
           id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true,
           vehicles: { select: { vehicleId: true } },
@@ -1313,7 +1338,7 @@ export class ReportsService {
     let rows: RagRow[] = [];
     if (slug === 'rag_geofence') {
       const zones = await this.prisma.geofence.findMany({
-        where: { visible: true, ...(input.geofenceIds && input.geofenceIds.length ? { id: { in: input.geofenceIds } } : {}) },
+        where: zonesFor(input),
         select: { id: true, name: true, shape: true, centerLat: true, centerLon: true, radiusM: true, polygon: true, vehicles: { select: { vehicleId: true } } },
       });
       const shapes: ZoneShape[] = zones.map((z) => ({
@@ -1619,8 +1644,10 @@ export class ReportsService {
 
   // ---- saved reports and the log ----------------------------------------------------------
 
-  async listSaved() {
-    return this.prisma.savedReport.findMany({ orderBy: { createdAt: 'desc' } });
+  /** Saved rows belong to the account that saved them; an admin manages all of them. */
+  async listSaved(actor: Actor | undefined) {
+    const where = actor?.role === 'admin' ? {} : { createdBy: actor?.sub ?? NOBODY };
+    return this.prisma.savedReport.findMany({ where, orderBy: { createdAt: 'desc' } });
   }
 
   async createSaved(dto: SavedReportInput, actor: Actor | undefined) {
@@ -1646,9 +1673,14 @@ export class ReportsService {
     });
   }
 
-  async updateSaved(id: string, dto: SavedReportInput) {
-    const existing = await this.prisma.savedReport.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
+  /** Another account's row is answered as missing, like a vehicle outside the scope. */
+  private async assertOwnSaved(id: string, actor: Actor | undefined): Promise<void> {
+    const row = await this.prisma.savedReport.findUnique({ where: { id }, select: { createdBy: true } });
+    if (!row || (actor?.role !== 'admin' && (!actor || row.createdBy !== actor.sub))) throw new NotFoundException();
+  }
+
+  async updateSaved(id: string, dto: SavedReportInput, actor: Actor | undefined) {
+    await this.assertOwnSaved(id, actor);
     this.assertSaved(dto);
     return this.prisma.savedReport.update({
       where: { id },
@@ -1671,9 +1703,8 @@ export class ReportsService {
     });
   }
 
-  async deleteSaved(id: string): Promise<void> {
-    const existing = await this.prisma.savedReport.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException();
+  async deleteSaved(id: string, actor: Actor | undefined): Promise<void> {
+    await this.assertOwnSaved(id, actor);
     await this.prisma.savedReport.delete({ where: { id } });
   }
 

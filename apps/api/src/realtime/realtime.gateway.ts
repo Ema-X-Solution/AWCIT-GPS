@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
@@ -17,6 +17,9 @@ import { CommandsService } from '../commands/commands.service';
 export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   @WebSocketServer() server!: Server;
 
+  private readonly log = new Logger(RealtimeGateway.name);
+  /** Tickets already spent, kept until they would have expired anyway. */
+  private readonly spent = new Map<string, number>();
   private readonly sessions = new WeakMap<WebSocket, { id: string; expires: number }>();
 
   constructor(
@@ -53,16 +56,21 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
       } catch { /* the reply is stored either way; a push that fails is not a lost row */ }
     });
     this.listener.on('alert_created', async (id: string) => {
-      const alert = await this.prisma.alert.findUnique({
-        where: { id }, include: { vehicle: { select: { id: true, name: true, plate: true } } },
-      });
-      if (alert) await this.broadcast(alert.vehicleId, { type: 'alert', alert });
+      try {
+        const alert = await this.prisma.alert.findUnique({
+          where: { id }, include: { vehicle: { select: { id: true, name: true, plate: true } } },
+        });
+        if (alert) await this.broadcast(alert.vehicleId, { type: 'alert', alert });
+      } catch (error) {
+        // An event handler's rejection has no caller to catch it: it would end the whole process.
+        this.log.warn(`alert push failed: ${(error as Error).name}`);
+      }
     });
   }
 
   async handleConnection(client: WebSocket, req: IncomingMessage): Promise<void> {
     const token = new URL(req.url ?? '', 'http://x').searchParams.get('token') ?? '';
-    let payload: { sub?: string; scope?: string; exp?: number };
+    let payload: { sub?: string; scope?: string; exp?: number; jti?: string };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
@@ -70,7 +78,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
       return;
     }
     // A session token is not a socket ticket: it may do more than listen, so only a ticket opens this.
-    if (payload.scope !== 'ws' || !payload.sub) {
+    if (payload.scope !== 'ws' || !payload.sub || !payload.jti || !this.spend(payload.jti, payload.exp ?? 0)) {
       client.close(4401, 'unauthorized');
       return;
     }
@@ -86,6 +94,15 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.sessions.set(client, { id: user.id, expires: Date.now() + ttlMs });
     const timer = setTimeout(() => client.close(4401, 'expired'), Math.max(0, ttlMs));
     client.on('close', () => clearTimeout(timer));
+  }
+
+  /** True the first time a ticket is seen. A ticket travels in a URL, so it opens one socket only. */
+  private spend(jti: string, exp: number): boolean {
+    const now = Date.now();
+    for (const [id, until] of this.spent) if (until <= now) this.spent.delete(id);
+    if (this.spent.has(jti)) return false;
+    this.spent.set(jti, exp * 1000);
+    return true;
   }
 
   /**

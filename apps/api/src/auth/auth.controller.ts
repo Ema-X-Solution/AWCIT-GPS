@@ -49,19 +49,15 @@ export class AuthController {
   @Post('login')
   async login(@Body() dto: LoginDto, @Req() req: RequestInfo, @Res({ passthrough: true }) res: HeaderWriter) {
     const key = `${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}|${dto.email.trim().toLowerCase()}`;
-    const wait = this.throttle.blocked(key);
+    // Counted before the password is checked, so attempts sent together cannot all pass the limit.
+    const wait = this.throttle.take(key);
     if (wait > 0) {
       throw new HttpException(`Too many failed sign-ins. Try again in ${wait} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
     }
-    try {
-      const result = await this.auth.login(dto.email, dto.password);
-      this.throttle.clear(key);
-      res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
-      return result;
-    } catch (err) {
-      this.throttle.fail(key);
-      throw err;
-    }
+    const result = await this.auth.login(dto.email, dto.password);
+    this.throttle.clear(key);
+    res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
+    return result;
   }
 
   @Get('me')

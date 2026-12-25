@@ -5,6 +5,7 @@ import {
   type AlertRuleType, type RuleListSource, type RuleSchedule,
 } from '@awcit/core';
 import { PrismaService } from '../common/prisma.service';
+import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { mapPrismaError } from '../common/prisma-errors';
 import { AlertRuleDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
 
@@ -47,20 +48,34 @@ export function normalizeSchedule(value: unknown): RuleSchedule | null {
 export class AlertRulesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: RuleListQuery) {
+  /**
+   * An account that is not an admin reads the rules that watch its own vehicles, and the fleet-wide
+   * ones that raise its alerts. Where a rule sends its notices is the operator's business, so the
+   * addresses, the webhook and the command are not part of that answer.
+   */
+  async list(actor: Actor | undefined, query: RuleListQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
     const vehicles = (query.vehicles ?? '').split(',').map((v) => v.trim()).filter(Boolean);
     const rows = await this.prisma.alertRule.findMany({
       where: {
         ...(query.type ? { type: query.type as AlertRuleType } : {}),
         ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
         // «مع الأجهزة» on the rules list: a rule that watches one of the chosen vehicles.
-        ...(vehicles.length ? { devices: { some: { vehicleId: { in: vehicles } } } } : {}),
+        ...(vehicles.length ? { devices: { some: { vehicleId: { in: scopedVehicleIds(scope, vehicles) ?? [] } } } } : {}),
+        ...(scope === null ? {} : { OR: [{ devices: { none: {} } }, { devices: { some: { vehicleId: { in: scope } } } }] }),
       },
-      include: { devices: { select: { vehicleId: true } }, zones: { select: { geofenceId: true } } },
+      include: {
+        devices: { ...(scope === null ? {} : { where: { vehicleId: { in: scope } } }), select: { vehicleId: true } },
+        zones: {
+          ...(scope === null ? {} : { where: { geofence: { vehicles: { some: { vehicleId: { in: scope } } } } } }),
+          select: { geofenceId: true },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }],
     });
     return rows.map(({ devices, zones, ...rule }) => ({
       ...rule,
+      ...(scope === null ? {} : { emails: null, webhookUrl: null, webhookTitle: null, shareEmails: null, commandType: null }),
       deviceIds: devices.map((d) => d.vehicleId),
       zoneIds: zones.map((z) => z.geofenceId),
     }));

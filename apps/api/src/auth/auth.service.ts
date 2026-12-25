@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma.service';
@@ -29,7 +30,7 @@ export class AuthService {
    * instead of the session token, because a query string ends up in proxy access logs.
    */
   async wsTicket(userId: string) {
-    const ticket = await this.jwt.signAsync({ sub: userId, scope: 'ws' }, { expiresIn: '60s' });
+    const ticket = await this.jwt.signAsync({ sub: userId, scope: 'ws' }, { expiresIn: '60s', jwtid: randomUUID() });
     return { ticket, expiresIn: 60 };
   }
 

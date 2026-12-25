@@ -1,5 +1,6 @@
 'use client';
 import { api } from '@/lib/api';
+import { escapeHtml } from '@/lib/escape-html';
 import { Device, Vehicle } from '@/lib/types';
 
 /**
@@ -21,7 +22,6 @@ export interface PopupStrings {
 }
 
 const DASH = '-';
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** dd-mm-yyyy hh:mm:ss, in the browser's own time zone. */

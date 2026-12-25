@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
-import { Actor } from '../common/vehicle-scope';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { SaveGprsTemplateDto, TemplatesQuery } from './gprs-templates.dto';
 import { cleanOptional, templatesOrderBy, templatesWhere, type GprsTemplateView } from './gprs-templates.logic';
 
@@ -37,17 +37,25 @@ function toView(row: RowWithDevices): GprsTemplateView {
 export class GprsTemplatesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: TemplatesQuery) {
-    const where = templatesWhere(query);
+  async list(actor: Actor | undefined, query: TemplatesQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const mine = scope === null ? undefined : { device: { vehicleId: { in: scope } } };
+    const where: Prisma.GprsTemplateWhereInput = mine
+      ? { AND: [templatesWhere(query), { devices: { some: mine } }] }
+      : templatesWhere(query);
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.gprsTemplate.findMany({
-        where, include: WITH_DEVICES, orderBy: templatesOrderBy(query.sort, query.dir), take: limit, skip: offset,
+        where, include: { devices: { ...(mine ? { where: mine } : {}), select: { deviceId: true } } }, orderBy: templatesOrderBy(query.sort, query.dir), take: limit, skip: offset,
       }),
       this.prisma.gprsTemplate.count({ where }),
     ]);
-    return { rows: rows.map((row) => toView(row as unknown as RowWithDevices)), total, limit, offset };
+    const view = (row: unknown) => {
+      const full = toView(row as RowWithDevices);
+      return scope === null ? full : { ...full, createdByEmail: null };
+    };
+    return { rows: rows.map(view), total, limit, offset };
   }
 
   async get(id: string) {

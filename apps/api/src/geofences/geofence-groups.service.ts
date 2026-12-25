@@ -29,16 +29,18 @@ export class GeofenceGroupsService {
     };
   }
 
-  async list(query: GeofenceGroupsQuery = {}) {
+  async list(query: GeofenceGroupsQuery = {}, scope: string[] | null = null) {
+    const mine = scope === null ? undefined : { vehicles: { some: { vehicleId: { in: scope } } } };
     const and: Prisma.GeofenceGroupWhereInput[] = [];
     const text = query.q?.trim();
     if (text) and.push({ name: { contains: text, mode: 'insensitive' } });
     if (query.hasZones === 'with') and.push({ geofences: { some: {} } });
     if (query.hasZones === 'without') and.push({ geofences: { none: {} } });
+    if (mine) and.push({ geofences: { some: mine } });
     const rows = await this.prisma.geofenceGroup.findMany({
       where: and.length ? { AND: and } : {},
       orderBy: { name: 'asc' },
-      include: ZONES_INCLUDE,
+      include: { geofences: { ...(mine ? { where: mine } : {}), select: { id: true } } },
     });
     return rows.map((g) => this.view(g));
   }

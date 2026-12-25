@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
-import { Actor } from '../common/vehicle-scope';
+import { Prisma } from '@awcit/db';
+import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { CreateScheduleDto, SchedulesQuery } from './commands.dto';
 import { CommandsService } from './commands.service';
 import { nextDue, nextRunFor, repeats, SchedulePlan } from './schedule.logic';
@@ -27,6 +28,12 @@ export interface ScheduleView {
 
 /** How often the runner looks for a due schedule. */
 const TICK_MS = 30_000;
+
+/**
+ * How long a claimed row may stay `running`. Well past the slowest honest run, so a row this old was
+ * claimed by a process that died before it could close it.
+ */
+const STALE_RUN_MS = 30 * 60_000;
 
 /**
  * «إضافة الجدول الزمني»: a command saved with a time, sent by the api when that time comes.
@@ -72,6 +79,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     if (this.stopped || this.busy) return;
     this.busy = true;
     try {
+      await this.releaseStale();
       const due = await this.prisma.scheduledCommand.findMany({
         where: { status: 'pending', runAt: { lte: new Date() } },
         orderBy: { runAt: 'asc' },
@@ -91,6 +99,25 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
       this.log.warn(`schedule pass failed: ${(error as Error).message}`);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * Closes the rows a dead process left in `running`. The command is never sent again: it may already
+   * have reached the device. A one-off is marked failed with the reason, a repeating one waits for its
+   * next time.
+   */
+  private async releaseStale(): Promise<void> {
+    const cutoff = new Date(Date.now() - STALE_RUN_MS);
+    const stale = await this.prisma.scheduledCommand.findMany({ where: { status: 'running', updatedAt: { lt: cutoff } }, take: 20 });
+    for (const row of stale) {
+      const next = nextDue({ recurrence: row.recurrence, plan: row.plan as SchedulePlan | null, timezone: row.timezone, runAt: row.runAt });
+      const lastError = 'توقف التنفيذ قبل اكتماله، ولا يُعرف إن وصل الأمر للجهاز';
+      await this.prisma.scheduledCommand.updateMany({
+        where: { id: row.id, status: 'running', updatedAt: { lt: cutoff } },
+        data: next ? { status: 'pending', runAt: next, lastError } : { status: 'failed', lastError },
+      });
+      this.log.warn(`schedule ${row.id} was left running by a process that stopped; closed`);
     }
   }
 
@@ -186,20 +213,28 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     return { row: toView(row) };
   }
 
-  async list(query: SchedulesQuery) {
+  /** An account that is not an admin reads the schedules whose every device is on its own vehicles. */
+  async list(actor: Actor | undefined, query: SchedulesQuery) {
+    const scope = await vehicleScope(this.prisma, actor);
+    const where: Prisma.ScheduledCommandWhereInput = {
+      status: { not: 'cancelled' },
+      ...(scope === null ? {} : {
+        devices: { some: {}, every: { device: { vehicleId: { in: scope } } } },
+      }),
+    };
     const limit = query.limit ?? 50;
     const offset = query.offset ?? 0;
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.scheduledCommand.findMany({
-        where: { status: { not: 'cancelled' } },
+        where,
         orderBy: [{ runAt: 'asc' }],
         take: limit,
         skip: offset,
         include: { _count: { select: { devices: true } } },
       }),
-      this.prisma.scheduledCommand.count({ where: { status: { not: 'cancelled' } } }),
+      this.prisma.scheduledCommand.count({ where }),
     ]);
-    return { rows: rows.map(toView), total, limit, offset };
+    return { rows: rows.map((row) => (scope === null ? toView(row) : { ...toView(row), createdByEmail: null })), total, limit, offset };
   }
 
   /** DELETE /commands/schedules/:id: cancelling keeps the row, so the log still says it existed. */

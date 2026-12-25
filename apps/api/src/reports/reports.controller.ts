@@ -4,7 +4,7 @@ import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import { GenerateReportDto, SavedReportDto } from './reports.dto';
-import { ReportsService } from './reports.service';
+import { assertReportRange, ReportsService } from './reports.service';
 import { renderReportHtml } from './render/html';
 import { renderReportPdf } from './render/pdf';
 import { renderJson, renderXls, renderXlsx } from './render/spreadsheet';
@@ -70,6 +70,7 @@ export class ReportsController {
     const f = isoDate(from, 'from');
     const t = isoDate(to, 'to');
     if (t < f) throw new BadRequestException('to must not be before from');
+    assertReportRange(f, t);
 
     const scope = await vehicleScope(this.prisma, req.user);
     // A vehicle outside this account's scope is answered as missing, like every other route.
@@ -217,8 +218,8 @@ export class ReportsController {
   }
 
   @Get('saved')
-  saved() {
-    return this.service.listSaved();
+  saved(@Req() req: Authed) {
+    return this.service.listSaved(req.user);
   }
 
   @Post('saved')
@@ -231,18 +232,18 @@ export class ReportsController {
   }
 
   @Patch('saved/:id')
-  updateSaved(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SavedReportDto) {
+  updateSaved(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SavedReportDto) {
     return this.service.updateSaved(id, {
       ...dto,
       fromAt: dto.fromAt ? new Date(dto.fromAt) : null,
       toAt: dto.toAt ? new Date(dto.toAt) : null,
-    });
+    }, req.user);
   }
 
   /** Injaz has no delete at all; ours does, because a saved row that cannot go is a trap. */
   @Delete('saved/:id') @HttpCode(204)
-  deleteSaved(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.deleteSaved(id);
+  deleteSaved(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.deleteSaved(id, req.user);
   }
 
   @Get('logs')

@@ -57,7 +57,7 @@ export class OverviewService {
       case 'device_activity': return answer(await this.activity(scope, now, tz));
       case 'device_status_counts': return answer(await this.statusCounts(scope, now, tz));
       case 'latest_events': return answer(await this.alertCounts(scope, win.from, win.to));
-      case 'latest_tasks': return answer(await this.taskCounts(win.from, win.to));
+      case 'latest_tasks': return answer(await this.taskCounts(scope, win.from, win.to));
       case 'device_distance': return answer(await this.distance(scope, win.from, win.to, win.buckets, tz, win.unit));
       default: throw new BadRequestException(`unknown summary card: ${name}`);
     }
@@ -118,10 +118,10 @@ export class OverviewService {
   }
 
   /** Tasks opened in the window, one row per state. */
-  private async taskCounts(from: Date, to: Date) {
+  private async taskCounts(scope: string[] | null, from: Date, to: Date) {
     const grouped = await this.prisma.task.groupBy({
       by: ['status'],
-      where: { createdAt: { gte: from, lt: to } },
+      where: { createdAt: { gte: from, lt: to }, ...(scope === null ? {} : { vehicleId: { in: scope } }) },
       _count: { _all: true },
     });
     const byStatus = new Map(grouped.map((g) => [g.status, g._count._all]));

@@ -19,6 +19,15 @@ export async function vehicleScope(prisma: PrismaService, actor: Actor | undefin
   return rows.map((r) => r.vehicleId);
 }
 
+/**
+ * The vehicle filter for a list that may also be asked for named vehicles. The two are intersected in
+ * one place: spreading both into a `where` lets the caller's filter replace the account's scope.
+ */
+export function scopedVehicleIds(scope: string[] | null, requested: string[]): string[] | null {
+  if (scope === null) return requested.length ? requested : null;
+  return requested.length ? requested.filter((id) => scope.includes(id)) : scope;
+}
+
 /** The 404 an unknown id gives: a vehicle shared away is not even confirmed to exist. */
 export async function assertVehicleAccess(prisma: PrismaService, actor: Actor | undefined, vehicleId: string): Promise<void> {
   const scope = await vehicleScope(prisma, actor);

@@ -59,13 +59,13 @@ export function resolveColumns(keys?: string[]): ExportColumn[] {
 }
 
 /**
- * A value starting with = + - or @ is a formula to Excel, so it is prefixed with a quote.
+ * A value starting with = + - @, a tab or a carriage return is a formula to Excel, so it is prefixed with a quote.
  * Everything is quoted, which also protects commas, quotes and newlines.
  */
 function cell(value: unknown, lang: 'ar' | 'en'): string {
   if (value === null || value === undefined) return '""';
   let out = typeof value === 'boolean' ? (value ? (lang === 'ar' ? 'نعم' : 'yes') : (lang === 'ar' ? 'لا' : 'no')) : String(value);
-  if (/^[=+\-@]/.test(out)) out = `'${out}`;
+  if (/^[=+\-@\t\r]/.test(out)) out = `'${out}`;
   return `"${out.replace(/"/g, '""')}"`;
 }
 

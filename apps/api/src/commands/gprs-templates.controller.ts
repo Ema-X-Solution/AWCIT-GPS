@@ -7,8 +7,8 @@ import { GprsTemplatesService } from './gprs-templates.service';
 type Authed = { user: Actor };
 
 /**
- * The saved command texts. Reading them is open to every signed-in account, like the rest of the fleet
- * screens; changing them is the administrator's, the same split the devices screen uses.
+ * The saved command texts. Any other account reads only the ones kept for a device on its own
+ * vehicles; changing them is the administrator's, the same split the devices screen uses.
  */
 @Controller('commands/templates')
 export class GprsTemplatesController {
@@ -16,8 +16,8 @@ export class GprsTemplatesController {
 
   /** Declared before `:id` so a literal path is never read as an id. */
   @Get()
-  list(@Query() query: TemplatesQuery) {
-    return this.service.list(query);
+  list(@Req() req: Authed, @Query() query: TemplatesQuery) {
+    return this.service.list(req.user, query);
   }
 
   @AdminOnly()

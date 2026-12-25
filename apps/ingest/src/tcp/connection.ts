@@ -41,6 +41,10 @@ export class Connection {
           if (result.device) this.device = result.device;
           if (result.reply) this.socket.write(result.reply);
           if (result.close) this.socket.end();
+        } catch {
+          // One failed lookup ends this session, not the process: the device reconnects and resends
+          // what was never acknowledged.
+          this.socket.destroy();
         } finally {
           this.pending -= 1;
           if (this.hungUp && this.pending === 0) this.socket.end();

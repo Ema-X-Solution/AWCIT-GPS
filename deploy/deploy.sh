@@ -244,6 +244,9 @@ log "https://awcit.tech answers 200 on /api/health and /"
 
 # --- 5. the new slot is live --------------------------------------------
 printf '%s\n' "$NEXT" > "$STATE_FILE"
+# The image this release replaces is kept for a rollback. Deploying the same image again must not
+# overwrite that record with itself.
+if [ -f "$IMAGE_FILE" ] && [ "$(cat "$IMAGE_FILE")" != "$NEW" ]; then cp "$IMAGE_FILE" "$IMAGE_FILE.prev"; fi
 printf '%s\n' "$NEW" > "$IMAGE_FILE"
 log "slot $NEXT is live on $NEW"
 

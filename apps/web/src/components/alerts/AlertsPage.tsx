@@ -8,6 +8,7 @@ import { formatTime } from '@/lib/format';
 import {
   eventAltitude, eventTitle, typeLabel, type AlertEventRow, type AlertEventsPage, type AlertRule,
 } from '@/lib/alerts';
+import { escapeHtml } from '@/lib/escape-html';
 import type { Geofence, Vehicle } from '@/lib/types';
 import { notify } from '@/components/ui/toast';
 import type { MenuAction } from '@/components/ui/RowMenu';
@@ -109,14 +110,14 @@ export function AlertsPage() {
       [t.alerts.panel.time, formatTime(selected.occurredAt, t.dateLocale)],
     ];
     const body = rows.map(([label, value]) =>
-      `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span style="color:#6b7485">${label}</span><span dir="ltr">${value}</span></div>`).join('');
+      `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span style="color:#6b7485">${escapeHtml(label)}</span><span dir="ltr">${escapeHtml(value)}</span></div>`).join('');
     // «معاينة» opens the history screen on that vehicle around that moment: five minutes either side,
     // which is the window the history screen's own from/to fields take.
     const at = new Date(selected.occurredAt).getTime();
     const from = new Date(at - 5 * 60_000).toISOString();
     const to = new Date(at + 5 * 60_000).toISOString();
     const preview = `<a href="/history?device=${selected.vehicle.id}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}" style="display:inline-block;margin-top:6px;color:#0aa5ca">${t.alerts.panel.preview}</a>`;
-    const title = `<div style="font-weight:600;margin-bottom:4px">${eventTitle(t, selected)}</div>`;
+    const title = `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(eventTitle(t, selected))}</div>`;
     return { id: selected.id, lat: selected.lat, lon: selected.lon, html: `${title}${body}${preview}` };
   }, [selected, t]);
 

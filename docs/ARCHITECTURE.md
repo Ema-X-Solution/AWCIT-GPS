@@ -27,6 +27,16 @@ REST queries and live notifications must independently validate the user's curre
 
 The current deployment uses one ingest process. Per-vehicle queues and recent state are process-local. Open trips and overspeed state persist in PostgreSQL. Adding replicas requires stable vehicle ownership, failover fencing and recovery tests for duplicate trips and alerts. A local simulation does not certify production capacity. Check a real tracker, network routing, disks, backups and restore before rollout.
 
+An account that is not an admin reads what belongs to the vehicles shared with it, on every screen: alerts
+and their rules, commands, schedules and templates, drivers, tasks, zones and the summary. A list that also
+takes vehicles from the caller intersects them with the scope through `scopedVehicleIds`; two `vehicleId`
+filters spread into one `where` replace each other. A zone or a task tied to no vehicle is the admin's.
+Saved reports belong to the account that saved them. `apps/api/test/access-scope.e2e.test.ts` asks every
+list as two customers; a new list is added there.
+
+The api reads the caller's address one proxy back (`API_TRUST_PROXY_HOPS`, default 1). A deployment with
+another proxy in front of nginx has to raise it, or every visitor shares one sign-in limit.
+
 ## Automated boundaries
 
 Run `npm run check:architecture` from the root. CI checks static imports, re-exports and literal dynamic imports in workspace TypeScript. It checks workspace dependencies, database imports in new API controllers, and direct API-client imports in the migrated UI views. The script contains a baseline for six older controllers. Remove entries as they migrate. Do not add exceptions to make a build pass.
