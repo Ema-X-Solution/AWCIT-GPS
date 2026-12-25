@@ -93,6 +93,8 @@ export function SummaryPage() {
     for (const card of visible) {
       const state = cards[card.name];
       const wanted = card.period ? period : 'week';
+      if (state?.loading) continue;
+      if (state?.failed && state.period === wanted) continue;
       if (!state?.data || state.period !== wanted) void load(card.name, wanted);
     }
   }, [visible, period, cards, load]);
