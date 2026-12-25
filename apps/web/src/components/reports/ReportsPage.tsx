@@ -12,6 +12,7 @@ import {
 import { ReportFormDialog } from './ReportFormDialog';
 import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
 import { apiErrorMessage } from '@/lib/api-error';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 type Tab = 'saved' | 'logs';
 type SortKey = 'name' | 'type' | 'format' | 'devices' | 'created';
@@ -176,7 +177,7 @@ export function ReportsPage() {
   }, [t.common.error]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])); }, []);
+  useEffect(() => { vehiclesOnce().then(setVehicles).catch(() => setVehicles([])); }, []);
 
   const vehicleName = useCallback((id: string) => vehicles.find((v) => v.id === id)?.name ?? '—', [vehicles]);
   const typeName = useCallback((id: number) => {

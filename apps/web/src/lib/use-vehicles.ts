@@ -2,7 +2,7 @@
 import { useCallback } from 'react';
 import { api } from './api';
 import { onRealtime } from './realtime';
-import { patchResource, reloadResource, useResource } from './live-store';
+import { ensureResource, getResource, patchResource, reloadResource, useResource } from './live-store';
 import { Vehicle } from './types';
 
 /** The one key the fleet list lives under. */
@@ -47,4 +47,15 @@ export function useVehicles() {
   const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles, { refreshMs: 60_000 });
   const refresh = useCallback(async () => { await reload(); }, [reload]);
   return { vehicles: data ?? [], loading, reload: refresh };
+}
+
+/**
+ * The fleet list for the callers that are not components: a screen that reads it once beside other
+ * lists gets the page's copy instead of a second request for the same rows.
+ */
+export async function vehiclesOnce(): Promise<Vehicle[]> {
+  ensureResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles);
+  const kept = getResource<Vehicle[]>(VEHICLES_KEY);
+  if (kept) return kept;
+  return (await reloadResource<Vehicle[]>(VEHICLES_KEY)) ?? [];
 }

@@ -8,6 +8,7 @@ import { useDismissable } from '@/lib/use-dismissable';
 
 import type { VehicleGroup } from '@/lib/use-groups';
 import { notify } from '@/components/ui/toast';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 interface Device { id: string; name: string; plate: string | null; groupId: string | null }
 interface Menu { group: VehicleGroup; top: number; left: number; arrow: number }
@@ -47,7 +48,7 @@ export function useVehicleGroups() {
     setLoading(true);
     Promise.all([
       api<VehicleGroup[]>(`/vehicles/groups${params ? `?${params}` : ''}`),
-      api<Device[]>('/vehicles'),
+      vehiclesOnce(),
     ])
       .then(([rows, fleet]) => {
         if (!alive) return;

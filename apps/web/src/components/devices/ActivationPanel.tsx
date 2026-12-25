@@ -12,6 +12,7 @@ import { Select, T, paletteVars } from '@/components/reports/injaz-ui';
 import { ChevronIcon, DeviceIcon, ListIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
 import { deviceCatalog } from '@/lib/device-catalog';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 /**
  * The activation panel: one vehicle that has no device yet, the model of the tracker that goes on it,
@@ -50,7 +51,7 @@ export function ActivationPanel() {
       try {
         const [list, cars, catalog] = await Promise.all([
           api<{ rows: Device[] }>('/devices?limit=200&offset=0'),
-          api<Vehicle[]>('/vehicles'),
+          vehiclesOnce(),
           deviceCatalog<CatalogPage>('/device-catalog?limit=1&onlyAvailable=1'),
         ]);
         if (!alive) return;

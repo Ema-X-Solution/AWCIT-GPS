@@ -94,6 +94,11 @@ export function patchResource<T>(key: string, update: (prev: T) => T): void {
   notify(entry, { data: update(entry.snapshot.data) });
 }
 
+/** Makes sure a key exists, for the callers that read it outside a component. */
+export function ensureResource<T>(key: string, fetcher: (signal?: AbortSignal) => Promise<T>): void {
+  entryFor(key, fetcher);
+}
+
 /** Reads a key again from outside a component, for the reconnect that missed some pushes. */
 export async function reloadResource<T>(key: string): Promise<T | undefined> {
   const entry = entries.get(key) as Entry<T> | undefined;
