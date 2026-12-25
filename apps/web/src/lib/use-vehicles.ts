@@ -1,8 +1,10 @@
 'use client';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { api } from './api';
 import { onRealtime } from './realtime';
 import { ensureResource, getResource, patchResource, reloadResource, useResource } from './live-store';
+import { statusesAt } from './vehicle-status';
+import { useNow } from './use-now';
 import { Vehicle } from './types';
 
 /** The one key the fleet list lives under. */
@@ -39,14 +41,20 @@ function ensureVehicleFeed(): void {
 }
 
 /**
- * Vehicle list that loads once per page and then follows live updates. The one-minute re-read keeps
- * «offline» honest: a car goes offline with time, not with a message.
+ * Vehicle list that loads once per page and then follows live updates.
+ *
+ * There is no timer here. The list used to be re-read every minute so that a car which stopped
+ * reporting would turn «offline»; that is a clock, not data, so the screen now re-derives the status
+ * from `lastPositionAt` on a local tick and asks the api for nothing. Movement itself still arrives
+ * over the socket.
  */
 export function useVehicles() {
   ensureVehicleFeed();
-  const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles, { refreshMs: 60_000 });
+  const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles);
+  const now = useNow(30_000);
+  const vehicles = useMemo(() => statusesAt(data ?? [], now), [data, now]);
   const refresh = useCallback(async () => { await reload(); }, [reload]);
-  return { vehicles: data ?? [], loading, reload: refresh };
+  return { vehicles, loading, reload: refresh };
 }
 
 /**

@@ -29,7 +29,18 @@ interface Entry<T> {
   refreshMs?: number;
 }
 
-const entries = new Map<string, Entry<unknown>>();
+/**
+ * The store lives on the page's global object, not in this module's scope.
+ *
+ * The dashboard ships as several chunks, and a module that both the shell and a page import can end
+ * up in two of them: two copies of this file, two `entries` maps, and the page reads an empty store
+ * right after the shell filled it. Measured on the deployed build: /history asked the api for the
+ * fleet twice, the second time 380 ms after the first had answered. One map on `globalThis` makes
+ * every copy of this module share one cache.
+ */
+const STORE_KEY = '__awcit_live_store__';
+const globalScope = globalThis as typeof globalThis & { [STORE_KEY]?: Map<string, Entry<unknown>> };
+const entries: Map<string, Entry<unknown>> = (globalScope[STORE_KEY] ??= new Map<string, Entry<unknown>>());
 
 function notify<T>(entry: Entry<T>, next: Partial<Snapshot<T>>): void {
   entry.snapshot = { ...entry.snapshot, ...next };

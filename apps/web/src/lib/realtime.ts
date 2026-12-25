@@ -18,9 +18,41 @@ function wsBase(): string {
 
 /** How long a ticket is reused. The api hands out one-minute tickets, so this leaves a margin. */
 const TICKET_TTL_MS = 45_000;
+/** How long to wait before trying again when the api would not hand out a ticket. */
+const RETRY_NO_TICKET_MS = 5_000;
+/** How long to wait after the socket drops. The server closes it when the ticket expires, so this
+ *  is the normal path once a minute, not an error path. */
+const RETRY_CLOSED_MS = 1_000;
 
-let ticket: { value: string; expiresAt: number } | null = null;
-let ticketInFlight: Promise<string | null> | null = null;
+type Handler = (m: RealtimeMessage) => void;
+type OpenHandler = () => void;
+
+interface RealtimeState {
+  ticket: { value: string; expiresAt: number } | null;
+  ticketInFlight: Promise<string | null> | null;
+  handlers: Set<Handler>;
+  openHandlers: Set<OpenHandler>;
+  socket?: WebSocket;
+  retry?: ReturnType<typeof setTimeout>;
+  connecting: boolean;
+}
+
+/**
+ * The tab's socket, kept on the page's global object.
+ *
+ * The dashboard ships as several chunks and a module can be included in more than one of them, which
+ * would give this file two copies, two sockets and two tickets per tab. One state object on
+ * `globalThis` means every copy shares the one connection.
+ */
+const STATE_KEY = '__awcit_realtime__';
+const scope = globalThis as typeof globalThis & { [STATE_KEY]?: RealtimeState };
+const state: RealtimeState = (scope[STATE_KEY] ??= {
+  ticket: null,
+  ticketInFlight: null,
+  handlers: new Set<Handler>(),
+  openHandlers: new Set<OpenHandler>(),
+  connecting: false,
+});
 
 /**
  * A one-minute ticket for the socket. The session token stays in the Authorization header: a token in
@@ -30,61 +62,56 @@ let ticketInFlight: Promise<string | null> | null = null;
  * same moment share the one request instead of racing each other.
  */
 async function wsTicket(): Promise<string | null> {
-  const now = Date.now();
-  if (ticket && ticket.expiresAt > now) return ticket.value;
-  if (ticketInFlight) return ticketInFlight;
-  ticketInFlight = (async () => {
+  if (state.ticket && state.ticket.expiresAt > Date.now()) return state.ticket.value;
+  if (state.ticketInFlight) return state.ticketInFlight;
+  state.ticketInFlight = (async () => {
     try {
       const r = await api<{ ticket: string }>('/auth/ws-ticket');
       if (!r.ticket) return null;
-      ticket = { value: r.ticket, expiresAt: Date.now() + TICKET_TTL_MS };
+      state.ticket = { value: r.ticket, expiresAt: Date.now() + TICKET_TTL_MS };
       return r.ticket;
     } catch {
       return null;
     } finally {
-      ticketInFlight = null;
+      state.ticketInFlight = null;
     }
   })();
-  return ticketInFlight;
+  return state.ticketInFlight;
 }
 
 /** Drops the kept ticket, so the next connection asks for a fresh one. */
 export function clearTicket(): void {
-  ticket = null;
+  state.ticket = null;
 }
-
-type Handler = (m: RealtimeMessage) => void;
-type OpenHandler = () => void;
-
-const handlers = new Set<Handler>();
-const openHandlers = new Set<OpenHandler>();
-let socket: WebSocket | undefined;
-let retry: ReturnType<typeof setTimeout> | undefined;
-let connecting = false;
 
 /**
  * One socket for the whole tab. Every screen that wants live data subscribes here; the ticket is
  * asked for once, the connection is made once, and a reconnect after a drop is one reconnect rather
  * than one per screen.
+ *
+ * A reconnect is quiet by design: the server closes the socket when its one-minute ticket expires
+ * (realtime.gateway.ts), so this runs once a minute for the life of the tab. It never logs and never
+ * tears the page down; the subscribers keep their data and the next push carries on from there.
  */
 function ensureSocket(): void {
   if (typeof window === 'undefined') return;
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  if (connecting) return;
-  connecting = true;
-  clearTimeout(retry);
+  if (state.connecting) return;
+  if (state.socket && (state.socket.readyState === WebSocket.OPEN || state.socket.readyState === WebSocket.CONNECTING)) return;
+  state.connecting = true;
+  clearTimeout(state.retry);
 
   const connect = async () => {
     const fresh = await wsTicket();
     if (!fresh) {
-      connecting = false;
-      retry = setTimeout(() => { void connect(); }, 5000);
+      state.connecting = false;
+      state.retry = setTimeout(() => ensureSocket(), RETRY_NO_TICKET_MS);
       return;
     }
-    socket = new WebSocket(`${wsBase()}/ws?token=${encodeURIComponent(fresh)}`);
+    const socket = new WebSocket(`${wsBase()}/ws?token=${encodeURIComponent(fresh)}`);
+    state.socket = socket;
     socket.onopen = () => {
-      connecting = false;
-      for (const handler of openHandlers) handler();
+      state.connecting = false;
+      for (const handler of state.openHandlers) handler();
     };
     socket.onmessage = (e) => {
       let message: RealtimeMessage;
@@ -93,18 +120,17 @@ function ensureSocket(): void {
       } catch {
         return;
       }
-      for (const handler of handlers) handler(message);
+      for (const handler of state.handlers) handler(message);
     };
-    // The server closes the socket when the ticket expires, so a reconnect is the normal path. The
-    // ticket is dropped first so the retry does not present one the server has already used up.
+    // The ticket is spent: the next connection needs a new one.
     socket.onclose = () => {
-      socket = undefined;
-      connecting = false;
+      if (state.socket === socket) state.socket = undefined;
+      state.connecting = false;
       clearTicket();
-      if (handlers.size === 0) return;
-      retry = setTimeout(() => ensureSocket(), 3000);
+      if (state.handlers.size === 0) return;
+      state.retry = setTimeout(() => ensureSocket(), RETRY_CLOSED_MS);
     };
-    socket.onerror = () => { socket?.close(); };
+    socket.onerror = () => { socket.close(); };
   };
 
   void connect();
@@ -115,12 +141,12 @@ function ensureSocket(): void {
  * screen's list is patched by one subscription, not one per mounted component.
  */
 export function onRealtime(handler: Handler, onOpen?: OpenHandler): () => void {
-  handlers.add(handler);
-  if (onOpen) openHandlers.add(onOpen);
+  state.handlers.add(handler);
+  if (onOpen) state.openHandlers.add(onOpen);
   ensureSocket();
   return () => {
-    handlers.delete(handler);
-    if (onOpen) openHandlers.delete(onOpen);
+    state.handlers.delete(handler);
+    if (onOpen) state.openHandlers.delete(onOpen);
   };
 }
 
