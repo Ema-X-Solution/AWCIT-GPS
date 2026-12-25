@@ -7,6 +7,7 @@ import { OutboxWorkerService } from '../persistence/outbox-worker.service';
 import { ReplayService } from './replay.service';
 import { parseForwardBody } from './traccar-payload';
 import { CommandReplyWriter } from './command-reply-writer.service';
+import { DeadLetters } from '../persistence/dead-letter.service';
 
 /**
  * The endpoint Traccar's forwarder posts decoded positions to.
@@ -15,7 +16,8 @@ import { CommandReplyWriter } from './command-reply-writer.service';
  * or an operator can hand over many at once. The reply is 200 whenever the request was understood,
  * including when some records were rejected, because a 4xx would make Traccar retry a request that
  * will never succeed. A database failure answers 503 so Traccar's own retry (and our replay job)
- * pick the records up again.
+ * pick the records up again. Rejected records are dead-lettered with their reason and payload
+ * (DeadLetters) and counted by reason, so the 200 is an accounting decision, not a silent drop.
  */
 @Injectable()
 export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
@@ -30,6 +32,7 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
     // The outbox's health rides on the same endpoint as the forward metrics: a stalled worker has to be
     // visible next to the traffic that keeps feeding it, or the map stops moving with nothing to say why.
     private readonly outbox?: OutboxWorkerService,
+    private readonly deadLetters?: DeadLetters,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -94,6 +97,7 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
         queue: this.ingest.queueStats(),
         // Phase A: pending work, the age of the oldest item, and when the last one was processed.
         outbox: this.outbox ? await this.outbox.health() : null,
+        deadLetters: this.deadLetters ? this.deadLetters.metrics() : null,
         uptimeSeconds: Math.round(process.uptime()),
       });
       return;
@@ -130,6 +134,23 @@ export class ForwardListener implements OnModuleInit, OnApplicationShutdown {
     }
 
     const { records, rejected, replies } = parseForwardBody(parsed);
+    if (rejected.length > 0) {
+      // Refused before a device could even be named ((0,0), bad coordinates, unknown shape). The
+      // reply below still answers 200, so these are dead-lettered and counted by reason here -
+      // the payload is in the table, never in the log.
+      const byReason = new Map<string, number>();
+      for (const r of rejected) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + 1);
+      this.log.warn(
+        `Dead-lettered ${rejected.length} unparseable forwarded record(s): ` +
+          [...byReason].map(([reason, n]) => `${reason} x${n}`).join(', '),
+      );
+      await this.deadLetters?.record(rejected.map((r) => ({
+        source: 'forward-parse',
+        identifier: r.detail === 'no identifier' ? null : r.detail,
+        reason: r.reason,
+        payload: r.payload,
+      })));
+    }
     // The answers a device gave are written first and on their own: a reply that cannot be stored is a
     // lost line, never a lost position, so its failure cannot reach the path below.
     let answered = 0;
