@@ -7,11 +7,23 @@ x-app: &app
   restart: unless-stopped
   env_file: .env
   networks: [awcit]
+  # json-file with no options grows without limit: the front proxy reached 44 MB in a week and
+  # nothing ever rotated it. 50 MB x 3 files caps every service here at 150 MB.
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "3"
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     environment:
       POSTGRES_USER: awcit
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -115,6 +127,11 @@ services:
     # job refuses to write a plaintext archive, so the backup silently stopped happening.
     image: postgres:16
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     environment:
       PGPASSWORD: "${DB_PASSWORD}"
       # Set BACKUP_ENCRYPTION_KEY on the server and every archive is written with openssl
