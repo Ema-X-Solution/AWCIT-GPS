@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Landmark, Road, Vehicle } from '@/lib/types';
+import { statusesAt } from '@/lib/vehicle-status';
 
 // Leaflet touches `window` at module scope, so the map loads in the browser only - the same way
 // every other screen mounts it. Imported statically it broke server rendering of this page.
@@ -52,10 +53,14 @@ export default function SharePage() {
   const covered = data?.vehicles ?? (data?.vehicle ? [data.vehicle] : []);
   const vehicles = useMemo<Vehicle[]>(() => {
     // Only the fields the map draws are known here; the rest of the row never leaves the api.
-    return covered.map((v) => ({
+    const rows = covered.map((v) => ({
       id: v.id, name: v.name, plate: v.plate, lat: v.lat, lon: v.lon, speedKmh: v.speedKmh,
       heading: v.heading, lastPositionAt: v.lastPositionAt, address: v.address, ignition: v.ignition,
     } as unknown as Vehicle));
+    // The public payload carries no status, and the marker's colour is the status: without this the
+    // arrow was drawn with an undefined fill, which a browser paints black. The status is worked out
+    // the same way every other screen works it out, from the last position and the clock.
+    return statusesAt(rows, Date.now());
   }, [covered]);
 
   return (
