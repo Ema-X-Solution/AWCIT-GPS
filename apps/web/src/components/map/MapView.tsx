@@ -275,7 +275,7 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
     if (!v) return;
     const html = vehiclePopupHtml(v, t.popup, {
       device: popupExtra.current.device, facts: popupExtra.current.facts,
-      now: Date.now(), expanded: popupExpanded.current,
+      now: Date.now(), expanded: popupExpanded.current, statusText: t.status[v.status],
     });
     if (html !== popupHtml.current) {
       popupHtml.current = html;

@@ -122,7 +122,7 @@ export const hi: Strings = {
   popup: {
     options: 'वाहन विकल्प', details: 'विवरण',
     address: 'पता', time: 'समय', stop: 'रुके रहने की अवधि', engine: 'इंजन की स्थिति', engineHours: 'इंजन घंटे',
-    weight: 'वज़न', satellites: 'उपग्रह', count: 'COUNT', location: 'स्थान', altitude: 'ऊँचाई',
+    speed: 'गति', status: 'स्थिति', battery: 'बैटरी', weight: 'वज़न', satellites: 'उपग्रह', count: 'ओडोमीटर', location: 'स्थान', altitude: 'ऊँचाई',
     course: 'दिशा', driver: 'चालक', model: 'मॉडल', plate: 'प्लेट', protocol: 'प्रोटोकॉल',
     running: 'चालू', stopped: 'बंद', close: 'बंद करें',
     expand: 'और दिखाएँ', collapse: 'कम दिखाएँ', showOnMap: 'मैप पर दिखाएँ', countUnit: 'km', metre: 'मी',
@@ -338,7 +338,7 @@ export const hi: Strings = {
     title: 'यात्राएँ', vehicle: 'वाहन', date: 'तारीख', empty: 'इस दिन कोई यात्रा नहीं', distance: 'दूरी', maxSpeed: 'अधिकतम गति',
     duration: 'अवधि', start: 'शुरू', end: 'अंत', running: 'चल रही है', play: 'चलाएँ', speed: 'रीप्ले गति', pause: 'रोकें', pick: 'देखने के लिए यात्रा चुनें', km: 'किमी', min: 'मिनट', noPoints: 'इस यात्रा के कोई बिंदु नहीं',
     showLog: 'लॉग दिखाएँ', advanced: 'उन्नत', noMetric: 'इस पैरामीटर का स्रोत हमारे पास अभी नहीं है',
-    metric: { speed: 'गति', altitude: 'ऊँचाई', engine: 'इंजन कार्य', weight: 'weight', count: 'COUNT' },
+    metric: { speed: 'गति', altitude: 'ऊँचाई', engine: 'इंजन कार्य', weight: 'Weight', count: 'COUNT' },
   },
   reports: {
     title: 'Reports', tabSaved: 'Saved reports', tabLogs: 'Scheduled report log',
