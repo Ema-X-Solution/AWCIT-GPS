@@ -1,9 +1,14 @@
 'use client';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { api } from './api';
 import { onRealtime } from './realtime';
 import { ensureResource, getResource, patchResource, reloadResource, useResource } from './live-store';
+import { statusesAt } from './vehicle-status';
+import { useNow } from './use-now';
 import { Vehicle } from './types';
+
+/** A socket that was down longer than this may have missed pushes worth reading back for. */
+const GAP_MS = 2_000;
 
 /** The one key the fleet list lives under. */
 export const VEHICLES_KEY = 'vehicles';
@@ -34,19 +39,28 @@ function ensureVehicleFeed(): void {
         return next;
       });
     },
-    () => { void reloadResource<Vehicle[]>(VEHICLES_KEY); },
+    // Only a connection that was really down has pushes to make up for. The first connect of a page
+    // reads the list itself a moment earlier, and a socket that dropped and came straight back missed
+    // nothing: reading the fleet for either of those would just double the first load.
+    (gapMs) => { if (gapMs > GAP_MS) void reloadResource<Vehicle[]>(VEHICLES_KEY); },
   );
 }
 
 /**
- * Vehicle list that loads once per page and then follows live updates. The one-minute re-read keeps
- * «offline» honest: a car goes offline with time, not with a message.
+ * Vehicle list that loads once per page and then follows live updates.
+ *
+ * There is no timer here. The list used to be re-read every minute so that a car which stopped
+ * reporting would turn «offline»; that is a clock, not data, so the screen now re-derives the status
+ * from `lastPositionAt` on a local tick and asks the api for nothing. Movement itself still arrives
+ * over the socket.
  */
 export function useVehicles() {
   ensureVehicleFeed();
-  const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles, { refreshMs: 60_000 });
+  const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles);
+  const now = useNow(30_000);
+  const vehicles = useMemo(() => statusesAt(data ?? [], now), [data, now]);
   const refresh = useCallback(async () => { await reload(); }, [reload]);
-  return { vehicles: data ?? [], loading, reload: refresh };
+  return { vehicles, loading, reload: refresh };
 }
 
 /**
