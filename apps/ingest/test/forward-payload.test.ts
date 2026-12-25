@@ -81,7 +81,9 @@ describe('a forwarded Traccar position', () => {
   it('rejects a record with no IMEI', () => {
     const { records, rejected } = parseForwardBody({ position: captured.position });
     expect(records).toEqual([]);
-    expect(rejected).toEqual([{ reason: 'invalid-identifier', detail: 'no identifier' }]);
+    expect(rejected).toMatchObject([{ reason: 'invalid-identifier', detail: 'no identifier' }]);
+    // The payload rides along so the caller can dead-letter it rather than drop it silently.
+    expect(rejected[0].payload).toBeTruthy();
   });
 
   it('rejects coordinates that are not on earth', () => {

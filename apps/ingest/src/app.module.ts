@@ -8,6 +8,7 @@ import { PrismaOutboxStore } from './persistence/prisma-outbox.store';
 import { OutboxWorkerService } from './persistence/outbox-worker.service';
 import { PrismaService } from './persistence/prisma.service';
 import { RawPackets } from './persistence/raw-packet.service';
+import { DeadLetters } from './persistence/dead-letter.service';
 import { VehicleState } from './persistence/vehicle-state.service';
 import { Geocoder } from './geocode/geocoder.service';
 import { FrameHandler } from './processing/frame-handler.service';
@@ -48,6 +49,7 @@ import { ElectronForwarderService } from './electron/electron-forwarder.service'
     Geocoder,
     Notifier,
     RawPackets,
+    DeadLetters,
     FrameHandler,
     VehicleProcessor,
     TripStore,

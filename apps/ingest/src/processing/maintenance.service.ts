@@ -29,6 +29,10 @@ export class Maintenance implements OnModuleInit, OnModuleDestroy {
         ingestConfig.rawPacketRetentionDays,
         ingestConfig.lateArrivalGraceDays,
       );
+      // Dead letters are diagnostics like raw packets, on the same retention: long enough to
+      // answer "where did that data go", not a second copy of the fleet's history.
+      const cutoff = new Date(Date.now() - ingestConfig.rawPacketRetentionDays * 86_400_000);
+      await this.prisma.ingestDeadLetter.deleteMany({ where: { receivedAt: { lt: cutoff } } });
     } catch (err) {
       this.log.error(`Maintenance failed: ${(err as Error).message}`);
     }

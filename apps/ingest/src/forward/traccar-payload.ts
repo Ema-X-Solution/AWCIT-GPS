@@ -96,7 +96,8 @@ export interface ForwardRecord {
 
 export interface ParsedForward {
   records: ForwardRecord[];
-  rejected: Array<{ reason: ForwardRejectReason; detail: string }>;
+  /** Refused items, with the payload itself so the caller can dead-letter it instead of dropping it silently. */
+  rejected: Array<{ reason: ForwardRejectReason; detail: string; payload: unknown }>;
   /** What devices answered, kept apart from the positions: a reply has no coordinates and is not one. */
   replies: ForwardReply[];
 }
@@ -405,20 +406,20 @@ export function parseForwardBody(body: unknown): ParsedForward {
   const items = Array.isArray(body) ? body : [body];
   for (const item of items) {
     if (typeof item !== 'object' || item === null) {
-      out.rejected.push({ reason: 'unknown-shape', detail: 'not an object' });
+      out.rejected.push({ reason: 'unknown-shape', detail: 'not an object', payload: item });
       continue;
     }
     const wrapped = item as TraccarForwardBody;
     const position = wrapped.position ?? (item as TraccarPositionJson);
     if (typeof position !== 'object' || position === null) {
-      out.rejected.push({ reason: 'unknown-shape', detail: 'no position' });
+      out.rejected.push({ reason: 'unknown-shape', detail: 'no position', payload: item });
       continue;
     }
     // The reply is read first: a record that answered a command has no coordinates of its own, and
     // would otherwise be refused here as a bad position - or, worse, stored as one.
     const reading = readForwardRow(position, wrapped.device);
     if (reading.kind === 'reply') out.replies.push(reading.reply);
-    else if (reading.kind === 'rejected') out.rejected.push({ reason: reading.reason, detail: reading.detail });
+    else if (reading.kind === 'rejected') out.rejected.push({ reason: reading.reason, detail: reading.detail, payload: item });
     else out.records.push(reading.record);
   }
   return out;
