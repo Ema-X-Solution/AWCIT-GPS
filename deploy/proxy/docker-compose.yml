@@ -1,7 +1,7 @@
 # Front proxy for awcit.tech. This file is the source of truth for what runs on the VPS at
 # /opt/awcit-front-proxy/docker-compose.yml; the nginx config next to it is awcit-https.conf.
 # It is kept here so a change to the proxy can be reviewed like any other change, and so the
-# log rotation below is not a hand edit that exists only on the server.
+# log rotation and the stack network below are not hand edits that exist only on the server.
 services:
   front-proxy:
     image: nginx:alpine
@@ -22,9 +22,19 @@ services:
       - ./conf.d:/etc/nginx/conf.d:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/acme-challenge:/var/www/acme-challenge:ro
+    # Two networks, and both are load-bearing. shared-ingress is where the other project on the
+    # server meets this proxy; awcit-gps_awcit is where api-blue/api-green/web-blue/web-green live.
+    # The running container had the second one attached by hand, so it was missing from this file,
+    # and the first recreate of the proxy dropped it: nginx could not resolve api-blue and every
+    # request was a 502 for 82 seconds until the network was reattached. Listed here so a recreate
+    # cannot repeat that.
     networks:
       - shared_ingress
+      - awcit_stack
 networks:
   shared_ingress:
     external: true
     name: shared-ingress
+  awcit_stack:
+    external: true
+    name: awcit-gps_awcit
