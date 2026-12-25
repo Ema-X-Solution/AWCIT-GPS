@@ -15,9 +15,12 @@
 //
 // Usage: node scripts/db/upgrade-proof.mjs
 import { execFileSync } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 // The PostgreSQL server to work on. CI points this at its own service; locally it is the sandbox's.
 const base = process.env.PG_BASE_URL ?? 'postgresql://awcit:awcit@localhost:5433';
+// It DROP/CREATEs its _test databases: the server itself must be local.
+assertTestDatabaseUrl(`${base.replace(/\/$/, '')}/awcit_guard_test`, 'PG_BASE_URL');
 const migrations = 'packages/db/prisma/migrations';
 const contractName = '0025_position_identity_contract';
 

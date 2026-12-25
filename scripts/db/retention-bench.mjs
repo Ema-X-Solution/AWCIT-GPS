@@ -4,10 +4,11 @@
 // day's worth by ts, and measures the delete, the vacuum and the size afterwards. Everything it prints
 // is measured on this machine; anything else in the report is extrapolation from these numbers.
 //
-//   node scripts/db/retention-bench.mjs --db postgresql://.../scratch --devices 200 --interval 10 --days 3
+//   node scripts/db/retention-bench.mjs --db postgresql://.../awcit_bench_test --devices 200 --interval 10 --days 3
 //   ... [--keep]   (leave the rows in place instead of truncating at the end)
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (name, fallback) => {
@@ -16,6 +17,8 @@ const arg = (name, fallback) => {
 };
 const db = arg('db');
 if (!db) throw new Error('--db is required');
+// This bench TRUNCATEs positions: only a disposable local _test database may be named.
+assertTestDatabaseUrl(db, '--db');
 const devices = Number(arg('devices', '200'));
 const intervalSeconds = Number(arg('interval', '10'));
 const days = Number(arg('days', '3'));

@@ -2,6 +2,7 @@ import { BadRequestException, GoneException, Injectable, NotFoundException } fro
 import { Prisma } from '@awcit/db';
 import { REPORT_TYPES, reportFormat, reportTypeById, type ReportType } from '@awcit/core';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
+import { MAX_REPORT_VEHICLES, REPORT_LOG_GLOBAL_QUOTA_BYTES, REPORT_LOG_QUOTA_BYTES } from './report-limits';
 import { PrismaService } from '../common/prisma.service';
 import {
   Cell, ReportColumn, ReportDevice, ReportDoc, SummaryItem, alertLabel, distanceCell, duration, km, mapCell,
@@ -164,8 +165,9 @@ export interface ReportLogRow {
  *
  * A line in the log exists because a file was generated, so the bytes are written with the line and
  * the download hands back that file rather than rendering the report a second time. Two limits stop
- * the table turning into a file store: a file over 25 MB is logged but not kept, and a file older
- * than 30 days is cleared on the next generation. A line that has lost its file keeps its name, its
+ * the table turning into a file store: a file over 25 MB is logged but not kept, a file older
+ * than 30 days is cleared on the next generation, and per-account and whole-log byte quotas
+ * (report-limits.ts) clear the oldest files first. A line that has lost its file keeps its name, its
  * size and its time, and its download answers 410 instead of pretending to have it.
  */
 const LOG_FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -194,6 +196,11 @@ export class ReportsService {
   }
 
   async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
+    // The DTO caps the list at the door; the service caps it again so no other caller can ask for
+    // a whole-fleet-times-370-days report by naming every vehicle there is.
+    if (input.vehicleIds.length > MAX_REPORT_VEHICLES) {
+      throw new BadRequestException(`a report may name at most ${MAX_REPORT_VEHICLES} vehicles`);
+    }
     const zoneVehicleIds = await vehicleScope(this.prisma, actor);
     const doc = await this.buildBody({ ...input, zoneVehicleIds }, actor);
     return withMetaColumns(doc, input.metaColumns ?? []);
@@ -1740,26 +1747,72 @@ export class ReportsService {
     actor: Actor | undefined,
   ) {
     const keep = !!entry.bytes && entry.bytes.length > 0 && entry.bytes.length <= LOG_FILE_MAX_BYTES;
-    await this.prisma.reportLog.create({
-      data: {
-        name: entry.name,
-        typeId: entry.typeId,
-        format: entry.format,
-        sizeBytes: entry.sizeBytes,
-        contentType: entry.contentType ?? null,
-        // Copied out of the Buffer: Prisma's Bytes is a plain Uint8Array over its own ArrayBuffer, and
-        // a Node Buffer can be a window onto a shared pool.
-        fileBytes: keep && entry.bytes ? new Uint8Array(entry.bytes) : null,
-        savedReportId: entry.savedReportId ?? null,
-        generatedBy: actor?.sub ?? null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      // One quota pass at a time: two generations racing would each measure the same total and
+      // both keep their file past the quota.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(771204002)`;
+      const created = await tx.reportLog.create({
+        data: {
+          name: entry.name,
+          typeId: entry.typeId,
+          format: entry.format,
+          sizeBytes: entry.sizeBytes,
+          contentType: entry.contentType ?? null,
+          // Copied out of the Buffer: Prisma's Bytes is a plain Uint8Array over its own ArrayBuffer, and
+          // a Node Buffer can be a window onto a shared pool.
+          fileBytes: keep && entry.bytes ? new Uint8Array(entry.bytes) : null,
+          savedReportId: entry.savedReportId ?? null,
+          generatedBy: actor?.sub ?? null,
+        },
+        select: { id: true },
+      });
+      // The retention window is applied on a write we were making anyway, so it needs no timer. Only
+      // rows that still hold a file are touched, and the created_at index bounds the scan.
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE report_logs SET file_bytes = NULL
+        WHERE file_bytes IS NOT NULL AND created_at < now() - make_interval(days => ${LOG_FILE_DAYS})
+      `);
+      // The stored-file quotas: the newest file is the one just written, so the oldest files are
+      // cleared (their lines stay, their downloads answer 410) until the account's total - and then
+      // the whole log's - is back inside its bound. A single file over a quota is not kept at all:
+      // clearing everything older still leaves it past the bound.
+      if (keep && entry.bytes) {
+        await this.clearOldestFiles(tx, actor?.sub ?? null, REPORT_LOG_QUOTA_BYTES, created.id);
+        await this.clearOldestFiles(tx, undefined, REPORT_LOG_GLOBAL_QUOTA_BYTES, created.id);
+      }
     });
-    // The retention window is applied on a write we were making anyway, so it needs no timer. Only
-    // rows that still hold a file are touched, and the created_at index bounds the scan.
-    await this.prisma.$executeRaw(Prisma.sql`
-      UPDATE report_logs SET file_bytes = NULL
-      WHERE file_bytes IS NOT NULL AND created_at < now() - make_interval(days => ${LOG_FILE_DAYS})
+  }
+
+  /**
+   * Clears the oldest stored files in one scope (`undefined` = the whole log, a uuid or null = one
+   * account's) until the scope's stored bytes fit `quotaBytes`. The file that triggered the pass
+   * is cleared last: if it alone is over the quota it goes too, and nothing is kept past the bound.
+   */
+  private async clearOldestFiles(
+    tx: Prisma.TransactionClient, generatedBy: string | null | undefined, quotaBytes: number, newestId: string,
+  ): Promise<void> {
+    const scope = generatedBy === undefined
+      ? Prisma.empty
+      : Prisma.sql`AND generated_by IS NOT DISTINCT FROM ${generatedBy}::uuid`;
+    const rows = await tx.$queryRaw<Array<{ id: string; bytes: number }>>(Prisma.sql`
+      SELECT id::text AS id, octet_length(file_bytes)::int AS bytes
+      FROM report_logs
+      WHERE file_bytes IS NOT NULL ${scope}
+      ORDER BY created_at ASC, id ASC
     `);
+    let total = rows.reduce((sum, row) => sum + row.bytes, 0);
+    if (total <= quotaBytes) return;
+    const clear: string[] = [];
+    // Oldest first, the newest file only when nothing older is left to clear.
+    const ordered = [...rows.filter((row) => row.id !== newestId), ...rows.filter((row) => row.id === newestId)];
+    for (const row of ordered) {
+      if (total <= quotaBytes) break;
+      clear.push(row.id);
+      total -= row.bytes;
+    }
+    if (clear.length) {
+      await tx.reportLog.updateMany({ where: { id: { in: clear } }, data: { fileBytes: null } });
+    }
   }
 
   /**
@@ -1798,6 +1851,9 @@ export class ReportsService {
     if (!type) throw new BadRequestException('unknown report type');
     if (!dto.format) throw new BadRequestException('format');
     if (!dto.vehicleIds?.length) throw new BadRequestException('devices');
+    if (dto.vehicleIds.length > MAX_REPORT_VEHICLES) {
+      throw new BadRequestException(`a report may name at most ${MAX_REPORT_VEHICLES} vehicles`);
+    }
   }
 }
 

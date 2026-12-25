@@ -20,7 +20,7 @@ const arg = (name, fallback) => {
   return i === -1 ? fallback : process.argv[i + 1];
 };
 
-const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load');
+const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load_test');
 const traccarDb = arg('traccar-db', 'postgresql://awcit:awcit@localhost:5433/traccar');
 const deviceCount = Number(arg('devices', 2));
 const limitKmh = 80;

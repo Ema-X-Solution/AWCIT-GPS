@@ -23,7 +23,7 @@ async function stopIngestAndRecover(seconds) {
   await sleep(seconds * 1000);
   execFileSync('bash', [
     '-c',
-    `cd ${repoRoot} && DATABASE_URL=postgresql://awcit:awcit@localhost:5433/awcit_load ` +
+    `cd ${repoRoot} && DATABASE_URL=postgresql://awcit:awcit@localhost:5433/awcit_load_test ` +
       'FORWARD_SECRET=local-dev-secret FORWARD_PORT=15038 INGEST_PORT=15037 REPLAY_ENABLED=1 ' +
       'TRACCAR_TOKEN=local-service-token REPLAY_INTERVAL_SECONDS=3600 REPLAY_LOOKBACK_MINUTES=60 ' +
       'GEOCODE_ENABLED=0 setsid nohup node apps/ingest/dist/main.js >> /tmp/ingest.log 2>&1 < /dev/null &',

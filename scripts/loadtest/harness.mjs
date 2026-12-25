@@ -13,9 +13,12 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 const OUT_DIR = process.env.LOADTEST_OUT ?? '/tmp/loadtest';
-const DB_URL = process.env.LOADTEST_DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_load';
+const DB_URL = process.env.LOADTEST_DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_load_test';
+// The harness TRUNCATEs positions between scenarios: only a local _test database.
+assertTestDatabaseUrl(DB_URL, 'LOADTEST_DATABASE_URL');
 const FORWARD_URL = process.env.LOADTEST_FORWARD_URL ?? 'http://127.0.0.1:15038';
 const FORWARD_SECRET = process.env.FORWARD_SECRET ?? 'local-dev-secret';
 const TRACCAR_PID_MATCH = process.env.LOADTEST_TRACCAR_MATCH ?? 'tracker-server.jar';

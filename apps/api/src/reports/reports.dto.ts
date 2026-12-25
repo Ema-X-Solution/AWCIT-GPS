@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
+import { MAX_REPORT_VEHICLES } from './report-limits';
 import {
-  ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength,
+  ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 import { IsOmittable } from '../common/validators';
 
@@ -17,7 +18,7 @@ export class GenerateReportDto {
   @IsOmittable() @IsISO8601({ strict: true })
   to?: string;
 
-  @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(MAX_REPORT_VEHICLES) @IsUUID('4', { each: true })
   vehicleIds!: string[];
 
   @IsOptional() @IsInt() @Min(1) @Max(400)
@@ -33,12 +34,12 @@ export class GenerateReportDto {
   zonesInstead?: boolean;
 
   /** Weekday numbers as JS counts them (0 = Sunday); empty means every day. */
-  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true })
   weekdays?: number[];
 
 
   /** The geofences the report is about. Empty means every visible one. */
-  @IsOptional() @IsArray() @IsUUID('4', { each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_REPORT_VEHICLES) @IsUUID('4', { each: true })
   geofenceIds?: string[];
 
   /** The shortest stop that counts as a stop, in minutes. Absent keeps the report's own default. */
@@ -46,7 +47,7 @@ export class GenerateReportDto {
   minStopMinutes?: number;
 
   /** The extra columns the output carries, by key: driver, plate, trailer. */
-  @IsOptional() @IsArray() @IsString({ each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(40, { each: true })
   metaColumns?: string[];
 
   @IsOptional() @IsIn(['ar', 'en'])
@@ -82,7 +83,7 @@ export class SavedReportDto {
   @IsOptional() @IsISO8601({ strict: true })
   toAt?: string | null;
 
-  @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(MAX_REPORT_VEHICLES) @IsUUID('4', { each: true })
   vehicleIds!: string[];
 
   @IsOptional() @IsInt() @Min(1) @Max(400)
@@ -99,7 +100,7 @@ export class SavedReportDto {
 
 
   /** The geofences the report is about. Empty means every visible one. */
-  @IsOptional() @IsArray() @IsUUID('4', { each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_REPORT_VEHICLES) @IsUUID('4', { each: true })
   geofenceIds?: string[];
 
   /** The shortest stop that counts as a stop, in minutes. Absent keeps the report's own default. */
@@ -107,10 +108,10 @@ export class SavedReportDto {
   minStopMinutes?: number;
 
   /** The extra columns the output carries, by key: driver, plate, trailer. */
-  @IsOptional() @IsArray() @IsString({ each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @MaxLength(40, { each: true })
   metaColumns?: string[];
 
-  @IsOptional() @IsArray() @IsString({ each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(254, { each: true })
   emails?: string[];
 
   @IsOptional() @IsIn(['none', 'daily', 'weekly', 'monthly'])

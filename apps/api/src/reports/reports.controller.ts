@@ -4,6 +4,7 @@ import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import { GenerateReportDto, SavedReportDto } from './reports.dto';
+import { ReportGenerationLimiter } from './report-limits';
 import { assertReportRange, ReportsService } from './reports.service';
 import { renderReportHtml } from './render/html';
 import { renderReportPdf } from './render/pdf';
@@ -54,6 +55,8 @@ export interface DailySummaryRow {
  */
 @Controller('reports')
 export class ReportsController {
+  private readonly generationLimiter = new ReportGenerationLimiter();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly service: ReportsService,
@@ -152,6 +155,17 @@ export class ReportsController {
   /** Generates one report and answers with the file itself. */
   @Post('generate')
   async generate(@Req() req: Authed, @Body() dto: GenerateReportDto, @Res() res: FileResponse): Promise<void> {
+    // Counted before the work starts, so a burst sent together cannot all pass; released however
+    // the generation ends.
+    const release = this.generationLimiter.take(req.user?.sub ?? 'anonymous');
+    try {
+      await this.generateFile(req, dto, res);
+    } finally {
+      release();
+    }
+  }
+
+  private async generateFile(req: Authed, dto: GenerateReportDto, res: FileResponse): Promise<void> {
     const type = reportTypeById(dto.typeId);
     const format = reportFormat(dto.format);
     if (!type || !format) throw new BadRequestException('unknown report type or format');

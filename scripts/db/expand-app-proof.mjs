@@ -9,6 +9,7 @@
 //
 // Usage: node scripts/db/expand-app-proof.mjs [--release c5089f1]
 import { execFileSync, spawn } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 import { existsSync, rmSync, symlinkSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -18,6 +19,8 @@ const arg = (name, fallback) => {
 
 // The PostgreSQL server to work on. CI points this at its own service; locally it is the sandbox's.
 const base = process.env.PG_BASE_URL ?? 'postgresql://awcit:awcit@localhost:5433';
+// It DROP/CREATEs its _test databases: the server itself must be local.
+assertTestDatabaseUrl(`${base.replace(/\/$/, '')}/awcit_guard_test`, 'PG_BASE_URL');
 const database = 'awcit_expandapp_test';
 const release = arg('release', 'c5089f1');
 let worktree = '/tmp/awcit-expand-release';

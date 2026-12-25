@@ -9,6 +9,7 @@
 //   node scripts/db/namespace-rollback-proof.mjs --db postgresql://.../awcit --prebuilt /tmp/iso-c5089f1 --imei ...
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const { positionFingerprint, unverifiedFingerprint } = require('@awcit/core');
@@ -20,6 +21,8 @@ const arg = (name, fallback) => {
 const db = arg('db');
 const worktree = arg('prebuilt');
 if (!db || !worktree) throw new Error('--db and --prebuilt are required');
+// It deletes and inserts a position: only a disposable local _test database may be named.
+assertTestDatabaseUrl(db, '--db');
 const port = Number(arg('port', '15055'));
 const secret = 'rollback-proof-secret';
 const imei = arg('imei');

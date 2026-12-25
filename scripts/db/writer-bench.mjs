@@ -3,6 +3,7 @@
 //
 //   node scripts/db/writer-bench.mjs --db postgresql://.../awcit [--calls 2000] [--batch 1]
 import { createRequire } from 'node:module';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const { positionFingerprint } = require('@awcit/core');
@@ -13,6 +14,8 @@ const arg = (name, fallback) => {
 };
 const databaseUrl = arg('db');
 if (!databaseUrl) throw new Error('--db is required');
+// It deletes the bench device's positions: only a disposable local _test database may be named.
+assertTestDatabaseUrl(databaseUrl, '--db');
 const calls = Number(arg('calls', 2000));
 const batch = Number(arg('batch', 1));
 const imei = arg('imei', '869000000000999');

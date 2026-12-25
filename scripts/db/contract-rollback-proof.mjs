@@ -12,6 +12,7 @@
 //
 // Usage: node scripts/db/contract-rollback-proof.mjs [--db-name awcit_contract_test]
 import { execFileSync, spawn } from 'node:child_process';
+import { assertTestDatabaseUrl } from '../lib/test-db-guard.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -24,6 +25,8 @@ const name = arg('db-name', 'awcit_contract_test');
 if (!/^[a-z0-9_]+_test$/.test(name)) throw new Error('--db-name must be a local database ending in _test');
 // The PostgreSQL server to work on. CI points this at its own service; locally it is the sandbox's.
 const base = process.env.PG_BASE_URL ?? 'postgresql://awcit:awcit@localhost:5433';
+// It DROP/CREATEs its _test databases: the server itself must be local.
+assertTestDatabaseUrl(`${base.replace(/\/$/, '')}/awcit_guard_test`, 'PG_BASE_URL');
 const url = `${base}/${name}`;
 const migrationDir = resolve('packages/db/prisma/migrations/0025_position_identity_contract');
 const contract = readFileSync(`${migrationDir}/migration.sql`, 'utf8');

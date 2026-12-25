@@ -39,7 +39,7 @@ const from = arg('from');
 const to = arg('to');
 const token = arg('token', 'local-service-token');
 const traccar = arg('traccar', 'http://127.0.0.1:8082');
-const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load');
+const db = arg('db', 'postgresql://awcit:awcit@localhost:5433/awcit_load_test');
 const outPath = arg('out', '/tmp/loadtest/compare.md');
 const strict = process.argv.includes('--strict');
 

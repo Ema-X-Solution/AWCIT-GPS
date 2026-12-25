@@ -11,10 +11,14 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { assertTestDatabaseUrl } from '../../lib/test-db-guard.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(path.join(repoRoot, 'package.json'));
 const DB = process.env.AWCIT_TEST_DATABASE_URL ?? 'postgresql://awcit:awcit@localhost:5433/awcit_test';
+// This suite deletes positions/devices: refuse anything but a local _test database,
+// even when the URL arrived through the environment.
+assertTestDatabaseUrl(DB, 'AWCIT_TEST_DATABASE_URL');
 process.env.DATABASE_URL = DB;
 
 const { createPrisma } = require('@awcit/db');
