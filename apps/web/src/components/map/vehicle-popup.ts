@@ -13,6 +13,7 @@ import { Device, Vehicle } from '@/lib/types';
  */
 export interface PopupStrings {
   address: string; time: string; stop: string; engine: string; engineHours: string;
+  speed: string; status: string; battery: string;
   weight: string; satellites: string; count: string; location: string; altitude: string;
   course: string; driver: string; model: string; plate: string; protocol: string;
   running: string; stopped: string; close: string; expand: string; collapse: string;
@@ -72,6 +73,8 @@ export interface PopupState {
    * rows alone, all of them shown at once.
    */
   readOnly?: boolean;
+  /** The status word, already translated: the card is a string builder and has no i18n of its own. */
+  statusText?: string;
   /** The vehicle's own record, which carries the three facts the list does not. */
   facts: VehicleFacts | null;
   now: number;
@@ -100,6 +103,10 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
         : `<button type="button" class="map-popup__eye" data-popup-locate title="${escapeHtml(s.showOnMap)}" aria-label="${escapeHtml(s.showOnMap)}">${EYE}</button>`);
 
   const engine = vehicle.ignition === null ? DASH : vehicle.ignition ? escapeHtml(s.running) : escapeHtml(s.stopped);
+  const speed = vehicle.speedKmh === null || vehicle.speedKmh === undefined
+    ? DASH : `${Math.round(vehicle.speedKmh)} ${escapeHtml(s.countUnit === 'km' ? 'km/h' : 'كم/س')}`;
+  const status = state.statusText ? escapeHtml(state.statusText) : DASH;
+  const battery = vehicle.batteryPct === null || vehicle.batteryPct === undefined ? DASH : `${Math.round(vehicle.batteryPct)}%`;
   const satellitesOf = state.facts ? state.facts.satellites : vehicle.satellites ?? null;
   const satellites = satellitesOf === null || satellitesOf === undefined ? DASH : String(satellitesOf);
   const course = vehicle.heading === null || vehicle.heading === undefined ? DASH : `${Math.round(vehicle.heading)}°`;
@@ -117,6 +124,9 @@ export function vehiclePopupHtml(vehicle: Vehicle, s: PopupStrings, state: Popup
     row(s.time, escapeHtml(popupStamp(vehicle.lastPositionAt))),
     row(s.stop, escapeHtml(popupStop(vehicle, state.facts?.stoppedSince ?? null, state.now, s))),
     row(s.engine, engine),
+    row(s.speed, speed),
+    row(s.status, status),
+    row(s.battery, battery),
     row(s.engineHours, DASH),
     row(s.weight, DASH),
     row(s.satellites, satellites),

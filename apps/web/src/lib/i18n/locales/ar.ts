@@ -125,8 +125,8 @@ export const ar = {
    /* The vehicle popup's own words. The platform's Arabic is kept exactly as it reads there, including
      the two Latin rows it leaves in Latin (weight, COUNT). */
   popup: {
-    address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك',
-    weight: 'weight', satellites: 'الاقمار', count: 'COUNT', location: 'الموقع', altitude: 'الارتفاع',
+    address: 'العنوان', time: 'وقت', stop: 'مدة التوقف', engine: 'حاله الموتور', engineHours: 'عمل المحرك', speed: 'السرعة', status: 'الحالة', battery: 'البطارية',
+    weight: 'الوزن', satellites: 'الاقمار', count: 'العدّاد', location: 'الموقع', altitude: 'الارتفاع',
     course: 'زاوية', driver: 'سائق', model: 'نموذج', plate: 'رقم السيارة', protocol: 'بروتوكول', options: 'خيارات السيارة', details: 'تفاصيل',
     running: 'تشغيل', stopped: 'ايقاف', close: 'إغلاق',
     expand: 'عرض المزيد', collapse: 'عرض أقل', showOnMap: 'إظهار على الخريطة', countUnit: 'km', metre: 'م',

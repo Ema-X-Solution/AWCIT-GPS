@@ -122,7 +122,7 @@ export const zh: Strings = {
   popup: {
     options: '车辆选项', details: '详情',
     address: '地址', time: '时间', stop: '停止时长', engine: '发动机状态', engineHours: '发动机小时',
-    weight: '载重', satellites: '卫星', count: 'COUNT', location: '位置', altitude: '海拔',
+    speed: '速度', status: '状态', battery: '电量', weight: '载重', satellites: '卫星', count: '里程', location: '位置', altitude: '海拔',
     course: '航向', driver: '驾驶员', model: '型号', plate: '车牌', protocol: '协议',
     running: '运行', stopped: '停止', close: '关闭',
     expand: '显示更多', collapse: '收起', showOnMap: '在地图上显示', countUnit: 'km', metre: '米',
@@ -338,7 +338,7 @@ export const zh: Strings = {
     title: '行程', vehicle: '车辆', date: '日期', empty: '当天没有行程', distance: '距离', maxSpeed: '最高速度',
     duration: '时长', start: '开始', end: '结束', running: '进行中', play: '播放', speed: '回放速度', pause: '暂停', pick: '选择要查看的行程', km: '公里', min: '分', noPoints: '此行程没有轨迹点',
     showLog: '查看日志', advanced: '高级', noMetric: '我们目前没有该参数的数据源',
-    metric: { speed: '速度', altitude: '海拔', engine: '发动机工作', weight: 'weight', count: 'COUNT' },
+    metric: { speed: '速度', altitude: '海拔', engine: '发动机工作', weight: 'Weight', count: 'COUNT' },
   },
   reports: {
     title: 'Reports', tabSaved: 'Saved reports', tabLogs: 'Scheduled report log',

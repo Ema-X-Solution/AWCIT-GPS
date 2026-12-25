@@ -166,8 +166,20 @@ export default function SharePage() {
         stoppedSince: single.stoppedSince ?? null,
       },
       now, expanded: true, readOnly: true,
+      statusText: (t.status as Record<string, string>)[String(vehicle.status ?? '')],
     });
   }, [single, vehicles, data?.available, t, now]);
+
+  // The map opens on the vehicle, not on the whole region: the same fit the dashboard does when it
+  // lands on a car (maxZoom 15). The signal goes up once the first read has arrived.
+  const [fitSignal, setFitSignal] = useState(0);
+  useEffect(() => {
+    if (!data?.available || covered.length === 0) return;
+    // After the arrows are on the map, not before: the fit reads the markers, and a fit that runs
+    // first would leave the page on the region-wide view it opened with.
+    const timer = setTimeout(() => setFitSignal((n) => n + 1), 900);
+    return () => clearTimeout(timer);
+  }, [data?.available, covered.length]);
 
   return (
     <div className="flex h-dvh flex-col bg-shell">
@@ -190,15 +202,17 @@ export default function SharePage() {
           </div>
         ) : (
           <MapView vehicles={vehicles} selectedId={single?.id ?? null} onSelect={() => undefined}
-            poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
+            fitSignal={fitSignal} poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
         )}
       </main>
       {cardHtml && !error && (
         // The dashboard's vehicle card, under the map instead of floating over it: same rows, same
         // order, same labels, same icons - and every value in it comes from the same state the marker
         // does, so a push moves the card and the arrow together.
-        <section className="border-t border-line bg-white" data-share-card>
-          <div dangerouslySetInnerHTML={{ __html: cardHtml }} />
+        <section className="border-t border-line bg-shell-2 px-3 py-3" data-share-card>
+          <div className="mx-auto w-[322px] max-w-full overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-line">
+            <div dangerouslySetInnerHTML={{ __html: cardHtml }} />
+          </div>
         </section>
       )}
     </div>

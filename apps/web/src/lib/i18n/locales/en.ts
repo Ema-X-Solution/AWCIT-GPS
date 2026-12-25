@@ -123,7 +123,7 @@ export const en: Strings = {
   popup: {
     options: 'Vehicle options', details: 'Details',
     address: 'Address', time: 'Time', stop: 'Stopped for', engine: 'Engine state', engineHours: 'Engine hours',
-    weight: 'weight', satellites: 'Satellites', count: 'COUNT', location: 'Location', altitude: 'Altitude',
+    speed: 'Speed', status: 'Status', battery: 'Battery', weight: 'Weight', satellites: 'Satellites', count: 'Odometer', location: 'Location', altitude: 'Altitude',
     course: 'Course', driver: 'Driver', model: 'Model', plate: 'Plate', protocol: 'Protocol',
     running: 'Running', stopped: 'Stopped', close: 'Close',
     expand: 'Show more', collapse: 'Show less', showOnMap: 'Show on map', countUnit: 'km', metre: 'm',
