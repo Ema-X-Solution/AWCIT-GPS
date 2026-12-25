@@ -51,7 +51,19 @@ function firstIssue(errors: unknown): string {
     const message = readError(errors, key);
     if (message) return message;
   }
-  return '';
+  // A field the five above do not name can still refuse the form. Before this, that refusal set the
+  // error line to an empty string: the save did nothing, said nothing, and never reached the api.
+  const anyMessage = (node: unknown): string | undefined => {
+    if (!node || typeof node !== 'object') return undefined;
+    const message = (node as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+    for (const value of Object.values(node as Record<string, unknown>)) {
+      const found = anyMessage(value);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return anyMessage(errors) ?? '';
 }
 
 /**
@@ -198,6 +210,10 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
       monthlyTime: initial?.scheduleTime ?? '',
       weeklyDay: initial?.scheduleDay != null ? String(initial.scheduleDay) : '',
       monthlyDay: initial?.scheduleDay != null ? String(initial.scheduleDay) : '',
+      // reset() replaces the whole store, so a field left out here comes back undefined and the schema
+      // refuses the save. These two are not on the screen yet; they still have to be reset with a value.
+      dayFrom: '00:00',
+      dayTo: '23:59',
     });
     setError('');
     setBusy(null);
