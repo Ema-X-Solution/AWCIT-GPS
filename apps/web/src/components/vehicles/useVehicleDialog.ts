@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n';
 import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
+import { apiErrorMessage } from '@/lib/api-error';
 
 type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accuracy' | 'trail' | 'expenses' | 'cameras';
 
@@ -70,7 +71,7 @@ function fromVehicle(v: Vehicle): Form {
  * activated needs its IMEI and the model that says which protocol the tracker speaks. An edit never
  * registers anything, so the block is not checked there.
  */
-function vehicleSchema(messages: { imeiRequired: string; modelRequired: string }, registering: boolean) {
+function vehicleSchema(messages: { imeiRequired: string; imeiInvalid: string; speedRange: string; outOfRange: string; modelRequired: string }, registering: boolean) {
   return z.object({
     name: z.string(), plate: z.string(), speedLimitKmh: z.string(), imei: z.string(), gpsEnabled: z.boolean(),
     iconType: z.string(), iconColorMoving: z.string(), iconColorStopped: z.string(), iconColorOffline: z.string(),
@@ -83,8 +84,25 @@ function vehicleSchema(messages: { imeiRequired: string; modelRequired: string }
     activate: z.boolean(), manufacturer: z.string(), modelId: z.string(), protocolId: z.string(),
     apn: z.string(), apnUsername: z.string(), apnPassword: z.string(),
   }).superRefine((draft, ctx) => {
+    // The ranges the api enforces, checked here first: a value it would refuse is a value the form
+    // should never send, and the operator reads the rule in Arabic instead of a 400.
+    const range = (path: keyof Form, min: number, max: number) => {
+      const value = Number(String(draft[path]).replace(',', '.'));
+      if (String(draft[path]).trim() === '' || !Number.isFinite(value) || value < min || value > max) {
+        ctx.addIssue({ code: 'custom', path: [path], message: path === 'speedLimitKmh' ? messages.speedRange : messages.outOfRange });
+      }
+    };
+    range('speedLimitKmh', 10, 250);
+    range('minMoveSpeedKmh', 0, 200);
+    range('fuelIncreaseThreshold', 0, 100);
+    range('fuelTheftThreshold', 0, 100);
+    range('trailDistanceKm', 0, 50);
     if (!registering || !draft.activate) return;
-    if (!draft.imei.trim()) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiRequired });
+    // A tracker registered from this form is an IMEI: fifteen digits, nothing else. A gateway that
+    // answers to a serial is registered from the activation screen, which takes any identifier.
+    const imei = draft.imei.trim();
+    if (!imei) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiRequired });
+    else if (!/^\d{15}$/.test(imei)) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiInvalid });
     if (!draft.modelId) ctx.addIssue({ code: 'custom', path: ['modelId'], message: messages.modelRequired });
   });
 }
@@ -123,9 +141,12 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
 
   const imeiRequired = t.dialog.imeiRequired;
   const modelRequired = t.dialog.modelRequired;
+  const imeiInvalid = t.errors.imeiInvalid;
+  const speedRange = t.errors.speedRange;
+  const outOfRange = t.errors.outOfRange;
   const rules = useMemo(
-    () => vehicleSchema({ imeiRequired, modelRequired }, !editing),
-    [imeiRequired, modelRequired, editing],
+    () => vehicleSchema({ imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired }, !editing),
+    [imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired, editing],
   );
   const store = useZodForm(rules, { defaultValues: EMPTY });
   const { watch, getValues, setValue, reset, handleSubmit, formState } = store;
@@ -264,7 +285,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       onSaved(saved);
       onClose();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   }, (errors) => {
     // The activation block lives on the main tab, so a refusal there has to bring that tab forward.
@@ -273,10 +294,12 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
 
   /** The activation block's own message, shown where the form's error line already sits. */
   const error = readError(formState.errors, 'imei') ?? readError(formState.errors, 'modelId');
+  /** The message under one field, so a rule that fails is read where it was typed. */
+  const fieldError = (name: keyof Form) => readError(formState.errors, name);
 
   return {
     t, tab, setTab, form, busy: formState.isSubmitting, error,
-    editing, tabRow, edges, setEdges, set, onText,
+    editing, tabRow, edges, setEdges, set, onText, fieldError,
     tabs, submit, manufacturers, models, catalogBusy, pickedModel,
   };
 }

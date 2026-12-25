@@ -8,6 +8,7 @@ import { Check, FooterButtons, ModalShell, Select, T } from '@/components/report
 import { ChevronIcon, SendIcon } from '@/components/ui/icons';
 import { useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Props {
   open: boolean;
@@ -86,7 +87,7 @@ export function TemplateDialog({ open, template, devices, onClose, onSaved }: Pr
       notify.success(t.common.saved);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     }
   });
 

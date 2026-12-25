@@ -7,6 +7,7 @@ import { Vehicle } from '@/lib/types';
 import { Modal } from '../ui/Modal';
 import { FormActions, readError, useZodForm } from '../ui/form';
 import { notify } from '../ui/toast';
+import { apiErrorMessage } from '@/lib/api-error';
 
 const field = 'w-full rounded-xl bg-shell-2 px-3 py-2.5 text-[13px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
 
@@ -27,7 +28,7 @@ export function AddVehicleDialog({ open, onClose, onCreated }: Props) {
     name: z.string().trim().min(1, t.common.nameRequired),
     plate: z.string(),
     speedLimitKmh: z.string(),
-    imei: z.string(),
+    imei: z.string().refine((value) => value.trim() === '' || /^\d{15}$/.test(value.trim()), t.errors.imeiInvalid),
   });
   const form = useZodForm(schema, { defaultValues: { name: '', plate: '', speedLimitKmh: '100', imei: '' } });
   const { register, handleSubmit, reset, formState } = form;
@@ -49,7 +50,7 @@ export function AddVehicleDialog({ open, onClose, onCreated }: Props) {
       onCreated(vehicle);
       onClose();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 
@@ -75,7 +76,10 @@ export function AddVehicleDialog({ open, onClose, onCreated }: Props) {
         </div>
         <label className="block space-y-1">
           <span className="text-[12px] font-semibold text-ink-dim">{t.settings.imei}</span>
-          <input className={field} dir="ltr" inputMode="numeric" pattern="\d{15}" {...register('imei')} placeholder={t.settings.imeiOptional} />
+          <input className={field} dir="ltr" inputMode="numeric" maxLength={15} {...register('imei')} placeholder={t.settings.imeiOptional} />
+          {readError(formState.errors, 'imei') && (
+            <p className="text-[12px] font-semibold text-danger">{readError(formState.errors, 'imei')}</p>
+          )}
         </label>
         <div className="pt-1">
           <FormActions submitLabel={t.settings.add} cancelLabel={t.common.cancel} onCancel={onClose}

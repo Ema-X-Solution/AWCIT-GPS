@@ -17,6 +17,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useTasks } from './useTasks';
 import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
+import { apiErrorMessage } from '@/lib/api-error';
 
 type Tab = 'tasks' | 'groups';
 
@@ -131,7 +132,7 @@ export function TasksTablePage() {
       resetGroup({ name: '' });
       reloadGroups();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 
@@ -145,7 +146,7 @@ export function TasksTablePage() {
       refresh();
       reloadGroups();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

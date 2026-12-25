@@ -12,6 +12,7 @@ import {
 import { useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { type MenuAction } from '@/components/ui/RowMenu';
+import { apiErrorMessage } from '@/lib/api-error';
 
 export interface MapGroup { id: string; name: string; kind: string }
 
@@ -115,7 +116,7 @@ export function useMapLayers({ kind }: { kind: Kind }) {
       notify.success(m.saved);
       closeForm();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 
@@ -129,7 +130,7 @@ export function useMapLayers({ kind }: { kind: Kind }) {
       notify.success(m.saved);
       closeForm();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

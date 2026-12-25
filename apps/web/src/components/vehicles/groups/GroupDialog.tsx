@@ -8,6 +8,7 @@ import { Field, FormActions, FormProvider, useZodForm } from '@/components/ui/fo
 import { Switch } from '@/components/ui/Switch';
 import { notify } from '@/components/ui/toast';
 import type { VehicleGroup } from '@/lib/use-groups';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Device { id: string; name: string; groupId: string | null }
 
@@ -97,7 +98,7 @@ export function GroupDialog({ open, group, devices, groups, onClose, onSaved }: 
       onSaved();
       onClose();
     } catch (error) {
-      notify.error(error instanceof Error && error.message ? error.message : t.common.error);
+      notify.error(apiErrorMessage(error, t));
     }
   });
 

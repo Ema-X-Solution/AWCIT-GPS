@@ -19,6 +19,7 @@ import { GeofenceTable } from './GeofenceTable';
 import { ConfirmDialog } from './ConfirmDialog';
 import { VehiclesDialog } from './VehiclesDialog';
 import { GroupDialog } from './GroupDialog';
+import { apiErrorMessage } from '@/lib/api-error';
 
 // Leaflet touches `window`, so the drawing only loads in the browser.
 const GeofenceLayer = dynamic(() => import('./GeofenceLayer').then((m) => m.GeofenceLayer), { ssr: false });
@@ -101,7 +102,7 @@ export function GeofencesPage() {
       notify.success(t.geofences.groupSaved);
       closeForm();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

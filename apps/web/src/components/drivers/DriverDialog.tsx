@@ -9,6 +9,7 @@ import { validateDriverForm } from '@/lib/drivers';
 import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { VehiclePicker, type PickableVehicle } from './VehiclePicker';
+import { apiErrorMessage } from '@/lib/api-error';
 
 /**
  * The form's rules, from the screen's own validator: the two messages are the platform's sentences,
@@ -85,7 +86,7 @@ export function DriverDialog({ open, driver, vehicles, onClose, onSaved }: Props
       onSaved();
       onClose();
     } catch (error) {
-      notify.error(error instanceof Error && error.message ? error.message : t.common.error);
+      notify.error(apiErrorMessage(error, t));
     }
   });
 

@@ -79,7 +79,9 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
   // The registration step's own form: the IMEI the device will report under, the car it belongs to,
   // and the SIM's details, which stay optional. The pattern is the one the input carried before.
   const step2 = useMemo(() => z.object({
-    imei: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$/, t.activation.imei),
+    imei: z.string().trim()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$/, t.errors.identifierInvalid)
+      .refine((value) => /[^0-9]/.test(value) || /^\d{15}$/.test(value), t.errors.imeiInvalid),
     vehicleId: z.string(),
     simNumber: z.string(), simIccid: z.string(), simCarrier: z.string(), simCountry: z.string(),
     apn: z.string(), apnUsername: z.string(), apnPassword: z.string(),

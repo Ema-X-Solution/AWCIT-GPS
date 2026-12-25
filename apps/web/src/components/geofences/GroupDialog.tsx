@@ -7,6 +7,7 @@ import { CloseIcon, FenceIcon, SearchIcon } from '@/components/ui/icons';
 import { Field, FormActions, FormProvider, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import type { Geofence, GeofenceGroup } from '@/lib/types';
+import { apiErrorMessage } from '@/lib/api-error';
 
 /** The group's own fields: a title that has to be there, and the zones it holds. */
 const groupSchema = z.object({
@@ -55,7 +56,7 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
       onSaved(saved);
       onClose();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

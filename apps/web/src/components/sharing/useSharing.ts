@@ -7,6 +7,7 @@ import { Share, shareUrl } from '@/lib/shares';
 import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import { useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface Account { id: string; email: string; role: 'admin' | 'viewer'; vehicles: number; vehicleIds: string[] }
 interface ShareForm {
@@ -160,7 +161,7 @@ export function useSharing() {
       setDialog(null);
       await load();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

@@ -9,6 +9,7 @@ import { TableSkeleton } from '@/components/ui/Skeleton';
 import { formatTableDate } from '@/lib/format';
 import { SearchIcon, TrashIcon } from '../../ui/icons';
 import { usePaged } from './usePaged';
+import { apiErrorMessage } from '@/lib/api-error';
 
 interface ExpenseType { id: string; name: string }
 interface Expense {
@@ -80,7 +81,7 @@ export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
       setOpen(false);
       reload();
     } catch (e) {
-      notify.error(e instanceof Error && e.message ? e.message : t.common.error);
+      notify.error(apiErrorMessage(e, t));
     }
   });
 

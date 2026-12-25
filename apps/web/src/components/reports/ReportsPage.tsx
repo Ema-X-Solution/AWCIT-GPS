@@ -11,6 +11,7 @@ import {
 } from '@/lib/report-api';
 import { ReportFormDialog } from './ReportFormDialog';
 import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
+import { apiErrorMessage } from '@/lib/api-error';
 
 type Tab = 'saved' | 'logs';
 type SortKey = 'name' | 'type' | 'format' | 'devices' | 'created';
@@ -281,7 +282,7 @@ export function ReportsPage() {
         setRowNote({ id: log.id, text: r.logFileGone });
         setLogs((current) => current.map((x) => (x.id === log.id ? { ...x, hasFile: false } : x)));
       } else {
-        setError(e instanceof Error ? e.message : t.common.error);
+        setError(apiErrorMessage(e, t));
       }
     } finally {
       setBusyId(null);
@@ -325,7 +326,7 @@ export function ReportsPage() {
       });
       setLogs(await reportLogs());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.error);
+      setError(apiErrorMessage(e, t));
     } finally {
       setBusyId(null);
       setRowMenu(null);

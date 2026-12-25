@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { z } from 'zod';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-error';
 import { useT } from '@/lib/i18n';
 import { FormActions, readError, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
@@ -35,7 +36,7 @@ export function SensorsTab({ vehicleId }: { vehicleId: string }) {
       setOpen(false);
       reload();
     } catch (e) {
-      notify.error((e as Error).message?.includes('409') ? t.window.duplicate : t.common.error);
+      notify.error(e instanceof ApiError && e.status === 409 ? t.window.duplicate : apiErrorMessage(e, t));
     }
   });
 

@@ -1,7 +1,32 @@
 import { clearToken } from './auth';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** The status the api answered with. */
+  status: number;
+  /** The body as it came, for the screens that read a field error out of it. */
+  raw: string;
+  /** The `message` the api put in its body, one entry per refusal it listed. */
+  messages: string[];
+
+  constructor(status: number, raw: string, messages: string[] = []) {
+    super(raw);
+    this.name = 'ApiError';
+    this.status = status;
+    this.raw = raw;
+    this.messages = messages;
+  }
+}
+
+/** The `message` field of a refusal body: one sentence, or one per field that failed. */
+function refusalMessages(raw: string): string[] {
+  try {
+    const body = JSON.parse(raw) as { message?: unknown };
+    if (typeof body?.message === 'string') return [body.message];
+    if (Array.isArray(body?.message)) return body.message.filter((line): line is string => typeof line === 'string');
+  } catch {
+    // Not JSON: a proxy or a crash page. The raw text is all there is, and the caller logs it.
+  }
+  return [];
 }
 
 /** Signs the browser out everywhere: the api clears its HttpOnly cookie, the page drops the markers. */
@@ -25,7 +50,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401 && path !== '/auth/login' && typeof window !== 'undefined') {
     await signOut();
   }
-  if (!res.ok) throw new ApiError(res.status, await res.text());
+  if (!res.ok) {
+    const raw = await res.text();
+    throw new ApiError(res.status, raw, refusalMessages(raw));
+  }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
