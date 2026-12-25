@@ -89,7 +89,7 @@ export function SharingPage() {
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs, createdLink, setCreatedLink,
-    newAccount, setNewAccount, accountError, createAccount, changeRole,
+    newAccount, setNewAccount, accountError, createAccount, changeRole, deleteAccount,
     failed, accountStore, shareSubmitting,
   } = useSharing();
   const accountForm = accountStore;
@@ -291,6 +291,13 @@ export function SharingPage() {
                       <button type="button" onClick={() => setResetting(a)}
                         className="rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-ink hover:bg-brand-soft">
                         {t.account.resetPassword}
+                      </button>
+                    )}
+                    {a.id !== me?.id && (
+                      <button type="button" disabled={busy}
+                        onClick={() => { if (window.confirm(t.share.deleteAccountConfirm)) void deleteAccount(a); }}
+                        className="rounded-lg px-2 py-1 text-[12px] font-semibold text-danger hover:bg-shell-2">
+                        {t.share.deleteAccount}
                       </button>
                     )}
                     {a.role !== 'admin' && (

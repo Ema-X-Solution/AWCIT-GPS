@@ -4,7 +4,7 @@ export const en: Strings = {
   code: 'en', dir: 'ltr', dateLocale: 'en-GB', name: 'English', short: 'EN',
   meta: { title: 'AWCIT GPS | Live vehicle and fleet tracking', description: 'Live tracking of your fleet on a real-time map: speed, ignition and battery, daily trips and reports, and alerts for speeding and entering or leaving zones. From AWCIT at awcit.tech.' },
   appName: 'AWCIT GPS',
-  login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password', showPassword: 'Show password', hidePassword: 'Hide password' },
+  login: { title: 'Sign in', email: 'Email', password: 'Password', submit: 'Sign in', error: 'Incorrect email or password', showPassword: 'Show password', hidePassword: 'Hide password', forgot: 'Forgot your password?', forgotTitle: 'Recover your password', forgotSubmit: 'Send the recovery link', forgotSent: 'If that email has an account, a recovery link is on its way.', resetTitle: 'Set a new password', newPassword: 'New password (8 characters or more)', resetSubmit: 'Set password', resetDone: 'Password set. Sign in now.', resetInvalid: 'This recovery link is invalid or has expired. Ask for a new one.', backToLogin: 'Back to sign in' },
   dialog: {
     addTitle: 'Add vehicle', editTitle: (name: string) => `Edit ${name}`, save: 'Save',
     deviceTitle: 'Device',
@@ -53,6 +53,7 @@ export const en: Strings = {
     revokedReason: 'This link was stopped.', lastSeen: 'Last update', watchTitle: 'Vehicle tracking',
     tabLinks: 'Share links', tabAccounts: 'Account access', accounts: 'Accounts', email: 'Email',
     newAccount: 'New account', accountEmail: 'Email', accountPassword: 'Password (8 characters or more)', accountRole: 'Role', createAccount: 'Create account', emailTaken: 'An account with this email already exists', lastAdmin: 'The last admin account cannot be demoted',
+    deleteAccount: 'Delete account', deleteAccountConfirm: 'Delete this account for good? Its sessions and vehicle access end with it.',
     role: 'Role', vehiclesCount: 'Vehicles', edit: 'Edit', saveAccounts: 'Save', adminRole: 'Admin', viewerRole: 'Viewer',
     noVehicles: 'No vehicles assigned', accountsHint: 'Pick the vehicles this account may see. Nothing assigned means it sees nothing.',
     rowActions: 'Link actions', copyLink: 'Copy link', openLink: 'Open link', extend: 'Extend',

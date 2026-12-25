@@ -48,6 +48,7 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   revokedSessions RevokedSession[]
+  passwordResetTokens PasswordResetToken[]
   preference    UserPreference?
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
@@ -69,6 +70,20 @@ model RevokedSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("revoked_sessions")
+}
+
+/// A password-recovery link, named by its token's hash (migration 0064). Single-use, one hour.
+model PasswordResetToken {
+  tokenHash String    @id @map("token_hash")
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 /// One «تهيئة»: the APN configuration an operator prepared a device with.

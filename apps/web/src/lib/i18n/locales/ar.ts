@@ -8,7 +8,7 @@ export const ar = {
   code: 'ar' as LangCode, dir: 'rtl' as 'rtl' | 'ltr', dateLocale: 'ar-EG', name: 'العربية', short: 'ع',
   meta: { title: 'AWCIT GPS | تتبع المركبات والأساطيل لحظة بلحظة', description: 'تتبع لحظي لأسطولك على خريطة حية: السرعة والإشعال والبطارية، ورحلات وتقارير يومية، وتنبيهات تجاوز السرعة والدخول إلى المناطق والخروج منها. من AWCIT على awcit.tech.' },
   appName: 'AWCIT GPS',
-  login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة', showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور' },
+  login: { title: 'تسجيل الدخول', email: 'البريد الإلكتروني', password: 'كلمة المرور', submit: 'دخول', error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة', showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور', forgot: 'نسيت كلمة المرور؟', forgotTitle: 'استعادة كلمة المرور', forgotSubmit: 'إرسال رابط الاستعادة', forgotSent: 'إذا كان البريد مسجلاً، سيصلك رابط الاستعادة خلال دقائق.', resetTitle: 'تعيين كلمة مرور جديدة', newPassword: 'كلمة المرور الجديدة (8 أحرف على الأقل)', resetSubmit: 'تعيين كلمة المرور', resetDone: 'تم تعيين كلمة المرور. سجّل الدخول الآن.', resetInvalid: 'رابط الاستعادة غير صالح أو منتهي. اطلب رابطاً جديداً.', backToLogin: 'العودة لتسجيل الدخول' },
   dialog: {
     addTitle: 'إضافة سيارة', editTitle: (name: string) => `تعديل ${name}`, save: 'حفظ',
     deviceTitle: 'جهاز',
@@ -57,6 +57,7 @@ export const ar = {
     revokedReason: 'تم إيقاف هذا الرابط.', lastSeen: 'آخر تحديث', watchTitle: 'متابعة العربية',
     tabLinks: 'روابط المشاركة', tabAccounts: 'صلاحيات الحسابات', accounts: 'الحسابات', email: 'البريد',
     newAccount: 'حساب جديد', accountEmail: 'البريد الإلكتروني', accountPassword: 'كلمة المرور (٨ أحرف على الأقل)', accountRole: 'الدور', createAccount: 'إنشاء الحساب', emailTaken: 'يوجد حساب بهذا البريد بالفعل', lastAdmin: 'لا يمكن تغيير دور آخر حساب مدير',
+    deleteAccount: 'حذف الحساب', deleteAccountConfirm: 'حذف هذا الحساب نهائياً؟ ستتوقف جلساته ووصوله للعربيات.',
     role: 'الدور', vehiclesCount: 'عدد العربيات', edit: 'تعديل', saveAccounts: 'حفظ', adminRole: 'مدير', viewerRole: 'مشاهد',
     noVehicles: 'لا توجد مركبات مخصّصة', accountsHint: 'اختر المركبات التي يراها هذا الحساب. عدم اختيار أي مركبة يعني أن الحساب لا يرى شيئًا.',
     rowActions: 'خيارات الرابط', copyLink: 'نسخ الرابط', openLink: 'فتح الرابط', extend: 'تمديد',

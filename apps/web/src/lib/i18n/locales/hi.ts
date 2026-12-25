@@ -4,7 +4,7 @@ export const hi: Strings = {
   code: 'hi', dir: 'ltr', dateLocale: 'hi-IN', name: 'हिन्दी', short: 'हि',
   meta: { title: 'AWCIT GPS | लाइव वाहन और फ्लीट ट्रैकिंग', description: 'रीयल-टाइम मैप पर अपने फ्लीट को ट्रैक करें: गति, इग्निशन और बैटरी, यात्राएँ और दैनिक रिपोर्ट, और ओवरस्पीड तथा ज़ोन में प्रवेश/निकास के अलर्ट। awcit.tech पर AWCIT से।' },
   appName: 'AWCIT GPS',
-  login: { title: 'साइन इन', email: 'ईमेल', password: 'पासवर्ड', submit: 'साइन इन', error: 'ईमेल या पासवर्ड गलत है', showPassword: 'पासवर्ड दिखाएँ', hidePassword: 'पासवर्ड छिपाएँ' },
+  login: { title: 'साइन इन', email: 'ईमेल', password: 'पासवर्ड', submit: 'साइन इन', error: 'ईमेल या पासवर्ड गलत है', showPassword: 'पासवर्ड दिखाएँ', hidePassword: 'पासवर्ड छिपाएँ', forgot: 'पासवर्ड भूल गए?', forgotTitle: 'पासवर्ड पुनर्प्राप्त करें', forgotSubmit: 'पुनर्प्राप्ति लिंक भेजें', forgotSent: 'यदि उस ईमेल का खाता है, तो पुनर्प्राप्ति लिंक भेजा गया है।', resetTitle: 'नया पासवर्ड सेट करें', newPassword: 'नया पासवर्ड (कम से कम 8 अक्षर)', resetSubmit: 'पासवर्ड सेट करें', resetDone: 'पासवर्ड सेट हो गया। अब साइन इन करें।', resetInvalid: 'यह लिंक अमान्य या समाप्त है। नया लिंक माँगें।', backToLogin: 'साइन इन पर वापस' },
   dialog: {
     addTitle: 'वाहन जोड़ें', editTitle: (name: string) => `${name} संपादित करें`, save: 'सहेजें',
     deviceTitle: 'डिवाइस',
@@ -53,6 +53,7 @@ export const hi: Strings = {
     revokedReason: 'यह लिंक बंद कर दिया गया है।', lastSeen: 'अंतिम अद्यतन', watchTitle: 'वाहन ट्रैकिंग',
     tabLinks: 'साझा लिंक', tabAccounts: 'खाता अनुमतियाँ', accounts: 'खाते', email: 'ईमेल',
     newAccount: 'नया खाता', accountEmail: 'ईमेल', accountPassword: 'पासवर्ड (कम से कम 8 अक्षर)', accountRole: 'भूमिका', createAccount: 'खाता बनाएँ', emailTaken: 'इस ईमेल से खाता पहले से मौजूद है', lastAdmin: 'अंतिम व्यवस्थापक खाते की भूमिका नहीं बदली जा सकती',
+    deleteAccount: 'खाता हटाएँ', deleteAccountConfirm: 'यह खाता स्थायी रूप से हटाएँ? इसके सत्र और वाहन पहुँच समाप्त हो जाएगी।',
     role: 'भूमिका', vehiclesCount: 'वाहन', edit: 'संपादित करें', saveAccounts: 'सहेजें', adminRole: 'व्यवस्थापक', viewerRole: 'दर्शक',
     noVehicles: 'कोई वाहन नहीं सौंपा गया', accountsHint: 'इस खाते को दिखने वाले वाहन चुनें। कुछ भी न चुनने पर कुछ नहीं दिखेगा।',
     rowActions: 'लिंक क्रियाएँ', copyLink: 'लिंक कॉपी करें', openLink: 'लिंक खोलें', extend: 'बढ़ाएँ',

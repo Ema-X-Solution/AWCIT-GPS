@@ -195,6 +195,18 @@ export function useSharing() {
     }
   });
 
+  /** Deletes an account. The api refuses self-deletion and deleting the last admin. */
+  async function deleteAccount(account: Account) {
+    setBusy(true);
+    try {
+      await api(`/users/${account.id}`, { method: 'DELETE' });
+      notify.success(t.common.saved);
+      await loadAccounts();
+    } catch (e) {
+      notify.error(apiErrorMessage(e, t));
+    } finally { setBusy(false); }
+  }
+
   /** Changes a role. The api refuses to demote the last admin, and that is what the sentence says. */
   async function changeRole(a: Account, role: 'admin' | 'viewer') {
     setBusy(true); setAccountError('');
@@ -219,7 +231,7 @@ export function useSharing() {
     setChosen, deleting, setDeleting, dialog, setDialog, dialogTab,
     setDialogTab, form, setForm, editAccount, saveAccount, copy,
     openCreate, openEdit, toggleIn, saveShare, removeShare, dialogTabs, createdLink, setCreatedLink,
-    newAccount, setNewAccount, accountError, setAccountError, createAccount, changeRole,
+    newAccount, setNewAccount, accountError, setAccountError, createAccount, changeRole, deleteAccount,
     failed, accountStore, shareSubmitting: shareState.isSubmitting,
   };
 }

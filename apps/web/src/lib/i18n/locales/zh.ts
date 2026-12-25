@@ -4,7 +4,7 @@ export const zh: Strings = {
   code: 'zh', dir: 'ltr', dateLocale: 'zh-CN', name: '中文', short: '中文',
   meta: { title: 'AWCIT GPS | 实时车辆与车队追踪', description: '在实时地图上追踪车队：速度、点火与电量，行程与日报，以及超速和进出区域的提醒。由 awcit.tech 的 AWCIT 提供。' },
   appName: 'AWCIT GPS',
-  login: { title: '登录', email: '邮箱', password: '密码', submit: '登录', error: '邮箱或密码不正确', showPassword: '显示密码', hidePassword: '隐藏密码' },
+  login: { title: '登录', email: '邮箱', password: '密码', submit: '登录', error: '邮箱或密码不正确', showPassword: '显示密码', hidePassword: '隐藏密码', forgot: '忘记密码？', forgotTitle: '找回密码', forgotSubmit: '发送找回链接', forgotSent: '如果该邮箱有账户，找回链接已发送。', resetTitle: '设置新密码', newPassword: '新密码（至少 8 个字符）', resetSubmit: '设置密码', resetDone: '密码已设置，请登录。', resetInvalid: '此链接无效或已过期，请重新申请。', backToLogin: '返回登录' },
   dialog: {
     addTitle: '添加车辆', editTitle: (name: string) => `编辑 ${name}`, save: '保存',
     deviceTitle: '设备',
@@ -53,6 +53,7 @@ export const zh: Strings = {
     revokedReason: '此链接已停用。', lastSeen: '最后更新', watchTitle: '车辆跟踪',
     tabLinks: '分享链接', tabAccounts: '账户权限', accounts: '账户', email: '邮箱',
     newAccount: '新建账户', accountEmail: '邮箱', accountPassword: '密码（至少 8 个字符）', accountRole: '角色', createAccount: '创建账户', emailTaken: '该邮箱已有账户', lastAdmin: '不能更改最后一个管理员账户的角色',
+    deleteAccount: '删除账户', deleteAccountConfirm: '永久删除此账户？其会话和车辆访问权限将随之结束。',
     role: '角色', vehiclesCount: '车辆数', edit: '编辑', saveAccounts: '保存', adminRole: '管理员', viewerRole: '查看者',
     noVehicles: '未分配车辆', accountsHint: '选择该账户可见的车辆。未分配即看不到任何车辆。',
     rowActions: '链接操作', copyLink: '复制链接', openLink: '打开链接', extend: '延长',
