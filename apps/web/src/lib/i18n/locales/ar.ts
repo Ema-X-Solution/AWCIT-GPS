@@ -414,7 +414,7 @@ export const ar = {
     groupSaved: 'حفظ بنجاح', groupDeleted: 'تم الحذف',
   },
   theme: { light: 'التحويل إلى الوضع الفاتح', dark: 'التحويل إلى الوضع الداكن' },
-  common: { retry: 'إعادة المحاولة', clear: 'مسح', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ', saved: 'تم الحفظ', nameRequired: 'حقل الاسم مطلوب', previous: 'السابق', next: 'التالي' },
+  common: { retry: 'إعادة المحاولة', clear: 'مسح', error: 'حدث خطأ', ago: 'منذ', never: 'لم تتصل بعد', language: 'اللغة', meter: 'م', cancel: 'إلغاء', close: 'إغلاق', save: 'حفظ', saved: 'تم الحفظ', nameRequired: 'حقل الاسم مطلوب', previous: 'السابق', next: 'التالي' , refresh: 'تحديث' },
   time: { now: 'الآن', minutes: (n: number) => `منذ ${n} دقيقة`, hours: (n: number) => `منذ ${n} ساعة`, days: (n: number) => `منذ ${n} يوم` },
   window: {
     title: 'نافذة الجهاز', plate: 'اللوحة', group: 'المجموعة', lastConnection: 'آخر اتصال',

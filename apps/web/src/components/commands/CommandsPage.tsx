@@ -17,6 +17,7 @@ import { TemplatesTab } from '@/components/commands/TemplatesTab';
 import { ReplyDetailsDialog, ReplyDetails } from '@/components/commands/ReplyDetailsDialog';
 import { kindLabel } from '@/components/commands/form-bits';
 import { notify } from '@/components/ui/toast';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 /** The log's columns, in the reference's order, and which of them the server orders by. */
 type ColumnKey = 'device' | 'link' | 'command' | 'status' | 'reply' | 'attempts' | 'when' | 'who';
@@ -81,7 +82,7 @@ export function CommandsPage() {
       try {
         const [list, cars] = await Promise.all([
           api<{ rows: Device[] }>('/devices?limit=200&offset=0'),
-          api<Vehicle[]>('/vehicles'),
+          vehiclesOnce(),
         ]);
         if (!alive) return;
         const carsById = new Map((cars ?? []).map((v) => [v.id, v]));

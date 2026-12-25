@@ -9,6 +9,7 @@ import { tokenRole } from '@/lib/auth';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Device, ProtocolOption, Vehicle } from '@/lib/types';
+import { useVehicles } from '@/lib/use-vehicles';
 import { PlusIcon } from '../ui/icons';
 import { Modal } from '../ui/Modal';
 import { SkeletonBar, TableSkeleton } from '../ui/Skeleton';
@@ -101,7 +102,6 @@ export function DevicesPage() {
       // Read together, not one after another: the table used to wait for the fleet, the catalog and
       // the capacity before it asked for its own page, and the screen sat blank for seconds.
       await Promise.all([
-        api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([])),
         api<ProtocolOption[]>('/protocols').then(setProtocols).catch(() => setProtocols([])),
         // Separately on purpose: a capacity that cannot be read must not stop the table from
         // rendering, so its failure leaves the line at `unknown`.
@@ -113,6 +113,10 @@ export function DevicesPage() {
       ]);
     } finally { setLoading(false); }
   }, [readDevices]);
+
+  // The fleet comes from the page's shared copy; only the devices themselves are read here.
+  const { vehicles: sharedVehicles } = useVehicles();
+  useEffect(() => { setVehicles(sharedVehicles); }, [sharedVehicles]);
 
   useEffect(() => { void load(); }, [load]);
 

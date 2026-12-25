@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { PageSize, Vehicle } from '@/lib/types';
 import { taskQuery, type Task, type TaskGroup, type TaskStatus } from '@/lib/tasks';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 /**
  * The tasks screen's state: the rows one page asks for, the two filters, the groups, and the writes.
@@ -34,7 +35,7 @@ export function useTasks(options: { pageSize?: PageSize; paged?: boolean } = {})
 
   useEffect(() => {
     let alive = true;
-    api<Vehicle[]>('/vehicles')
+    vehiclesOnce()
       .then((fleet) => { if (alive) setVehicles(fleet.map((v) => ({ id: v.id, name: v.name }))); })
       .catch(() => { /* the picker stays empty; the table still works */ });
     return () => { alive = false; };

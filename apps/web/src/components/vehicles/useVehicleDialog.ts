@@ -8,6 +8,7 @@ import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { apiErrorMessage } from '@/lib/api-error';
 import { identifierRefused } from '@/lib/vehicle-identifier';
+import { deviceCatalog } from '@/lib/device-catalog';
 
 type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accuracy' | 'trail' | 'expenses' | 'cameras';
 
@@ -184,7 +185,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
         if (imei && !getValues().imei) { storedImei.current = imei; setValue('imei', imei); }
         if (modelId && !getValues().modelId) setValue('modelId', modelId);
         if (!modelId || !bound?.model) return;
-        return api<CatalogPage>(`/device-catalog?q=${encodeURIComponent(bound.model)}&limit=50`)
+        return deviceCatalog<CatalogPage>(`/device-catalog?q=${encodeURIComponent(bound.model)}&limit=50`)
           .then((page) => {
             const row = page.items.find((i) => i.id === modelId) ?? page.items.find((i) => i.model === bound.model);
             if (!alive || !row) return;

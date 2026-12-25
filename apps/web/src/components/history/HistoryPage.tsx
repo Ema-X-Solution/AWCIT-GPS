@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { fetchHistory, HistoryDay, HistoryEvent } from '@/lib/history';
 import { useT } from '@/lib/i18n';
 import type { Vehicle } from '@/lib/types';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
 import { HistoryDock } from './HistoryDock';
 
@@ -78,7 +79,7 @@ export function HistoryPage() {
 
   // Load vehicle choices only. A URL-provided device stays selected from initial state; without one, the operator chooses.
   useEffect(() => {
-    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
+    vehiclesOnce().then(setVehicles).catch(() => setVehicles([]));
   }, []);
 
   const backwards = range.to < range.from;

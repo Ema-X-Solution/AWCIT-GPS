@@ -20,6 +20,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { VehiclesDialog } from './VehiclesDialog';
 import { GroupDialog } from './GroupDialog';
 import { apiErrorMessage } from '@/lib/api-error';
+import { useGeofences } from '@/lib/use-geofences';
+import { useVehicles } from '@/lib/use-vehicles';
 
 // Leaflet touches `window`, so the drawing only loads in the browser.
 const GeofenceLayer = dynamic(() => import('./GeofenceLayer').then((m) => m.GeofenceLayer), { ssr: false });
@@ -61,13 +63,15 @@ export function GeofencesPage() {
   const { watch, getValues, setValue, reset, handleSubmit, formState } = fenceForm;
   const draft = watch();
 
-  const load = useCallback(async () => setFences(await api<Geofence[]>('/geofences')), []);
+  const { fences: sharedFences, reload: reloadFences } = useGeofences();
+  const { vehicles: sharedVehicles } = useVehicles();
+  const load = useCallback(async () => { await reloadFences(); }, [reloadFences]);
   const loadGroups = useCallback(async () => setGroups(await api<GeofenceGroup[]>('/geofences/groups')), []);
   useEffect(() => {
-    void load();
     void loadGroups();
-    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
-  }, [load, loadGroups]);
+  }, [loadGroups]);
+  useEffect(() => { setFences(sharedFences); }, [sharedFences]);
+  useEffect(() => { setVehicles(sharedVehicles); }, [sharedVehicles]);
 
   const rows = useMemo(() => visibleRows(fences, query, true), [fences, query]);
   const drawn = useMemo(() => (showZones ? rows.filter((f) => f.visible) : []), [rows, showZones]);
