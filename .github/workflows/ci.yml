@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       # Critical only: the two high advisories open today are in the Prisma CLI's MySQL driver, which a
       # PostgreSQL project never loads, and their only fix is a major Prisma upgrade.
-      - run: npm audit --audit-level=critical
+      - run: node scripts/audit-gate.mjs
       - run: npm run check:architecture
       - run: npm run build:libs
       - run: npm run db:migrate

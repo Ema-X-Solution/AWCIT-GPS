@@ -3,7 +3,7 @@ import { AdminOnly } from '../auth/auth.guard';
 import { PrismaService } from '../common/prisma.service';
 import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { AlertEventsService } from './alerts-events.service';
-import { AlertEventsQuery, AlertRuleDto, AlertRuleEnabledDto, DeleteAlertsDto, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
+import { AlertEventsQuery, AlertRuleDto, AlertRuleEnabledDto, DeleteAlertsDto, LatestAlertsQuery, RuleListQuery, UpdateAlertRuleDto } from './alert-rules.dto';
 import { AlertRulesService } from './alert-rules.service';
 
 /** The signed-in account, set by the auth guard. */
@@ -75,13 +75,13 @@ export class AlertsController {
    * read state: the platform's alerts screen has none, so an event is simply an event.
    */
   @Get()
-  async list(@Req() req: Authed, @Query('vehicleId') vehicleId?: string, @Query('type') type?: string) {
+  async list(@Req() req: Authed, @Query() { vehicleId, type }: LatestAlertsQuery) {
     const scope = await vehicleScope(this.prisma, req.user);
     const vehicleIds = scopedVehicleIds(scope, vehicleId ? [vehicleId] : []);
     const rows = await this.prisma.alert.findMany({
       where: {
         ...(vehicleIds === null ? {} : { vehicleId: { in: vehicleIds } }),
-        ...(type ? { type: type as never } : {}),
+        ...(type ? { type } : {}),
       },
       include: {
         vehicle: { select: { id: true, name: true, plate: true } },

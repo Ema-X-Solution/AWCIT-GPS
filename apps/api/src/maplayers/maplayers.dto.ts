@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsOmittable } from '../common/validators';
 
 export class PointDto {
   @IsNumber() @Min(-90) @Max(90) lat!: number;
@@ -17,11 +18,11 @@ export class CreateLandmarkDto {
 }
 
 export class UpdateLandmarkDto {
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
+  @IsOmittable() @IsString() @MinLength(1) @MaxLength(120) name?: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string | null;
-  @IsOptional() @IsString() @MaxLength(40) icon?: string;
-  @IsOptional() @IsNumber() @Min(-90) @Max(90) lat?: number;
-  @IsOptional() @IsNumber() @Min(-180) @Max(180) lon?: number;
+  @IsOmittable() @IsString() @MaxLength(40) icon?: string;
+  @IsOmittable() @IsNumber() @Min(-90) @Max(90) lat?: number;
+  @IsOmittable() @IsNumber() @Min(-180) @Max(180) lon?: number;
   @IsOptional() @IsUUID('4') groupId?: string | null;
 }
 
@@ -33,9 +34,9 @@ export class CreateRoadDto {
 }
 
 export class UpdateRoadDto {
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
-  @IsOptional() @IsString() @MaxLength(20) color?: string;
-  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PointDto) points?: PointDto[];
+  @IsOmittable() @IsString() @MinLength(1) @MaxLength(120) name?: string;
+  @IsOmittable() @IsString() @MaxLength(20) color?: string;
+  @IsOmittable() @IsArray() @ValidateNested({ each: true }) @Type(() => PointDto) points?: PointDto[];
   @IsOptional() @IsUUID('4') groupId?: string | null;
 }
 

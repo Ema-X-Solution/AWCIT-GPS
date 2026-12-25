@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, MinLength,
@@ -119,4 +119,10 @@ export class RuleListQuery {
   @IsOptional() @IsIn(TYPES) type?: string;
   /** Comma-separated vehicle ids: a rule shows when it watches any of them. */
   @IsOptional() @IsString() vehicles?: string;
+}
+
+/** GET /alerts: the newest events, for one vehicle or one type. */
+export class LatestAlertsQuery {
+  @IsOptional() @Transform(({ value }) => value || undefined) @IsUUID('all') vehicleId?: string;
+  @IsOptional() @Transform(({ value }) => value || undefined) @IsIn([...new Set([...TYPES, 'overspeed', 'geofence_enter', 'geofence_exit'])]) type?: AlertRuleType;
 }

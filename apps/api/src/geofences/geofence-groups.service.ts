@@ -4,6 +4,7 @@ import { PrismaService } from '../common/prisma.service';
 import { mapPrismaError } from '../common/prisma-errors';
 import { normalizeGroupName } from '../groups/groups.service';
 import { CreateGeofenceGroupDto, GeofenceGroupsQuery } from './geofence-groups.dto';
+import { literalPattern } from '../common/validators';
 
 /** A group row with its zone ids, which is all the page and the dialogs need. */
 type GroupRow = GeofenceGroup & { geofences: { id: string }[] };
@@ -116,7 +117,7 @@ export class GeofenceGroupsService {
 
   private async assertNameFree(name: string, exceptId?: string): Promise<void> {
     const clash = await this.prisma.geofenceGroup.findFirst({
-      where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: { name: { equals: literalPattern(name), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
     if (clash) throw new ConflictException(DUPLICATE);

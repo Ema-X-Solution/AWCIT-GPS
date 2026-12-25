@@ -7,6 +7,7 @@ import { startOfDay } from '../common/vehicle-status';
 import { stateOption } from '../vehicles/status-options';
 import { QueryContext, groupMatchCountsSql } from '../vehicles/vehicles.sql';
 import { CreateVehicleGroupDto, UpdateVehicleGroupSettingsDto, VehicleGroupsQuery } from './groups.dto';
+import { literalPattern } from '../common/validators';
 
 /** A group row with its member ids, which is all the page and the dialogs need. */
 type GroupRow = VehicleGroup & { vehicles: { id: string }[] };
@@ -194,7 +195,7 @@ export class VehicleGroupsService {
 
   private async assertNameFree(name: string, exceptId?: string): Promise<void> {
     const clash = await this.prisma.vehicleGroup.findFirst({
-      where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: { name: { equals: literalPattern(name), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
     if (clash) throw new ConflictException(DUPLICATE);

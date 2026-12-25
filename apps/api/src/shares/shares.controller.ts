@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AdminOnly, Public } from '../auth/auth.guard';
-import { CreateShareDto, UpdateShareDto } from './shares.dto';
+import { CreateShareDto, SharesQuery, UpdateShareDto } from './shares.dto';
 import { SharesService } from './shares.service';
 
 @Controller()
@@ -9,8 +9,8 @@ export class SharesController {
 
   @AdminOnly()
   @Get('shares')
-  list(@Query('vehicleId') vehicleId?: string, @Query('q') q?: string) {
-    return this.service.list(vehicleId, q);
+  list(@Query() query: SharesQuery) {
+    return this.service.list(query.vehicleId, query.q);
   }
 
   @AdminOnly()

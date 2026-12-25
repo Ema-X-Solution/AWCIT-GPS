@@ -3,6 +3,7 @@ import {
   IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
+import { MAX_OFFSET } from '../common/validators';
 
 /** The four states, in the platform's own order: «مهمة جديدة» first. */
 export const TASK_STATUSES = ['new', 'in_progress', 'done', 'failed'] as const;
@@ -39,13 +40,13 @@ export class SaveTaskDto {
   @MaxLength(500)
   pickupAddress!: string;
 
-  @IsOptional() @IsISO8601() pickupAt?: string | null;
+  @IsOptional() @IsISO8601({ strict: true }) pickupAt?: string | null;
   @IsOptional() @IsNumber() @Min(-90) @Max(90) pickupLat?: number | null;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) pickupLon?: number | null;
   @IsOptional() @IsBoolean() autoStatus?: boolean;
 
   @IsOptional() @IsString() @MaxLength(500) deliveryAddress?: string | null;
-  @IsOptional() @IsISO8601() deliveryAt?: string | null;
+  @IsOptional() @IsISO8601({ strict: true }) deliveryAt?: string | null;
   @IsOptional() @IsString() @MaxLength(2000) comment?: string | null;
 
   /** Set by the edit form's «الحالة»; a new task always starts as «مهمة جديدة». */
@@ -72,7 +73,7 @@ export class TasksQuery {
   @IsOptional() @IsIn(TASK_SORT_KEYS as unknown as string[]) sort?: TaskSortKey;
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) limit?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offset?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_OFFSET) offset?: number;
 }
 
 /** «مجموعة المهام»: one field, the title. */

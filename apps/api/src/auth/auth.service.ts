@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { isUUID } from 'class-validator';
 import { PrismaService } from '../common/prisma.service';
 import { hashPassword, verifyPassword } from '@awcit/core';
 import { hashToken, SessionRef } from './session';
@@ -34,7 +35,7 @@ export class AuthService {
   async endSession(token: string): Promise<void> {
     let payload: { sub?: string; scope?: string; exp?: number };
     try { payload = await this.jwt.verifyAsync(token); } catch { return; }
-    if (!payload.sub || payload.scope || !payload.exp) return;
+    if (!payload.sub || !isUUID(payload.sub) || payload.scope || !payload.exp) return;
     await this.prisma.revokedSession.deleteMany({ where: { expiresAt: { lt: new Date() } } });
     // Nothing to end for an account that was deleted meanwhile.
     if (!(await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true } }))) return;

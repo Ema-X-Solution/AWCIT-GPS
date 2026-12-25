@@ -7,6 +7,7 @@ import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { apiErrorMessage } from '@/lib/api-error';
+import { identifierRefused } from '@/lib/vehicle-identifier';
 
 type TabKey = 'main' | 'icons' | 'advanced' | 'sensors' | 'maintenance' | 'accuracy' | 'trail' | 'expenses' | 'cameras';
 
@@ -71,7 +72,7 @@ function fromVehicle(v: Vehicle): Form {
  * activated needs its IMEI and the model that says which protocol the tracker speaks. An edit never
  * registers anything, so the block is not checked there.
  */
-function vehicleSchema(messages: { imeiRequired: string; imeiInvalid: string; speedRange: string; outOfRange: string; modelRequired: string }, registering: boolean) {
+function vehicleSchema(messages: { imeiRequired: string; imeiInvalid: string; speedRange: string; outOfRange: string; modelRequired: string }, registering: boolean, storedImei: () => string) {
   return z.object({
     name: z.string(), plate: z.string(), speedLimitKmh: z.string(), imei: z.string(), gpsEnabled: z.boolean(),
     iconType: z.string(), iconColorMoving: z.string(), iconColorStopped: z.string(), iconColorOffline: z.string(),
@@ -103,7 +104,7 @@ function vehicleSchema(messages: { imeiRequired: string; imeiInvalid: string; sp
     // as an IMEI the moment it is typed - a half-typed one is refused where it was typed, not by the
     // api after the save.
     const imei = draft.imei.trim();
-    if (imei && !/^\d{15}$/.test(imei)) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiInvalid });
+    if (identifierRefused(imei, storedImei())) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiInvalid });
     if (!registering || !draft.activate) return;
     if (!imei) ctx.addIssue({ code: 'custom', path: ['imei'], message: messages.imeiRequired });
     if (!draft.modelId) ctx.addIssue({ code: 'custom', path: ['modelId'], message: messages.modelRequired });
@@ -147,8 +148,10 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
   const imeiInvalid = t.errors.imeiInvalid;
   const speedRange = t.errors.speedRange;
   const outOfRange = t.errors.outOfRange;
+  /** The identifier the form opened on, so an edit that leaves it alone neither checks nor sends it. */
+  const storedImei = useRef('');
   const rules = useMemo(
-    () => vehicleSchema({ imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired }, !editing),
+    () => vehicleSchema({ imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired }, !editing, () => storedImei.current),
     [imeiRequired, imeiInvalid, speedRange, outOfRange, modelRequired, editing],
   );
   const store = useZodForm(rules, { defaultValues: EMPTY });
@@ -162,6 +165,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
     // The form opens with activation off: a vehicle saved without a tracker is the common case, and
     // nothing registers a device unless the operator asks for it.
     const opening = current.current;
+    storedImei.current = opening?.imei ?? '';
     reset(opening ? fromVehicle(opening) : { ...EMPTY, activate: false });
   }, [open, vehicle?.id, reset]);
 
@@ -177,7 +181,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
         const bound = device ?? r[0] ?? null;
         const imei = bound?.imei ?? vehicle.imei ?? '';
         const modelId = bound?.modelId ?? null;
-        if (imei && !getValues().imei) setValue('imei', imei);
+        if (imei && !getValues().imei) { storedImei.current = imei; setValue('imei', imei); }
         if (modelId && !getValues().modelId) setValue('modelId', modelId);
         if (!modelId || !bound?.model) return;
         return api<CatalogPage>(`/device-catalog?q=${encodeURIComponent(bound.model)}&limit=50`)
@@ -238,7 +242,7 @@ export function useVehicleDialog({ open, onClose, vehicle, device, onSaved }: Pr
       // The vehicle carries its own identifier: the IMEI typed here is saved on the car whether or not
       // the activation block is ticked, so the activation panel can register the device later from the
       // vehicle alone. It is the same field the block registers a device with today.
-      electronUnitId: values.imei.trim() || null,
+      electronUnitId: vehicle && values.imei.trim() === storedImei.current.trim() ? undefined : values.imei.trim() || null,
       iconType: values.iconType,
       iconColorMoving: values.iconColorMoving, iconColorStopped: values.iconColorStopped,
       iconColorOffline: values.iconColorOffline, iconColorEngine: values.iconColorEngine, iconColorBlocked: values.iconColorBlocked,

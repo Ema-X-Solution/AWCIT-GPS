@@ -327,7 +327,8 @@ export class VehiclesService {
    * lock on the value: two saves arriving together would otherwise both read "free" and both write.
    * The check looks in the three places the same number can already live - the car's own column, the
    * device registered under it, and the identifier history a device keeps - because a number that is
-   * already a tracker's cannot become a second car's.
+   * already a tracker's cannot become a second car's. The tracker bound to the car being edited is that
+   * car's own number, so it is left out: counting it refused every edit of an activated vehicle.
    */
   private async assertImeiFree(tx: Prisma.TransactionClient, raw: string | null | undefined, exceptVehicleId: string | null) {
     const value = (raw ?? '').trim();
@@ -338,10 +339,14 @@ export class VehiclesService {
         WHERE btrim(electron_unit_id) = ${value}
           AND (${exceptVehicleId}::uuid IS NULL OR id <> ${exceptVehicleId}::uuid)
       UNION ALL
-      SELECT 'device' AS source FROM devices WHERE btrim(imei) = ${value}
+      SELECT 'device' AS source FROM devices
+        WHERE btrim(imei) = ${value}
+          AND (${exceptVehicleId}::uuid IS NULL OR vehicle_id IS DISTINCT FROM ${exceptVehicleId}::uuid)
       UNION ALL
-      SELECT 'identifier' AS source FROM device_identifiers
-        WHERE retired_at IS NULL AND btrim(normalized) = ${value}
+      SELECT 'identifier' AS source FROM device_identifiers i
+        JOIN devices d ON d.id = i.device_id
+        WHERE i.retired_at IS NULL AND btrim(i.normalized) = ${value}
+          AND (${exceptVehicleId}::uuid IS NULL OR d.vehicle_id IS DISTINCT FROM ${exceptVehicleId}::uuid)
       LIMIT 1`;
     if (taken.length) throw new ConflictException(IMEI_TAKEN);
   }

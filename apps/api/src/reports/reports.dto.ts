@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
+import { IsOmittable } from '../common/validators';
 
 /** The six export shapes the form offers, by the reference's own names. */
 export const FORMAT_KEYS = ['html', 'json', 'xls', 'xlsx', 'pdf', 'pdf-landscape'] as const;
@@ -10,10 +11,10 @@ export class GenerateReportDto {
   @IsInt() @Min(1) @Max(1000)
   typeId!: number;
 
-  @IsOptional() @IsISO8601()
+  @IsOmittable() @IsISO8601({ strict: true })
   from?: string;
 
-  @IsOptional() @IsISO8601()
+  @IsOmittable() @IsISO8601({ strict: true })
   to?: string;
 
   @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })
@@ -75,10 +76,10 @@ export class SavedReportDto {
   @IsIn(FORMAT_KEYS as unknown as string[])
   format!: string;
 
-  @IsOptional() @IsISO8601()
+  @IsOptional() @IsISO8601({ strict: true })
   fromAt?: string | null;
 
-  @IsOptional() @IsISO8601()
+  @IsOptional() @IsISO8601({ strict: true })
   toAt?: string | null;
 
   @IsArray() @ArrayNotEmpty() @IsUUID('4', { each: true })

@@ -1,7 +1,8 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, MinLength, Min } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { toStringList } from '../common/query-transformers';
 import { STATE_KEYS } from '../vehicles/status-options';
+import { IsOmittable, MAX_AGE_MINUTES, MAX_AGE_SECONDS } from '../common/validators';
 
 export class CreateVehicleGroupDto {
   @IsString() @MinLength(1) @MaxLength(60) name!: string;
@@ -22,7 +23,7 @@ export class RenameVehicleGroupDto {
  */
 export class UpdateVehicleGroupSettingsDto {
   @IsOptional() @IsString() @MaxLength(60) entity?: string | null;
-  @IsOptional() @IsBoolean() electronEnabled?: boolean;
+  @IsOmittable() @IsBoolean() electronEnabled?: boolean;
 }
 
 export class SetGroupMembersDto {
@@ -44,12 +45,12 @@ export class VehicleGroupsQuery {
    * report how many of its vehicles match, and drops the groups with none.
    */
   @IsOptional() @Transform(toStringList) @IsArray() @IsIn(STATE_KEYS as string[], { each: true }) state?: string[];
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) seenFromSeconds?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) seenToSeconds?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_SECONDS) seenFromSeconds?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_SECONDS) seenToSeconds?: number;
   /** Minutes, like the list: contact within the last N minutes. */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) online?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_MINUTES) online?: number;
   /** Minutes: last contact M minutes ago or earlier. */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) offline?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(MAX_AGE_MINUTES) offline?: number;
   /** The platform sends grouped=1 with the filter call; the answer is always grouped. */
   @IsOptional() @IsString() grouped?: string;
 }

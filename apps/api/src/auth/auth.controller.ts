@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Logger, Post, Req, Res } from '@nestjs/common';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { Public, requestToken } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -47,6 +47,7 @@ function clearedCookies(): string[] {
 
 @Controller('auth')
 export class AuthController {
+  private readonly log = new Logger(AuthController.name);
   private readonly throttle = new LoginThrottle();
 
   constructor(private readonly auth: AuthService) {}
@@ -81,7 +82,12 @@ export class AuthController {
     // the database is the second half: if that half fails, the session is still over for this browser,
     // so the answer stays a plain success instead of a 500 the screen would show as a failed sign-out.
     if (token) {
-      try { await this.auth.endSession(token); } catch { /* the cookies are cleared above */ }
+      try {
+        await this.auth.endSession(token);
+      } catch (error) {
+        // The token is still valid elsewhere until it expires, so the operator has to be able to see it.
+        this.log.error(`a sign-out was not recorded: ${(error as Error).name}`);
+      }
     }
     return { ok: true };
   }

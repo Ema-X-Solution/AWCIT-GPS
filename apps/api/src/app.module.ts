@@ -1,5 +1,6 @@
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { PrismaErrorInterceptor } from './common/prisma-error.interceptor';
+import { StorableTextPipe } from './common/storable-text.pipe';
 import { Module } from '@nestjs/common';
 import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
@@ -26,6 +27,9 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 @Module({
   imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, CommandsModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule, OverviewModule],
   controllers: [HealthController],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor }],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor },
+    { provide: APP_PIPE, useClass: StorableTextPipe },
+  ],
 })
 export class AppModule {}
