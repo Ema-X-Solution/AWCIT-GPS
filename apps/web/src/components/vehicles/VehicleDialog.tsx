@@ -58,7 +58,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
  */
 export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props) {
   const {
-    t, tab, setTab, form, busy, error, editing, set, onText, fieldError, tabs, submit,
+    t, tab, setTab, form, busy, error, editing, set, onText, fieldError, trigger, tabs, submit,
     manufacturers, models, catalogBusy, pickedModel,
   } = useVehicleDialog({ open, onClose, vehicle, device, onSaved });
 
@@ -109,7 +109,13 @@ export function VehicleDialog({ open, onClose, vehicle, device, onSaved }: Props
                     other numeric identifier, so the field cannot produce one. */}
                 <input className={field} value={form.imei} dir="ltr" inputMode="numeric" maxLength={15}
                   data-testid="vehicle-imei"
-                  onChange={(e) => set('imei')(e.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(e) => {
+                    set('imei')(e.target.value.replace(/[^0-9]/g, ''));
+                    // Once the field has been read and refused, keep reading it as it is corrected,
+                    // so the message clears the moment the fifteenth digit arrives.
+                    if (fieldError('imei')) void trigger('imei');
+                  }}
+                  onBlur={() => { if (form.imei.trim()) void trigger('imei'); }}
                   disabled={editing && !!device} placeholder={t.dialog.imeiPlaceholder} />
                 {fieldError('imei') && (
                   <span data-testid="vehicle-imei-error" className="block text-[11.5px] font-semibold text-danger">{fieldError('imei')}</span>
