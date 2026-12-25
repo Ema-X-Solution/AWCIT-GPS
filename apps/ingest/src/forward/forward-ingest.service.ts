@@ -12,6 +12,7 @@ import { ProtocolStatus } from '../persistence/protocol-status.service';
 import { ForwardRecord } from './traccar-payload';
 import { WriteCoalescer } from '../persistence/write-coalescer';
 import { forwardConfig } from './forward.config';
+import { DeadLetters } from '../persistence/dead-letter.service';
 
 /** One request's records, waiting with others for a single commit. */
 interface PendingWrite {
@@ -134,6 +135,8 @@ export class ForwardIngest {
     protocolMismatch: 0,
     protocolUnknown: 0,
   };
+  /** Rejections by reason since the process started: the 200 ACK must still be countable. */
+  private readonly rejectedByReason = new Map<string, number>();
 
   constructor(
     private readonly devices: DeviceRepo,
@@ -142,6 +145,9 @@ export class ForwardIngest {
     private readonly notifier: Notifier,
     private readonly processor: VehicleProcessor,
     private readonly protocols: ProtocolStatus,
+    // Optional so unit tests can build the service without a database; in the app module it is
+    // always provided, and every rejection below is dead-lettered through it.
+    private readonly deadLetters?: DeadLetters,
   ) {
     // Phase B: the records of several requests are written in one transaction. The window and the
     // ceilings come from the deployment's configuration, because the right values depend on how many
@@ -158,6 +164,37 @@ export class ForwardIngest {
         log: (message, err) => this.log.warn(`${message}: ${(err as Error).message}`),
       },
     );
+  }
+
+  /**
+   * One rejection, accounted for three ways: the outcome the caller reads, the by-reason counter
+   * in the metrics, and a dead-letter row holding the refused payload. The acknowledgement stays
+   * 200 (see the listener), so this is what keeps it from being a silent drop.
+   */
+  private async reject(
+    outcome: ForwardOutcome,
+    origin: RecordOrigin,
+    identifier: string,
+    reason: ForwardOutcome['rejected'][number]['reason'],
+    records: ForwardRecord[],
+  ): Promise<void> {
+    outcome.rejected.push({ identifier, reason, records: records.length });
+    this.rejectedByReason.set(reason, (this.rejectedByReason.get(reason) ?? 0) + records.length);
+    await this.deadLetters?.record(records.map((r) => ({
+      source: origin === 'replay' ? 'replay' : 'forward',
+      identifier,
+      reason,
+      payload: {
+        identifier: r.identifier,
+        fingerprint: r.fingerprint,
+        traccarPositionId: r.traccarPositionId?.toString() ?? null,
+        traccarDeviceId: r.traccarDeviceId,
+        reportedProtocol: r.reportedProtocol ?? null,
+        deviceTime: r.deviceTime?.toISOString() ?? null,
+        serverTime: r.serverTime?.toISOString() ?? null,
+        position: r.position,
+      },
+    })));
   }
 
   /** The queue the forward path waits in, and its measured waits. */
@@ -199,11 +236,11 @@ export class ForwardIngest {
       lookupMs += performance.now() - lookupStarted;
       if (!device) {
         // Never retried: a device has to be registered in our own database before its data counts.
-        outcome.rejected.push({ identifier, reason: 'unregistered', records: group.length });
+        await this.reject(outcome, origin, identifier, 'unregistered', group);
         continue;
       }
       if (!device.enabled) {
-        outcome.rejected.push({ identifier, reason: 'disabled', records: group.length });
+        await this.reject(outcome, origin, identifier, 'disabled', group);
         continue;
       }
       // The operator's switch: a suspended protocol does not receive live records, whatever Traccar
@@ -217,14 +254,14 @@ export class ForwardIngest {
           `Refused ${group.length} forwarded record(s) from ${identifier}: protocol "${device.protocol}" is suspended` +
             (permission.reason ? ` (${permission.reason})` : ''),
         );
-        outcome.rejected.push({ identifier, reason: 'protocol-suspended', records: group.length });
+        await this.reject(outcome, origin, identifier, 'protocol-suspended', group);
         continue;
       }
       if (routeEnforcementEnabled() && !routeAllows(device.route, 'gateway')) {
         // This device is ours to decode. Traccar holding a copy of it means two decoders are reading
         // one device, which is the state routing exists to end - not something to store twice.
         this.log.warn(`Refused ${group.length} forwarded record(s) from ${identifier}: device route is ${device.route}, not gateway`);
-        outcome.rejected.push({ identifier, reason: 'wrong-route', records: group.length });
+        await this.reject(outcome, origin, identifier, 'wrong-route', group);
         continue;
       }
       // Which protocol Traccar says it decoded, against the one this device was registered as. A
@@ -261,7 +298,7 @@ export class ForwardIngest {
           `Refused ${refused.length} forwarded record(s) from ${identifier}: registered as "${device.protocol}", the record says "${named}"; ` +
             `${accepted.length} record(s) in the same batch were kept`,
         );
-        outcome.rejected.push({ identifier, reason: 'protocol-mismatch', records: refused.length });
+        await this.reject(outcome, origin, identifier, 'protocol-mismatch', refused);
       }
       if (accepted.length === 0) continue;
 
@@ -272,7 +309,7 @@ export class ForwardIngest {
         this.log.error(
           `Refused ${accepted.length} forwarded record(s) from ${identifier}: the device is paired with Traccar identifier ${device.traccarUniqueId}`,
         );
-        outcome.rejected.push({ identifier, reason: 'identifier-mismatch', records: accepted.length });
+        await this.reject(outcome, origin, identifier, 'identifier-mismatch', accepted);
         continue;
       }
 
@@ -280,7 +317,7 @@ export class ForwardIngest {
       // the ones that survive have to keep their own fingerprint.
       const sane = accepted.filter((r) => isSaneRecord(r.position));
       if (sane.length < accepted.length) {
-        outcome.rejected.push({ identifier, reason: 'invalid', records: accepted.length - sane.length });
+        await this.reject(outcome, origin, identifier, 'invalid', accepted.filter((r) => !isSaneRecord(r.position)));
         this.log.warn(`Dropped ${accepted.length - sane.length} forwarded record(s) outside the allowed time or position range from ${identifier}`);
       }
       if (sane.length === 0) continue;
@@ -297,7 +334,7 @@ export class ForwardIngest {
         this.log.error(
           `Refused ${sane.length} forwarded record(s) from ${identifier}: the batch carries ${ids.size} different Traccar ids (${[...ids].join(', ')})`,
         );
-        outcome.rejected.push({ identifier, reason: 'traccar-id-varies', records: sane.length });
+        await this.reject(outcome, origin, identifier, 'traccar-id-varies', sane);
         continue;
       }
       const pairing = await this.devices.rememberTraccarId(device, sane[0].traccarDeviceId, identifier);
@@ -308,7 +345,7 @@ export class ForwardIngest {
         this.log.error(
           `Refused ${sane.length} forwarded record(s) from ${identifier}: Traccar id ${sane[0].traccarDeviceId} or the identifier is already paired with another device`,
         );
-        outcome.rejected.push({ identifier, reason: 'traccar-conflict', records: sane.length });
+        await this.reject(outcome, origin, identifier, 'traccar-conflict', sane);
         continue;
       }
       if (pairing === 'binding-changed') {
@@ -318,7 +355,7 @@ export class ForwardIngest {
         this.log.error(
           `Refused ${sane.length} forwarded record(s) from ${identifier}: bound to Traccar id ${device.traccarDeviceId}, this batch names ${sane[0].traccarDeviceId ?? 'none'}`,
         );
-        outcome.rejected.push({ identifier, reason: 'binding-changed', records: sane.length });
+        await this.reject(outcome, origin, identifier, 'binding-changed', sane);
         continue;
       }
 
@@ -364,6 +401,8 @@ export class ForwardIngest {
     receipts: number;
     protocolMismatch: number;
     protocolUnknown: number;
+    /** Rejected records by reason; each one is also a dead-letter row. */
+    rejectedByReason: Record<string, number>;
     /** Forward requests, which is what Traccar retries: one record can arrive several times. */
     requests: number;
     /** Positions actually written. Requests above this number are retries of records we already had. */
@@ -379,6 +418,7 @@ export class ForwardIngest {
     const publish = this.timingSamples.map((t) => t.publishMs);
     return {
       ...this.totals,
+      rejectedByReason: Object.fromEntries(this.rejectedByReason),
       requests: this.totals.batches,
       uniquePositions: this.totals.stored,
       timings: {

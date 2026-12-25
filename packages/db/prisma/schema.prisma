@@ -1043,6 +1043,25 @@ model RawPacket {
   @@map("raw_packets")
 }
 
+/// A record the ingest refused for good, kept with its reason and a bounded, redacted copy of its
+/// payload. The forward endpoint still answers 200 for these (a 4xx would make Traccar retry a
+/// request that will never succeed), so this table is what makes that acknowledgement honest:
+/// refused data is accounted for and inspectable instead of silently dropped. Purged on the
+/// raw-packet retention schedule. Migration 0064.
+model IngestDeadLetter {
+  id         BigInt   @id @default(autoincrement())
+  /// Which path refused it: `forward`, `forward-parse` or `replay`.
+  source     String
+  identifier String?
+  reason     String
+  payload    Json
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([receivedAt])
+  @@index([reason, receivedAt])
+  @@map("ingest_dead_letters")
+}
+
 /// Where the replay job got to. Durable so a restart continues instead of re-reading the whole
 /// retention window, and so two processes cannot drift apart.
 // Records a replay read from Traccar and the pipeline refused for good, kept with their reason.
