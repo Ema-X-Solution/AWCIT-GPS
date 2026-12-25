@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../common/prisma.service';
+import { newShareToken, openShareToken, sealShareToken, shareTokenLookup, shareTokenSupported } from './share-token';
 import { CreateShareDto, UpdateShareDto } from './shares.dto';
 import { Injectable } from '@nestjs/common';
 
@@ -14,7 +14,7 @@ const SHARE_INCLUDE = {
 
 interface ShareRecord {
   id: string; name: string; description: string | null; emails: string | null;
-  token: string; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date;
+  token: string; tokenCipher?: string | null; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date;
   vehicles: { vehicle: { id: string; name: string; plate: string | null } }[];
   geofences: { geofenceId: string }[];
   landmarks: { landmarkId: string }[];
@@ -25,9 +25,12 @@ function toRow(s: ShareRecord, now = new Date()) {
   const expired = !!s.expiresAt && s.expiresAt.getTime() <= now.getTime();
   const vehicles = s.vehicles.map((v) => v.vehicle);
   const first = vehicles[0];
+  // The token is read back from its sealed copy. A row written before the column existed carries the
+  // token in the old column, which is handed back as it is: it still opens, and the next write seals it.
+  const token = openShareToken(s.tokenCipher) ?? (shareTokenSupported() ? null : s.token) ?? s.token;
   return {
     id: s.id, name: s.name, description: s.description, emails: s.emails,
-    token: s.token, path: `/share/${s.token}`,
+    token, path: `/share/${token}`,
     vehicles, vehicleIds: vehicles.map((v) => v.id),
     // The first vehicle is repeated here so older screens keep drawing a row.
     vehicleId: first?.id ?? null, vehicleName: first?.name ?? '', plate: first?.plate ?? null,
@@ -37,6 +40,29 @@ function toRow(s: ShareRecord, now = new Date()) {
     expiresAt: s.expiresAt, expired, active: !s.revokedAt && !expired, createdAt: s.createdAt,
   };
 }
+
+/** What a public share page reads: the vehicles with their last position, and the drawn layers. */
+const OPEN_INCLUDE = {
+    vehicles: {
+      include: {
+        vehicle: {
+          select: {
+            id: true, name: true, plate: true, lastLat: true, lastLon: true, lastSpeedKmh: true,
+            lastPositionAt: true, lastHeading: true, lastAddress: true, ignition: true,
+          },
+        },
+      },
+    },
+    geofences: {
+      include: {
+        geofence: {
+          select: { id: true, name: true, shape: true, color: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
+        },
+      },
+    },
+    landmarks: { include: { landmark: true } },
+    roads: { include: { road: true } },
+  };
 
 @Injectable()
 export class SharesService {
@@ -65,12 +91,16 @@ export class SharesService {
 
   async create(dto: CreateShareDto) {
     const vehicleIds = dto.vehicleIds ?? [];
+    // The link is handed out once, here, and its token is stored sealed: the screen can show the same
+    // link again from the list, and the database holds no token that can be read without the key.
+    const token = newShareToken();
     const created = await this.prisma.vehicleShare.create({
       data: {
         name: dto.name.trim(),
         description: dto.description?.trim() || null,
         emails: dto.emails?.trim() || null,
-        token: randomBytes(24).toString('base64url'),
+        token: shareTokenLookup(token),
+        tokenCipher: sealShareToken(token),
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
         vehicles: { create: vehicleIds.map((vehicleId) => ({ vehicleId })) },
         geofences: { create: (dto.geofenceIds ?? []).map((geofenceId) => ({ geofenceId })) },
@@ -136,30 +166,23 @@ export class SharesService {
   }
 
   async open(token: string) {
-    const share = await this.prisma.vehicleShare.findUnique({
-      where: { token },
-      include: {
-        vehicles: {
-          include: {
-            vehicle: {
-              select: {
-                id: true, name: true, plate: true, lastLat: true, lastLon: true, lastSpeedKmh: true,
-                lastPositionAt: true, lastHeading: true, lastAddress: true, ignition: true,
-              },
-            },
-          },
-        },
-        geofences: {
-          include: {
-            geofence: {
-              select: { id: true, name: true, shape: true, color: true, centerLat: true, centerLon: true, radiusM: true, polygon: true },
-            },
-          },
-        },
-        landmarks: { include: { landmark: true } },
-        roads: { include: { road: true } },
-      },
+    // Look the row up by the HMAC of the token in the link. A share made before the token was sealed
+    // still carries the token itself, so that one is tried second and sealed on the spot.
+    let share = await this.prisma.vehicleShare.findUnique({
+      where: { token: shareTokenLookup(token) },
+      include: OPEN_INCLUDE,
     });
+    if (!share) {
+      // A share made before the token was sealed carries it in the clear. It still opens, and the moment
+      // it does the row is rewritten: the HMAC in the lookup column, the token sealed beside it.
+      const legacy = await this.prisma.vehicleShare.findUnique({ where: { token }, include: OPEN_INCLUDE });
+      if (legacy) {
+        await this.prisma.vehicleShare
+          .update({ where: { id: legacy.id }, data: { token: shareTokenLookup(token), tokenCipher: sealShareToken(token) } })
+          .catch(() => undefined);
+        share = legacy;
+      }
+    }
     const now = new Date();
     if (!share || share.revokedAt) return { available: false, reason: 'revoked' as const };
     if (share.expiresAt && share.expiresAt.getTime() <= now.getTime()) return { available: false, reason: 'expired' as const };
