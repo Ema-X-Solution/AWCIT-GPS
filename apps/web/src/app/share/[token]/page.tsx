@@ -6,7 +6,14 @@ import { useT } from '@/lib/i18n';
 import { wsBase } from '@/lib/realtime';
 import { Landmark, Road, Vehicle } from '@/lib/types';
 import { statusesAt } from '@/lib/vehicle-status';
-import { vehiclePopupHtml } from '@/components/map/vehicle-popup';
+import { Column, Line } from '@/components/vehicles/ObjectWidgets';
+import { StatusDot } from '@/components/ui/StatusBadge';
+import {
+  BellIcon, CarIcon, ClockIcon, DeviceIcon, DriversIcon, GaugeIcon, InfoIcon, LayersIcon,
+  PinIcon, RefreshIcon, RoadIcon, RouteIcon, WrenchIcon,
+} from '@/components/ui/icons';
+import { timeAgo } from '@/lib/format';
+import { km } from '@/lib/trip-format';
 
 // Leaflet touches `window` at module scope, so the map loads in the browser only - the same way
 // every other screen mounts it. Imported statically it broke server rendering of this page.
@@ -19,6 +26,9 @@ interface PublicVehicle {
   address: string | null; ignition: boolean | null; status?: string | null;
   satellites?: number | null; altitude?: number | null; stoppedSince?: string | null;
   batteryPct?: number | null;
+  speedLimitKmh?: number | null;
+  distanceTodayM?: number | null;
+  power?: { source: 'vehicle' | 'battery' | null; externalVoltageV: number | null } | null;
   io?: Record<string, number | boolean | string> | null;
   driver?: { name: string } | null;
   device?: { model: string | null; protocol: string | null } | null;
@@ -152,31 +162,40 @@ export default function SharePage() {
   }, [covered, now]);
 
   const single = covered.length === 1 ? covered[0] : null;
-  const cardHtml = useMemo(() => {
-    if (!single || !data?.available) return '';
-    const vehicle = vehicles[0];
-    if (!vehicle) return '';
-    // The dashboard's own card, with its rows, order and icons; only the controls a signed-in operator
-    // would use are left off, because this page writes nothing.
-    return vehiclePopupHtml(vehicle, t.popup, {
-      device: null,
-      facts: {
-        satellites: single.satellites ?? null,
-        altitude: single.altitude ?? null,
-        stoppedSince: single.stoppedSince ?? null,
-      },
-      now, expanded: true, readOnly: true,
-      statusText: (t.status as Record<string, string>)[String(vehicle.status ?? '')],
-    });
-  }, [single, vehicles, data?.available, t, now]);
+  const vehicle = vehicles[0];
+  // The same glyph the dashboard prints for a value nothing stores.
+  const dash = '\u2014';
+
+  // The strip's own figures, worked out exactly as the dashboard works them out (ObjectWidgets.tsx),
+  // from the same payload the marker reads - so a push moves the arrow and every row together.
+  const io = (single?.io ?? {}) as Record<string, number | boolean | string>;
+  const ioNum = (key: string): number | null => (typeof io[key] === 'number' ? (io[key] as number) : null);
+  const milliVolts = (mv: number | null) => (mv === null ? null : (mv / 1000).toFixed(1));
+  const power = single?.power ?? null;
+  const externalVolts = power?.externalVoltageV != null ? `${power.externalVoltageV.toFixed(1)} ${t.vehicle.volt}` : null;
+  const trackerVolts = milliVolts(ioNum('io_67'));
+  const trackerLevel = ioNum('io_113');
+  const powerText = power?.source === 'vehicle'
+    ? (externalVolts ? `${t.vehicle.powerVehicle} - ${externalVolts}` : t.vehicle.powerVehicle)
+    : power?.source === 'battery'
+      ? `${t.vehicle.powerInternal}${trackerVolts ? ` - ${trackerVolts} ${t.vehicle.volt}` : trackerLevel !== null ? ` - ${trackerLevel}%` : ''}`
+      : dash;
+  const batteryText = power?.source !== 'battery' ? dash
+    : trackerLevel !== null ? `${trackerLevel}%` : trackerVolts ? `${trackerVolts} ${t.vehicle.volt}` : dash;
+  const odometerM = ioNum('io_16') ?? ioNum('io_199');
+  const odometerText = odometerM === null ? dash : `${(odometerM / 1000).toFixed(1)} ${t.trips.km}`;
+  const stoppedSinceMs = single?.status !== 'moving' && single?.stoppedSince ? Date.parse(single.stoppedSince) : null;
+  const stoppedMs = stoppedSinceMs === null || Number.isNaN(stoppedSinceMs) ? null : Math.max(0, now - stoppedSinceMs);
+  const stopText = stoppedMs === null ? dash
+    : t.widgets.duration(Math.floor(stoppedMs / 3_600_000), Math.floor((stoppedMs % 3_600_000) / 60_000), Math.floor((stoppedMs % 60_000) / 1000));
+  const distanceText = single?.distanceTodayM === null || single?.distanceTodayM === undefined
+    ? dash : `${km(single.distanceTodayM)} ${t.trips.km}`;
 
   // The map opens on the vehicle, not on the whole region: the same fit the dashboard does when it
-  // lands on a car (maxZoom 15). The signal goes up once the first read has arrived.
+  // lands on a car. The signal goes up after the arrows are drawn, because the fit reads the markers.
   const [fitSignal, setFitSignal] = useState(0);
   useEffect(() => {
     if (!data?.available || covered.length === 0) return;
-    // After the arrows are on the map, not before: the fit reads the markers, and a fit that runs
-    // first would leave the page on the region-wide view it opened with.
     const timer = setTimeout(() => setFitSignal((n) => n + 1), 900);
     return () => clearTimeout(timer);
   }, [data?.available, covered.length]);
@@ -201,20 +220,45 @@ export default function SharePage() {
             </div>
           </div>
         ) : (
-          <MapView vehicles={vehicles} selectedId={single?.id ?? null} onSelect={() => undefined}
-            fitSignal={fitSignal} poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
+          <>
+            <MapView vehicles={vehicles} selectedId={single?.id ?? null} onSelect={() => undefined}
+              fitSignal={fitSignal} poi={data?.landmarks ?? []} routes={data?.roads ?? []} />
+            {single && vehicle && (
+              <div data-share-card
+                className="absolute bottom-3 end-3 start-3 z-[1001] flex justify-end rounded-[16px] bg-shell p-2 shadow-[0_5px_15px_rgba(0,0,0,0.08),0_15px_35px_rgba(60,66,87,0.2)]">
+                {/* The two cards sit together at the start of the strip, as the dashboard's do, instead
+                    of stretching across a screen they do not fill. */}
+                <div className="flex min-w-0 flex-col gap-2 max-md:w-full md:flex-row md:items-stretch">
+                  <Column stack icon={<CarIcon className="size-4" />} title={single.name} width="md:basis-[280px]" order={0}>
+                    <Line icon={<InfoIcon className="size-3.5" />} label={t.widgets.state}
+                      value={<StatusDot status={vehicle.status} withLabel />} />
+                    <Line icon={<PinIcon className="size-3.5" />} label={t.vehicle.address} value={single.address ?? dash} />
+                    <Line icon={<ClockIcon className="size-3.5" />} label={t.vehicle.lastUpdate} value={timeAgo(single.lastPositionAt, t)} />
+                    <Line icon={<ClockIcon className="size-3.5" />} label={t.widgets.stopDuration} value={stopText} />
+                    <Line icon={<DriversIcon className="size-3.5" />} label={t.widgets.driver} value={single.driver?.name ?? dash} />
+                  </Column>
+                  <Column stack icon={<GaugeIcon className="size-4" />} title={t.widgets.sensors} width="md:basis-[395px]" order={1}>
+                    <div className="grid grid-cols-1 content-start gap-x-4 md:grid-cols-2">
+                      <Line nowrap icon={<GaugeIcon className="size-3.5" />} label={t.vehicle.speed}
+                        value={`${Math.round(single.speedKmh ?? 0)} ${t.vehicle.kmh}`} />
+                      <Line nowrap icon={<LayersIcon className="size-3.5" />} label={t.widgets.weight} value={dash} />
+                      <Line nowrap icon={<RouteIcon className="size-3.5" />} label={t.vehicle.distanceToday} value={distanceText} />
+                      <Line nowrap icon={<DeviceIcon className="size-3.5" />} label={t.vehicle.battery} value={batteryText} />
+                      <Line nowrap icon={<WrenchIcon className="size-3.5" />} label={t.widgets.engineState}
+                        value={single.ignition === null || single.ignition === undefined ? dash : single.ignition ? t.vehicle.on : t.vehicle.off} />
+                      <Line nowrap icon={<RoadIcon className="size-3.5" />} label={t.widgets.odometer} value={odometerText} />
+                      <Line nowrap icon={<ClockIcon className="size-3.5" />} label={t.widgets.engineHours} value={dash} />
+                      <Line nowrap icon={<BellIcon className="size-3.5" />} label={t.vehicle.limit}
+                        value={single.speedLimitKmh === null || single.speedLimitKmh === undefined ? dash : `${single.speedLimitKmh} ${t.vehicle.kmh}`} />
+                      <Line wide icon={<RefreshIcon className="size-3.5" />} label={t.vehicle.power} value={powerText} />
+                    </div>
+                  </Column>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </main>
-      {cardHtml && !error && (
-        // The dashboard's vehicle card, under the map instead of floating over it: same rows, same
-        // order, same labels, same icons - and every value in it comes from the same state the marker
-        // does, so a push moves the card and the arrow together.
-        <section className="border-t border-line bg-shell-2 px-3 py-3" data-share-card>
-          <div className="mx-auto w-[322px] max-w-full overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-line">
-            <div dangerouslySetInnerHTML={{ __html: cardHtml }} />
-          </div>
-        </section>
-      )}
     </div>
   );
 }
