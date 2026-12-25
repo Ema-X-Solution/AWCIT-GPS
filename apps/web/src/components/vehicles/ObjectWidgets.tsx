@@ -71,7 +71,7 @@ function useVehicleAlerts(vehicleId: string): Alert[] | null {
  * One label/value row inside a column. A long value takes the whole width of the card instead of
  * sharing it with a neighbour, so a wrapped value never lands on the row beside it.
  */
-function Line({ label, value, icon, action, wide, nowrap }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean; nowrap?: boolean }) {
+export function Line({ label, value, icon, action, wide, nowrap }: { label: string; value: React.ReactNode; icon?: React.ReactNode; action?: React.ReactNode; wide?: boolean; nowrap?: boolean }) {
   return (
     <div className={`flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 border-b border-line/60 py-1 text-[11px] last:border-0 ${wide ? 'col-span-2' : ''}`}>
       <span className="flex min-w-0 items-center gap-1 pt-px text-ink-dim">
@@ -95,8 +95,11 @@ function Line({ label, value, icon, action, wide, nowrap }: { label: string; val
  * Each card is its own bordered box, spaced from the next, so the strip reads as separate
  * widgets rather than one sheet split by hairlines; the strip itself has a single fold control.
  */
-function Column({ icon, title, children, width, actions, order }: {
+export function Column({ icon, title, children, width, actions, order, stack }: {
   icon: React.ReactNode; title: string; children: React.ReactNode;
+  /** Below the md breakpoint the card takes the full width instead of a fixed 280 and a snap point:
+   *  the share page stacks its two cards, one under the other, on a phone. */
+  stack?: boolean;
   /** Buttons the card carries beside its title, in the reference's own header. */
   actions?: React.ReactNode;
   /** The platform's width for this card, on a screen wide enough to hold it. */
@@ -105,7 +108,7 @@ function Column({ icon, title, children, width, actions, order }: {
   order?: number;
 }) {
   return (
-    <section style={order === undefined ? undefined : { order }} className={`flex min-h-[184px] max-h-[360px] min-w-0 flex-col rounded-[12px] border border-[#DDE3E8] max-md:w-[280px] max-md:flex-none max-md:snap-start ${width ? width : 'md:flex-1'}`}>
+    <section style={order === undefined ? undefined : { order }} className={`flex min-h-[184px] max-h-[360px] min-w-0 flex-col rounded-[12px] border border-[#DDE3E8] ${stack ? 'max-md:w-full' : 'max-md:w-[280px] max-md:flex-none max-md:snap-start'} ${width ? width : 'md:flex-1'}`}>
       <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-[#DDE3E8] px-2.5">
         <span className="shrink-0 text-brand">{icon}</span>
         <h3 className="min-w-0 flex-1 truncate text-[12px] font-bold leading-tight text-[color:var(--strip-ink)] md:text-[13px]">{title}</h3>

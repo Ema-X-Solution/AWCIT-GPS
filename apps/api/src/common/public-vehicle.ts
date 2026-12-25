@@ -13,6 +13,11 @@
  * Both the first read (shares.service.ts) and every live push (realtime.gateway.ts) build their
  * answer here, so a field cannot appear in one and be missing from the other.
  */
+/** What the strip's rows print for the day, worked out by the caller that has the trips. */
+export interface PublicCardDay {
+  distanceM: number;
+}
+
 export interface PublicCardDevice {
   model: string | null;
   protocol: string | null;
@@ -25,6 +30,7 @@ export interface PublicCardDriver {
 export function publicVehicleCard(
   vehicle: Record<string, unknown>,
   device: PublicCardDevice | null,
+  day?: PublicCardDay | null,
 ): Record<string, unknown> {
   const io = (vehicle.io ?? {}) as Record<string, unknown>;
   const driver = vehicle.driver as { name?: string | null } | null | undefined;
@@ -45,6 +51,10 @@ export function publicVehicleCard(
     altitude: vehicle.altitude ?? null,
     stoppedSince: vehicle.stoppedSince ?? null,
     batteryPct: vehicle.batteryPct ?? null,
+    // The strip's own rows: the car's speed limit, where its power comes from, and today's distance.
+    speedLimitKmh: vehicle.speedLimitKmh ?? null,
+    power: vehicle.power ?? null,
+    distanceTodayM: day ? day.distanceM : null,
     // The odometer the card prints: the tracker's own counter, in metres.
     io: { io_16: io.io_16 ?? null, io_199: io.io_199 ?? null },
     driver: driverName ? { name: driverName } : null,

@@ -95,10 +95,21 @@ export class SharesService {
         deviceOf.set(device.vehicleId, { model: device.model, protocol: device.protocol });
       }
     }
+    // Today's distance, the one row the strip reads from the trips rather than the vehicle.
+    const trips = await this.prisma.$queryRaw<{ vehicle_id: string; distance_m: number }[]>`
+      SELECT vehicle_id, coalesce(sum(distance_m), 0)::float8 AS distance_m
+      FROM trips
+      WHERE vehicle_id = ANY(${ids}::uuid[]) AND started_at >= date_trunc('day', now())
+      GROUP BY vehicle_id`.catch(() => []);
+    const dayOf = new Map(trips.map((row) => [row.vehicle_id, { distanceM: Number(row.distance_m) || 0 }]));
     const cards: Record<string, unknown>[] = [];
     for (const id of ids) {
       const full = await this.vehiclesService.get(id).catch(() => null);
-      if (full) cards.push(publicVehicleCard(full as unknown as Record<string, unknown>, deviceOf.get(id) ?? null));
+      if (full) {
+        cards.push(publicVehicleCard(
+          full as unknown as Record<string, unknown>, deviceOf.get(id) ?? null, dayOf.get(id) ?? { distanceM: 0 },
+        ));
+      }
     }
     return cards;
   }
