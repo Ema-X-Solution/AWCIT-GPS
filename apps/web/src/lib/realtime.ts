@@ -138,9 +138,12 @@ function ensureSocket(): void {
       for (const handler of state.handlers) handler(message);
     };
     // The ticket is spent: the next connection needs a new one.
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (state.socket === socket) state.socket = undefined;
-      state.closedAt = Date.now();
+      // The server closes the socket with 4401 'expired' when its one-minute ticket runs out, and the
+      // browser reconnects on the next line. That is not a gap: nothing was missed while it happened,
+      // and counting it would make every screen read the fleet once a minute again.
+      state.closedAt = event.code === 4401 ? undefined : Date.now();
       state.connecting = false;
       clearTicket();
       if (state.handlers.size === 0) return;
