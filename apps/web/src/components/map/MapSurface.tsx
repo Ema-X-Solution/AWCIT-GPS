@@ -10,6 +10,7 @@ import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { parseFilter, toQuery } from '../vehicles/filter/vehicleFilter';
 import type { Geofence, Vehicle } from '@/lib/types';
+import type { TrailPoint } from '@/lib/use-trail';
 import { useGeofences } from '@/lib/use-geofences';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { FullscreenIcon } from '../ui/icons';
@@ -123,9 +124,15 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
   const { fences: sharedFences } = useGeofences();
   useEffect(() => { setFences(sharedFences); }, [sharedFences]);
 
+  // The history screen lays one vehicle's day over this same map (HistoryLayer draws through
+  // useMapSurface). The fleet's arrows are the present: a car moving now would be painted on top of
+  // its own past, and following it would drag the map off the day the operator is reading. So the
+  // live layer - arrows, follow and the live trail - is off while that screen is open, and comes back
+  // the moment it closes.
+  const replaying = (pathname ?? '').startsWith('/history');
   const mapVehicles = useMemo(
-    () => applyFilter(vehicles, filter, 'map').filter((v) => !hiddenVehicles.includes(v.id)),
-    [vehicles, filter, hiddenVehicles],
+    () => (replaying ? NO_VEHICLES : applyFilter(vehicles, filter, 'map').filter((v) => !hiddenVehicles.includes(v.id))),
+    [replaying, vehicles, filter, hiddenVehicles],
   );
   const selected = vehicles.find((v) => v.id === selectedId) ?? null;
   const bubble = bubbleId === selectedId ? bubbleId : null;
@@ -207,8 +214,8 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
           onMenu={(id, rect) => setBubbleMenu({ id, ...rect })}
           onMapClick={clearSelection} layer={layer}
           onReady={(m) => { mapRef.current = m; setMap(m); }} fitSignal={fitSignal}
-          fences={shellFences ? fences : NO_FENCES} trail={trail} trailColor={selected?.trailColor}
-          followId={followId} tools={tools} />
+          fences={shellFences ? fences : NO_FENCES} trail={replaying ? NO_TRAIL : trail} trailColor={selected?.trailColor}
+          followId={replaying ? null : followId} tools={tools} />
 
         {/* The screen's top corner, in the reference's own order: full screen beside the language and
             the light/dark switch, on the page's inline-end edge. */}
@@ -289,6 +296,9 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
 }
 
 const NO_FENCES: Geofence[] = [];
+/** No arrows and no trail: what the map draws on the history screen, which has its own day to show. */
+const NO_VEHICLES: Vehicle[] = [];
+const NO_TRAIL: TrailPoint[] = [];
 
 /**
  * The screens that draw over the one map. The map is mounted for the whole shell and kept while the
