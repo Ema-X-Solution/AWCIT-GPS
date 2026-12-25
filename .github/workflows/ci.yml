@@ -17,6 +17,10 @@ jobs:
     env:
       DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
       AWCIT_TEST_DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
+      # The api seals share-link tokens with this key and refuses to write one in the clear, so a
+      # test that creates a share link gets a 500 without it. A fixed CI-only value, never a real
+      # secret: the tests assert on behaviour, not on the key's contents.
+      SHARE_TOKEN_KEY: ci-test-key-not-a-real-secret
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
