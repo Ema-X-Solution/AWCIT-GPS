@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
 import { Public, requestToken } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -72,11 +72,17 @@ export class AuthController {
   /** Always answers: signing out has to work even when the session has already expired. */
   @Public()
   @Post('logout')
+  @HttpCode(HttpStatus.OK)
   async logout(@Req() req: RequestInfo, @Res({ passthrough: true }) res: HeaderWriter) {
     // The cookies go first: they are cleared even if the database cannot record the rest.
     res.setHeader('Set-Cookie', clearedCookies());
     const { token } = requestToken(req.headers);
-    if (token) await this.auth.endSession(token);
+    // Signing out is the browser's cookies going away, and they already have. Recording the end in
+    // the database is the second half: if that half fails, the session is still over for this browser,
+    // so the answer stays a plain success instead of a 500 the screen would show as a failed sign-out.
+    if (token) {
+      try { await this.auth.endSession(token); } catch { /* the cookies are cleared above */ }
+    }
     return { ok: true };
   }
 

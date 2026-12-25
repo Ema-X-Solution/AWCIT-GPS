@@ -9,8 +9,19 @@ import { VehiclesService } from '../vehicles/vehicles.service';
 import { PgListener } from './pg-listener.service';
 import { CommandsService } from '../commands/commands.service';
 
-/** What a broadcast reads about each account: enough to tell a live session from an ended one. */
-const ACCOUNT_STATE = { id: true, sessionVersion: true, revokedSessions: { select: { tokenHash: true } } } as const;
+/**
+ * What a broadcast reads about each account: its version, and the ended sessions that could belong to
+ * a socket in hand. The revocation table only grows, so it is read by the hashes on this connection
+ * and only while they would still be honoured - not row by row for every event pushed.
+ */
+const accountState = (tokenHashes: string[]) => ({
+  id: true,
+  sessionVersion: true,
+  revokedSessions: {
+    where: { tokenHash: { in: tokenHashes }, expiresAt: { gt: new Date() } },
+    select: { tokenHash: true },
+  },
+}) as const;
 
 function sessionCheck(accounts: { id: string; sessionVersion: number; revokedSessions: { tokenHash: string }[] }[]) {
   const byId = new Map(accounts.map((account) => [account.id, account]));
@@ -136,9 +147,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   private async broadcastToAdmins(message: unknown): Promise<void> {
     const recipients = this.openSessions();
     if (!recipients.size) return;
+    const sessions = [...recipients.values()];
     const allowed = await this.prisma.user.findMany({
-      where: { id: { in: [...new Set([...recipients.values()].map((session) => session.userId))] }, role: 'admin' },
-      select: ACCOUNT_STATE,
+      where: { id: { in: [...new Set(sessions.map((session) => session.userId))] }, role: 'admin' },
+      select: accountState([...new Set(sessions.map((session) => session.tokenHash))]),
     }).catch(() => []);
     const live = sessionCheck(allowed);
     const data = JSON.stringify(message);
@@ -153,15 +165,16 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   private async broadcast(vehicleId: string, message: unknown): Promise<void> {
     const recipients = this.openSessions();
     if (!recipients.size) return;
+    const sessions = [...recipients.values()];
     const allowed = await this.prisma.user.findMany({
       where: {
-        id: { in: [...new Set([...recipients.values()].map((session) => session.userId))] },
+        id: { in: [...new Set(sessions.map((session) => session.userId))] },
         OR: [
           { role: 'admin' },
           { vehicleAccess: { some: { vehicleId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } } },
         ],
       },
-      select: ACCOUNT_STATE,
+      select: accountState([...new Set(sessions.map((session) => session.tokenHash))]),
     }).catch(() => []);
     const live = sessionCheck(allowed);
     const data = JSON.stringify(message);

@@ -49,7 +49,7 @@ run('ending a session', () => {
   it('signing out ends that session, and only that one', async () => {
     const user = await account();
     const [here, elsewhere] = [await token(user.email), await token(user.email)];
-    await request(server()).post('/auth/logout').set('Cookie', `awcit_session=${here}`).expect(201);
+    await request(server()).post('/auth/logout').set('Cookie', `awcit_session=${here}`).expect(200);
     await me(here, 401);
     await me(elsewhere, 200);
     // Signing in again at once is a new session, not the one that just ended.
@@ -64,9 +64,9 @@ run('ending a session', () => {
     const user = await account();
     const orphan = await token(user.email);
     await prisma.user.delete({ where: { id: user.id } });
-    await request(server()).post('/auth/logout').expect(201);
-    await request(server()).post('/auth/logout').set('Cookie', 'awcit_session=garbage').expect(201);
-    await request(server()).post('/auth/logout').set(as(orphan)).expect(201);
+    await request(server()).post('/auth/logout').expect(200);
+    await request(server()).post('/auth/logout').set('Cookie', 'awcit_session=garbage').expect(200);
+    await request(server()).post('/auth/logout').set(as(orphan)).expect(200);
   });
 
   it('a password change ends every session and keeps the browser that asked signed in', async () => {
@@ -131,7 +131,7 @@ run('ending a session', () => {
     try {
       await push();
       expect([first.heard.length, second.heard.length]).toEqual([1, 1]);
-      await request(server()).post('/auth/logout').set(as(first.session)).expect(201);
+      await request(server()).post('/auth/logout').set(as(first.session)).expect(200);
       await push();
       expect([first.heard.length, second.heard.length]).toEqual([1, 2]);
       await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
