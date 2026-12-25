@@ -14,13 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: "${{ github.event.workflow_run.head_sha }}" }
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - id: img
         run: echo "name=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]'):${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with: { context: ., push: true, tags: "${{ steps.img.outputs.name }}" }
       - name: Deploy over SSH
         env:
@@ -29,8 +29,19 @@ jobs:
           USER_NAME: ${{ secrets.DEPLOY_USER }}
           APP_DIR: ${{ secrets.DEPLOY_PATH }}
           IMAGE: ${{ steps.img.outputs.name }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          # Optional: the server's line from `ssh-keyscan`, checked against the server itself. With it the
+          # job refuses any other host; without it the first answer is trusted, as before.
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+            HOST_CHECK=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts)
+          else
+            echo "::warning::DEPLOY_KNOWN_HOSTS is not set, so the server's identity is not verified"
+            HOST_CHECK=(-o StrictHostKeyChecking=accept-new)
+          fi
           # The runner's path to the host has failed intermittently: the same job reached it at
           # 02:43, 02:49 and 04:06 and got no answer at 02:32, 18:06 and 19:38, with nothing
           # arriving at sshd in the failed windows. One attempt is therefore not a test of the
@@ -39,13 +50,13 @@ jobs:
           for attempt in 1 2 3 4; do
             echo "::group::deploy attempt $attempt of 4 at $(date -u +%H:%M:%SZ)"
             if ssh -i key \
-                 -o StrictHostKeyChecking=accept-new \
+                 "${HOST_CHECK[@]}" \
                  -o ConnectTimeout=20 \
                  -o ServerAliveInterval=15 \
                  -o ServerAliveCountMax=4 \
                  -o BatchMode=yes \
                  "$USER_NAME@$HOST" \
-                 "cd '$APP_DIR' && git fetch -q origin main && git reset -q --hard origin/main && ./deploy/deploy.sh '$IMAGE'"; then
+                 "cd '$APP_DIR' && git fetch -q origin main && git reset -q --hard '$SHA' && ./deploy/deploy.sh '$IMAGE'"; then
               echo "::endgroup::"
               echo "deploy succeeded on attempt $attempt of 4"
               exit 0

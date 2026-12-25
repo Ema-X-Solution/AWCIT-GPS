@@ -1,8 +1,9 @@
-import { Body, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, BadRequestException } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Req, BadRequestException } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsArray, IsEmail, IsIn, IsString, IsUUID, MinLength } from 'class-validator';
+import { IsArray, IsEmail, IsIn, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { hashPassword } from '@awcit/core';
 import { AdminOnly } from '../auth/auth.guard';
+import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../common/prisma.service';
 
 /** The vehicles an account is given. Sending the full list replaces the old one. */
@@ -18,12 +19,16 @@ class CreateUserDto {
   /** An address pasted with a trailing space is the same address; trim it before it is validated. */
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsEmail() email!: string;
-  @IsString() @MinLength(8) password!: string;
+  @IsString() @MinLength(8) @MaxLength(200) password!: string;
   @IsIn(['admin', 'viewer']) role: 'admin' | 'viewer' = 'viewer';
 }
 
 class SetUserRoleDto {
   @IsIn(['admin', 'viewer']) role!: 'admin' | 'viewer';
+}
+
+class ResetPasswordDto {
+  @IsString() @MinLength(8) @MaxLength(200) password!: string;
 }
 
 const ACCOUNT_FIELDS = { id: true, email: true, role: true } as const;
@@ -39,7 +44,7 @@ const ACCOUNT_FIELDS = { id: true, email: true, role: true } as const;
 @AdminOnly()
 @Controller('users')
 export class UsersController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly auth: AuthService) {}
 
   @Get()
   async list() {
@@ -85,6 +90,13 @@ export class UsersController {
       }
       return tx.user.update({ where: { id }, data: { role: dto.role }, select: ACCOUNT_FIELDS });
     });
+  }
+
+  /** A new password for an account whose owner lost it, or who must be signed out everywhere. */
+  @Put(':id/password')
+  @HttpCode(204)
+  async resetPassword(@Req() req: { user: { sub: string } }, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResetPasswordDto) {
+    await this.auth.resetPassword(req.user.sub, id, dto.password);
   }
 
   @Put(':id/vehicles')

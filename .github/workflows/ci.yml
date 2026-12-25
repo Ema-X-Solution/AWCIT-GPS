@@ -18,10 +18,13 @@ jobs:
       DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
       AWCIT_TEST_DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      # Critical only: the two high advisories open today are in the Prisma CLI's MySQL driver, which a
+      # PostgreSQL project never loads, and their only fix is a major Prisma upgrade.
+      - run: npm audit --audit-level=critical
       - run: npm run check:architecture
       - run: npm run build:libs
       - run: npm run db:migrate
@@ -46,9 +49,9 @@ jobs:
       PG_BASE_URL: postgresql://awcit:awcit@localhost:5432
       DATABASE_URL: postgresql://awcit:awcit@localhost:5432/awcit_ci_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - name: Build a fresh database from the committed migrations only

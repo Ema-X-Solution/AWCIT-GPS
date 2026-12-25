@@ -1,15 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { clearToken } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/use-me';
 import { Logo } from '../ui/Logo';
-import { ChevronIcon, LogoutIcon, MenuIcon } from '../ui/icons';
+import { ChevronIcon, KeyIcon, LogoutIcon, MenuIcon } from '../ui/icons';
 import { tokenRole } from '@/lib/auth';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
 import { MobileNav } from './MobileNav';
+import { PasswordDialog } from '../account/PasswordDialog';
 
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
 export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
@@ -89,17 +90,22 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const initial = (me?.email ?? 'A').trim().charAt(0).toUpperCase();
   // The phone's menu: one floating button, one drawer, and the drawer draws this same rail.
   const [navOpen, setNavOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const closePassword = useCallback(() => setPasswordOpen(false), []);
 
   return (
     <>
       <aside data-app-nav style={{ width: 'var(--rail)' }}
         className="fixed inset-y-0 start-0 z-[1200] hidden flex-col border-e border-line bg-rail transition-[width] duration-200 md:flex">
         <RailBody collapsed={collapsed} isAdmin={isAdmin} path={path} onToggle={onToggle}
-          onLogout={logout} email={me?.email} role={me?.role} initial={initial} />
+          onLogout={logout} onPassword={() => setPasswordOpen(true)} email={me?.email} role={me?.role} initial={initial} />
       </aside>
 
       <MobileNav open={navOpen} onOpen={() => setNavOpen(true)} onClose={() => setNavOpen(false)}
-        isAdmin={isAdmin} initial={initial} email={me?.email} role={me?.role} onLogout={logout} />
+        isAdmin={isAdmin} initial={initial} email={me?.email} role={me?.role} onLogout={logout}
+        onPassword={() => { setNavOpen(false); setPasswordOpen(true); }} />
+
+      {passwordOpen && <PasswordDialog onClose={closePassword} />}
 
     </>
   );
@@ -112,7 +118,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
  * hover - because a second copy of the rows is how the two shapes drifted apart in the first place. The
  * only difference is `onNavigate`: in a drawer a tap has to close the drawer.
  */
-export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLogout, email, role, initial }: {
+export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLogout, onPassword, email, role, initial }: {
   collapsed: boolean;
   isAdmin: boolean;
   path: string;
@@ -120,6 +126,7 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
   onToggle?: () => void;
   onNavigate?: () => void;
   onLogout: () => void;
+  onPassword: () => void;
   email?: string;
   role?: string;
   initial: string;
@@ -171,6 +178,10 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
         {collapsed ? (
           <div className="rail-foot-group flex flex-col items-center gap-1">
             <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={email}>{initial}</span>
+            <button onClick={onPassword} title={t.account.changePassword} aria-label={t.account.changePassword}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <KeyIcon className="size-[18px]" />
+            </button>
             <button onClick={onLogout} title={t.nav.logout} aria-label={t.nav.logout}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
               <LogoutIcon className="size-[18px]" />
@@ -183,6 +194,10 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
               <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={email}>{email ?? t.account.title}</div>
               <div className="truncate text-[10.5px] text-ink-dim">{role ? t.account[role as 'admin' | 'viewer'] : ''}</div>
             </div>
+            <button onClick={onPassword} title={t.account.changePassword} aria-label={t.account.changePassword}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
+              <KeyIcon className="size-[18px]" />
+            </button>
             <button onClick={onLogout} title={t.nav.logout} aria-label={t.nav.logout}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
               <LogoutIcon className="size-[18px]" />

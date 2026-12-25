@@ -21,6 +21,7 @@ interface Props {
   email?: string;
   role?: string;
   onLogout: () => void;
+  onPassword: () => void;
 }
 
 /** The one menu button: floating at the bottom-start corner, and only where the rail is hidden. */
@@ -43,7 +44,7 @@ function useCloseOnEscape(open: boolean, onClose: () => void) {
   }, [open, onClose]);
 }
 
-export function MobileNav({ open, onOpen, onClose, isAdmin, initial, email, role, onLogout }: Props) {
+export function MobileNav({ open, onOpen, onClose, isAdmin, initial, email, role, onLogout, onPassword }: Props) {
   const t = useT();
   const path = usePathname();
   useCloseOnEscape(open, onClose);
@@ -55,7 +56,7 @@ export function MobileNav({ open, onOpen, onClose, isAdmin, initial, email, role
           <button className="absolute inset-0 bg-black/45" aria-label={t.nav.collapse} onClick={onClose} />
           <aside className="absolute inset-y-0 start-0 flex w-[82vw] max-w-[300px] flex-col border-e border-line bg-rail shadow-2xl">
             <RailBody collapsed={false} isAdmin={isAdmin} path={path} onNavigate={onClose}
-              onLogout={onLogout} email={email} role={role} initial={initial} />
+              onLogout={onLogout} onPassword={onPassword} email={email} role={role} initial={initial} />
           </aside>
         </div>
       )}

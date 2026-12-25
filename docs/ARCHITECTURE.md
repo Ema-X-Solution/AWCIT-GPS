@@ -65,6 +65,28 @@ With both database variables unset, database suites are skipped. Record that lim
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
 
+### 2026-12-25 — Sessions that can be ended, and a content policy for the web (proposed in PR 265)
+
+- **Decision:** requested in the PR that carries it; merging it is the owner's approval. A session token
+  carries the account's `session_version` and its own id. Signing out records the hash of that one token
+  in `revoked_sessions`; a password change, or an admin's reset, raises `session_version` and ends every
+  session of the account. The guard and the live socket read both, so either takes effect at once.
+- **Affected:** `packages/db` (migration 0062), `apps/api` (auth, users, realtime), `apps/web` (password
+  dialogs, response headers), the deploy workflow and the canonical proxy file.
+- **Alternatives:** raising the version on sign-out as well was rejected, because it signs a person out of
+  their other devices, and an account shared by a customer's staff out for everyone. Sessions stored in
+  full would replace the token instead of ending it early.
+- **Migration:** additive, so the slot serving before the release keeps working. Tokens signed by it carry
+  no version and count as version 0: nobody is signed out by the release.
+- **Rollback:** the previous image ignores the column and the table. While it serves, a session that was
+  ended earlier is valid again until its 12 hours are over; rotate `JWT_SECRET` if that matters.
+- **Web policy:** `apps/web/next.config.mjs` lists the outside hosts a page may read. A new map or
+  geocoding host has to be added there.
+- **On the server, by hand:** `deploy/proxy/awcit-https.conf` is a canonical copy and is not applied by a
+  release; `DEPLOY_KNOWN_HOSTS` is a repository secret holding the server's verified host key.
+- **Verification:** `apps/api/test/session-revocation.e2e.test.ts`, and the pages opened in a browser under
+  the policy with the map tiles loading and no violation reported.
+
 ### 2026-12-22 — Teltonika decoded by Traccar, on the same port 5027 (requested by the owner)
 
 - **Decision (owner, 2026-12-22, via the main agent):** Teltonika stops being decoded by our own socket

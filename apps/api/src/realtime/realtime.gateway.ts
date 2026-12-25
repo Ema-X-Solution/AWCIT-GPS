@@ -3,10 +3,23 @@ import { JwtService } from '@nestjs/jwt';
 import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
 import { IncomingMessage } from 'node:http';
+import { liveAccount, SessionRef } from '../auth/session';
 import { PrismaService } from '../common/prisma.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 import { PgListener } from './pg-listener.service';
 import { CommandsService } from '../commands/commands.service';
+
+/** What a broadcast reads about each account: enough to tell a live session from an ended one. */
+const ACCOUNT_STATE = { id: true, sessionVersion: true, revokedSessions: { select: { tokenHash: true } } } as const;
+
+function sessionCheck(accounts: { id: string; sessionVersion: number; revokedSessions: { tokenHash: string }[] }[]) {
+  const byId = new Map(accounts.map((account) => [account.id, account]));
+  return (session: SessionRef): boolean => {
+    const account = byId.get(session.userId);
+    return !!account && account.sessionVersion === session.version
+      && !account.revokedSessions.some((ended) => ended.tokenHash === session.tokenHash);
+  };
+}
 
 /**
  * Pushes vehicle updates and new alerts to logged-in browsers. Connect with /ws?token=<ticket>,
@@ -20,7 +33,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
   private readonly log = new Logger(RealtimeGateway.name);
   /** Tickets already spent, kept until they would have expired anyway. */
   private readonly spent = new Map<string, number>();
-  private readonly sessions = new WeakMap<WebSocket, { id: string; expires: number }>();
+  private readonly sessions = new WeakMap<WebSocket, { expires: number; session: SessionRef }>();
 
   constructor(
     private readonly jwt: JwtService,
@@ -70,7 +83,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   async handleConnection(client: WebSocket, req: IncomingMessage): Promise<void> {
     const token = new URL(req.url ?? '', 'http://x').searchParams.get('token') ?? '';
-    let payload: { sub?: string; scope?: string; exp?: number; jti?: string };
+    let payload: { sub?: string; scope?: string; exp?: number; jti?: string; ver?: number; ses?: string };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
@@ -82,7 +95,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
       client.close(4401, 'unauthorized');
       return;
     }
-    const user = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true } }).catch(() => null);
+    const session: SessionRef = { userId: payload.sub, version: payload.ver ?? 0, tokenHash: payload.ses ?? '' };
+    const user = await liveAccount(this.prisma, session).catch(() => null);
     if (!user) {
       client.close(4401, 'unauthorized');
       return;
@@ -91,7 +105,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     // never outlives the session it was opened for.
     const ttlMs = (payload.exp ?? 0) * 1000 - Date.now();
     if (ttlMs <= 0) return client.close(4401, 'expired');
-    this.sessions.set(client, { id: user.id, expires: Date.now() + ttlMs });
+    this.sessions.set(client, { expires: Date.now() + ttlMs, session });
     const timer = setTimeout(() => client.close(4401, 'expired'), Math.max(0, ttlMs));
     client.on('close', () => clearTimeout(timer));
   }
@@ -105,57 +119,54 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     return true;
   }
 
+  private openSessions(): Map<WebSocket, SessionRef> {
+    const open = new Map<WebSocket, SessionRef>();
+    for (const client of this.server.clients) {
+      const entry = this.sessions.get(client);
+      if (entry && entry.expires > Date.now() && client.readyState === WebSocket.OPEN) open.set(client, entry.session);
+    }
+    return open;
+  }
+
   /**
    * Sends a message to the sessions allowed to read the device list, which is admin-only: a viewer
    * holding a ticket must not learn that a tracker reported, because the same list is what tells them
    * which devices exist. The lookup runs per event, so a revoked admin stops receiving at once.
    */
   private async broadcastToAdmins(message: unknown): Promise<void> {
-    const recipients = new Map<WebSocket, string>();
-    for (const client of this.server.clients) {
-      const session = this.sessions.get(client);
-      if (session && session.expires > Date.now() && client.readyState === WebSocket.OPEN) {
-        recipients.set(client, session.id);
-      }
-    }
+    const recipients = this.openSessions();
     if (!recipients.size) return;
     const allowed = await this.prisma.user.findMany({
-      where: { id: { in: [...new Set(recipients.values())] }, role: 'admin' },
-      select: { id: true },
+      where: { id: { in: [...new Set([...recipients.values()].map((session) => session.userId))] }, role: 'admin' },
+      select: ACCOUNT_STATE,
     }).catch(() => []);
-    const ids = new Set(allowed.map((user) => user.id));
+    const live = sessionCheck(allowed);
     const data = JSON.stringify(message);
-    for (const [client, id] of recipients) {
-      if (ids.has(id) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
+    for (const [client, session] of recipients) {
+      if (live(session) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
         client.send(data);
       }
     }
   }
 
-  // One permission lookup per event, including revocations on already open sockets.
+  // One permission lookup per event, including revoked grants and ended sessions on open sockets.
   private async broadcast(vehicleId: string, message: unknown): Promise<void> {
-    const recipients = new Map<WebSocket, string>();
-    for (const client of this.server.clients) {
-      const session = this.sessions.get(client);
-      if (session && session.expires > Date.now() && client.readyState === WebSocket.OPEN) {
-        recipients.set(client, session.id);
-      }
-    }
+    const recipients = this.openSessions();
     if (!recipients.size) return;
     const allowed = await this.prisma.user.findMany({
       where: {
-        id: { in: [...new Set(recipients.values())] },
+        id: { in: [...new Set([...recipients.values()].map((session) => session.userId))] },
         OR: [
           { role: 'admin' },
           { vehicleAccess: { some: { vehicleId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } } },
         ],
       },
-      select: { id: true },
+      select: ACCOUNT_STATE,
     }).catch(() => []);
-    const ids = new Set(allowed.map(user => user.id));
+    const live = sessionCheck(allowed);
     const data = JSON.stringify(message);
-    for (const [client, id] of recipients) {
-      if (ids.has(id) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
+    for (const [client, session] of recipients) {
+      if (live(session) && client.readyState === WebSocket.OPEN && (this.sessions.get(client)?.expires ?? 0) > Date.now()) {
         client.send(data);
       }
     }

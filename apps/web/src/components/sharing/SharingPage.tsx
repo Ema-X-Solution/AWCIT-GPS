@@ -2,7 +2,10 @@
 import { LoadError } from '@/components/ui/LoadError';
 import { tokenRole } from '@/lib/auth';
 import { useSharing } from './useSharing';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useMe } from '@/lib/use-me';
+import { PasswordDialog } from '@/components/account/PasswordDialog';
+import type { PasswordTarget } from '@/components/account/usePasswordForm';
 
 import { shareDate, shareUrl } from '@/lib/shares';
 
@@ -90,6 +93,9 @@ export function SharingPage() {
     failed, accountStore, shareSubmitting,
   } = useSharing();
   const accountForm = accountStore;
+  const me = useMe();
+  const [resetting, setResetting] = useState<PasswordTarget | null>(null);
+  const closeReset = useCallback(() => setResetting(null), []);
   // The links and the account permissions are an admin screen: the api refuses a viewer's writes and
   // hides the data behind that, so the screen says so instead of showing an error box.
   if (tokenRole() !== 'admin') {
@@ -246,7 +252,7 @@ export function SharingPage() {
                 <th className="px-2 py-2.5 text-start font-semibold">{t.share.email}</th>
                 <th className="px-2 py-2.5 text-start font-semibold">{t.share.role}</th>
                 <th className="px-2 py-2.5 text-start font-semibold">{t.share.vehiclesCount}</th>
-                <th className="w-24 px-2 py-2.5" />
+                <th className="w-56 px-2 py-2.5" />
               </tr>
             </thead>
             <tbody>
@@ -263,6 +269,12 @@ export function SharingPage() {
                   </td>
                   <td className="px-2 py-2.5 text-ink">{a.vehicles || t.share.noVehicles}</td>
                   <td className="px-2 py-2.5 text-end">
+                    {a.id !== me?.id && (
+                      <button type="button" onClick={() => setResetting(a)}
+                        className="rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-ink hover:bg-brand-soft">
+                        {t.account.resetPassword}
+                      </button>
+                    )}
                     {a.role !== 'admin' && (
                       <button type="button" onClick={() => editAccount(a)}
                         className="rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-ink hover:bg-brand-soft">
@@ -276,6 +288,8 @@ export function SharingPage() {
           </table>
         </div>
       )}
+
+      {resetting && <PasswordDialog account={resetting} onClose={closeReset} />}
 
       <Modal open={!!dialog} title={t.share.addTitle} onClose={() => setDialog(null)} closeLabel={t.share.cancel} width="max-w-xl">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void saveShare(); }}>

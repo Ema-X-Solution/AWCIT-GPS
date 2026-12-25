@@ -556,6 +556,8 @@ function NotificationsTab() {
 
       <NotifyRow checked={value.pushEnabled !== false} onChange={(next) => set('pushEnabled', next)} label={f.push} />
 
+      <p role="note" className="rounded-[10px] bg-[#FFF6E5] px-2.5 py-2 text-[11.5px] text-[#8A5A00]">{f.notSentYet}</p>
+
       <NotifyRow checked={value.emailEnabled === true} onChange={(next) => set('emailEnabled', next)} label={f.email}>
         <input {...register('emails')} placeholder={f.email} aria-label={f.email} className={NOTIFY_FIELD} />
         <p className="mt-1 text-[11px] text-ink-dim">{f.emailHint}</p>
@@ -583,6 +585,7 @@ function CommandTab() {
   const value = watch() as unknown as RuleDraft;
   return (
     <div className="space-y-3">
+      <p role="note" className="rounded-[10px] bg-[#FFF6E5] px-2.5 py-2 text-[11.5px] text-[#8A5A00]">{t.alerts.form.commandNotSentYet}</p>
       <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink">
         <input type="checkbox" checked={value.commandEnabled === true} onChange={(e) => setValue('commandEnabled', e.target.checked, { shouldDirty: true })} className="size-[15px]" />
         {t.alerts.form.commandActive}
