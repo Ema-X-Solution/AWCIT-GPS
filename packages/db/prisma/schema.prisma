@@ -743,7 +743,10 @@ model VehicleShare {
   name        String
   description String?
   emails      String?
+  /// The lookup value of the link token: an HMAC under SHARE_TOKEN_KEY, never the token itself.
   token       String    @unique
+  /// The link token, sealed with AES-256-GCM under SHARE_TOKEN_KEY, so the owner can copy the link again.
+  tokenCipher String?   @map("token_cipher")
   expiresAt   DateTime? @map("expires_at") @db.Timestamptz(3)
   revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
