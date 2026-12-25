@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { CloseIcon, FenceIcon, SearchIcon } from '@/components/ui/icons';
-import { Field, FormActions, useZodForm } from '@/components/ui/form';
+import { Field, FormActions, FormProvider, useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import type { Geofence, GeofenceGroup } from '@/lib/types';
 
@@ -73,6 +73,7 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
           </button>
         </div>
 
+        <FormProvider {...form}>
         <form onSubmit={save} noValidate className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3">
           <Field name="name" label={g.groupNameLabel}>
@@ -115,6 +116,7 @@ export function GroupDialog({ open, group, zones, onClose, onSaved }: Props) {
           <FormActions submitLabel={g.save} cancelLabel={g.cancel} onCancel={onClose} submitting={formState.isSubmitting} />
         </div>
         </form>
+        </FormProvider>
       </div>
     </div>
   );
