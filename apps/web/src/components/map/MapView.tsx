@@ -12,6 +12,7 @@ import { addMapLayer, DEFAULT_MAP_LAYER, MAP_LAYERS, SAUDI_BOUNDS, MapLayer } fr
 import { MapAttribution, type AttributionPlacement } from './MapAttribution';
 import { DEFAULT_MAP_TOOLS, MapTools } from './map-tools';
 import { STATUS_COLOR } from '../ui/StatusBadge';
+import { escapeHtml } from '@/lib/escape-html';
 
 
 /**
@@ -335,9 +336,9 @@ export default function MapView({ vehicles, selectedId, bubbleId = null, onSelec
       if (!f.visible) continue;
       const look = { color: f.color || '#f2b632', weight: 2, fillOpacity: 0.12, interactive: false } as const;
       if (f.shape === 'polygon' && f.polygon && f.polygon.length > 2) {
-        L.polygon(f.polygon.map((p): [number, number] => [p.lat, p.lon]), look).bindTooltip(f.name).addTo(g);
+        L.polygon(f.polygon.map((p): [number, number] => [p.lat, p.lon]), look).bindTooltip(escapeHtml(f.name)).addTo(g);
       } else if (f.centerLat !== null && f.centerLon !== null) {
-        L.circle([f.centerLat, f.centerLon], { ...look, radius: f.radiusM ?? 0 }).bindTooltip(f.name).addTo(g);
+        L.circle([f.centerLat, f.centerLon], { ...look, radius: f.radiusM ?? 0 }).bindTooltip(escapeHtml(f.name)).addTo(g);
       }
     }
   }, [fences, tools.geofences]);

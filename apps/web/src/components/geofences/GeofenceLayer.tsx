@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import type { Geofence, GeofencePoint, GeofenceShape } from '@/lib/types';
 import { useMapSurface } from '../map/MapSurface';
+import { escapeHtml } from '@/lib/escape-html';
 
 export interface FenceDraft {
   shape: GeofenceShape;
@@ -115,7 +116,7 @@ export function GeofenceLayer({ fences, draft, selectedId, onPick, onFinish, onS
       const layer = f.shape === 'circle' && f.centerLat != null && f.centerLon != null
         ? L.circle([f.centerLat, f.centerLon], { ...style, radius: f.radiusM ?? 0 })
         : L.polygon((f.polygon ?? []).map((p) => [p.lat, p.lon] as [number, number]), style);
-      layer.bindTooltip(f.name).on('click', () => select.current(f.id));
+      layer.bindTooltip(escapeHtml(f.name)).on('click', () => select.current(f.id));
       layer.addTo(group);
     }
   }, [fences, selectedId]);

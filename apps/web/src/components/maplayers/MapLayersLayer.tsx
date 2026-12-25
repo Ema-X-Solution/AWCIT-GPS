@@ -5,6 +5,7 @@ import type { Landmark, Road } from '@/lib/types';
 import type { Point } from '@/lib/maplayers';
 import { useMapSurface } from '../map/MapSurface';
 import { pinIcon } from './pin-icon';
+import { escapeHtml } from '@/lib/escape-html';
 
 const DRAFT_BLUE = '#3388ff';
 
@@ -60,7 +61,7 @@ export function MapLayersLayer({ landmarks, roads, draftPin, draftLine, draftCol
     group.clearLayers();
     for (const p of landmarks) {
       L.marker([p.lat, p.lon], { icon: pinIcon(p.id === selectedId ? '#0E7C9B' : '#0AA5CA') })
-        .bindTooltip(p.name, { direction: 'top', offset: [0, -30] })
+        .bindTooltip(escapeHtml(p.name), { direction: 'top', offset: [0, -30] })
         .on('click', () => select.current(p.id))
         .addTo(group);
     }
@@ -69,7 +70,7 @@ export function MapLayersLayer({ landmarks, roads, draftPin, draftLine, draftCol
       L.polyline(r.points.map((p) => [p.lat, p.lon] as [number, number]), {
         color: r.color, weight: r.id === selectedId ? 7 : 5, opacity: 0.9,
       })
-        .bindTooltip(r.name)
+        .bindTooltip(escapeHtml(r.name))
         .on('click', () => select.current(r.id))
         .addTo(group);
     }
