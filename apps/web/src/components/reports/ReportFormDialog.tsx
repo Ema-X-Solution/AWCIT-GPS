@@ -531,6 +531,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
                 </div>
               ))}
             </div>
+            <p style={{ margin: '6px 0 0', fontSize: 11, color: T.dim }}>{r.emailHint}</p>
           </Field>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 26 }}>

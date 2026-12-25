@@ -15,6 +15,8 @@ import type { Strings } from './i18n';
 
 /** Server sentences we recognise, and what they mean to the operator. */
 const KNOWN: { match: RegExp; pick: (t: Strings) => string }[] = [
+  { match: /current password is wrong/i, pick: (t) => t.account.wrongPassword },
+  { match: /same as the current one/i, pick: (t) => t.account.samePassword },
   { match: /15-?\s*digit IMEI/i, pick: (t) => t.errors.imeiInvalid },
   { match: /identifier must be/i, pick: (t) => t.errors.identifierInvalid },
   { match: /must not be (greater|less) than/i, pick: (t) => t.errors.saveFailed },

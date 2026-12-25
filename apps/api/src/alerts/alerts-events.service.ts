@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
 import { PrismaService } from '../common/prisma.service';
-import { Actor, vehicleScope } from '../common/vehicle-scope';
+import { Actor, scopedVehicleIds, vehicleScope } from '../common/vehicle-scope';
 import { AlertEventsQuery } from './alert-rules.dto';
 
 const PAGE_SIZE = 20;
@@ -19,6 +19,7 @@ export class AlertEventsService {
   async list(actor: Actor | undefined, query: AlertEventsQuery) {
     const scope = await vehicleScope(this.prisma, actor);
     const vehicles = (query.vehicles ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+    const vehicleIds = scopedVehicleIds(scope, vehicles);
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? PAGE_SIZE;
     const from = parseDay(query.from, false);
@@ -26,8 +27,7 @@ export class AlertEventsService {
     const q = (query.q ?? '').trim();
 
     const where: Prisma.AlertWhereInput = {
-      ...(scope === null ? {} : { vehicleId: { in: scope } }),
-      ...(vehicles.length ? { vehicleId: { in: vehicles } } : {}),
+      ...(vehicleIds === null ? {} : { vehicleId: { in: vehicleIds } }),
       ...(from || to ? { occurredAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
       // The search reads what a person sees on the row: the rule's name, the message it wrote, and
       // the vehicle it happened to.

@@ -1,16 +1,22 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
-import { IsEmail, IsString, MinLength } from 'class-validator';
-import { Public } from './auth.guard';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { Public, requestToken } from './auth.guard';
 import { AuthService } from './auth.service';
 import { LoginThrottle } from './login-throttle';
+import { SessionRef } from './session';
 
 class LoginDto {
   @IsEmail() email!: string;
   @IsString() @MinLength(1) password!: string;
 }
 
+class ChangePasswordDto {
+  @IsString() @MinLength(1) @MaxLength(200) currentPassword!: string;
+  @IsString() @MinLength(8) @MaxLength(200) newPassword!: string;
+}
+
 /** The bits of the request the controller reads; keeps the api free of express types. */
-type RequestInfo = { user: { sub: string }; ip?: string; socket?: { remoteAddress?: string } };
+type RequestInfo = { user: { sub: string }; session?: SessionRef; headers: { authorization?: string; cookie?: string }; ip?: string; socket?: { remoteAddress?: string } };
 
 /** The one thing the controller needs from the response: setting a header. */
 type HeaderWriter = { setHeader(name: string, value: string | string[]): void };
@@ -49,19 +55,15 @@ export class AuthController {
   @Post('login')
   async login(@Body() dto: LoginDto, @Req() req: RequestInfo, @Res({ passthrough: true }) res: HeaderWriter) {
     const key = `${req.ip ?? req.socket?.remoteAddress ?? 'unknown'}|${dto.email.trim().toLowerCase()}`;
-    const wait = this.throttle.blocked(key);
+    // Counted before the password is checked, so attempts sent together cannot all pass the limit.
+    const wait = this.throttle.take(key);
     if (wait > 0) {
       throw new HttpException(`Too many failed sign-ins. Try again in ${wait} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
     }
-    try {
-      const result = await this.auth.login(dto.email, dto.password);
-      this.throttle.clear(key);
-      res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
-      return result;
-    } catch (err) {
-      this.throttle.fail(key);
-      throw err;
-    }
+    const result = await this.auth.login(dto.email, dto.password);
+    this.throttle.clear(key);
+    res.setHeader('Set-Cookie', sessionCookies(result.token, result.user.role));
+    return result;
   }
 
   @Get('me')
@@ -70,12 +72,35 @@ export class AuthController {
   /** Always answers: signing out has to work even when the session has already expired. */
   @Public()
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: HeaderWriter) {
+  @HttpCode(HttpStatus.OK)
+  async logout(@Req() req: RequestInfo, @Res({ passthrough: true }) res: HeaderWriter) {
+    // The cookies go first: they are cleared even if the database cannot record the rest.
     res.setHeader('Set-Cookie', clearedCookies());
+    const { token } = requestToken(req.headers);
+    // Signing out is the browser's cookies going away, and they already have. Recording the end in
+    // the database is the second half: if that half fails, the session is still over for this browser,
+    // so the answer stays a plain success instead of a 500 the screen would show as a failed sign-out.
+    if (token) {
+      try { await this.auth.endSession(token); } catch { /* the cookies are cleared above */ }
+    }
+    return { ok: true };
+  }
+
+  /** The account's own password. Guesses at the current one are limited the way sign-ins are. */
+  @Post('password')
+  async changePassword(@Body() dto: ChangePasswordDto, @Req() req: RequestInfo, @Res({ passthrough: true }) res: HeaderWriter) {
+    const key = `password|${req.user.sub}`;
+    const wait = this.throttle.take(key);
+    if (wait > 0) {
+      throw new HttpException(`Too many attempts. Try again in ${wait} seconds.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const { token, role } = await this.auth.changePassword(req.user.sub, dto.currentPassword, dto.newPassword);
+    this.throttle.clear(key);
+    res.setHeader('Set-Cookie', sessionCookies(token, role));
     return { ok: true };
   }
 
   /** A one-use ticket for the live socket, so the session token never travels in a URL. */
   @Get('ws-ticket')
-  wsTicket(@Req() req: RequestInfo) { return this.auth.wsTicket(req.user.sub); }
+  wsTicket(@Req() req: RequestInfo) { return this.auth.wsTicket(req.user.sub, req.session); }
 }

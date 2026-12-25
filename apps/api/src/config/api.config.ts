@@ -38,6 +38,11 @@ const PRESENCE_SECONDS = Math.max(Number(process.env.PRESENCE_SECONDS ?? OFFLINE
 export const apiConfig = {
   port: Number(process.env.API_PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? '',
+  /**
+   * How many proxies stand in front of the api. The caller's address is read that many hops back in
+   * X-Forwarded-For; with 0 every visitor shares the proxy's address, and so shares one login limit.
+   */
+  trustProxyHops: Number(process.env.API_TRUST_PROXY_HOPS ?? 1),
   jwtExpiresIn: '12h' as const,
   databaseUrl: process.env.DATABASE_URL ?? '',
   /**

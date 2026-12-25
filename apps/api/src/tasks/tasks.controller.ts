@@ -1,10 +1,13 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
+import { Actor } from '../common/vehicle-scope';
 import { ImportTasksDto, SaveTaskDto, SaveTaskGroupDto, SetTaskStatusDto, TasksQuery } from './tasks.dto';
 import { TasksService } from './tasks.service';
 
+type Authed = { user: Actor };
+
 /**
- * The tasks screen. Reading is every signed-in account's, like the rest of the fleet screens;
+ * The tasks screen. An account reads the tasks of the vehicles shared with it;
  * adding, editing, deleting and importing are the administrator's, so the writes carry the guard
  * and the reads do not. The controller parses and delegates.
  */
@@ -13,14 +16,14 @@ export class TasksController {
   constructor(private readonly service: TasksService) {}
 
   @Get()
-  list(@Query() query: TasksQuery) {
-    return this.service.list(query);
+  list(@Req() req: Authed, @Query() query: TasksQuery) {
+    return this.service.list(req.user, query);
   }
 
   /** The groups tab. Declared before `:id`, or «groups» would be parsed as an id. */
   @Get('groups')
-  groups() {
-    return this.service.listGroups();
+  groups(@Req() req: Authed) {
+    return this.service.listGroups(req.user);
   }
 
   @AdminOnly()
@@ -49,8 +52,8 @@ export class TasksController {
   }
 
   @Get(':id')
-  one(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.get(id);
+  one(@Req() req: Authed, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.getFor(req.user, id);
   }
 
   @AdminOnly()

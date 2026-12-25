@@ -11,6 +11,6 @@ import { AuthService } from './auth.service';
   imports: [JwtModule.register({ secret: apiConfig.jwtSecret, signOptions: { expiresIn: apiConfig.jwtExpiresIn } })],
   controllers: [AuthController],
   providers: [AuthService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [JwtModule],
+  exports: [JwtModule, AuthService],
 })
 export class AuthModule {}

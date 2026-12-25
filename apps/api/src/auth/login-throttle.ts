@@ -1,5 +1,8 @@
+/** How many keys are held before the expired ones are cleared out. */
+const SWEEP_AT = 10_000;
+
 /**
- * Failed logins per key (address + email) inside a window. The api sits behind one proxy, so the
+ * Login attempts per key (address + email) inside a window. The api sits behind one proxy, so the
  * address is only as good as the proxy's forwarding, but it still turns an online guessing run into
  * something slow enough to notice. In memory on purpose: one api container, and a restart clearing
  * the counters is acceptable.
@@ -17,11 +20,22 @@ export class LoginThrottle {
     return Math.max(1, Math.ceil((this.windowMs - (now - recent[0])) / 1000));
   }
 
-  /** Records one failed attempt. */
-  fail(key: string, now: number = Date.now()): void {
+  /** Counts one attempt and answers 0, or answers the wait and counts nothing. */
+  take(key: string, now: number = Date.now()): number {
+    const wait = this.blocked(key, now);
+    if (wait > 0) return wait;
+    if (this.attempts.size >= SWEEP_AT) this.sweep(now);
     this.attempts.set(key, [...(this.attempts.get(key) ?? []), now]);
+    return 0;
   }
 
-  /** A successful login clears the key, so the limit only counts failures. */
+  /** Drops the keys whose window has passed: a key that is never tried again is never read again. */
+  private sweep(now: number): void {
+    for (const [key, times] of this.attempts) {
+      if (now - times[times.length - 1] >= this.windowMs) this.attempts.delete(key);
+    }
+  }
+
+  /** A successful login clears the key, so the limit only counts attempts that failed. */
   clear(key: string): void { this.attempts.delete(key); }
 }

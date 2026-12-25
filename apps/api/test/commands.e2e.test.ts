@@ -284,9 +284,12 @@ run('commands', () => {
       const res = await request(app.getHttpServer()).post('/commands/schedules').set(admin).send(make());
       expect(res.status).toBe(201);
       expect(res.body.row).toMatchObject({ kind: 'custom', text: 'getinfo', recurrence: 'daily', status: 'pending', deviceCount: 1 });
-      const list = await request(app.getHttpServer()).get('/commands/schedules').set(viewer);
+      const list = await request(app.getHttpServer()).get('/commands/schedules').set(admin);
       expect(list.status).toBe(200);
       expect(list.body.rows.some((r: any) => r.id === res.body.row.id)).toBe(true);
+      // The device is on no vehicle of the viewer's, so the row is not theirs to read.
+      const theirs = await request(app.getHttpServer()).get('/commands/schedules').set(viewer);
+      expect(theirs.body.rows.some((r: any) => r.id === res.body.row.id)).toBe(false);
       // The schedule itself never called the gateway: it waits for its time.
       expect(calls).toHaveLength(0);
     });

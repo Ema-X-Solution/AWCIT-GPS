@@ -27,6 +27,16 @@ REST queries and live notifications must independently validate the user's curre
 
 The current deployment uses one ingest process. Per-vehicle queues and recent state are process-local. Open trips and overspeed state persist in PostgreSQL. Adding replicas requires stable vehicle ownership, failover fencing and recovery tests for duplicate trips and alerts. A local simulation does not certify production capacity. Check a real tracker, network routing, disks, backups and restore before rollout.
 
+An account that is not an admin reads what belongs to the vehicles shared with it, on every screen: alerts
+and their rules, commands, schedules and templates, drivers, tasks, zones and the summary. A list that also
+takes vehicles from the caller intersects them with the scope through `scopedVehicleIds`; two `vehicleId`
+filters spread into one `where` replace each other. A zone or a task tied to no vehicle is the admin's.
+Saved reports belong to the account that saved them. `apps/api/test/access-scope.e2e.test.ts` asks every
+list as two customers; a new list is added there.
+
+The api reads the caller's address one proxy back (`API_TRUST_PROXY_HOPS`, default 1). A deployment with
+another proxy in front of nginx has to raise it, or every visitor shares one sign-in limit.
+
 ## Automated boundaries
 
 Run `npm run check:architecture` from the root. CI checks static imports, re-exports and literal dynamic imports in workspace TypeScript. It checks workspace dependencies, database imports in new API controllers, and direct API-client imports in the migrated UI views. The script contains a baseline for six older controllers. Remove entries as they migrate. Do not add exceptions to make a build pass.
@@ -54,6 +64,28 @@ With both database variables unset, database suites are skipped. Record that lim
 ## Architecture decisions
 
 For each approved boundary change add a dated entry here with the owner decision, affected workspaces, alternatives, migration, verification, rollback and any required changes to the automated checks.
+
+### 2026-12-25 — Sessions that can be ended, and a content policy for the web (proposed in PR 265)
+
+- **Decision:** requested in the PR that carries it; merging it is the owner's approval. A session token
+  carries the account's `session_version` and its own id. Signing out records the hash of that one token
+  in `revoked_sessions`; a password change, or an admin's reset, raises `session_version` and ends every
+  session of the account. The guard and the live socket read both, so either takes effect at once.
+- **Affected:** `packages/db` (migration 0062), `apps/api` (auth, users, realtime), `apps/web` (password
+  dialogs, response headers), the deploy workflow and the canonical proxy file.
+- **Alternatives:** raising the version on sign-out as well was rejected, because it signs a person out of
+  their other devices, and an account shared by a customer's staff out for everyone. Sessions stored in
+  full would replace the token instead of ending it early.
+- **Migration:** additive, so the slot serving before the release keeps working. Tokens signed by it carry
+  no version and count as version 0: nobody is signed out by the release.
+- **Rollback:** the previous image ignores the column and the table. While it serves, a session that was
+  ended earlier is valid again until its 12 hours are over; rotate `JWT_SECRET` if that matters.
+- **Web policy:** `apps/web/next.config.mjs` lists the outside hosts a page may read. A new map or
+  geocoding host has to be added there.
+- **On the server, by hand:** `deploy/proxy/awcit-https.conf` is a canonical copy and is not applied by a
+  release; `DEPLOY_KNOWN_HOSTS` is a repository secret holding the server's verified host key.
+- **Verification:** `apps/api/test/session-revocation.e2e.test.ts`, and the pages opened in a browser under
+  the policy with the map tiles loading and no violation reported.
 
 ### 2026-12-22 — Teltonika decoded by Traccar, on the same port 5027 (requested by the owner)
 

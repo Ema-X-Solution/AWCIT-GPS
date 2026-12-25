@@ -1,21 +1,24 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
+import { Actor } from '../common/vehicle-scope';
 import { CreateGeofenceGroupDto, GeofenceGroupsQuery, RenameGeofenceGroupDto, SetGeofenceGroupZonesDto } from './geofence-groups.dto';
 import { GeofenceDto, UpdateGeofenceDto, VisibilityDto } from './geofences.dto';
 import { GeofencesService } from './geofences.service';
+
+type Authed = { user: Actor };
 
 @Controller('geofences')
 export class GeofencesController {
   constructor(private readonly service: GeofencesService) {}
 
   @Get()
-  list() {
-    return this.service.list();
+  list(@Req() req: Authed) {
+    return this.service.list(req.user);
   }
 
   @Get('groups')
-  listGroups(@Query() query: GeofenceGroupsQuery) {
-    return this.service.listGroups(query);
+  listGroups(@Req() req: Authed, @Query() query: GeofenceGroupsQuery) {
+    return this.service.listGroups(req.user, query);
   }
 
   @AdminOnly() @Post('groups')

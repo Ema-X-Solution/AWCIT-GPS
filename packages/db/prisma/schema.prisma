@@ -43,8 +43,11 @@ model User {
   email        String   @unique
   passwordHash String   @map("password_hash")
   role         UserRole @default(viewer)
+  /// Raised by a password change; a token signed under an older version is refused.
+  sessionVersion Int    @default(0) @map("session_version")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  revokedSessions RevokedSession[]
   preference    UserPreference?
   alertReads    AlertRead[]
   vehicleAccess VehicleAccess[]
@@ -54,6 +57,18 @@ model User {
   scheduledCommands ScheduledCommand[]
 
   @@map("users")
+}
+
+/// A session signed out before its token expired, named by the token's hash. Kept until that expiry.
+model RevokedSession {
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("revoked_sessions")
 }
 
 /// One «تهيئة»: the APN configuration an operator prepared a device with.

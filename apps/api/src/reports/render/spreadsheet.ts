@@ -182,7 +182,7 @@ export function renderXls(doc: ReportDoc): string {
     .map((row) => `<tr>${row.map((cell) => {
       const raw = cellText(cell);
       const numeric = raw.trim() !== '' && /^-?\d+(\.\d+)?$/.test(raw);
-      return numeric ? `<td>${raw}</td>` : `<td>${xmlEsc(raw)}</td>`;
+      return numeric ? `<td>${raw}</td>` : `<td>${xmlEsc(/^[=+\-@\t\r]./.test(raw) ? `'${raw}` : raw)}</td>`;
     }).join('')}</tr>`)
     .join('');
   return `\ufeff<html dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${xmlEsc(doc.title)}</title></head><body>

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { AdminOnly } from '../auth/auth.guard';
 import { Actor } from '../common/vehicle-scope';
 import { CommandsQuery, CreateScheduleDto, SendCommandDto, SchedulesQuery } from './commands.dto';
@@ -21,10 +21,10 @@ export class CommandsController {
   ) {}
 
   @Get()
-  async list(@Query() query: CommandsQuery) {
+  async list(@Req() req: Authed, @Query() query: CommandsQuery) {
     // Best effort: a gateway that cannot be reached must not stop the log from opening.
     await this.service.refreshQueued().catch(() => undefined);
-    return this.service.list(query);
+    return this.service.list(req.user, query);
   }
 
   @AdminOnly()
@@ -38,8 +38,8 @@ export class CommandsController {
    * the log; writing one is the administrator's, because it sends to a device without anyone watching.
    */
   @Get('schedules')
-  listSchedules(@Query() query: SchedulesQuery) {
-    return this.schedules.list(query);
+  listSchedules(@Req() req: Authed, @Query() query: SchedulesQuery) {
+    return this.schedules.list(req.user, query);
   }
 
   @AdminOnly()
@@ -50,7 +50,7 @@ export class CommandsController {
 
   @AdminOnly()
   @Delete('schedules/:id')
-  cancelSchedule(@Param('id') id: string) {
+  cancelSchedule(@Param('id', ParseUUIDPipe) id: string) {
     return this.schedules.cancel(id);
   }
 }

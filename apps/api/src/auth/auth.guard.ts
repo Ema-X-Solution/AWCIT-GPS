@@ -2,12 +2,13 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetad
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma.service';
+import { hashToken, liveAccount, SessionRef } from './session';
 import { apiConfig } from '../config/api.config';
 
 export const Public = () => SetMetadata('isPublic', true);
 export const AdminOnly = () => SetMetadata('adminOnly', true);
 
-interface TokenPayload { sub: string; role?: string }
+interface TokenPayload { sub: string; role?: string; scope?: string; ver?: number }
 
 /** The session cookie the api sets at sign-in. HttpOnly: page scripts cannot read the token. */
 export const SESSION_COOKIE = 'awcit_session';
@@ -17,9 +18,18 @@ export function readCookie(header: string | undefined, name: string): string | u
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(rest.join('='));
+    if (key !== name) continue;
+    // A value that does not decode is not a session of ours: signed out, not a server error.
+    try { return decodeURIComponent(rest.join('=')); } catch { return undefined; }
   }
   return undefined;
+}
+
+/** The session token a request carries, and whether the browser sent it on its own. */
+export function requestToken(headers: { authorization?: string; cookie?: string }): { token?: string; fromCookie: boolean } {
+  if (headers.authorization?.startsWith('Bearer ')) return { token: headers.authorization.slice(7), fromCookie: false };
+  const token = readCookie(headers.cookie, SESSION_COOKIE);
+  return { token, fromCookie: !!token };
 }
 
 @Injectable()
@@ -34,10 +44,7 @@ export class AuthGuard implements CanActivate {
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>('isPublic', targets)) return true;
     const req = ctx.switchToHttp().getRequest();
-    const header: string | undefined = req.headers.authorization;
-    const bearer = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
-    const fromCookie = bearer ? undefined : readCookie(req.headers.cookie, SESSION_COOKIE);
-    const token = bearer ?? fromCookie;
+    const { token, fromCookie } = requestToken(req.headers);
     if (!token) throw new UnauthorizedException();
     // A cookie rides along on any request the browser makes, so a write that carries no bearer has to
     // come from this site. SameSite=Lax already blocks cross-site form posts; this closes the rest.
@@ -60,18 +67,20 @@ export class AuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException();
     }
+    // A scoped token is a ticket for one purpose (the live socket), never a session.
+    if (payload.scope) throw new UnauthorizedException();
     // The token proves who signed in; it is not the last word on the account. The user and the role
-    // are read on every request, so deleting an account or changing a role takes effect at once
-    // instead of waiting for the 12-hour token to expire.
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, role: true, email: true },
-    });
+    // are read on every request, so deleting an account, changing a role or a password, or signing out
+    // takes effect at once instead of waiting for the 12-hour token to expire. A token signed before
+    // versions existed counts as version 0.
+    const session: SessionRef = { userId: payload.sub, version: payload.ver ?? 0, tokenHash: hashToken(token) };
+    const user = await liveAccount(this.prisma, session);
     if (!user) throw new UnauthorizedException();
     // The email travels with the request so an audit row can say who made the change in a form a
     // person reads, not only as an id. It is read from the account, never from the token, so a
     // renamed account cannot be impersonated by an old token.
     req.user = { sub: user.id, role: user.role, email: user.email };
+    req.session = session;
     // 403, not 401: the session is fine, this account just may not do it. The web client signs the
     // user out on 401, so answering 401 here threw a viewer out of the dashboard for pressing a
     // button they were never allowed to press.
