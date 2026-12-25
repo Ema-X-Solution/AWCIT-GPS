@@ -80,7 +80,9 @@ export class SharesService {
    */
   async wsTicket(token: string) {
     const share = await this.prisma.vehicleShare.findUnique({
-      where: { token },
+      // The row is found by the HMAC of the token, the same way open() finds it: the column holds the
+      // lookup value, never the token itself.
+      where: { token: shareTokenLookup(token) },
       select: { id: true, revokedAt: true, expiresAt: true, vehicles: { select: { vehicleId: true } } },
     });
     if (!share || share.revokedAt || (share.expiresAt && share.expiresAt.getTime() <= Date.now())) {
