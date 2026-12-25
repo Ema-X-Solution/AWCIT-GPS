@@ -47,7 +47,12 @@ Server setup, once: clone the repo, copy `.env.example` to `.env` and fill it in
 
 If ports 3000/4000 are taken on the server, put a `docker-compose.override.yml` next to `docker-compose.yml` with different loopback ports and set `API_HOST_PORT=<port>` in `.env`. `deploy/deploy.sh` uses the override automatically and checks health on that port.
 
-Daily database backups go to `./backups` and are kept for `BACKUP_KEEP_DAYS` (default 14).
+Daily database backups go to `./backups` and are kept for `BACKUP_KEEP_DAYS` (default 14). Every
+deploy also dumps the database to `./backups/awcit-pre-migrate-<utc>.sql.gz[.enc]` after the
+preflight and before migrations run, and stops before migrating if that dump fails. Set
+`BACKUP_OFFSITE_CMD` in `.env` (for example an `rclone copy` or `aws s3 cp` of `"$BACKUP_FILE"`)
+to copy each pre-migrate archive off the server; a failing hook stops the deploy too. The deploy
+never runs `docker prune` — the previous image is the rollback.
 
 ## Retention
 
