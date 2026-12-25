@@ -12,6 +12,8 @@ import { escapeHtml } from '@/lib/escape-html';
 import type { Geofence, Vehicle } from '@/lib/types';
 import { notify } from '@/components/ui/toast';
 import type { MenuAction } from '@/components/ui/RowMenu';
+import { useVehicles } from '@/lib/use-vehicles';
+import { useGeofences } from '@/lib/use-geofences';
 import { AlertsPanel } from './AlertsPanel';
 import { AlertsTablePage } from './AlertsTablePage';
 import { AlertRulesPage } from './AlertRulesPage';
@@ -74,13 +76,24 @@ export function AlertsPage() {
 
   // The lists the form needs, from the screens that own them. A failure here leaves the form with an
   // empty list rather than an empty dialog.
+  // The fleet and the zones come from the page's shared copy; they are read once for the whole tab.
+  const { vehicles: sharedVehicles } = useVehicles();
+  const { fences: sharedZones } = useGeofences();
+  useEffect(() => { setVehicles(sharedVehicles); }, [sharedVehicles]);
+  useEffect(() => { setZones(sharedZones); }, [sharedZones]);
+
+  // The rule form's two lists are read when the form opens, not when the screen does: the events
+  // panel and the map never look at them, so opening «التنبيهات» no longer pays for two empty reads.
   useEffect(() => {
-    api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setVehicles([]));
-    api<Geofence[]>('/geofences').then(setZones).catch(() => setZones([]));
-    api<{ rows: DriverChoice[] }>('/drivers').then((data) => setDrivers(data.rows)).catch(() => setDrivers([]));
-    // «المعالم المهمة» live behind the map controller's own endpoint, which the landmarks screen uses.
-    api<{ id: string; name: string }[]>('/landmarks').then(setLandmarks).catch(() => setLandmarks([]));
-  }, []);
+    if (!form.open) return;
+    if (drivers.length === 0) {
+      api<{ rows: DriverChoice[] }>('/drivers').then((data) => setDrivers(data.rows)).catch(() => setDrivers([]));
+    }
+    if (landmarks.length === 0) {
+      // «المعالم المهمة» live behind the map controller's own endpoint, which the landmarks screen uses.
+      api<{ id: string; name: string }[]>('/landmarks').then(setLandmarks).catch(() => setLandmarks([]));
+    }
+  }, [form.open, drivers.length, landmarks.length]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();

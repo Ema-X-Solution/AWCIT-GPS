@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Driver, Vehicle } from '@/lib/types';
 import { DEFAULT_DRIVER_PREFS, DRIVER_PREFS_KEY, driverQuery, readDriverPrefs, type DriverPrefs } from '@/lib/drivers';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 
 /**
  * The drivers screen's state: the rows one page asks for, the two filters, the saved settings, and the
@@ -39,7 +40,7 @@ export function useDrivers() {
 
   useEffect(() => {
     let alive = true;
-    api<Vehicle[]>('/vehicles')
+    vehiclesOnce()
       .then((fleet) => { if (alive) setVehicles(fleet.map((v) => ({ id: v.id, name: v.name }))); })
       .catch(() => { /* the form's picker stays empty; the table still works */ });
     return () => { alive = false; };

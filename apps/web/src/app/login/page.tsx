@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
@@ -17,6 +17,11 @@ export default function LoginPage() {
   const router = useRouter();
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState(false);
+  // A click before React has attached its handler would be a native submit. The form says POST so that
+  // submit cannot put the password in the address bar and the proxy's access log, and the button stays
+  // disabled until the page is live, so there is no native submit to make.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   // The two fields are required and nothing more: the sign-in keeps its own inline error for a refused
   // login, and the api is the only thing that judges the pair.
   const schema = z.object({ email: z.string().trim().min(1, t.login.email), password: z.string().min(1, t.login.password) });
@@ -37,7 +42,7 @@ export default function LoginPage() {
   return (
     <div className="relative grid min-h-dvh place-items-center bg-shell-2 p-4">
       <ThemeToggle className="absolute end-4 top-4 grid size-10 place-items-center rounded-xl bg-shell text-ink-dim shadow-sm ring-1 ring-line hover:text-ink" />
-      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
+      <form method="post" action="/login" onSubmit={(e) => { e.preventDefault(); void submit(); }} className="w-full max-w-sm rounded-3xl bg-shell p-6 shadow-xl ring-1 ring-line sm:p-8">
         <div className="flex justify-center">
           <Logo className="h-14 max-w-[11rem] sm:h-16" />
         </div>
@@ -74,7 +79,7 @@ export default function LoginPage() {
           <p className="mt-2 text-[12px] font-medium text-danger">{readError(formState.errors, 'password')}</p>
         )}
 
-        <button disabled={formState.isSubmitting} className="mt-6 w-full rounded-xl bg-brand py-3 font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">
+        <button type="submit" disabled={!ready || formState.isSubmitting} className="mt-6 w-full rounded-xl bg-brand py-3 font-bold text-white transition hover:bg-brand-strong disabled:opacity-60">
           {t.login.submit}
         </button>
       </form>

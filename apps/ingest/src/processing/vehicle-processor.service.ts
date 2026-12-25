@@ -3,7 +3,8 @@ import { NormalizedPosition } from '@awcit/core';
 import { PrismaService } from '../persistence/prisma.service';
 import { AlertPublisher } from './alert-publisher.service';
 import { AlertRuleEngine } from './alert-rules/rule-engine.service';
-import { Sample } from './alert-rules/rule-engine';
+import { fixedCheckCoverage, Sample } from './alert-rules/rule-engine';
+import { ingestConfig } from '../config/ingest.config';
 import { TripStore } from './trip-store.service';
 import { detectGeofence, Fence, FenceRow, fenceFromRow } from './geofence-detector';
 import { alertMessage } from './alert-rules/messages';
@@ -80,10 +81,10 @@ export class VehicleProcessor {
     // The rules an operator wrote for this vehicle, from the cache. `coverage` is what the two fixed
     // checks below stand down on: where a rule watches the same thing, the rule is the one that fires,
     // so one position never produces two alerts about the same event - one ruleless, one with a rule.
-    const coverage = await this.ruleEngine.coverage(vehicleId);
-    if (coverage.overspeedRule && !this.standingDown.has(vehicleId)) {
+    const { rules } = await this.ruleEngine.coverage(vehicleId);
+    if (rules.some((rule) => rule.type === 'overspeed') && !this.standingDown.has(vehicleId)) {
       this.standingDown.add(vehicleId);
-      this.log.log(`Overspeed rules watch ${vehicleId}: the vehicle's own speed limit is not a second overspeed rule`);
+      this.log.log(`Overspeed rules watch ${vehicleId}: while one is armed, the vehicle's own speed limit is not a second overspeed rule`);
     }
     const live: Sample[] = [];
     const lastPoint = tripState.prev;
@@ -118,9 +119,13 @@ export class VehicleProcessor {
       const isLive = Date.now() - ts < 10 * 60_000 && (!lastPoint || ts > lastPoint.ts);
       if (!isLive) continue;
 
+      // Coverage is asked at this position's instant: a rule outside its weekly grid does not fire,
+      // so it must not silence the fixed checks either - the vehicle's own limit and the zone's own
+      // switches are the backstop at nights and weekends.
+      const coverage = fixedCheckCoverage(rules, ts, ingestConfig.alertScheduleUtcOffsetMinutes);
       // No limit means no overspeed rule at all: the comparison below reads null as "every speed is
       // over the limit", so the episode is cleared instead of raising an alert for a limit nobody set.
-      if (config.speedLimitKmh === null || coverage.overspeedRule) {
+      if (config.speedLimitKmh === null || coverage.overspeed) {
         over = emptyOverspeedState();
       } else {
         const o = checkOverspeed(over, ts, r.speedKmh, config.speedLimitKmh);

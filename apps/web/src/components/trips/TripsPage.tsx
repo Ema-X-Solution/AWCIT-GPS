@@ -7,6 +7,7 @@ import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { dayRange, durationMinutes, km, ReplaySpeed, replayStepMs } from '@/lib/trip-format';
 import { TrackPoint, Trip, Vehicle } from '@/lib/types';
+import { vehiclesOnce } from '@/lib/use-vehicles';
 import { TripReplayControls } from './TripReplayControls';
 
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false });
@@ -87,7 +88,7 @@ export function TripsPage() {
   const [speed, setSpeed] = useState<ReplaySpeed>(1);
 
   useEffect(() => {
-    api<Vehicle[]>('/vehicles').then((v) => { setVehicles(v); setVehicleId(v.find((x) => x.id === wantedVehicle)?.id ?? v[0]?.id ?? ''); });
+    vehiclesOnce().then((v) => { setVehicles(v); setVehicleId(v.find((x) => x.id === wantedVehicle)?.id ?? v[0]?.id ?? ''); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

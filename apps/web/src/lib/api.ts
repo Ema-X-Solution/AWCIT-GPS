@@ -43,6 +43,10 @@ async function signOut(): Promise<void> {
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
+    // Every read here is live data: a list that the browser kept from an earlier read would answer a
+    // reconnect with what was true before the socket dropped, which is exactly the gap the reconnect
+    // refetch is meant to close.
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...init.headers },
   });
   // A 401 means the session is gone (expired, or the account was deleted). A failed sign-in answers

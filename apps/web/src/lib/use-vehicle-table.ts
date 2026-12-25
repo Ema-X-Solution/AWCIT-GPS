@@ -1,10 +1,13 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { apiErrorMessage } from './api-error';
 import { ar } from './i18n/locales/ar';
 import type { PageSize, TableSortKey, VehicleTableResponse } from './types';
 import { VehicleFilter, lastSeenParams } from '@/components/vehicles/filter/vehicleFilter';
+import { statusesAt } from './vehicle-status';
+import { useNow } from './use-now';
+import { onRealtime } from './realtime';
 
 export interface TableRequest {
   filter: VehicleFilter;
@@ -51,5 +54,21 @@ export function useVehicleTable(request: TableRequest) {
   }, [query, tick]);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
-  return { data, loading, error, refresh };
+
+  // The table is a page the server sorted and paged, so it is not in the shared fleet store: it has
+  // to read its page again itself when the socket comes back after a real gap, or the rows that
+  // changed while it was down stay as they were until someone clicks refresh.
+  useEffect(() => onRealtime(() => undefined, (gapMs) => { if (gapMs > 2_000) refresh(); }), [refresh]);
+
+  // The rows are a page the server sorted and paged, so the list itself stays the server's. The one
+  // field that changes by the clock rather than by a message - «offline» - is re-read here, on the
+  // same thirty-second tick the fleet list uses, instead of re-asking the api for the whole page.
+  const now = useNow(30_000);
+  const aged = useMemo(() => {
+    if (!data) return data;
+    const rows = statusesAt(data.rows as unknown as never[], now) as unknown as typeof data.rows;
+    return { ...data, rows };
+  }, [data, now]);
+
+  return { data: aged, loading, error, refresh };
 }

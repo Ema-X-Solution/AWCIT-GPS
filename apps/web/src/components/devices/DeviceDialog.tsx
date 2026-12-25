@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CatalogItem, CatalogPage, Device, ProtocolOption, Vehicle } from '@/lib/types';
+import { deviceCatalog } from '@/lib/device-catalog';
 import { FormActions } from '../ui/form';
 import { notify } from '../ui/toast';
 import { Modal } from '../ui/Modal';
@@ -50,7 +51,7 @@ export function DeviceDialog({ open, device, vehicles, protocols, onClose, onSav
   useEffect(() => {
     if (!open || !protocol) { setModels([]); return; }
     let alive = true;
-    api<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&protocol=${encodeURIComponent(protocol)}`)
+    deviceCatalog<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&protocol=${encodeURIComponent(protocol)}`)
       .then((page) => { if (alive) setModels(page.items ?? []); })
       .catch(() => { if (alive) setModels([]); });
     return () => { alive = false; };
