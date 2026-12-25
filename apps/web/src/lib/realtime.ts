@@ -20,9 +20,13 @@ function wsBase(): string {
 const TICKET_TTL_MS = 45_000;
 /** How long to wait before trying again when the api would not hand out a ticket. */
 const RETRY_NO_TICKET_MS = 5_000;
-/** How long to wait after the socket drops. The server closes it when the ticket expires, so this
- *  is the normal path once a minute, not an error path. */
-const RETRY_CLOSED_MS = 1_000;
+/**
+ * How long to wait after the socket drops. The server closes it when its one-minute ticket expires,
+ * so this is the normal path once a minute, not an error path - and every millisecond here is a
+ * millisecond the screen is not receiving live updates. The first retry is immediate; the delays
+ * only grow while connections keep failing, and the first success resets them.
+ */
+const RETRY_BACKOFF_MS = [0, 250, 500, 1_000, 2_000, 4_000];
 
 type Handler = (m: RealtimeMessage) => void;
 type OpenHandler = () => void;
@@ -35,6 +39,8 @@ interface RealtimeState {
   socket?: WebSocket;
   retry?: ReturnType<typeof setTimeout>;
   connecting: boolean;
+  /** How many connections in a row have failed, which picks the next retry delay. */
+  failures: number;
 }
 
 /**
@@ -52,6 +58,7 @@ const state: RealtimeState = (scope[STATE_KEY] ??= {
   handlers: new Set<Handler>(),
   openHandlers: new Set<OpenHandler>(),
   connecting: false,
+  failures: 0,
 });
 
 /**
@@ -111,6 +118,9 @@ function ensureSocket(): void {
     state.socket = socket;
     socket.onopen = () => {
       state.connecting = false;
+      state.failures = 0;
+      // Every subscriber refetches what it shows: the socket only carries deltas, so anything that
+      // changed while it was down has to be read back once, immediately.
       for (const handler of state.openHandlers) handler();
     };
     socket.onmessage = (e) => {
@@ -128,7 +138,9 @@ function ensureSocket(): void {
       state.connecting = false;
       clearTicket();
       if (state.handlers.size === 0) return;
-      state.retry = setTimeout(() => ensureSocket(), RETRY_CLOSED_MS);
+      const wait = RETRY_BACKOFF_MS[Math.min(state.failures, RETRY_BACKOFF_MS.length - 1)];
+      state.failures += 1;
+      state.retry = setTimeout(() => ensureSocket(), wait);
     };
     socket.onerror = () => { socket.close(); };
   };
