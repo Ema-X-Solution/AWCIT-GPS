@@ -110,10 +110,19 @@ export function ensureResource<T>(key: string, fetcher: (signal?: AbortSignal) =
   entryFor(key, fetcher);
 }
 
-/** Reads a key again from outside a component, for the reconnect that missed some pushes. */
-export async function reloadResource<T>(key: string): Promise<T | undefined> {
+/**
+ * Reads a key again from outside a component, for the reconnect that missed some pushes.
+ *
+ * `ifOlderThanMs` is the difference between "the socket came back after a minute" and "the socket
+ * finished connecting right after the screen had already read the list": in the second case the data
+ * is a second old and reading it again only doubles the first load.
+ */
+export async function reloadResource<T>(key: string, options: { ifOlderThanMs?: number } = {}): Promise<T | undefined> {
   const entry = entries.get(key) as Entry<T> | undefined;
   if (!entry) return undefined;
+  if (options.ifOlderThanMs !== undefined && Date.now() - entry.lastLoadedAt < options.ifOlderThanMs) {
+    return entry.snapshot.data;
+  }
   return load(entry, true);
 }
 

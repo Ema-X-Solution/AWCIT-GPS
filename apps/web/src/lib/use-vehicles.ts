@@ -36,7 +36,10 @@ function ensureVehicleFeed(): void {
         return next;
       });
     },
-    () => { void reloadResource<Vehicle[]>(VEHICLES_KEY); },
+    // A reconnect a minute later has a minute of pushes to make up for; a connect that lands right
+    // after the screen read the list has nothing to make up for, and reading it again would only
+    // double the first load.
+    () => { void reloadResource<Vehicle[]>(VEHICLES_KEY, { ifOlderThanMs: 10_000 }); },
   );
 }
 
