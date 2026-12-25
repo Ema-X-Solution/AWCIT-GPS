@@ -1,35 +1,50 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { api } from './api';
-import { useRealtime } from './realtime';
+import { onRealtime } from './realtime';
+import { patchResource, reloadResource, useResource } from './live-store';
 import { Vehicle } from './types';
 
-/** Vehicle list that loads once and then follows live updates. Also re-ticks so "offline" stays current. */
+/** The one key the fleet list lives under. */
+export const VEHICLES_KEY = 'vehicles';
+
+const fetchVehicles = () => api<Vehicle[]>('/vehicles');
+
+let feedStarted = false;
+
+/**
+ * Folds pushed vehicle updates into the shared list, once for the whole tab.
+ *
+ * It used to be one subscription per component that called `useVehicles`, which meant the map, the
+ * panel and the table each patched their own copy. One subscription keeps one copy current, and a
+ * reconnect refetches it: the pushes only carry deltas, so whatever arrived while the socket was down
+ * was never delivered.
+ */
+function ensureVehicleFeed(): void {
+  if (feedStarted || typeof window === 'undefined') return;
+  feedStarted = true;
+  onRealtime(
+    (message) => {
+      if (message.type !== 'vehicle') return;
+      patchResource<Vehicle[]>(VEHICLES_KEY, (prev) => {
+        const at = prev.findIndex((v) => v.id === message.vehicle.id);
+        if (at === -1) return [...prev, message.vehicle];
+        const next = [...prev];
+        next[at] = message.vehicle;
+        return next;
+      });
+    },
+    () => { void reloadResource<Vehicle[]>(VEHICLES_KEY); },
+  );
+}
+
+/**
+ * Vehicle list that loads once per page and then follows live updates. The one-minute re-read keeps
+ * «offline» honest: a car goes offline with time, not with a message.
+ */
 export function useVehicles() {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setVehicles(await api<Vehicle[]>('/vehicles'));
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 60_000);
-    return () => clearInterval(timer);
-  }, [load]);
-
-  useRealtime((m) => {
-    if (m.type !== 'vehicle') return;
-    setVehicles((prev) => {
-      const i = prev.findIndex((v) => v.id === m.vehicle.id);
-      if (i === -1) return [...prev, m.vehicle];
-      const next = [...prev];
-      next[i] = m.vehicle;
-      return next;
-    });
-  });
-
-  return { vehicles, loading, reload: load };
+  ensureVehicleFeed();
+  const { data, loading, reload } = useResource<Vehicle[]>(VEHICLES_KEY, fetchVehicles, { refreshMs: 60_000 });
+  const refresh = useCallback(async () => { await reload(); }, [reload]);
+  return { vehicles: data ?? [], loading, reload: refresh };
 }

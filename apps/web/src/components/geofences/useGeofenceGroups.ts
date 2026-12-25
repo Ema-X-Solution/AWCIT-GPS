@@ -7,6 +7,7 @@ import { useDismissable } from '@/lib/use-dismissable';
 
 import type { Geofence, GeofenceGroup } from '@/lib/types';
 import { notify } from '@/components/ui/toast';
+import { useGeofences } from '@/lib/use-geofences';
 
 interface Menu { group: GeofenceGroup; top: number; left: number; arrow: number }
 
@@ -26,12 +27,15 @@ export function useGeofenceGroups() {
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   const menuBox = useDismissable<HTMLDivElement>(!!menu, () => setMenu(null));
+  // The zones come from the page's shared copy instead of a second read of the same list.
+  const { fences: sharedZones } = useGeofences();
+  useEffect(() => { setZones(sharedZones); }, [sharedZones]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    Promise.all([api<GeofenceGroup[]>('/geofences/groups'), api<Geofence[]>('/geofences')])
-      .then(([rows, fences]) => { if (!alive) return; setGroups(rows); setZones(fences); })
+    api<GeofenceGroup[]>('/geofences/groups')
+      .then((rows) => { if (!alive) return; setGroups(rows); })
       .catch(() => { if (alive) setFailed(true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };

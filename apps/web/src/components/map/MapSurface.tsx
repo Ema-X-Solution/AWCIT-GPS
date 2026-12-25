@@ -10,6 +10,7 @@ import { useTrail } from '@/lib/use-trail';
 import { useVehicles } from '@/lib/use-vehicles';
 import { parseFilter, toQuery } from '../vehicles/filter/vehicleFilter';
 import type { Geofence, Vehicle } from '@/lib/types';
+import { useGeofences } from '@/lib/use-geofences';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { FullscreenIcon } from '../ui/icons';
 import { ThemeToggle } from '../ui/ThemeToggle';
@@ -117,7 +118,10 @@ export function MapSurface({ children }: { children: React.ReactNode }) {
     try { window.localStorage.setItem(TOOLS_KEY, JSON.stringify(tools)); } catch { /* nothing to do */ }
   }, [tools]);
 
-  useEffect(() => { api<Geofence[]>('/geofences').then(setFences).catch(() => undefined); }, []);
+  // The zones come from the page's shared copy: the map, the panel and the alerts screen all want
+  // the same list, and reading it once keeps one request on the wire.
+  const { fences: sharedFences } = useGeofences();
+  useEffect(() => { setFences(sharedFences); }, [sharedFences]);
 
   const mapVehicles = useMemo(
     () => applyFilter(vehicles, filter, 'map').filter((v) => !hiddenVehicles.includes(v.id)),

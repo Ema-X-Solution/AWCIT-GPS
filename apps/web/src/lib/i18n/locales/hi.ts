@@ -406,7 +406,7 @@ export const hi: Strings = {
     groupSaved: 'सफलतापूर्वक सहेजा गया', groupDeleted: 'हटा दिया गया',
   },
   theme: { light: 'लाइट मोड पर जाएँ', dark: 'डार्क मोड पर जाएँ' },
-  common: { retry: 'पुनः प्रयास', clear: 'साफ़ करें', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें', saved: 'सहेजा गया', nameRequired: 'नाम आवश्यक है।', previous: 'पिछला', next: 'अगला' },
+  common: { retry: 'पुनः प्रयास', clear: 'साफ़ करें', error: 'कुछ गलत हुआ', ago: 'पहले', never: 'कभी कनेक्ट नहीं', language: 'भाषा', meter: 'मी', cancel: 'रद्द करें', close: 'बंद करें', save: 'सहेजें', saved: 'सहेजा गया', nameRequired: 'नाम आवश्यक है।', previous: 'पिछला', next: 'अगला' , refresh: 'रीफ़्रेश' },
   time: { now: 'अभी', minutes: (n: number) => `${n} मिनट पहले`, hours: (n: number) => `${n} घंटे पहले`, days: (n: number) => `${n} दिन पहले` },
   window: {
     title: 'डिवाइस विंडो', plate: 'नंबर प्लेट', group: 'समूह', lastConnection: 'अंतिम कनेक्शन',

@@ -9,6 +9,7 @@ import { SkeletonBar } from '@/components/ui/Skeleton';
 import { CatalogItem, CatalogPage, Device, FirstContact, ProtocolOption, Vehicle } from '@/lib/types';
 import { useZodForm } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
+import { deviceCatalog } from '@/lib/device-catalog';
 
 const field = 'w-full rounded-lg bg-shell-2 px-2.5 py-2 text-[12.5px] text-ink outline-none ring-1 ring-transparent placeholder:text-ink-dim focus:bg-shell focus:ring-brand';
 const chip = 'rounded-full px-2 py-0.5 text-[11px] font-semibold';
@@ -106,7 +107,7 @@ export function ActivationFlow({ protocols, vehicles, onClose, onRegistered, res
       if (manufacturer) params.set('manufacturer', manufacturer);
       if (protocolFilter) params.set('protocol', protocolFilter);
       if (onlyAvailable) params.set('onlyAvailable', '1');
-      setPage(await api<CatalogPage>(`/device-catalog?${params.toString()}`));
+      setPage(await deviceCatalog<CatalogPage>(`/device-catalog?${params.toString()}`));
     } catch {
       setLoadError(true);
     } finally {

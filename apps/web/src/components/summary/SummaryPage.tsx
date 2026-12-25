@@ -1,10 +1,10 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/lib/theme';
-import { GearIcon, SummaryIcon } from '@/components/ui/icons';
+import { GearIcon, RefreshIcon, SummaryIcon } from '@/components/ui/icons';
 import { Check, ModalShell, T, paletteVars } from '@/components/reports/injaz-ui';
 import {
   SUMMARY_CARDS, SUMMARY_CARDS_KEY, shownCards, type AlertCounts, type CardAnswer,
@@ -77,25 +77,50 @@ export function SummaryPage() {
     } catch { /* a broken preference just means every card is shown */ }
   }, []);
 
-  const load = useCallback(async (name: SummaryCardName, next: SummaryPeriod) => {
+  // Every card asked for is read once and then left alone. The screen is a snapshot the operator
+  // reads, not a live board: nothing here polls. A card is read again only when the period changes
+  // or when the refresh button is pressed.
+  const asked = useRef(new Set<string>());
+  const inFlight = useRef(new Map<string, AbortController>());
+
+  const load = useCallback(async (name: SummaryCardName, next: SummaryPeriod, force = false) => {
+    const key = `${name}:${next}`;
+    if (!force && asked.current.has(key)) return;
+    asked.current.add(key);
+    // A second ask for the same card replaces the first: the answer that is already on its way for
+    // the old period is not wanted any more.
+    inFlight.current.get(key)?.abort();
+    const control = new AbortController();
+    inFlight.current.set(key, control);
     setCards((prev) => ({ ...prev, [name]: { ...prev[name], period: next, loading: true, failed: false } }));
     try {
-      const answer = await api<CardAnswer<unknown>>(`/overview?card=${name}&period=${next}&tz=${encodeURIComponent(zone())}`);
+      const answer = await api<CardAnswer<unknown>>(`/overview?card=${name}&period=${next}&tz=${encodeURIComponent(zone())}`, { signal: control.signal });
       setCards((prev) => ({ ...prev, [name]: { period: next, data: answer, loading: false, failed: false } }));
       setUpdated(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
-    } catch {
+    } catch (error) {
+      // Leaving the screen cancels the read; that is not a card that failed.
+      if ((error as Error)?.name === 'AbortError') return;
+      asked.current.delete(key);
       setCards((prev) => ({ ...prev, [name]: { ...prev[name], period: next, loading: false, failed: true } }));
+    } finally {
+      if (inFlight.current.get(key) === control) inFlight.current.delete(key);
     }
   }, []);
 
-  // One read per visible card, and a re-read when the screen's period changes.
+  // One read per visible card, on opening the screen and when the period changes.
   useEffect(() => {
-    for (const card of visible) {
-      const state = cards[card.name];
-      const wanted = card.period ? period : 'week';
-      if (!state?.data || state.period !== wanted) void load(card.name, wanted);
-    }
-  }, [visible, period, cards, load]);
+    for (const card of visible) void load(card.name, card.period ? period : 'week');
+  }, [visible, period, load]);
+
+  // A read still in flight when the screen closes is cut, so it never lands on an unmounted page.
+  useEffect(() => () => {
+    for (const control of inFlight.current.values()) control.abort();
+    inFlight.current.clear();
+  }, []);
+
+  const refreshAll = useCallback(() => {
+    for (const card of visible) void load(card.name, card.period ? period : 'week', true);
+  }, [visible, period, load]);
 
   const openSetup = () => { setDraftHidden(hidden); setSetupOpen(true); };
   const saveSetup = () => {
@@ -243,6 +268,10 @@ export function SummaryPage() {
             );
           })}
         </span>
+        <button type="button" onClick={refreshAll} aria-label={t.common.refresh} title={t.common.refresh}
+          style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, border: `1px solid ${T.line}`, background: T.white, color: T.dim }}>
+          <RefreshIcon className="size-4" />
+        </button>
         <button type="button" onClick={openSetup} aria-label={s.setupTitle} title={s.setupTitle}
           style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, border: `1px solid ${T.line}`, background: T.white, color: T.dim }}>
           <GearIcon className="size-4" />

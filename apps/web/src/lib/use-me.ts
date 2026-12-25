@@ -1,12 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
 import { api } from './api';
+import { useResource } from './live-store';
 
 export interface Me { id: string; email: string; role: 'admin' | 'viewer' }
 
-/** The signed-in account, for the sidebar footer. Null until it loads. */
+const fetchMe = () => api<Me>('/auth/me');
+
+/**
+ * The signed-in account, for the sidebar footer and the screens that ask who is looking. Read once
+ * per page: the sidebar, the account tab and the sharing screen all want the same answer.
+ */
 export function useMe(): Me | null {
-  const [me, setMe] = useState<Me | null>(null);
-  useEffect(() => { api<Me>('/auth/me').then(setMe).catch(() => undefined); }, []);
-  return me;
+  const { data } = useResource<Me>('me', fetchMe);
+  return data ?? null;
 }

@@ -8,6 +8,8 @@ import { Geofence, Landmark, Road, Vehicle } from '@/lib/types';
 import { useZodForm, type FieldPath } from '@/components/ui/form';
 import { notify } from '@/components/ui/toast';
 import { apiErrorMessage } from '@/lib/api-error';
+import { useGeofences } from '@/lib/use-geofences';
+import { useVehicles } from '@/lib/use-vehicles';
 
 interface Account { id: string; email: string; role: 'admin' | 'viewer'; vehicles: number; vehicleIds: string[] }
 interface ShareForm {
@@ -83,8 +85,10 @@ export function useSharing() {
   }, [vehicleId, q]);
 
   useEffect(() => { void load().catch(() => setFailed(true)); }, [load]);
-  useEffect(() => { api<Vehicle[]>('/vehicles').then(setVehicles).catch(() => setFailed(true)); }, []);
-  useEffect(() => { api<Geofence[]>('/geofences').then(setGeofences).catch(() => setFailed(true)); }, []);
+  const { vehicles: sharedVehicles } = useVehicles();
+  useEffect(() => { setVehicles(sharedVehicles); }, [sharedVehicles]);
+  const { fences } = useGeofences();
+  useEffect(() => { setGeofences(fences); }, [fences]);
   useEffect(() => { api<Landmark[]>('/landmarks').then(setLandmarks).catch(() => setFailed(true)); }, []);
   useEffect(() => { api<Road[]>('/roads').then(setRoads).catch(() => setFailed(true)); }, []);
   const loadAccounts = useCallback(async () => { setAccounts(await api<Account[]>('/users')); }, []);

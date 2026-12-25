@@ -11,6 +11,7 @@ import { CatalogItem, CatalogPage, Device, Vehicle } from '@/lib/types';
 import { Select, T, paletteVars } from '@/components/reports/injaz-ui';
 import { ChevronIcon, DeviceIcon, ListIcon } from '@/components/ui/icons';
 import { notify } from '@/components/ui/toast';
+import { deviceCatalog } from '@/lib/device-catalog';
 
 /**
  * The activation panel: one vehicle that has no device yet, the model of the tracker that goes on it,
@@ -50,7 +51,7 @@ export function ActivationPanel() {
         const [list, cars, catalog] = await Promise.all([
           api<{ rows: Device[] }>('/devices?limit=200&offset=0'),
           api<Vehicle[]>('/vehicles'),
-          api<CatalogPage>('/device-catalog?limit=1&onlyAvailable=1'),
+          deviceCatalog<CatalogPage>('/device-catalog?limit=1&onlyAvailable=1'),
         ]);
         if (!alive) return;
         setDevices(list.rows ?? []);
@@ -70,7 +71,7 @@ export function ActivationPanel() {
     if (!manufacturer) { setModels([]); return () => { alive = false; }; }
     void (async () => {
       try {
-        const page = await api<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&manufacturer=${encodeURIComponent(manufacturer)}`);
+        const page = await deviceCatalog<CatalogPage>(`/device-catalog?limit=100&onlyAvailable=1&manufacturer=${encodeURIComponent(manufacturer)}`);
         if (alive) setModels(page.items ?? []);
       } catch {
         if (alive) setModels([]);

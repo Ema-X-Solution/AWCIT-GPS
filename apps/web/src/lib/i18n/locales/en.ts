@@ -407,7 +407,7 @@ export const en: Strings = {
     groupSaved: 'Saved successfully', groupDeleted: 'Deleted',
   },
   theme: { light: 'Switch to light mode', dark: 'Switch to dark mode' },
-  common: { retry: 'Retry', clear: 'Clear', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save', saved: 'Saved', nameRequired: 'A name is required.', previous: 'Previous', next: 'Next' },
+  common: { retry: 'Retry', clear: 'Clear', error: 'Something went wrong', ago: 'ago', never: 'Never connected', language: 'Language', meter: 'm', cancel: 'Cancel', close: 'Close', save: 'Save', saved: 'Saved', nameRequired: 'A name is required.', previous: 'Previous', next: 'Next' , refresh: 'Refresh' },
   time: { now: 'Just now', minutes: (n: number) => `${n} min ago`, hours: (n: number) => `${n} h ago`, days: (n: number) => `${n} d ago` },
   window: {
     title: 'Device window', plate: 'Plate', group: 'Group', lastConnection: 'Last connection',
