@@ -168,29 +168,46 @@ export function repeats(recurrence: string): boolean {
 }
 
 /**
- * The next due time of a schedule that ran, whatever kind it is: the plan's rule when the row carries one,
- * and the old arithmetic (move the stored instant forward on the server's clock) for rows saved before
- * plans existed.
+ * The plan a pre-plan row was implicitly carrying, read back out of its stored instant: the minute,
+ * time of day, weekday or day of month it was due at, in the zone it ran on (UTC for rows saved
+ * before zones existed). Null for a one-off, which has no rule to recover.
+ *
+ * The caller persists this on the row the first time it reschedules it. That is what stops the
+ * monthly drift for good: a 31st schedule clamped to 28 February keeps `day: 31` in its plan, so
+ * March returns to the 31st instead of deriving 28 from the clamped instant. A row that had
+ * already drifted before this existed carries the drifted day - the original is not recoverable
+ * from the row, and inventing one would move a command the operator can see.
  */
-export function nextDue(row: ScheduleRule & { runAt: Date }, now: Date = new Date()): Date | null {
-  if (row.plan) return nextRunFor(row, now);
-  return nextRunAt(row.runAt, row.recurrence as Recurrence | 'once');
+export function legacyPlanFor(row: ScheduleRule & { runAt: Date }): SchedulePlan | null {
+  if (!repeats(row.recurrence)) return null;
+  const tz = row.timezone || 'UTC';
+  const at = partsIn(row.runAt, tz);
+  const time = `${String(at.h).padStart(2, '0')}:${String(at.mi).padStart(2, '0')}`;
+  switch (row.recurrence) {
+    case 'hourly': return { minute: at.mi };
+    case 'daily': return { time };
+    case 'weekly': {
+      const day = new Date(Date.UTC(at.y, at.mo - 1, at.d)).getUTCDay();
+      return { days: [{ day, time }] };
+    }
+    case 'monthly': return { day: at.d, time };
+    default: return null;
+  }
 }
 
 /**
- * The arithmetic the first four schedules were saved with: the stored instant plus a day, a week or a
- * month on the server's own clock. Kept for those rows, which have no plan to compute from.
+ * The next due time of a schedule that ran, whatever kind it is.
+ *
+ * Always strictly after `now` (and never before the stored instant's own occurrence): missed
+ * occurrences are skipped, not replayed. The old legacy arithmetic added one period to the stored
+ * instant, so after a weekend down an hourly schedule was still due in the past and fired again
+ * immediately, hour after hour, until it caught up - a burst of commands to a device. A stale
+ * `running` row released the same way re-ran at once, contradicting "never sent again". Computing
+ * from `now` through the plan rule (recovered by legacyPlanFor for pre-plan rows) ends both.
  */
-export function nextRunAt(from: Date, recurrence: Recurrence | 'once'): Date | null {
-  if (recurrence === 'once' || recurrence === 'exact') return null;
-  const next = new Date(from.getTime());
-  if (recurrence === 'hourly') { next.setHours(next.getHours() + 1); return next; }
-  if (recurrence === 'daily') { next.setDate(next.getDate() + 1); return next; }
-  if (recurrence === 'weekly') { next.setDate(next.getDate() + 7); return next; }
-  const day = next.getDate();
-  next.setDate(1);
-  next.setMonth(next.getMonth() + 1);
-  const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
-  next.setDate(Math.min(day, lastDay));
-  return next;
+export function nextDue(row: ScheduleRule & { runAt: Date }, now: Date = new Date()): Date | null {
+  const plan = row.plan ?? legacyPlanFor(row);
+  if (!plan) return null;
+  const after = now.getTime() > row.runAt.getTime() ? now : row.runAt;
+  return nextRunFor({ ...row, plan }, after);
 }
