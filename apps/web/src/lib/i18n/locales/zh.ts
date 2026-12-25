@@ -129,6 +129,7 @@ export const zh: Strings = {
   },
   navShort: { vehicles: '车辆', alerts: '告警', history: '历史', reports: '报表', geofences: '围栏', logout: '退出' },
   list: {
+    deleteTitle: 'Delete vehicle', deleteBody: (name: string) => `“${name}” will be deleted with its positions and trips. This cannot be undone.`, deleteAction: 'Delete', deleted: 'Vehicle deleted',
     addNew: '新增', title: '车辆', search: '按名称或车牌搜索', searchShort: '搜索', groupsItem: '分组', vehicleCol: '车辆', all: '全部', empty: '暂无车辆', add: '添加车辆', filters: '筛选', fullView: '完整视图', select: '选择车辆', options: '列表选项', clear: '清除选择', count: (n: number) => `${n} 辆车`, backToMap: '返回地图', chooseStatus: '选择状态...', selectAll: '全选', apply: '应用', addTitle: '添加车辆', ofTotal: (n: number) => `共 ${n} 辆`, emptyFiltered: '没有符合筛选条件的车辆', clearFilter: '清除筛选',  },
   groups: {
     title: '分组', breadcrumb: '车辆', search: '搜索',
@@ -167,7 +168,7 @@ export const zh: Strings = {
     },
   },
 
-  menu: { edit: '编辑车辆', details: '详情', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', followShort: '跟随', share: '分享', options: '列表选项' , sharings: 'Sharings', activateGps: '激活 GPS 设备', alerts: '警报' },
+  menu: { delete: 'Delete', edit: '编辑车辆', details: '详情', label: '车辆选项', lastHour: '查看最近一小时', today: '查看今天', yesterday: '查看昨天', commands: '发送指令', follow: '跟随', followShort: '跟随', share: '分享', options: '列表选项' , sharings: 'Sharings', activateGps: '激活 GPS 设备', alerts: '警报' },
   follow: { on: (name: string) => `正在跟随 ${name}`, stop: '停止跟随' },
   alerts: {
     title: '提醒', empty: '暂无提醒', markAll: '全部标为已读',
@@ -563,6 +564,9 @@ export const zh: Strings = {
     notFound: 'That item no longer exists.',
     conflict: 'This conflicts with data that already exists.',
     tooMany: 'Too many attempts in a short time. Wait a moment and try again.',
+    vehicleHasDevice: 'This vehicle still has a device — detach the device first.',
+    vehicleHasTasks: 'This vehicle still has tasks — delete or move them first.',
+    vehicleHasDriver: 'This vehicle is a driver\'s current vehicle — change that driver\'s vehicle first.',
     server: 'The server failed. Try again in a moment.',
   },
 };

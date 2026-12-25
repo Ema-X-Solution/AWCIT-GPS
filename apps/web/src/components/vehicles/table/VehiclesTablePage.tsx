@@ -23,6 +23,11 @@ import { VehiclesTable } from './VehiclesTable';
 import { VehiclesTableToolbar } from './VehiclesTableToolbar';
 import { TablePagination } from '@/components/ui/TablePagination';
 import { TableSettingsDialog } from './TableSettingsDialog';
+import { Modal } from '@/components/ui/Modal';
+import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-error';
+import { notify } from '@/components/ui/toast';
+import type { Vehicle } from '@/lib/types';
 
 /** The table screen: the server pages, sorts and filters; the profile keeps how it looks. */
 export function VehiclesTablePage() {
@@ -37,6 +42,9 @@ export function VehiclesTablePage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  /** The row waiting on a confirmation, and the one being removed right now. */
+  const [deleting, setDeleting] = useState<Vehicle | null>(null);
+  const [removing, setRemoving] = useState(false);
   /** The object form the toolbar's + opens, the same one the map's + opens. */
   const [addOpen, setAddOpen] = useState(false);
   /** The row menu's تعديل opens the same form on that vehicle, with its data loaded. */
@@ -104,6 +112,25 @@ export function VehiclesTablePage() {
     }
   }, [prefs.columns, dirKey, filter, lang, size, sortKey]);
 
+  /**
+   * One delete, the same call the API exposes. A refusal arrives as a sentence (a car with a device
+   * or tasks cannot go) and is shown as it came, so the operator reads what to detach first.
+   */
+  const removeVehicle = useCallback(async () => {
+    if (!deleting) return;
+    setRemoving(true);
+    try {
+      await api(`/vehicles/${deleting.id}`, { method: 'DELETE' });
+      notify.success(t.list.deleted);
+      setDeleting(null);
+      void refresh();
+    } catch (e) {
+      notify.error(apiErrorMessage(e, t));
+    } finally {
+      setRemoving(false);
+    }
+  }, [deleting, refresh, t]);
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-shell">
       {/* The screen's own head, the same 48px strip the drivers screen wears: the icon and the name
@@ -137,6 +164,7 @@ export function VehiclesTablePage() {
                 onEdit: (id) => setEditId(id),
                 onFollow: (id) => setFollowId(id),
                 onAlerts: () => router.push('/alerts'),
+                onDelete: (id) => setDeleting(vehicles.find((v) => v.id === id) ?? null),
               })} />
           );
         }} />
@@ -150,6 +178,16 @@ export function VehiclesTablePage() {
         onClose={() => { setAddOpen(false); setEditId(null); }}
         onSaved={() => { setAddOpen(false); setEditId(null); void refresh(); }} />
 
+
+      <Modal open={Boolean(deleting)} title={t.list.deleteTitle} closeLabel={t.common.close} onClose={() => setDeleting(null)}>
+        <p className="text-[13px] leading-6 text-ink-dim">{deleting ? t.list.deleteBody(deleting.name) : ''}</p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={() => setDeleting(null)}
+            className="flex-1 rounded-lg bg-shell-2 py-2 text-[12.5px] font-semibold text-ink ring-1 ring-line transition hover:bg-shell-3">{t.common.cancel}</button>
+          <button type="button" disabled={removing} onClick={() => void removeVehicle()}
+            className="flex-1 rounded-lg bg-danger py-2 text-[12.5px] font-bold text-white transition hover:opacity-90 disabled:opacity-60">{t.list.deleteAction}</button>
+        </div>
+      </Modal>
 
       <TableSettingsDialog open={columnsOpen} prefs={prefs} onClose={() => setColumnsOpen(false)}
         onSave={(next) => { save(next); setSort(next.sort); setDir(next.dir); setPageSize(next.pageSize); setColumnsOpen(false); }} />

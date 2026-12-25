@@ -188,7 +188,9 @@ export function LiveMap({ variant = 'map' }: { variant?: 'map' | 'activation' } 
       <VehicleDialog open={addOpen || !!editingVehicleId} vehicle={editing} onClose={() => { setAddOpen(false); setEditingVehicleId(null); }}
         onSaved={async (v) => { await reload(); select(v.id); }} />
 
-      {selected && stripOpen && widgets.enabled && (
+      {/* A panel takes the screen: the card strip belongs to the map alone, so it is not drawn
+          under the activation panel and comes back with the map when the panel closes. */}
+      {variant !== 'activation' && selected && stripOpen && widgets.enabled && (
         <ObjectWidgets vehicle={selected} pinned={stripPinned} panelOpen={listOpen}
           onTogglePin={() => setStripPinned((p) => !p)}
           onCollapse={() => setStripOpen(false)}
@@ -207,7 +209,7 @@ export function LiveMap({ variant = 'map' }: { variant?: 'map' | 'activation' } 
           setWidgetsOpen(false);
         }}
         onClose={() => setWidgetsOpen(false)} />
-      {selected && !stripOpen && widgets.enabled && (
+      {variant !== 'activation' && selected && !stripOpen && widgets.enabled && (
         <button onClick={() => setStripOpen(true)} title={t.widgets.show} aria-label={t.widgets.show}
           className="absolute bottom-3 end-16 z-[1100] grid size-11 place-items-center rounded-full bg-shell text-brand shadow-2xl ring-1 ring-line transition hover:bg-shell-2">
           <WidgetsIcon className="size-5" />

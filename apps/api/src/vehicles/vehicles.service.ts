@@ -9,6 +9,10 @@ import { normalizeGroupName } from '../groups/groups.service';
 
 /** What a duplicate identifier is told: which number, and that it already belongs to another car. */
 export const IMEI_TAKEN = 'رقم الـIMEI مستخدم بالفعل على عربية أخرى';
+/** Why a vehicle cannot be deleted: the row that still points at it, named. */
+export const VEHICLE_HAS_DEVICE = 'لا يمكن حذف العربية لوجود جهاز مرتبط بها — افصل الجهاز أولًا.';
+export const VEHICLE_HAS_TASKS = 'لا يمكن حذف العربية لوجود مهام مرتبطة بها — احذف المهام أو انقلها أولًا.';
+export const VEHICLE_HAS_DRIVER = 'لا يمكن حذف العربية لأنها العربية الحالية لأحد السائقين — غيّر عربية السائق أولًا.';
 import { buildVehicleOrder, buildVehicleWhere } from './vehicles.filter';
 import { QueryContext, countRowsSql, exportRowsSql, tableRowsSql } from './vehicles.sql';
 import { resolveColumns, toCsv } from './vehicles.csv';
@@ -407,8 +411,23 @@ export class VehiclesService {
     return this.access(id);
   }
 
+  /**
+   * Deleting a car is refused while something still belongs to it, and the refusal says what.
+   *
+   * The database answers this with a foreign-key error, which the dashboard showed as a 500 - a
+   * number that names nothing. The three rows that can hold a car are checked here instead, so the
+   * operator reads which one to detach first. Trips, positions and shares go with the car by design.
+   */
   async remove(id: string): Promise<void> {
     await this.get(id);
+    const [device, tasks, drivers] = await Promise.all([
+      this.prisma.device.findFirst({ where: { vehicleId: id }, select: { id: true } }),
+      this.prisma.task.count({ where: { vehicleId: id } }),
+      this.prisma.driver.count({ where: { currentVehicleId: id } }),
+    ]);
+    if (device) throw new ConflictException(VEHICLE_HAS_DEVICE);
+    if (tasks > 0) throw new ConflictException(VEHICLE_HAS_TASKS);
+    if (drivers > 0) throw new ConflictException(VEHICLE_HAS_DRIVER);
     await this.prisma.vehicle.delete({ where: { id } });
   }
 }

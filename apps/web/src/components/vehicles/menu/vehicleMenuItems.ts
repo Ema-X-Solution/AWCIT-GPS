@@ -29,6 +29,8 @@ export interface VehicleMenuHandlers {
   onFollow?: (id: string) => void;
   /** The vehicle's alerts; every screen that lists vehicles can open them. */
   onAlerts?: (id: string) => void;
+  /** Deletes the vehicle; only an admin's screens pass it, and the screen asks first. */
+  onDelete?: (id: string) => void;
 }
 
 /**
@@ -49,6 +51,8 @@ export function vehicleMenuItems(v: Vehicle, t: Strings, handlers: VehicleMenuHa
     { key: 'activate', label: t.menu.activateGps, icon: 'activate', soon: true },
     // The alerts screen exists, so the screens that can open it pass onAlerts and the entry opens it.
     ...(handlers.onAlerts ? [{ key: 'alerts', label: t.menu.alerts, icon: 'alerts' as const, onSelect: () => handlers.onAlerts?.(v.id) }] : []),
+    // Last, and in the danger colour: the one entry that removes the row.
+    ...(handlers.onDelete ? [{ key: 'delete', label: t.menu.delete, icon: 'delete' as const, danger: true, onSelect: () => handlers.onDelete?.(v.id) }] : []),
   ];
   return items;
 }
