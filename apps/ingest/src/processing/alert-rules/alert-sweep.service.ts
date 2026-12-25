@@ -134,7 +134,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
          AND v.last_position_at <= ${now}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
     if (rows.length === 0) return 0;
 
-    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id));
+    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
     let fired = 0;
     for (const row of rows) {
       const minutes = row.offline_minutes;
@@ -164,7 +164,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
         speedKmh: 0,
         data: { minutes: quiet, offlineMinutes: minutes, lastPositionAt: row.last_position_at.toISOString() },
       }, tx);
-      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }]);
+      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }], tx);
       fired += 1;
     }
     return fired;
@@ -191,7 +191,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
                AND v.sim_expires_at <= (${today}::date + make_interval(days => (r.params->>'days')::int))))`;
     if (rows.length === 0) return 0;
 
-    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id));
+    const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
     let fired = 0;
     for (const row of rows) {
       if (!simExpiryMatches(row.sim_expires_at, now, row.days, row.expiry_state)) continue;
@@ -222,7 +222,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
           days: row.days,
         },
       }, tx);
-      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }]);
+      await this.states.save(row.vehicle_id, [{ ruleId: row.rule_id, state: { ...state, alerted: true } }], tx);
       fired += 1;
     }
     return fired;
