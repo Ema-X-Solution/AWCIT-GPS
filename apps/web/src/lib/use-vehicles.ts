@@ -7,6 +7,9 @@ import { statusesAt } from './vehicle-status';
 import { useNow } from './use-now';
 import { Vehicle } from './types';
 
+/** A socket that was down longer than this may have missed pushes worth reading back for. */
+const GAP_MS = 2_000;
+
 /** The one key the fleet list lives under. */
 export const VEHICLES_KEY = 'vehicles';
 
@@ -36,10 +39,10 @@ function ensureVehicleFeed(): void {
         return next;
       });
     },
-    // A reconnect a minute later has a minute of pushes to make up for; a connect that lands right
-    // after the screen read the list has nothing to make up for, and reading it again would only
-    // double the first load.
-    () => { void reloadResource<Vehicle[]>(VEHICLES_KEY, { ifOlderThanMs: 10_000 }); },
+    // Only a connection that was really down has pushes to make up for. The first connect of a page
+    // reads the list itself a moment earlier, and a socket that dropped and came straight back missed
+    // nothing: reading the fleet for either of those would just double the first load.
+    (gapMs) => { if (gapMs > GAP_MS) void reloadResource<Vehicle[]>(VEHICLES_KEY); },
   );
 }
 

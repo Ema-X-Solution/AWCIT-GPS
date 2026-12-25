@@ -29,7 +29,7 @@ const RETRY_NO_TICKET_MS = 5_000;
 const RETRY_BACKOFF_MS = [0, 250, 500, 1_000, 2_000, 4_000];
 
 type Handler = (m: RealtimeMessage) => void;
-type OpenHandler = () => void;
+type OpenHandler = (gapMs: number) => void;
 
 interface RealtimeState {
   ticket: { value: string; expiresAt: number } | null;
@@ -41,6 +41,8 @@ interface RealtimeState {
   connecting: boolean;
   /** How many connections in a row have failed, which picks the next retry delay. */
   failures: number;
+  /** When the last connection dropped, so a screen can tell a real gap from a rotation. */
+  closedAt?: number;
 }
 
 /**
@@ -120,8 +122,11 @@ function ensureSocket(): void {
       state.connecting = false;
       state.failures = 0;
       // Every subscriber refetches what it shows: the socket only carries deltas, so anything that
-      // changed while it was down has to be read back once, immediately.
-      for (const handler of state.openHandlers) handler();
+      // changed while it was down has to be read back once, immediately. The gap tells them how long
+      // the connection was down, so a screen can skip the read when the socket never really left.
+      const gapMs = state.closedAt ? Date.now() - state.closedAt : 0;
+      state.closedAt = undefined;
+      for (const handler of state.openHandlers) handler(gapMs);
     };
     socket.onmessage = (e) => {
       let message: RealtimeMessage;
@@ -135,6 +140,7 @@ function ensureSocket(): void {
     // The ticket is spent: the next connection needs a new one.
     socket.onclose = () => {
       if (state.socket === socket) state.socket = undefined;
+      state.closedAt = Date.now();
       state.connecting = false;
       clearTicket();
       if (state.handlers.size === 0) return;
@@ -171,7 +177,7 @@ export function onRealtime(handler: Handler, onOpen?: OpenHandler): () => void {
  *
  * Several components may call this; they all share the one socket.
  */
-export function useRealtime(onMessage: (m: RealtimeMessage) => void, onOpen?: () => void): void {
+export function useRealtime(onMessage: (m: RealtimeMessage) => void, onOpen?: (gapMs: number) => void): void {
   const handler = useRef(onMessage);
   handler.current = onMessage;
   const open = useRef(onOpen);
@@ -179,6 +185,6 @@ export function useRealtime(onMessage: (m: RealtimeMessage) => void, onOpen?: ()
 
   useEffect(() => onRealtime(
     (m) => handler.current(m),
-    () => open.current?.(),
+    (gapMs) => open.current?.(gapMs),
   ), []);
 }
