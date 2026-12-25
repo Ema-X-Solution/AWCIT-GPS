@@ -1,11 +1,14 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { readPowerState } from '@awcit/core';
-import { Vehicle } from '@awcit/db';
+import { Prisma, Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
 import { MOVING_SPEED_KMH, startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
 import { STATE_COLUMNS, StateOption, StateView, stateOption, statusLabel } from './status-options';
 import { normalizeGroupName } from '../groups/groups.service';
+
+/** What a duplicate identifier is told: which number, and that it already belongs to another car. */
+export const IMEI_TAKEN = 'رقم الـIMEI مستخدم بالفعل على عربية أخرى';
 import { buildVehicleOrder, buildVehicleWhere } from './vehicles.filter';
 import { QueryContext, countRowsSql, exportRowsSql, tableRowsSql } from './vehicles.sql';
 import { resolveColumns, toCsv } from './vehicles.csv';
@@ -313,8 +316,38 @@ export class VehiclesService {
     };
   }
 
+  /**
+   * The identifier a vehicle carries belongs to one vehicle.
+   *
+   * A duplicate is refused before the write and inside the same transaction as the write, under a
+   * lock on the value: two saves arriving together would otherwise both read "free" and both write.
+   * The check looks in the three places the same number can already live - the car's own column, the
+   * device registered under it, and the identifier history a device keeps - because a number that is
+   * already a tracker's cannot become a second car's.
+   */
+  private async assertImeiFree(tx: Prisma.TransactionClient, raw: string | null | undefined, exceptVehicleId: string | null) {
+    const value = (raw ?? '').trim();
+    if (!value) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${value}))`;
+    const taken = await tx.$queryRaw<{ source: string }[]>`
+      SELECT 'vehicle' AS source FROM vehicles
+        WHERE btrim(electron_unit_id) = ${value}
+          AND (${exceptVehicleId}::uuid IS NULL OR id <> ${exceptVehicleId}::uuid)
+      UNION ALL
+      SELECT 'device' AS source FROM devices WHERE btrim(imei) = ${value}
+      UNION ALL
+      SELECT 'identifier' AS source FROM device_identifiers
+        WHERE retired_at IS NULL AND btrim(normalized) = ${value}
+      LIMIT 1`;
+    if (taken.length) throw new ConflictException(IMEI_TAKEN);
+  }
+
   async create(data: { name: string; plate?: string; type?: string; speedLimitKmh?: number | null; electronUnitId?: string | null }) {
-    return this.view(await this.prisma.vehicle.create({ data }));
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.assertImeiFree(tx, data.electronUnitId, null);
+      return tx.vehicle.create({ data });
+    });
+    return this.view(created);
   }
 
   async update(id: string, input: object) {
@@ -329,9 +362,11 @@ export class VehiclesService {
     for (const key of ['installDate', 'simActivatedAt', 'simExpiresAt']) {
       if (key in data) data[key] = data[key] ? new Date(String(data[key])) : null;
     }
-    return this.view(
-      await this.prisma.vehicle.update({ where: { id }, data: data as never, include: RELATIONS_INCLUDE }),
-    );
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if ('electronUnitId' in data) await this.assertImeiFree(tx, data.electronUnitId as string | null, id);
+      return tx.vehicle.update({ where: { id }, data: data as never, include: RELATIONS_INCLUDE });
+    });
+    return this.view(updated);
   }
 
   /** The group with this name, created when it is new; null for a blank name. */
