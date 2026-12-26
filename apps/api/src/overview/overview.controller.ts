@@ -1,19 +1,19 @@
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { Actor } from '../common/vehicle-scope';
+import { APP_TIME_ZONE } from '@awcit/core';
 import { OverviewService } from './overview.service';
 
 /** The signed-in account, set by the auth guard. */
 type Authed = { user: Actor };
 
-/** A time zone name the screen sent, or UTC when it is missing or not one. */
-function zone(value: string | undefined): string {
-  if (!value) return 'UTC';
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value });
-    return value;
-  } catch {
-    return 'UTC';
-  }
+/**
+ * The zone a card's day, week or month is measured in: the platform's own.
+ *
+ * It used to be whatever the browser asked for, so the summary's "today" started at the reader's
+ * midnight. A day on this platform is a Riyadh day, decided here.
+ */
+function zone(_requested?: string): string {
+  return APP_TIME_ZONE;
 }
 
 /**
