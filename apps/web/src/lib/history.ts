@@ -98,23 +98,26 @@ export type PresetKey = 'today' | 'yesterday' | 'twoDays' | 'threeDays' | 'thisW
 export function presetRange(preset: PresetKey, now = new Date()): { from: Date; to: Date } {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = (n: number) => new Date(start.getTime() - n * 86_400_000);
+  const at = (d: Date, h: number, m: number, s = 0, ms = 0) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, s, ms);
   switch (preset) {
-    case 'today': return { from: start, to: endOfDay(start) };
-    case 'yesterday': return { from: days(1), to: endOfDay(days(1)) };
-    case 'twoDays': return { from: days(2), to: endOfDay(days(2)) };
-    case 'threeDays': return { from: days(3), to: endOfDay(days(3)) };
+    case 'today': return { from: at(start, 0, 0), to: endOfDay(start) };
+    case 'yesterday': return { from: at(days(1), 0, 0), to: endOfDay(days(1)) };
+    // «آخر يومين» and «آخر 3 أيام» reach back from today: two (three) midnights ago to the end of today.
+    case 'twoDays': return { from: at(days(2), 0, 0), to: endOfDay(start) };
+    case 'threeDays': return { from: at(days(3), 0, 0), to: endOfDay(start) };
     // The week starts on Sunday here, the way the client's own week does.
-    case 'thisWeek': return { from: startOfWeek(start), to: endOfDay(start) };
+    case 'thisWeek': return { from: at(startOfWeek(start), 0, 0), to: endOfDay(start) };
     case 'lastWeek': {
       const lastSunday = new Date(startOfWeek(start).getTime() - 7 * 86_400_000);
-      return { from: lastSunday, to: endOfDay(new Date(lastSunday.getTime() + 6 * 86_400_000)) };
+      return { from: at(lastSunday, 0, 0), to: endOfDay(new Date(lastSunday.getTime() + 6 * 86_400_000)) };
     }
-    case 'thisMonth': return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: endOfDay(start) };
+    case 'thisMonth': return { from: new Date(now.getFullYear(), now.getMonth(), 1, 0, 0), to: endOfDay(start) };
     case 'lastMonth': return {
-      from: new Date(now.getFullYear(), now.getMonth() - 1, 1),
+      from: new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0),
       to: endOfDay(new Date(now.getFullYear(), now.getMonth(), 0)),
     };
-    default: return { from: start, to: endOfDay(start) };
+    default: return { from: at(start, 0, 0), to: endOfDay(start) };
   }
 }
 
