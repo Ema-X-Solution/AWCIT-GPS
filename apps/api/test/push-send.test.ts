@@ -90,6 +90,8 @@ run('push send', () => {
   const IMEIS = ['356938035643201', '356938035643202'];
   const PASSWORD = 'pw-123456';
   const FCM_ENDPOINT = 'https://fcm.googleapis.com/fcm/send/send-token-1';
+  /** An app's row: no endpoint, a token a Firebase SDK gave the app, and the platform that says so. */
+  const APP_ROW = 'app:android-installation-1';
   const WEB_ENDPOINT = 'https://push.test/firefox-1';
   const chrome = browserKeys();
   const firefox = browserKeys();
@@ -127,14 +129,16 @@ run('push send', () => {
         record();
         return new Response('{}', { status: status.fcm });
       }
-      if (url.startsWith('https://push.test')) {
+      // The standard transport's own destinations: Mozilla's push service, and Chrome's - which sits
+      // on fcm.googleapis.com/fcm/send/... and is a push service here, not the FCM send API.
+      if (url.startsWith('https://push.test') || url.startsWith('https://fcm.googleapis.com/fcm/send/')) {
         record();
         return new Response(null, { status: status.push });
       }
       return realFetch(input as RequestInfo, init);
     }) as typeof fetch;
 
-    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT] } } });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT, APP_ROW] } } });
     await prisma.device.deleteMany({ where: { imei: { in: IMEIS } } });
     await prisma.vehicle.deleteMany({ where: { name: { in: ['push car', 'other car'] } } });
     await prisma.user.deleteMany({ where: { email: { in: EMAILS } } });
@@ -149,7 +153,7 @@ run('push send', () => {
 
   afterAll(async () => {
     global.fetch = realFetch;
-    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT] } } });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT, APP_ROW] } } });
     await prisma.alert.deleteMany({ where: { vehicle: { name: { in: ['push car', 'other car'] } } } });
     await prisma.vehicle.deleteMany({ where: { name: { in: ['push car', 'other car'] } } });
     await prisma.user.deleteMany({ where: { email: { in: EMAILS } } });
@@ -160,7 +164,7 @@ run('push send', () => {
   beforeEach(async () => {
     calls = [];
     status = { oauth: 200, fcm: 200, push: 201 };
-    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT] } } });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: [FCM_ENDPOINT, WEB_ENDPOINT, APP_ROW] } } });
   });
 
   const car = async (name: string) =>
@@ -172,6 +176,12 @@ run('push send', () => {
         data: { vehicleId, type: 'overspeed', occurredAt: new Date(), message, data: { speedKmh: 120 } },
       })
     ).id;
+
+  /** An installation of the future Android app: a row only an app writes. */
+  const subscribeApp = async (token: string) => {
+    const userId = (await prisma.user.findUniqueOrThrow({ where: { email: EMAILS[0] } })).id;
+    return prisma.pushSubscription.create({ data: { userId, endpoint: APP_ROW, platform: 'android', token } });
+  };
 
   const subscribe = async (endpoint: string, keys: { public: Buffer; auth: Buffer }, as = admin) =>
     request(app.getHttpServer())
@@ -185,12 +195,31 @@ run('push send', () => {
     expect(res.body).toEqual({ enabled: true, publicKey: process.env.WEB_PUSH_VAPID_PUBLIC_KEY });
   });
 
-  it('sends an FCM endpoint through FCM, with the token the endpoint carries', async () => {
+  it('sends a Chrome endpoint over the standard transport, and never through FCM', async () => {
+    // Chrome's own push service is FCM, so this endpoint has FCM's shape - and the token in it
+    // belongs to a subscription made with our VAPID key, not to our Firebase project. FCM refuses
+    // such a token, so this row must never take the FCM path even with a service account configured.
     await subscribe(FCM_ENDPOINT, chrome);
     const vehicleId = await car('push car');
     const alertId = await alertOn(vehicleId, 'تجاوز السرعة 120 كم/س');
 
     const tally = await push.sendAlert(alertId);
+    expect(tally).toEqual({ sent: 1, gone: 0, failed: 0, skipped: null });
+    expect(calls.filter((c) => c.url.startsWith('http://fcm.test'))).toHaveLength(0);
+    expect(calls.filter((c) => c.url.startsWith('http://oauth.test'))).toHaveLength(0);
+
+    const delivered = calls.find((c) => c.url === FCM_ENDPOINT);
+    expect(delivered?.headers['Content-Encoding']).toBe('aes128gcm');
+    expect(delivered?.headers.Authorization).toMatch(/^vapid t=/);
+    const opened = JSON.parse(openPush(Buffer.from(delivered!.body, 'latin1'), chrome)) as { title: string; body: string };
+    expect(opened.title).toBe('push car');
+    expect(opened.body).toBe('تجاوز السرعة 120 كم/س');
+  });
+
+  it('sends an app installation through FCM, with the token the app was given', async () => {
+    await subscribeApp('fcm-token-from-the-app');
+    const vehicleId = await car('push car');
+    const tally = await push.sendAlert(await alertOn(vehicleId, 'من التطبيق'));
     expect(tally).toEqual({ sent: 1, gone: 0, failed: 0, skipped: null });
 
     const oauth = calls.find((c) => c.url.startsWith('http://oauth.test'));
@@ -201,13 +230,15 @@ run('push send', () => {
     expect(fcm?.url).toBe('http://fcm.test/v1/projects/awcit-test/messages:send');
     expect(fcm?.headers.Authorization).toBe('Bearer ya29.test');
     const sent = JSON.parse(fcm!.body) as { message: { token: string; notification: { title: string; body: string } } };
-    expect(sent.message.token).toBe('send-token-1');
+    expect(sent.message.token).toBe('fcm-token-from-the-app');
     expect(sent.message.notification.title).toBe('push car');
-    expect(sent.message.notification.body).toBe('تجاوز السرعة 120 كم/س');
+    expect(sent.message.notification.body).toBe('من التطبيق');
+    // No browser endpoint on this row, and nothing sent to one.
+    expect(calls.filter((c) => c.url.startsWith('https://push.test'))).toHaveLength(0);
   });
 
   it('does not buy a new access token for every alert', async () => {
-    await subscribe(FCM_ENDPOINT, chrome);
+    await subscribeApp('fcm-token-from-the-app');
     const vehicleId = await car('push car');
     await push.sendAlert(await alertOn(vehicleId, 'أول'));
     await push.sendAlert(await alertOn(vehicleId, 'ثاني'));

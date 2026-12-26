@@ -4,8 +4,9 @@
 -- restored its subscription - hands back the same endpoint, and the row is updated in place rather
 -- than duplicated, which is what keeps one alert from arriving twice on the same machine.
 --
--- `token` is the part of an FCM endpoint that FCM accepts as a message target, kept beside the
--- endpoint so a send never parses a URL. It is null for an endpoint that is not FCM.
+-- `token` is the FCM registration token an app received from a Firebase SDK built against our
+-- project. A browser's row leaves it null: the token inside a Chrome endpoint was issued for that
+-- subscription under our own VAPID key, not for our Firebase project, and FCM refuses to send to it.
 --
 -- `p256dh` and `auth` are the browser's own key material for this subscription. A standard Web Push
 -- payload is encrypted to them (RFC 8291), so a notification is unreadable to the push service that

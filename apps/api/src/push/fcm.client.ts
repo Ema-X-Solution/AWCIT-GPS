@@ -3,19 +3,6 @@ import { createPrivateKey, sign } from 'node:crypto';
 import { apiConfig } from '../config/api.config';
 import { PushMessage, PushOutcome } from './web-push.client';
 
-/**
- * The Firebase registration token inside a web push endpoint, or null when the endpoint is not
- * FCM's.
- *
- * Chrome subscribes at `https://fcm.googleapis.com/fcm/send/<token>`, and that token is the same
- * value FCM's HTTP v1 API takes as `message.token`. Reading it here is what lets one row serve both
- * transports without the browser ever calling Firebase's SDK.
- */
-export function fcmTokenFromEndpoint(endpoint: string): string | null {
-  const match = /\/fcm\/send\/([^/?#]+)/.exec(endpoint);
-  return match ? match[1] : null;
-}
-
 const b64url = (value: Buffer): string => value.toString('base64url');
 
 /**

@@ -1,6 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
-import { fcmTokenFromEndpoint } from './fcm.client';
 import { RegisterSubscriptionDto } from './push.dto';
 
 /**
@@ -25,14 +24,21 @@ export class PushSubscriptionsService {
    * delivering the first person's alerts.
    */
   async register(userId: string, dto: RegisterSubscriptionDto, userAgent: string | undefined) {
+    const platform = dto.platform ?? 'web';
+    // Only a browser registers today. An app's row is written by the app, with a token a Firebase
+    // SDK gave it; accepting a `token` from a browser would file a value the sender must never use,
+    // because FCM does not know a registration the browser made with our own VAPID key.
+    if (platform !== 'web') throw new BadRequestException('an app installation cannot register yet; only a browser can');
+    if (!dto.keys?.p256dh || !dto.keys?.auth) throw new BadRequestException('a browser must send both of its subscription keys');
     const endpoint = dto.endpoint.trim();
     const data = {
       userId,
       endpoint,
-      token: fcmTokenFromEndpoint(endpoint),
-      p256dh: dto.keys?.p256dh ?? null,
-      auth: dto.keys?.auth ?? null,
-      platform: dto.platform ?? 'web',
+      // Never filled from a browser endpoint: see the delivery rule in PushService.
+      token: null,
+      p256dh: dto.keys.p256dh,
+      auth: dto.keys.auth,
+      platform,
       userAgent: userAgent ? userAgent.slice(0, 300) : null,
       enabled: true,
     };
@@ -45,12 +51,15 @@ export class PushSubscriptionsService {
     return row;
   }
 
-  /** The caller's own installations. No endpoint and no key material leaves the api. */
+  /**
+   * The caller's own installations, named by the endpoint that identifies them - the browser needs
+   * it to find its own row when it is switched off. No key material ever leaves the api.
+   */
   async list(userId: string) {
     const rows = await this.prisma.pushSubscription.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, platform: true, userAgent: true, enabled: true, createdAt: true, updatedAt: true },
+      select: { id: true, endpoint: true, platform: true, userAgent: true, enabled: true, createdAt: true, updatedAt: true },
     });
     return { rows };
   }

@@ -913,8 +913,9 @@ model PushSubscription {
   id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId   String @map("user_id") @db.Uuid
   endpoint String @unique
-  /// The FCM registration token when the endpoint is an FCM one, kept beside it so a send never
-  /// parses a URL. Null for an endpoint that is not FCM (Firefox's own push service, for one).
+  /// The FCM registration token an app received from a Firebase SDK built against our project, and
+  /// only that. A browser's row leaves it null on purpose: the token inside a Chrome endpoint was
+  /// issued for the subscription, not for our project, and FCM refuses it.
   token    String?
   /// The two keys the browser generated for this subscription, which a standard Web Push payload is
   /// encrypted to (RFC 8291). Null for a native app, whose transport encrypts on its own.

@@ -124,20 +124,31 @@ export class PushService {
   }
 
   /**
-   * One installation, by the transport its row names.
+   * One installation, by the transport its platform names - and the platform is the only thing that
+   * decides, because an endpoint's shape does not say where the registration came from.
    *
-   * A native app's row carries an FCM token and is sent through FCM. A browser's row carries an
-   * endpoint; when that endpoint is FCM's and a service account is configured, FCM is the shorter
-   * road - the same one the apps take - and otherwise the standard Web Push transport carries it.
-   * The fallback is not decoration: it is what lets a deployment reach Firefox, and Chrome before
-   * any Firebase project exists.
+   * A browser row is always sent over the standard Web Push transport, even when its endpoint sits
+   * on `fcm.googleapis.com/fcm/send/...`. That endpoint is Chrome's own push service, and the token
+   * in it belongs to the subscription the browser made with OUR VAPID key, not to our Firebase
+   * project: FCM has no registration for it and no matching web-push credentials, so sending it
+   * through the HTTP v1 API is answered with INVALID_ARGUMENT, SENDER_ID_MISMATCH or
+   * THIRD_PARTY_PERMISSION_DENIED - never delivery. Routing by endpoint shape would therefore have
+   * sent every Chrome notification into a rejection and switched the row off.
+   *
+   * A native row is the opposite case: its token came from a Firebase SDK inside an app built
+   * against our project, FCM holds the APNs/FCM registration for it, and HTTP v1 is the only way to
+   * reach it. A native row without a token can never be delivered, so it is reported gone and
+   * switched off rather than retried for every alert.
    */
   private async deliver(subscriber: Subscriber, message: PushMessage): Promise<PushOutcome> {
-    const keys: PushKeys = { p256dh: subscriber.p256dh ?? '', auth: subscriber.auth ?? '' };
-    if (subscriber.token && (subscriber.platform !== 'web' || this.fcm.configured)) {
-      const outcome = await this.fcm.send(subscriber.token, message);
-      if (outcome !== 'unconfigured') return outcome;
+    if (subscriber.platform !== 'web') {
+      if (!subscriber.token) {
+        this.log.warn('an app installation has no FCM token, so it was switched off');
+        return 'gone';
+      }
+      return this.fcm.send(subscriber.token, message);
     }
+    const keys: PushKeys = { p256dh: subscriber.p256dh ?? '', auth: subscriber.auth ?? '' };
     return this.webPush.send(subscriber.endpoint, keys, message);
   }
 }
