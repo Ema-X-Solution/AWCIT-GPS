@@ -1,6 +1,6 @@
 import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@awcit/db';
-import { REPORT_TYPES, reportFormat, reportTypeById, type ReportType } from '@awcit/core';
+import { APP_TIME_ZONE, REPORT_TYPES, reportFormat, reportTypeById, type ReportType } from '@awcit/core';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
 import {
@@ -195,7 +195,8 @@ export class ReportsService {
 
   async build(input: GenerateInput, actor: Actor | undefined): Promise<ReportDoc> {
     const zoneVehicleIds = await vehicleScope(this.prisma, actor);
-    const doc = await this.buildBody({ ...input, zoneVehicleIds }, actor);
+    // The period and every stamp in the file are read in the platform's zone, decided on the server.
+    const doc = await this.buildBody({ ...input, tz: APP_TIME_ZONE, zoneVehicleIds }, actor);
     return withMetaColumns(doc, input.metaColumns ?? []);
   }
 

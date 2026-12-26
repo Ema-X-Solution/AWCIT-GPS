@@ -13,6 +13,7 @@ import { ReportFormDialog } from './ReportFormDialog';
 import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
 import { apiErrorMessage } from '@/lib/api-error';
 import { vehiclesOnce } from '@/lib/use-vehicles';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 
 type Tab = 'saved' | 'logs';
 type SortKey = 'name' | 'type' | 'format' | 'devices' | 'created';
@@ -321,7 +322,7 @@ export function ReportsPage() {
         addresses: row.addresses,
         zonesInstead: row.zonesInstead,
         lang: lang === 'ar' ? 'ar' : 'en',
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        tz: APP_TIME_ZONE,
         title: row.name,
         savedReportId: row.id,
       });

@@ -14,9 +14,10 @@ import {
 import { CardNote, SummaryCard } from './SummaryCard';
 import { DeviceDonut, DistanceBars } from './charts';
 import { CardBody, Kpi, RankRow } from './parts';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 
-/** The zone the day boundaries are counted in: the browser's own, so «اليوم» means the user's day. */
-const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+/** The zone the day boundaries are counted in: the platform's own, so «اليوم» means today in Riyadh. */
+const zone = () => APP_TIME_ZONE;
 
 /** The screen's own labels are keyed by the api's row keys, which are plain strings. */
 const label = (map: Record<string, string>, key: string) => map[key] ?? key;

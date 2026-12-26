@@ -1,4 +1,5 @@
 import type { HistoryDay, HistoryPoint } from './history';
+import { zoneParts } from '@/lib/time-zone';
 
 /**
  * The history screen's own export, in the three open formats the reference offers beside the panel's
@@ -13,8 +14,9 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The reading's own local time, as `YYYY-MM-DD HH:mm:ss`, which every consumer below understands. */
 function stamp(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  // A row's time in the platform's own zone, not the device's: a CSV opened anywhere reads Riyadh.
+  const p = zoneParts(new Date(ts));
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
 
 /** ISO 8601 in UTC, which is what KML and GPX expect for a timestamp. */

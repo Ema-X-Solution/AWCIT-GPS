@@ -182,7 +182,7 @@ model ScheduledCommand {
   /// `{day,time}` monthly. Null for «الوقت بالضبط», whose single instant is `run_at`.
   plan             Json?
   /// The zone the plan's wall-clock times are written in. Null on older rows, which ran on UTC.
-  timezone         String?
+  timezone         String?          @default("Asia/Riyadh")
   status           String    @default("pending")
   lastRunAt        DateTime? @map("last_run_at") @db.Timestamptz(3)
   lastError        String?   @map("last_error")

@@ -1,4 +1,5 @@
 import { api } from './api';
+import { fromZone, zoneParts } from './time-zone';
 
 /**
  * A vehicle's day as records, as the api cuts them.
@@ -96,28 +97,49 @@ export type PresetKey = 'today' | 'yesterday' | 'twoDays' | 'threeDays' | 'thisW
 
 /** Midnight to midnight for the preset, in the browser's own timezone. */
 export function presetRange(preset: PresetKey, now = new Date()): { from: Date; to: Date } {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = (n: number) => new Date(start.getTime() - n * 86_400_000);
-  const at = (d: Date, h: number, m: number, s = 0, ms = 0) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, s, ms);
+  // The presets are days in the platform's own zone: «اليوم» is today in Riyadh, from its midnight to
+  // its 23:59, whatever the device's clock is set to.
+  const today = zoneParts(now);
+  const shift = (n: number) => {
+    const d = new Date(Date.UTC(today.year, today.month - 1, today.day - n));
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  };
+  const dayStart = (d: { year: number; month: number; day: number }) => fromZone(d.year, d.month, d.day, 0, 0);
+  const dayEnd = (d: { year: number; month: number; day: number }) => fromZone(d.year, d.month, d.day, 23, 59, 59);
+  const daysAgo = (n: number) => shift(n);
+  // The week starts on Sunday here, the way the client's own week does.
+  const weekStart = (d: { year: number; month: number; day: number }) => {
+    const weekday = new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();
+    return shift(0) && (() => {
+      const back = new Date(Date.UTC(d.year, d.month - 1, d.day - weekday));
+      return { year: back.getUTCFullYear(), month: back.getUTCMonth() + 1, day: back.getUTCDate() };
+    })();
+  };
   switch (preset) {
-    case 'today': return { from: at(start, 0, 0), to: endOfDay(start) };
-    case 'yesterday': return { from: at(days(1), 0, 0), to: endOfDay(days(1)) };
+    case 'today': return { from: dayStart(today), to: dayEnd(today) };
+    case 'yesterday': return { from: dayStart(daysAgo(1)), to: dayEnd(daysAgo(1)) };
     // «آخر يومين» and «آخر 3 أيام» reach back from today: two (three) midnights ago to the end of today.
-    case 'twoDays': return { from: at(days(2), 0, 0), to: endOfDay(start) };
-    case 'threeDays': return { from: at(days(3), 0, 0), to: endOfDay(start) };
-    // The week starts on Sunday here, the way the client's own week does.
-    case 'thisWeek': return { from: at(startOfWeek(start), 0, 0), to: endOfDay(start) };
+    case 'twoDays': return { from: dayStart(daysAgo(2)), to: dayEnd(today) };
+    case 'threeDays': return { from: dayStart(daysAgo(3)), to: dayEnd(today) };
+    case 'thisWeek': return { from: dayStart(weekStart(today)), to: dayEnd(today) };
     case 'lastWeek': {
-      const lastSunday = new Date(startOfWeek(start).getTime() - 7 * 86_400_000);
-      return { from: at(lastSunday, 0, 0), to: endOfDay(new Date(lastSunday.getTime() + 6 * 86_400_000)) };
+      const sunday = weekStart(today);
+      const lastSunday = new Date(Date.UTC(sunday.year, sunday.month - 1, sunday.day - 7));
+      const from = { year: lastSunday.getUTCFullYear(), month: lastSunday.getUTCMonth() + 1, day: lastSunday.getUTCDate() };
+      const lastSaturday = new Date(Date.UTC(from.year, from.month - 1, from.day + 6));
+      const to = { year: lastSaturday.getUTCFullYear(), month: lastSaturday.getUTCMonth() + 1, day: lastSaturday.getUTCDate() };
+      return { from: dayStart(from), to: dayEnd(to) };
     }
-    case 'thisMonth': return { from: new Date(now.getFullYear(), now.getMonth(), 1, 0, 0), to: endOfDay(start) };
-    case 'lastMonth': return {
-      from: new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0),
-      to: endOfDay(new Date(now.getFullYear(), now.getMonth(), 0)),
-    };
-    default: return { from: at(start, 0, 0), to: endOfDay(start) };
+    case 'thisMonth': return { from: fromZone(today.year, today.month, 1, 0, 0), to: dayEnd(today) };
+    case 'lastMonth': {
+      const first = new Date(Date.UTC(today.year, today.month - 2, 1));
+      const last = new Date(Date.UTC(today.year, today.month - 1, 0));
+      return {
+        from: fromZone(first.getUTCFullYear(), first.getUTCMonth() + 1, first.getUTCDate(), 0, 0),
+        to: fromZone(last.getUTCFullYear(), last.getUTCMonth() + 1, last.getUTCDate(), 23, 59, 59),
+      };
+    }
+    default: return { from: dayStart(today), to: dayEnd(today) };
   }
 }
 

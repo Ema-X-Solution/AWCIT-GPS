@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fetchHistory, HistoryDay, HistoryEvent } from '@/lib/history';
 import { useT } from '@/lib/i18n';
+import { fromZone, zoneParts } from '@/lib/time-zone';
 import type { Vehicle } from '@/lib/types';
 import { vehiclesOnce } from '@/lib/use-vehicles';
 import { HistoryPanel, DEFAULT_STOP_SEC } from './HistoryPanel';
@@ -17,10 +18,17 @@ const HistoryLayer = dynamic(() => import('./HistoryLayer').then((m) => m.Histor
 /** One list, reused: a fresh [] on every render would re-run the map's drawing effect for nothing. */
 const NO_EVENTS: HistoryEvent[] = [];
 
-const today = () => {
-  const now = new Date();
-  return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0), to: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59) };
+/**
+ * The Riyadh day that contains an instant: midnight to 23:59 on the platform's clock, not on the
+ * clock of the laptop that opened the screen. A phone in Cairo must open on the same day, and the
+ * same instants, as the office in Riyadh.
+ */
+const riyadhDay = (now: Date) => {
+  const p = zoneParts(now);
+  return { from: fromZone(p.year, p.month, p.day, 0, 0), to: fromZone(p.year, p.month, p.day, 23, 59) };
 };
+
+const today = () => riyadhDay(new Date());
 
 /**
  * The window the row menu asks for: the platform's own history link carries a template (today,
@@ -28,14 +36,14 @@ const today = () => {
  */
 function windowOf(template: string | null): { from: Date; to: Date } {
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0);
+  const day = riyadhDay(now);
   if (template === 'hour') return { from: new Date(now.getTime() - 3_600_000), to: now };
   if (template === 'yesterday') {
-    const from = new Date(startOfToday); from.setDate(from.getDate() - 1);
-    const to = new Date(startOfToday.getTime() - 60_000);
-    return { from, to };
+    // The day before, still as a Riyadh day: its own midnight to the last minute before today's.
+    const from = new Date(day.from.getTime() - 86_400_000);
+    return { from, to: new Date(day.from.getTime() - 60_000) };
   }
-  return today();
+  return day;
 }
 
 /**

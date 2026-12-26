@@ -10,6 +10,7 @@ import { Check, Field, FooterButtons, ModalShell, Select, T } from './injaz-ui';
 import { PeriodCalendar } from './PeriodCalendar';
 import { readError, useZodForm, type FieldPath } from '@/components/ui/form';
 import { apiErrorMessage } from '@/lib/api-error';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 
 interface Props {
   open: boolean;
@@ -283,7 +284,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
         minStopMinutes: v.stops ? Number(v.stops) : undefined,
         metaColumns: v.metas.map((label) => META_KEYS[label]).filter(Boolean),
         lang: lang === 'ar' ? 'ar' : 'en',
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        tz: APP_TIME_ZONE,
         title: v.title.trim(),
         savedReportId: initial?.id,
       });

@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { Prisma } from '@awcit/db';
+import { APP_TIME_ZONE } from '@awcit/core';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { CreateScheduleDto, SchedulesQuery } from './commands.dto';
 import { CommandsService } from './commands.service';
@@ -118,7 +119,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
       const lastError = 'توقف التنفيذ قبل اكتماله، ولا يُعرف إن وصل الأمر للجهاز';
       await this.prisma.scheduledCommand.updateMany({
         where: { id: row.id, status: 'running', updatedAt: { lt: cutoff } },
-        data: next ? { status: 'pending', runAt: next, lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) } : { status: 'failed', lastError },
+        data: next ? { status: 'pending', runAt: next, lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? APP_TIME_ZONE } : {}) } : { status: 'failed', lastError },
       });
       this.log.warn(`schedule ${row.id} was left running by a process that stopped; closed`);
     }
@@ -172,7 +173,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.scheduledCommand.update({
       where: { id: row.id },
       data: next
-        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) }
+        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? APP_TIME_ZONE } : {}) }
         : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError },
     }).catch((error: Error) => this.log.warn(`schedule ${row.id} could not be closed: ${error.message}`));
     if (failed > 0) this.log.warn(`schedule ${row.id}: ${failed} device(s) did not take the command`);
@@ -185,7 +186,8 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
       : null;
     // «الوقت بالضبط» carries its own instant; every other rule carries a time block, and the first due
     // time is the first occurrence of that block after now, in the operator's zone.
-    const timezone = dto.timezone ?? 'UTC';
+    // The plan is wall-clock time on the operator's clock, and the operator's clock is Riyadh.
+    const timezone = dto.timezone ?? APP_TIME_ZONE;
     const plan = planOf(dto);
     let runAt: Date;
     if (dto.recurrence === 'exact' || (dto.recurrence as string) === 'once') {
