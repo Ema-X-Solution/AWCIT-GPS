@@ -82,6 +82,7 @@ export const en: Strings = {
     showOnMap: 'Show', hiddenOnMap: 'Points of interest are hidden on the map.',
   },
   account: { title: 'Account', admin: 'Admin', viewer: 'Viewer',
+    notificationsOff: 'Turn on browser notifications', notificationsOn: 'Browser notifications are on', notificationsBlocked: 'The browser blocked notifications for this site',
     changePassword: 'Change password', resetPassword: 'Set password', currentPassword: 'Current password', newPassword: 'New password (8 characters or more)', repeatPassword: 'Repeat the new password', wrongPassword: 'The current password is wrong', samePassword: 'The new password is the same as the current one', mismatch: 'The two passwords do not match', tooShort: '8 characters or more', signsOut: 'Saving signs the account out on every other device.', passwordChanged: 'Password changed', save: 'Save', cancel: 'Cancel' },
   status: { moving: 'Moving', idle: 'Idle (engine on)', stopped: 'Stopped (engine off)', offline: 'Offline', disabled: 'Inactive', expired: 'Expired' },
   filter: {

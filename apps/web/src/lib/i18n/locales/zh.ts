@@ -82,6 +82,7 @@ export const zh: Strings = {
     showOnMap: '显示', hiddenOnMap: '地图上的兴趣点已隐藏。',
   },
   account: { title: '账户', admin: '管理员', viewer: '查看者',
+    notificationsOff: '开启浏览器通知', notificationsOn: '浏览器通知已开启', notificationsBlocked: '浏览器已阻止此网站的通知',
     changePassword: '修改密码', resetPassword: '设置密码', currentPassword: '当前密码', newPassword: '新密码（至少 8 个字符）', repeatPassword: '再次输入新密码', wrongPassword: '当前密码不正确', samePassword: '新密码与当前密码相同', mismatch: '两次输入的密码不一致', tooShort: '至少 8 个字符', signsOut: '保存后，该账户将在其他所有设备上退出。', passwordChanged: '密码已修改', save: '保存', cancel: '取消' },
   status: { moving: '行驶中', idle: '怠速（发动机开启）', stopped: '停止（发动机熄火）', offline: '离线', disabled: '未启用', expired: '已过期' },
   filter: {

@@ -86,6 +86,7 @@ export const ar = {
     showOnMap: 'يعرض', hiddenOnMap: 'يتم إخفاء نقاط الاهتمام على الخريطة.',
   },
   account: { title: 'الحساب', admin: 'مدير', viewer: 'مشاهد',
+    notificationsOff: 'تشغيل إشعارات المتصفح', notificationsOn: 'إشعارات المتصفح مفعّلة', notificationsBlocked: 'المتصفح رفض الإشعارات لهذا الموقع',
     changePassword: 'تغيير كلمة المرور', resetPassword: 'تعيين كلمة مرور', currentPassword: 'كلمة المرور الحالية', newPassword: 'كلمة المرور الجديدة (٨ أحرف على الأقل)', repeatPassword: 'تأكيد كلمة المرور الجديدة', wrongPassword: 'كلمة المرور الحالية غير صحيحة', samePassword: 'كلمة المرور الجديدة مطابقة للحالية', mismatch: 'كلمتا المرور غير متطابقتين', tooShort: '٨ أحرف على الأقل', signsOut: 'بعد الحفظ يخرج الحساب من كل الأجهزة الأخرى.', passwordChanged: 'تم تغيير كلمة المرور', save: 'حفظ', cancel: 'إلغاء' },
   status: { moving: 'متحرك', idle: 'شغال', stopped: 'متوقف', offline: 'مفصول', disabled: 'غير نشط', expired: 'منتهي' },
   filter: {

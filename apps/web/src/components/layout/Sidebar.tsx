@@ -11,6 +11,7 @@ import { tokenRole } from '@/lib/auth';
 import { NavItem, NAV_FOOTER, NAV_ITEMS, isActive } from './nav';
 import { MobileNav } from './MobileNav';
 import { PasswordDialog } from '../account/PasswordDialog';
+import { NotificationsButton } from '../account/NotificationsButton';
 
 /** Where the rail's open/shut state lives, so the page frame can inset the content by it. */
 export const NAV_COLLAPSED_KEY = 'awcit.nav.collapsed';
@@ -178,6 +179,7 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
         {collapsed ? (
           <div className="rail-foot-group flex flex-col items-center gap-1">
             <span className="mx-2 grid size-8 shrink-0 place-items-center rounded-full bg-ok text-[13px] font-bold text-white" title={email}>{initial}</span>
+            <NotificationsButton />
             <button onClick={onPassword} title={t.account.changePassword} aria-label={t.account.changePassword}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
               <KeyIcon className="size-[18px]" />
@@ -194,6 +196,7 @@ export function RailBody({ collapsed, isAdmin, path, onToggle, onNavigate, onLog
               <div className="truncate text-[11.5px] font-semibold text-ink" dir="ltr" title={email}>{email ?? t.account.title}</div>
               <div className="truncate text-[10.5px] text-ink-dim">{role ? t.account[role as 'admin' | 'viewer'] : ''}</div>
             </div>
+            <NotificationsButton />
             <button onClick={onPassword} title={t.account.changePassword} aria-label={t.account.changePassword}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-shell-2 hover:text-ink">
               <KeyIcon className="size-[18px]" />
