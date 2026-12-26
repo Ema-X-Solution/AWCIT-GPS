@@ -1,4 +1,5 @@
 import type { Strings } from '@/lib/i18n';
+import { fromZone, zoneParts } from '@/lib/time-zone';
 import type { Vehicle } from '@/lib/types';
 import type { MenuAction } from '@/components/ui/RowMenu';
 
@@ -6,8 +7,10 @@ const iso = (d: Date) => d.toISOString();
 
 /** The three trip-history shortcuts, worked out at click time. */
 export function historyRanges(now: Date = new Date()) {
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  // The platform's midnight, not the machine's: a phone in Cairo asks for the same day as the office.
+  const p = zoneParts(now);
+  const today = fromZone(p.year, p.month, p.day, 0, 0);
+  const yesterday = new Date(today.getTime() - 86_400_000);
   return {
     lastHour: { from: iso(new Date(now.getTime() - 3_600_000)), to: iso(now) },
     today: { from: iso(today), to: iso(now) },

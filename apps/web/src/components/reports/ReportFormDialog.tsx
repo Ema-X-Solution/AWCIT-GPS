@@ -1,4 +1,5 @@
 'use client';
+import { fromZone, zoneDateText, zoneParts, zoneTimeText } from '@/lib/time-zone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
@@ -21,13 +22,16 @@ interface Props {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** A local date as the input wants it: `2026-12-21T00:00`. */
-const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** A date as the input wants it, read on the platform's clock: `2026-12-21T00:00`. */
+const localInput = (d: Date) => {
+  const p = zoneParts(d);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+};
 /** The reference prints its period as `dd-mm-yyyy hh:mm`. */
 const printed = (value: string) => {
   if (!value) return '';
   const d = new Date(value);
-  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${zoneDateText(d)} ${zoneTimeText(d)}`;
 };
 
 const STOPS = ['1', '2', '3', '4', '5', '10', '15', '20', '30', '45', '60', '120', '300'];
@@ -187,8 +191,10 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
 
   useEffect(() => {
     if (!open) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // Midnight on the platform's clock, not the machine's: the report's day is Riyadh's.
+    const now = new Date();
+    const p = zoneParts(now);
+    const today = fromZone(p.year, p.month, p.day, 0, 0);
     const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
     reset({
       title: initial?.name ?? '',
