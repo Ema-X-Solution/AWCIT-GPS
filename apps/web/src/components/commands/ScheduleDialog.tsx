@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 import { CommandDevice, CommandKind, PhotoSide, previewPayload, Recurrence, ScheduleRow } from '@/lib/commands';
 import { Check, FooterButtons, ModalShell, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, ClockIcon } from '@/components/ui/icons';
@@ -135,7 +136,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
           ...(values.recurrence === 'weekly'
             ? { days: values.week.flatMap((d, index) => (d.on ? [{ day: index, time: d.time }] : [])) }
             : {}),
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timezone: APP_TIME_ZONE,
         }),
       });
       onSaved(answer.row);

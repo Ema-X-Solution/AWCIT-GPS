@@ -1216,7 +1216,7 @@ export class ReportsService {
       FROM positions p
       WHERE p.ts >= ${from} AND p.ts <= ${to}
         AND p.vehicle_id = ANY(${ids(vehicleIds)})
-        AND p.attributes ? 'ignition' ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+        AND p.attributes ? 'ignition' ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ORDER BY p.vehicle_id, p.ts
       LIMIT ${MAX_EVENT_ROWS}
     `);
@@ -1232,10 +1232,10 @@ export class ReportsService {
         SELECT p.vehicle_id, p.ts, NULLIF(p.attributes->>'odometer', '')::float8 AS odo
         FROM positions p
         WHERE p.ts >= ${from} AND p.ts <= ${to}
-          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       )
       SELECT vehicle_id AS "vehicleId",
-             (ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS "day",
+             (ts AT TIME ZONE ${input?.tz ?? APP_TIME_ZONE})::date::text AS "day",
              count(*)::int AS "points",
              (array_agg(odo ORDER BY ts) FILTER (WHERE odo IS NOT NULL))[1] AS "firstOdo",
              (array_agg(odo ORDER BY ts DESC) FILTER (WHERE odo IS NOT NULL))[1] AS "lastOdo"
@@ -1302,12 +1302,12 @@ export class ReportsService {
     return this.prisma.$queryRaw(Prisma.sql`
       WITH on_readings AS (
         SELECT p.vehicle_id, p.ts,
-               (p.ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS day
+               (p.ts AT TIME ZONE ${input?.tz ?? APP_TIME_ZONE})::date::text AS day
         FROM positions p
         WHERE p.ts >= ${from} AND p.ts <= ${to}
           AND p.vehicle_id = ANY(${ids(vehicleIds)})
           AND lower(p.attributes->>'ignition') IN ('true', '1', 'on')
-          ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+          ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       )
       SELECT vehicle_id AS "vehicleId", day,
              min(ts) AS "firstOn", max(ts) AS "lastOn",
@@ -1449,7 +1449,7 @@ export class ReportsService {
         AND p.vehicle_id = ANY(${ids(vehicleIds)})
         AND p.attributes ? ${key}
         AND NULLIF(p.attributes->>${key}, '') IS NOT NULL
-        ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+        ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ORDER BY p.ts
       LIMIT ${MAX_EVENT_ROWS}
     `);
@@ -1463,10 +1463,10 @@ export class ReportsService {
         SELECT p.vehicle_id, p.ts, NULLIF(p.attributes->>'hours', '')::float8 AS hours
         FROM positions p
         WHERE p.ts >= ${from} AND p.ts <= ${to}
-          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+          AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       )
       SELECT vehicle_id AS "vehicleId",
-             (ts AT TIME ZONE ${input?.tz ?? 'UTC'})::date::text AS "day",
+             (ts AT TIME ZONE ${input?.tz ?? APP_TIME_ZONE})::date::text AS "day",
              count(*)::int AS "points",
              (array_agg(hours ORDER BY ts) FILTER (WHERE hours IS NOT NULL))[1] AS "firstHours",
              (array_agg(hours ORDER BY ts DESC) FILTER (WHERE hours IS NOT NULL))[1] AS "lastHours"
@@ -1487,7 +1487,7 @@ export class ReportsService {
                   ELSE NULL END AS "ignition"
       FROM positions p
       WHERE p.ts >= ${from} AND p.ts <= ${to}
-        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+        AND p.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ORDER BY p.vehicle_id, p.ts
       LIMIT ${MAX_EVENT_ROWS}
     `);
@@ -1521,7 +1521,7 @@ export class ReportsService {
              lead(t.started_at) OVER (PARTITION BY t.vehicle_id ORDER BY t.started_at) AS "nextStart"
       FROM trips t
       WHERE t.started_at >= ${from} AND t.started_at <= ${to}
-        AND t.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`t.started_at`, input?.tz ?? 'UTC', input?.weekdays)}
+        AND t.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`t.started_at`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ORDER BY t.vehicle_id, t.started_at
     `);
   }
@@ -1587,7 +1587,7 @@ export class ReportsService {
         FROM positions p
         WHERE p.ts >= ${from} AND p.ts <= ${to}
           AND p.vehicle_id = ANY(${ids(vehicleIds)})
-          AND p.speed_kmh > ${limit} ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? 'UTC', input?.weekdays)}
+          AND p.speed_kmh > ${limit} ${dayFilter(Prisma.sql`p.ts`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ),
       islands AS (
         SELECT *, sum(brk) OVER (PARTITION BY vehicle_id ORDER BY ts) AS grp FROM over
@@ -1609,7 +1609,7 @@ export class ReportsService {
              a.lat, a.lon
       FROM alerts a
       WHERE a.occurred_at >= ${from} AND a.occurred_at <= ${to}
-        AND a.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`a.occurred_at`, input?.tz ?? 'UTC', input?.weekdays)}
+        AND a.vehicle_id = ANY(${ids(vehicleIds)}) ${dayFilter(Prisma.sql`a.occurred_at`, input?.tz ?? APP_TIME_ZONE, input?.weekdays)}
       ORDER BY a.occurred_at DESC
       LIMIT ${MAX_EVENT_ROWS}
     `);

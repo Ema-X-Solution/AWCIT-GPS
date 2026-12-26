@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { zoneTimeText } from '@/lib/time-zone';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/lib/theme';
 import { GearIcon, RefreshIcon, SummaryIcon } from '@/components/ui/icons';

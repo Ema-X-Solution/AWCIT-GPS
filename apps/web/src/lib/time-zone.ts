@@ -80,3 +80,9 @@ export function zoneStamp(date: Date): string {
   const p = zoneParts(date);
   return `${pad(p.day)}-${pad(p.month)}-${p.year} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
+
+/** yyyy-mm-dd in Riyadh: a calendar date, for a date input or a query parameter. */
+export function zoneDayKey(date: Date): string {
+  const p = zoneParts(date);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}

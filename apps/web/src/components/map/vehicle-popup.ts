@@ -1,5 +1,6 @@
 'use client';
 import { api } from '@/lib/api';
+import { zoneClock, zoneDateText } from '@/lib/time-zone';
 import { escapeHtml } from '@/lib/escape-html';
 import { Device, Vehicle } from '@/lib/types';
 
@@ -30,7 +31,7 @@ export function popupStamp(iso: string | null): string {
   if (!iso) return DASH;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return DASH;
-  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${zoneDateText(d)} ${zoneClock(d)}`;
 }
 
 /** How long the vehicle has stood still, ticking while the card is open. */

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { useT } from '@/lib/i18n';
+import { zoneClock, zoneDateText } from '@/lib/time-zone';
 
 /** One answer, as the row and the toast hold it. */
 export interface ReplyDetails {
@@ -47,7 +48,7 @@ export function ReplyDetailsDialog({ open, reply, onClose }: { open: boolean; re
       {reply && (
         <div className="flex flex-col gap-2" data-testid="reply-details">
           <p className="text-[11.5px] text-ink-dim">
-            {c.colReply}{reply.at ? ` · ${new Date(reply.at).toLocaleString()}` : ''}
+            {c.colReply}{reply.at ? ` · ${zoneDateText(new Date(reply.at))} ${zoneClock(new Date(reply.at))}` : ''}
           </p>
           <div dir="auto" data-testid="reply-details-text"
             className="max-h-[45vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-shell-2 p-3 text-[12.5px] leading-6 text-ink">

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useT } from '@/lib/i18n';
+import { zoneClock } from '@/lib/time-zone';
 import { ReplyDetailsDialog } from './ReplyDetailsDialog';
 
 /** What a device answered, as the socket delivered it. */
@@ -36,7 +37,7 @@ export function CommandReplyToaster({ toasts, dismiss }: { toasts: CommandReplyT
               <div className="min-w-0">
                 <div className="font-bold text-ink">{t.commands.replyToast}</div>
                 {/* Who answered and when: two replies from two devices look alike without it. */}
-                <div className="text-[12px] text-ink-dim">{r.device} · {new Date(r.at).toLocaleTimeString()}</div>
+                <div className="text-[12px] text-ink-dim">{r.device} · {zoneClock(new Date(r.at))}</div>
                 <button type="button" onClick={() => setOpen(r)} data-testid="command-reply-open"
                   className="mt-1 block w-full whitespace-pre-wrap break-words text-start text-[12px] text-ink hover:underline" dir="auto">
                   {lines}
