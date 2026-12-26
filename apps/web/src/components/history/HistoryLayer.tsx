@@ -1,6 +1,7 @@
 'use client';
 
 import L from 'leaflet';
+import { zoneClock, zoneDateText } from '@/lib/time-zone';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
@@ -20,8 +21,9 @@ interface Props {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+// The platform's clock, not the device's: the trip popup reads the same everywhere.
+const clock = (ms: number) => zoneClock(new Date(ms));
+const date = (ms: number) => zoneDateText(new Date(ms));
 
 /**
  * The reference's own teardrop pin: a 32x32 balloon whose point sits on the place, a white mark inside.

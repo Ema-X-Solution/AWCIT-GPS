@@ -1,3 +1,4 @@
+import { platformTime } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { PICKUP_REQUIRED, TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskSortKey, type TaskStatus } from './tasks.dto';
 
@@ -45,8 +46,10 @@ export function cleanPickup(value: string | null | undefined): string {
 /** A time the form sends as an ISO string, or NULL. */
 export function cleanTime(value: string | null | undefined): Date | null {
   if (value === undefined || value === null || value === '') return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+  // A string with a zone is an instant; a wall-clock string is the platform's clock, not the
+  // process's. The CSV import takes the second kind, so this is where a server in another zone
+  // would otherwise store a different moment than the one the operator typed.
+  return platformTime(value);
 }
 
 /** The search looks in the title, the invoice number and the pickup address. */

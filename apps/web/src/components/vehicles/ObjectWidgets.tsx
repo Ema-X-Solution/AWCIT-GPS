@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { zoneDayKey } from '@/lib/time-zone';
 import { dayRange, km } from '@/lib/trip-format';
 import { Alert, Trip, Vehicle } from '@/lib/types';
 import { DEFAULT_WIDGETS } from './WidgetsDialog';
@@ -32,7 +33,7 @@ function useDayStats(vehicleId: string): DayStats | null {
   useEffect(() => {
     let alive = true;
     setStats(null);
-    const { from, to } = dayRange(new Date().toLocaleDateString('sv-SE'));
+    const { from, to } = dayRange(zoneDayKey(new Date()));
     api<Trip[]>(`/vehicles/${vehicleId}/trips?from=${from}&to=${to}`)
       .then((trips) => {
         if (!alive) return;

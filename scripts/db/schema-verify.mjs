@@ -76,8 +76,8 @@ const partitionFacts = partitions.map((name) => {
 });
 
 // A partition must exist for the month records are about to land in, or the write goes nowhere.
-const thisMonth = psql(`SELECT to_char(date_trunc('month', now()), 'YYYY_MM')`);
-const nextMonth = psql(`SELECT to_char(date_trunc('month', now()) + interval '1 month', 'YYYY_MM')`);
+const thisMonth = psql(`SELECT to_char(date_trunc('month', now() AT TIME ZONE 'UTC'), 'YYYY_MM')`);
+const nextMonth = psql(`SELECT to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month', 'YYYY_MM')`);
 const covers = (month) =>
   rows(
     `SELECT 1 FROM pg_class c JOIN pg_inherits i ON i.inhrelid = c.oid JOIN pg_class p ON p.oid = i.inhparent

@@ -180,6 +180,10 @@ export function repeats(recurrence: string): boolean {
  */
 export function legacyPlanFor(row: ScheduleRule & { runAt: Date }): SchedulePlan | null {
   if (!repeats(row.recurrence)) return null;
+  // UTC, deliberately. A row with no stored zone ran on UTC, so reading its instant in Riyadh would
+  // recover a plan three hours off the clock it actually ran on. Migration 0065 gives every existing
+  // row an explicit zone, so after it runs this fallback is reached by nothing; if a NULL row does
+  // appear later it is read as UTC, which is the honest reading of a row that says nothing.
   const tz = row.timezone || 'UTC';
   const at = partsIn(row.runAt, tz);
   const time = `${String(at.h).padStart(2, '0')}:${String(at.mi).padStart(2, '0')}`;

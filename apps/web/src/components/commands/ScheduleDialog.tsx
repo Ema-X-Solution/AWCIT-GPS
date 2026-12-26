@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { APP_TIME_ZONE, fromZone, zoneParts } from '@/lib/time-zone';
 import { CommandDevice, CommandKind, PhotoSide, previewPayload, Recurrence, ScheduleRow } from '@/lib/commands';
 import { Check, FooterButtons, ModalShell, T } from '@/components/reports/injaz-ui';
 import { CheckIcon, ChevronIcon, ClockIcon } from '@/components/ui/icons';
@@ -19,11 +20,24 @@ interface Props {
   onSaved: (row: ScheduleRow) => void;
 }
 
-/** `datetime-local` wants `yyyy-MM-ddTHH:mm` in the operator's own clock, not an ISO instant. */
-function localInput(ms: number): string {
-  const d = new Date(ms);
+/**
+ * `datetime-local` wants `yyyy-MM-ddTHH:mm` as wall-clock digits.
+ *
+ * Those digits are the platform's clock, not the operator's device: the schedule is stored with
+ * `timezone: APP_TIME_ZONE`, so a field that showed the device's clock would send a different moment
+ * from the one the operator read - three hours out on a phone in Cairo, an hour out in Dubai.
+ */
+export function localInput(ms: number): string {
+  const p = zoneParts(new Date(ms));
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/** The instant a wall-clock field names, read on the platform's clock. */
+export function whenInstant(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return new Date(value).toISOString();
+  return fromZone(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])).toISOString();
 }
 
 /**
@@ -66,7 +80,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
       // enough that the operator usually only adjusts it.
       when: localInput(Date.now() + 15 * 60_000),
       recurrence: 'exact',
-      minute: new Date().getMinutes() || 1, time: '08:00', day: 1, week: blankWeek(),
+      minute: zoneParts(new Date()).minute || 1, time: '08:00', day: 1, week: blankWeek(),
     },
   });
   const { setValue, watch, reset, handleSubmit, formState } = form;
@@ -90,7 +104,7 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
     reset({
       deviceIds: [], kind: 'custom', text: '', side: 'front', autoSend: true,
       when: localInput(Date.now() + 15 * 60_000), recurrence: 'exact',
-      minute: new Date().getMinutes() || 1, time: '08:00', day: 1, week: blankWeek(),
+      minute: zoneParts(new Date()).minute || 1, time: '08:00', day: 1, week: blankWeek(),
     });
     setKindOpen(false);
     setError('');
@@ -128,14 +142,14 @@ export function ScheduleDialog({ open, devices, onClose, onSaved }: Props) {
           recurrence: values.recurrence,
           // «الوقت بالضبط» is one instant, built from the screen's own clock. The other four are wall-clock
           // times, so they travel with the zone they were written in and the api works out the first one.
-          ...(values.recurrence === 'exact' ? { runAt: new Date(values.when).toISOString() } : {}),
+          ...(values.recurrence === 'exact' ? { runAt: whenInstant(values.when) } : {}),
           ...(values.recurrence === 'hourly' ? { minute: values.minute } : {}),
           ...(values.recurrence === 'daily' ? { time: values.time } : {}),
           ...(values.recurrence === 'monthly' ? { time: values.time, day: values.day } : {}),
           ...(values.recurrence === 'weekly'
             ? { days: values.week.flatMap((d, index) => (d.on ? [{ day: index, time: d.time }] : [])) }
             : {}),
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timezone: APP_TIME_ZONE,
         }),
       });
       onSaved(answer.row);

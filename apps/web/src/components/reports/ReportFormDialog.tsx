@@ -1,4 +1,5 @@
 'use client';
+import { APP_TIME_ZONE, fromZone, zoneParts } from '@/lib/time-zone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
@@ -20,13 +21,26 @@ interface Props {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** A local date as the input wants it: `2026-12-21T00:00`. */
-const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** A date as the input wants it, read on the platform's clock: `2026-12-21T00:00`. */
+const localInput = (d: Date) => {
+  const p = zoneParts(d);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+};
+/** A value from the period input, read as the platform's wall clock and turned into an instant. */
+export const instant = (value: string): string | undefined => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return undefined;
+  return fromZone(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])).toISOString();
+};
+
 /** The reference prints its period as `dd-mm-yyyy hh:mm`. */
 const printed = (value: string) => {
   if (!value) return '';
-  const d = new Date(value);
-  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // `value` is a wall-clock string (`2026-12-25T00:00`), not an instant: reading it back with
+  // `new Date()` would reinterpret it in the device's zone. Its own digits are already Riyadh's.
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return value;
+  return `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}`;
 };
 
 const STOPS = ['1', '2', '3', '4', '5', '10', '15', '20', '30', '45', '60', '120', '300'];
@@ -186,8 +200,10 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
 
   useEffect(() => {
     if (!open) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // Midnight on the platform's clock, not the machine's: the report's day is Riyadh's.
+    const now = new Date();
+    const p = zoneParts(now);
+    const today = fromZone(p.year, p.month, p.day, 0, 0);
     const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000);
     reset({
       title: initial?.name ?? '',
@@ -247,8 +263,8 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     name: v.title.trim(),
     typeId: v.typeId,
     format: v.format as ReportFormat,
-    fromAt: v.from ? new Date(v.from).toISOString() : null,
-    toAt: v.to ? new Date(v.to).toISOString() : null,
+    fromAt: v.from ? instant(v.from) ?? null : null,
+    toAt: v.to ? instant(v.to) ?? null : null,
     vehicleIds: v.vehicleIds,
     speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : null,
     skipEmpty: v.skipEmpty,
@@ -273,8 +289,8 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
       await generateReport({
         typeId: v.typeId,
         format: v.format as ReportFormat,
-        from: needsPeriod && v.from ? new Date(v.from).toISOString() : undefined,
-        to: needsPeriod && v.to ? new Date(v.to).toISOString() : undefined,
+        from: needsPeriod && v.from ? instant(v.from) : undefined,
+        to: needsPeriod && v.to ? instant(v.to) : undefined,
         vehicleIds: v.vehicleIds,
         speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : undefined,
         skipEmpty: v.skipEmpty,
@@ -283,7 +299,7 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
         minStopMinutes: v.stops ? Number(v.stops) : undefined,
         metaColumns: v.metas.map((label) => META_KEYS[label]).filter(Boolean),
         lang: lang === 'ar' ? 'ar' : 'en',
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        tz: APP_TIME_ZONE,
         title: v.title.trim(),
         savedReportId: initial?.id,
       });

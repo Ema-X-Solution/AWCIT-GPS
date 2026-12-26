@@ -59,7 +59,9 @@ describe('the column catalogue', () => {
 describe('the table time', () => {
   test('is an absolute latin time that reads the same way in both directions', async () => {
     const { formatTableTime } = await import('../src/lib/format');
-    const iso = new Date(2026, 11, 8, 4, 47).toISOString();
+    // Built from a UTC instant, not from the machine's own clock: the table prints Riyadh, so the
+    // test would otherwise pass or fail depending on the zone the test runner happens to sit in.
+    const iso = '2026-12-08T01:47:00.000Z'; // 04:47 in Riyadh
     expect(formatTableTime(iso)).toBe('08-12-2026 04:47:00');
     expect(formatTableTime('not a date')).toBe('');
   });
@@ -68,7 +70,7 @@ describe('the table time', () => {
 describe('the table date', () => {
   test('keeps only the day for a column where a time means nothing', async () => {
     const { formatTableDate } = await import('../src/lib/format');
-    expect(formatTableDate(new Date(2026, 11, 8, 4, 47).toISOString())).toBe('08-12-2026');
+    expect(formatTableDate('2026-12-08T01:47:00.000Z')).toBe('08-12-2026');
     expect(formatTableDate('nope')).toBe('');
   });
 });

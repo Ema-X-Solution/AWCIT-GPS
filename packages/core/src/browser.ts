@@ -19,3 +19,4 @@ export * from './identifier';
 export * from './rtl-text';
 export * from './report-types';
 export * from './alert-rules';
+export * from './app-time';

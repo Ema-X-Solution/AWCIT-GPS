@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
-import { REPORT_TYPES, reportFileName, reportFormat, reportTypeById } from '@awcit/core';
+import { APP_TIME_ZONE, REPORT_TYPES, reportFileName, reportFormat, reportTypeById } from '@awcit/core';
 import { Prisma } from '@awcit/db';
 import { Actor, vehicleScope } from '../common/vehicle-scope';
 import { PrismaService } from '../common/prisma.service';
@@ -28,15 +28,15 @@ function isoDate(value: string | undefined, name: string): Date {
   return d;
 }
 
-/** A timezone the database understands, or UTC when the caller sent something else. */
-function zone(value: string | undefined): string {
-  if (!value) return 'UTC';
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value });
-    return value;
-  } catch {
-    return 'UTC';
-  }
+/**
+ * The zone a report is written in.
+ *
+ * It used to be whatever the browser asked for, which meant the same report carried one set of times
+ * in Riyadh and another on a phone set to Cairo. A generated file is evidence: the clock on it is the
+ * platform's own, decided here, and a request cannot move it.
+ */
+function zone(_requested?: string): string {
+  return APP_TIME_ZONE;
 }
 
 /** One row of the daily summary: a vehicle on one local day. */

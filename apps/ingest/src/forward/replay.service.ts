@@ -1370,7 +1370,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       // Repair's own position: it never reads or writes the other two operations' progress.
       await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, repair_from, repair_to, repair_session, updated_at)
-        VALUES (${deviceId}::uuid, ${repairFrom}::timestamptz, ${at}::timestamptz, ${repairSession}, now())
+        VALUES (${deviceId}::uuid, ${repairFrom.toISOString()}::timestamptz, ${at.toISOString()}::timestamptz, ${repairSession}, now())
         ON CONFLICT (device_id) DO UPDATE
           SET repair_to = CASE
                 WHEN device_replay_state.repair_from = EXCLUDED.repair_from
@@ -1384,14 +1384,14 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (backfillFrom === null) {
-      const cursorTime = cursor?.serverTime ?? null;
+      const cursorTime = cursor?.serverTime ? cursor.serverTime.toISOString() : null;
       const cursorId = cursor?.positionId === null || cursor?.positionId === undefined ? null : String(cursor.positionId);
       // The cursor only ever moves forward: two processes replaying one device must not let the
       // slower one pull the resume point back. A NULL cursor (a chunk with no orderable row) leaves
       // the stored one alone.
       await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, cursor_server_time, cursor_position_id, updated_at)
-        VALUES (${deviceId}::uuid, ${at}::timestamptz, ${cursorTime}::timestamptz, ${cursorId}::bigint, now())
+        VALUES (${deviceId}::uuid, ${at.toISOString()}::timestamptz, ${cursorTime}::timestamptz, ${cursorId}::bigint, now())
         ON CONFLICT (device_id) DO UPDATE
           SET last_to = GREATEST(COALESCE(device_replay_state.last_to, EXCLUDED.last_to), EXCLUDED.last_to),
               cursor_server_time = COALESCE(
@@ -1411,7 +1411,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
     }
     await tx.$executeRaw`
       INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
-      VALUES (${deviceId}::uuid, ${backfillFrom}::timestamptz, ${at}::timestamptz, now())
+      VALUES (${deviceId}::uuid, ${backfillFrom.toISOString()}::timestamptz, ${at.toISOString()}::timestamptz, now())
       ON CONFLICT (device_id) DO UPDATE
         SET backfill_to = CASE
               WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
@@ -1485,11 +1485,11 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
   ): Promise<void> {
     if (done.length > 0) {
       const ids = done.map((d) => d.deviceId);
-      const times = done.map((d) => d.to);
+      const times = done.map((d) => d.to.toISOString());
       if (backfillFrom === null) {
         // The cursor travels with the progress, in the same statement: a device whose last_to moved
         // but whose cursor did not would re-read the same chunk on every run.
-        const cursorTimes = done.map((d) => d.cursor?.serverTime ?? null);
+        const cursorTimes = done.map((d) => d.cursor?.serverTime?.toISOString() ?? null);
         const cursorIds = done.map((d) => (d.cursor?.positionId === null || d.cursor?.positionId === undefined ? null : String(d.cursor.positionId)));
         await tx.$executeRaw`
           INSERT INTO device_replay_state (device_id, last_to, cursor_server_time, cursor_position_id, updated_at)
@@ -1515,7 +1515,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         // A backfill records its own progress and leaves the steady-state cursor alone.
         await tx.$executeRaw`
           INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
-          SELECT x.device_id, ${backfillFrom}::timestamptz, x.backfill_to, now()
+          SELECT x.device_id, ${backfillFrom.toISOString()}::timestamptz, x.backfill_to, now()
           FROM unnest(${ids}::uuid[], ${times}::timestamptz[]) AS x(device_id, backfill_to)
           ON CONFLICT (device_id) DO UPDATE
             SET backfill_to = CASE
@@ -1534,7 +1534,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
         // completely alone: an operator's window must not open a gap in the periodic replay.
         await tx.$executeRaw`
           INSERT INTO device_replay_state (device_id, backfill_from, backfill_to, updated_at)
-          VALUES (${row.deviceId}::uuid, ${backfillFrom}::timestamptz, ${row.completedTo}::timestamptz, now())
+          VALUES (${row.deviceId}::uuid, ${backfillFrom.toISOString()}::timestamptz, ${row.completedTo?.toISOString() ?? null}::timestamptz, now())
           ON CONFLICT (device_id) DO UPDATE
             SET backfill_to = CASE
                   WHEN device_replay_state.backfill_from = EXCLUDED.backfill_from
@@ -1548,7 +1548,7 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       const pendingFrom = row.completedTo ?? row.from;
       await tx.$executeRaw`
         INSERT INTO device_replay_state (device_id, last_to, pending_since, last_error, updated_at)
-        VALUES (${row.deviceId}::uuid, ${row.completedTo}::timestamptz, ${pendingFrom}::timestamptz, ${row.error}, now())
+        VALUES (${row.deviceId}::uuid, ${row.completedTo?.toISOString() ?? null}::timestamptz, ${pendingFrom.toISOString()}::timestamptz, ${row.error}, now())
         ON CONFLICT (device_id) DO UPDATE
           SET last_to = COALESCE(EXCLUDED.last_to, device_replay_state.last_to),
               pending_since = EXCLUDED.pending_since,
@@ -1566,8 +1566,8 @@ export class ReplayService implements OnModuleInit, OnApplicationShutdown {
       const ids = rows.map((r) => r.deviceId);
       const reasons = rows.map((r) => r.reason);
       const counts = rows.map((r) => r.records);
-      const froms = rows.map((r) => r.from);
-      const tos = rows.map((r) => r.to);
+      const froms = rows.map((r) => r.from.toISOString());
+      const tos = rows.map((r) => r.to.toISOString());
       await tx.$executeRaw`
         INSERT INTO replay_rejections (device_id, reason, records, window_from, window_to, first_seen, last_seen)
         SELECT x.device_id, x.reason, x.records, x.window_from, x.window_to, now(), now()

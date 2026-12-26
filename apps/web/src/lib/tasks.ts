@@ -1,4 +1,5 @@
 import { z, type ZodType } from 'zod';
+import { zoneParts } from '@/lib/time-zone';
 import { formatTableTime } from './format';
 import type { PageSize } from './types';
 
@@ -191,8 +192,9 @@ export function toInputValue(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
+  const p = zoneParts(d);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /** The card and the table print the time the way the rest of the app prints dates: 24-12-2026 13:41,

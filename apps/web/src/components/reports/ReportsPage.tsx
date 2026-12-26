@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { zoneDayStamp } from '@/lib/time-zone';
 import { REPORT_TYPES, reportFormat, reportTypeName, reportTypeById, type ReportFormat } from '@awcit/core/browser';
 import { useLang, useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
@@ -13,6 +14,7 @@ import { ReportFormDialog } from './ReportFormDialog';
 import { Check, ModalShell, Select, T, labelStyle, paletteVars } from './injaz-ui';
 import { apiErrorMessage } from '@/lib/api-error';
 import { vehiclesOnce } from '@/lib/use-vehicles';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 
 type Tab = 'saved' | 'logs';
 type SortKey = 'name' | 'type' | 'format' | 'devices' | 'created';
@@ -56,7 +58,8 @@ const LOG_COLUMNS: { key: 'name' | 'type' | 'format' | 'size' | 'sent'; part: nu
   { key: 'sent', part: 117 },
 ];
 
-const stamp = (iso: string) => new Date(iso).toLocaleString('sv-SE').slice(0, 16);
+// The platform's clock: a saved report's time reads the same for everyone who opens the log.
+const stamp = (iso: string) => zoneDayStamp(new Date(iso)).slice(0, 16);
 const bytes = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /**
@@ -321,7 +324,7 @@ export function ReportsPage() {
         addresses: row.addresses,
         zonesInstead: row.zonesInstead,
         lang: lang === 'ar' ? 'ar' : 'en',
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        tz: APP_TIME_ZONE,
         title: row.name,
         savedReportId: row.id,
       });

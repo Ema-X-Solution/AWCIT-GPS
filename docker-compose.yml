@@ -14,6 +14,12 @@ x-app: &app
     options:
       max-size: "50m"
       max-file: "3"
+  # The platform's own zone, for the parts of a process that read the machine clock: log lines, a
+  # Date built without an explicit zone, the `date` in a shell. Everything the screens, the reports
+  # and the schedules show is formatted with an explicit Asia/Riyadh, so this is the last layer, not
+  # the first - but a process whose clock disagrees with the data it prints is a bug waiting to happen.
+  environment:
+    TZ: Asia/Riyadh
 
 services:
   db:
@@ -24,7 +30,17 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
+    # The session zone is UTC, and it has to stay UTC. The driver sends a JS `Date` as a timestamp
+    # without a zone, so a session three hours ahead of UTC stored every written time three hours in
+    # the past and read it back as if nothing had happened - every row out, and nothing in the
+    # process to show it. It is not set here: a changed `command` only takes effect when this
+    # container is recreated, and recreating the database container of a live client is an outage
+    # for a setting that does not need one. Migrations 0066 and 0067 set it by SQL (`ALTER DATABASE
+    # ... SET timezone TO 'UTC'`), which reaches every new session, and the platform's calendar is
+    # applied by the SQL that needs it (`AT TIME ZONE 'Asia/Riyadh'`). TZ below is for this
+    # container's own log lines only.
     environment:
+      TZ: Asia/Riyadh
       POSTGRES_USER: awcit
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: awcit
@@ -72,6 +88,7 @@ services:
       - path: .env.api
         required: false
     environment:
+      TZ: Asia/Riyadh
       # Where the API reaches each protocol's device port from inside the deployment. `127.0.0.1` here
       # is the API container, not the listener, so readiness would measure nothing: these are the
       # services that own the ports. A protocol with no entry is refused as unconfigured.
@@ -98,6 +115,7 @@ services:
       - path: .env.api
         required: false
     environment:
+      TZ: Asia/Riyadh
       DEVICE_PROBE_HOSTS: ${DEVICE_PROBE_HOSTS:-teltonika=traccar,gt06=traccar}
       # The device ports this deployment actually publishes to devices, as declared by the compose
       # files that map them (both `5027` and `5023` in deploy/traccar since 2026-12-22). Readiness
@@ -112,14 +130,14 @@ services:
     <<: *app
     env_file: [] # the web server needs the api's address and no secret
     command: ["npm", "start", "-w", "@awcit/web"]
-    environment: { API_URL: "http://api-blue:4000" } # the slot's own api, whatever .env says
+    environment: { TZ: Asia/Riyadh, API_URL: "http://api-blue:4000" } # the slot's own api, whatever .env says
     depends_on: { db: { condition: service_healthy } }
 
   web-green:
     <<: *app
     env_file: [] # the web server needs the api's address and no secret
     command: ["npm", "start", "-w", "@awcit/web"]
-    environment: { API_URL: "http://api-green:4000" }
+    environment: { TZ: Asia/Riyadh, API_URL: "http://api-green:4000" }
     depends_on: { db: { condition: service_healthy } }
 
   backup:
@@ -133,6 +151,7 @@ services:
         max-size: "50m"
         max-file: "3"
     environment:
+      TZ: Asia/Riyadh
       PGPASSWORD: "${DB_PASSWORD}"
       # Set BACKUP_ENCRYPTION_KEY on the server and every archive is written with openssl
       # aes-256-cbc. The key stays on the server; without it the backup runs as before.

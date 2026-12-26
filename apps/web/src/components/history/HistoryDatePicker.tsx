@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n';
 import { presetRange, type PresetKey } from '@/lib/history';
+import { APP_TIME_ZONE, fromZone, zoneDateText, zoneParts, zoneTimeText } from '@/lib/time-zone';
 import { ChevronIcon } from '../ui/icons';
 
 const PRESETS: PresetKey[] = ['today', 'yesterday', 'twoDays', 'threeDays', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
@@ -16,10 +17,19 @@ const CalendarIcon = ({ className }: { className?: string }) => (
     <rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
   </svg>
 );
-const dateText = (d: Date) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
-const timeText = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// Every date and time in this dialog is read and written in the platform's own zone (Asia/Riyadh):
+// the operator types midnight in Riyadh, not midnight where the laptop is standing.
+const dateText = (d: Date) => zoneDateText(d);
+const timeText = (d: Date) => zoneTimeText(d);
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/**
+ * The calendar's own day for an instant: a local Date carrying Riyadh's year, month and day, so the
+ * grid highlights the day Riyadh is on. The instant is rebuilt from those parts by fromZone at commit.
+ */
+const startOfDay = (d: Date) => {
+  const p = zoneParts(d);
+  return new Date(p.year, p.month - 1, p.day);
+};
 /** dd-mm-yyyy back to a date; null when the text is not a date the operator could have meant. */
 const parseDateText = (text: string): Date | null => {
   const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(text.trim());
@@ -60,7 +70,10 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
   const [toDateText, setToDateText] = useState(() => dateText(to));
   useEffect(() => { setFromDateText(dateText(fromDay)); }, [fromDay]);
   useEffect(() => { setToDateText(dateText(toDay)); }, [toDay]);
-  const [month, setMonth] = useState<Date>(new Date(from.getFullYear(), from.getMonth(), 1));
+  const [month, setMonth] = useState<Date>(() => {
+    const p = zoneParts(from);
+    return new Date(p.year, p.month - 1, 1);
+  });
 
   // Under the field, or above it when there is no room below. On a phone the dialog is as wide as the
   // screen allows, so the same 678px card would hang off the edge and clip the first field.
@@ -97,8 +110,8 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
   const commit = () => {
     const [fh, fm] = fromTime.split(':').map(Number);
     const [th, tm] = toTime.split(':').map(Number);
-    let start = new Date(fromDay.getFullYear(), fromDay.getMonth(), fromDay.getDate(), fh || 0, fm || 0);
-    let end = new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate(), th || 0, tm || 0);
+    let start = fromZone(fromDay.getFullYear(), fromDay.getMonth() + 1, fromDay.getDate(), fh || 0, fm || 0);
+    let end = fromZone(toDay.getFullYear(), toDay.getMonth() + 1, toDay.getDate(), th || 0, tm || 0);
     // A range that runs backwards is the one thing this dialog must not hand on: swap the ends.
     if (start.getTime() > end.getTime()) [start, end] = [end, start];
     onRange(start, end);
@@ -115,7 +128,8 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
     setToDay(startOfDay(range.to));
     setFromTime(timeText(range.from));
     setToTime(timeText(range.to));
-    setMonth(new Date(range.from.getFullYear(), range.from.getMonth(), 1));
+    const p = zoneParts(range.from);
+    setMonth(new Date(p.year, p.month - 1, 1));
     setActive('from');
   };
 
@@ -150,7 +164,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
           {side === 'next'
             ? <button type="button" aria-label="next month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() + 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px]" /></button>
             : <span className="size-6" />}
-          <span>{new Intl.DateTimeFormat(t.dateLocale, { month: 'long', year: 'numeric' }).format(m)}</span>
+          <span>{new Intl.DateTimeFormat(t.dateLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(m.getFullYear(), m.getMonth(), 1)))}</span>
           {side === 'prev'
             ? <button type="button" aria-label="previous month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() - 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px] rotate-180" /></button>
             : <span className="size-6" />}

@@ -1,3 +1,5 @@
+import { zoneDateText } from '@/lib/time-zone';
+
 /** One share link, as the sharing screen draws it. */
 export interface Share {
   id: string;
@@ -32,6 +34,6 @@ export function shareDate(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()}`;
+  // A share link is opened anywhere; its date is the platform's, not the reader's.
+  return zoneDateText(d);
 }

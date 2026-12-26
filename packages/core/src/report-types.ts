@@ -1,3 +1,4 @@
+import { APP_TIME_ZONE } from './app-time';
 /**
  * The report catalog, in the reference platform's own order.
  *
@@ -172,6 +173,19 @@ export type ReportSchedule = 'none' | 'daily' | 'weekly' | 'monthly';
 
 /** The file name the reference builds: `<slug>_<from>_<to>_<epoch ms>.<ext>`. */
 export function reportFileName(type: ReportType, format: ReportFormatInfo, from: Date | null, to: Date | null, stamp: number): string {
-  const f = (d: Date | null) => (d ? d.toISOString().slice(0, 19).replace(/[-:T]/g, '_') : 'none');
+  // The name carries the period the report prints, read on the platform's clock: a report for
+  // 25 December in Riyadh was named `2026_12_24_21_00_00` when this was UTC, which is not the day
+  // the operator sees on the page or in the file.
+  const f = (d: Date | null) => (d ? platformStamp(d) : 'none');
   return `${type.slug}_report_${f(from)}_${f(to)}_${stamp}.${format.ext}`;
+}
+
+/** `YYYY_MM_DD_HH_mm_ss` on the platform's clock, the shape a file name wants. */
+function platformStamp(date: Date): string {
+  const parts: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat('en-GB', {
+    timeZone: APP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(date)) parts[part.type] = part.value;
+  return `${parts.year}_${parts.month}_${parts.day}_${parts.hour === '24' ? '00' : parts.hour}_${parts.minute}_${parts.second}`;
 }

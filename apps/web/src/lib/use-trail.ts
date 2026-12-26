@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { zoneDayKey } from '@/lib/time-zone';
 import { api } from './api';
 import { dayRange } from './trip-format';
 import { TrackPoint, Vehicle } from './types';
@@ -20,7 +21,7 @@ export function useTrail(vehicle: Vehicle | null): TrailPoint[] {
     setTrail([]);
     if (!id) return;
     let cancelled = false;
-    const { from } = dayRange(new Date().toLocaleDateString('sv-SE'));
+    const { from } = dayRange(zoneDayKey(new Date()));
     api<TrackPoint[]>(`/vehicles/${id}/positions?from=${from}&to=${new Date().toISOString()}`)
       .then((pts) => { if (!cancelled) setTrail((prev) => [...pts.map((p): TimedPoint => ({ lat: p.lat, lon: p.lon, t: Date.parse(p.ts) })), ...prev]); })
       .catch(() => undefined);

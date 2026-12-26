@@ -5,6 +5,7 @@
  * two 234x231 month boxes holding 32px cells, and the from/to row with its two time fields.
  */
 import { useMemo, useRef, useState } from 'react';
+import { APP_TIME_ZONE, zoneParts } from '@/lib/time-zone';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { T } from './injaz-ui';
 import { useLang, useT } from '@/lib/i18n';
@@ -48,7 +49,8 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
   const [fromTime, setFromTime] = useState(() => readTime(from));
   const [toTime, setToTime] = useState(() => readTime(to));
   const [cursor, setCursor] = useState<Date>(() => {
-    const d = readDate(from) ?? new Date();
+    const p = zoneParts(new Date());
+    const d = readDate(from) ?? new Date(p.year, p.month - 1, p.day);
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [picked, setPicked] = useState(0);
@@ -56,7 +58,12 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
   const ref = useRef<HTMLDivElement>(null);
 
 
-  const today = useMemo(() => atMidnight(new Date()), []);
+  // The platform's today, as a local Date carrying Riyadh's year, month and day: the calendar works
+  // in calendar days, and every value it hands back is a wall-clock string on that clock.
+  const today = useMemo(() => {
+    const p = zoneParts(new Date());
+    return new Date(p.year, p.month - 1, p.day);
+  }, []);
   const presets = useMemo(() => {
     const t = today;
     const weekStart = addDays(t, -t.getDay());
@@ -74,7 +81,13 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
     ];
   }, [today, r.presets]);
 
-  const monthName = (d: Date) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long' }).format(d);
+  // The month a cursor points at, as a name. The cursor holds the platform's wall-clock month in its
+  // local fields, so the label is built from those fields at UTC midnight and read back in UTC: any
+  // device zone would otherwise shift a midnight date into the month before it.
+  const monthName = (d: Date) => {
+    const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1));
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', timeZone: 'UTC' }).format(utc);
+  };
 
   const pick = (day: Date) => {
     setTimeList(null);

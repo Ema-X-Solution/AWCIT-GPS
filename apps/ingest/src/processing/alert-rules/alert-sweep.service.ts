@@ -23,6 +23,7 @@ import { AlertPublisher } from '../alert-publisher.service';
 import { RuleStateStore } from './rule-state.store';
 import { RuleState } from './rule-engine';
 import { alertMessage } from './messages';
+import { platformDay, platformDayKey } from '@awcit/core';
 import { expiryKey, formatDate, offlineDue, outageKey, quietMinutes, simExpiryMatches, startOfDay } from './sweep-conditions';
 
 /** The advisory lock this sweeper takes. Any constant works, as long as it is this one everywhere. */
@@ -131,7 +132,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
          AND r.enabled
          AND v.last_position_at IS NOT NULL
          AND (r.params->>'offlineMinutes')::int IS NOT NULL
-         AND v.last_position_at <= ${now}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
+         AND v.last_position_at <= ${now.toISOString()}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
     if (rows.length === 0) return 0;
 
     const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
@@ -172,7 +173,12 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
 
   /** «انتهاء صلاحية الجهاز»: the SIM dates the rule asks about. */
   private async sweepExpiry(tx: Prisma.TransactionClient, now: Date): Promise<number> {
-    const today = startOfDay(now).toISOString().slice(0, 10);
+    // The platform's own day, not UTC's: the SIM date is compared with the operator's calendar.
+    // The SQL filter takes it as a `YYYY-MM-DD` string, so no session timezone can move the date the
+    // way a timestamp cast with `::date` can; the per-row check below takes the same day as a Date,
+    // so the two halves of this decision cannot disagree between midnight and 03:00 in Riyadh.
+    const todayKey = platformDayKey(now);
+    const today = platformDay(now);
     const rows = await tx.$queryRaw<ExpiryRow[]>`
       SELECT v.id AS vehicle_id, r.id AS rule_id, v.sim_expires_at, v.last_lat, v.last_lon,
              (r.params->>'days')::int AS days, r.params->>'expiryState' AS expiry_state,
@@ -185,16 +191,16 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
          AND r.enabled
          AND v.sim_expires_at IS NOT NULL
          AND r.params->>'expiryState' IN ('sim_expired', 'sim_expiring')
-         AND ((r.params->>'expiryState' = 'sim_expired' AND v.sim_expires_at < ${today}::date)
+         AND ((r.params->>'expiryState' = 'sim_expired' AND v.sim_expires_at < ${todayKey}::date)
            OR (r.params->>'expiryState' = 'sim_expiring'
-               AND v.sim_expires_at >= ${today}::date
-               AND v.sim_expires_at <= (${today}::date + make_interval(days => (r.params->>'days')::int))))`;
+               AND v.sim_expires_at >= ${todayKey}::date
+               AND v.sim_expires_at <= (${todayKey}::date + make_interval(days => (r.params->>'days')::int))))`;
     if (rows.length === 0) return 0;
 
     const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
     let fired = 0;
     for (const row of rows) {
-      if (!simExpiryMatches(row.sim_expires_at, now, row.days, row.expiry_state)) continue;
+      if (!simExpiryMatches(row.sim_expires_at, today, row.days, row.expiry_state)) continue;
       if (!this.armed(row.schedule_enabled, row.schedule, now)) continue;
 
       // A date is true every day until it passes, so the alert is identified by the date and the state

@@ -56,14 +56,14 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
         SELECT o.id
           FROM electron_outbox o
          WHERE o.status = 'pending'
-           AND o.available_at <= ${now}::timestamptz
-           AND (o.locked_until IS NULL OR o.locked_until < ${now}::timestamptz)
+           AND o.available_at <= ${now.toISOString()}::timestamptz
+           AND (o.locked_until IS NULL OR o.locked_until < ${now.toISOString()}::timestamptz)
          ORDER BY o.ts, o.id
          LIMIT ${limit}
          FOR UPDATE SKIP LOCKED
       ), claimed AS (
         UPDATE electron_outbox e
-           SET locked_until = ${now}::timestamptz + make_interval(secs => ${lockSeconds}),
+           SET locked_until = ${now.toISOString()}::timestamptz + make_interval(secs => ${lockSeconds}),
                attempts = e.attempts + 1
           FROM due
          WHERE e.id = due.id
@@ -126,7 +126,7 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
              electron_event_id = COALESCE(x.event_id, e.electron_event_id),
              last_error = x.last_error,
              available_at = COALESCE(x.available_at::timestamptz, e.available_at),
-             processed_at = CASE WHEN x.status = 'pending' THEN NULL ELSE ${now}::timestamptz END,
+             processed_at = CASE WHEN x.status = 'pending' THEN NULL ELSE ${now.toISOString()}::timestamptz END,
              locked_until = NULL
         FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
              AS x(id uuid, status text, http_status integer, event_id text, last_error text, available_at text)
@@ -146,7 +146,7 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
          SET status = 'expired', processed_at = now(), locked_until = NULL,
              last_error = 'older than the 24 hour window'
        WHERE status = 'pending'
-         AND ts < ${cutoff}::timestamptz
+         AND ts < ${cutoff.toISOString()}::timestamptz
          AND (locked_until IS NULL OR locked_until < now())`;
     return Number(changed);
   }
@@ -186,7 +186,7 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
       SELECT max(o.ts) AS ts
         FROM electron_outbox o
        WHERE o.device_id = ${device.imei}
-         AND o.ts < ${candidates.reduce((min, c) => (c.ts < min ? c.ts : min), candidates[0].ts)}::timestamptz`;
+         AND o.ts < ${candidates.reduce((min, c) => (c.ts < min ? c.ts : min), candidates[0].ts).toISOString()}::timestamptz`;
     const kept = throttleCandidates(candidates, lastQueued[0]?.ts ? new Date(lastQueued[0].ts) : null);
     if (kept.length === 0) return 0;
 
@@ -241,7 +241,7 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
         JOIN devices d ON d.id = p.device_id
         JOIN vehicles v ON v.id = p.vehicle_id
         JOIN vehicle_groups g ON g.id = v.group_id AND g.electron_enabled
-       WHERE p.ts >= ${from}::timestamptz AND p.ts <= ${to}::timestamptz AND p.gps_valid
+       WHERE p.ts >= ${from.toISOString()}::timestamptz AND p.ts <= ${to.toISOString()}::timestamptz AND p.gps_valid
        ORDER BY d.imei, p.ts
        LIMIT ${limit}`;
     if (candidates.length === 0) return 0;
@@ -251,7 +251,7 @@ export class PrismaElectronOutboxStore implements ElectronOutboxStore {
     const seeds = await this.prisma.$queryRaw<Array<{ device_id: string; ts: Date }>>`
       SELECT device_id, max(ts) AS ts
         FROM electron_outbox
-       WHERE ts < ${from}::timestamptz
+       WHERE ts < ${from.toISOString()}::timestamptz
        GROUP BY device_id`;
     const lastByDevice = new Map(seeds.map((s) => [s.device_id, new Date(s.ts)]));
 

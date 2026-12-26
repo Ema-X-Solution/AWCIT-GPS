@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { zoneTimeText } from '@/lib/time-zone';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/lib/theme';
 import { GearIcon, RefreshIcon, SummaryIcon } from '@/components/ui/icons';
@@ -14,9 +15,10 @@ import {
 import { CardNote, SummaryCard } from './SummaryCard';
 import { DeviceDonut, DistanceBars } from './charts';
 import { CardBody, Kpi, RankRow } from './parts';
+import { APP_TIME_ZONE } from '@/lib/time-zone';
 
-/** The zone the day boundaries are counted in: the browser's own, so «اليوم» means the user's day. */
-const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+/** The zone the day boundaries are counted in: the platform's own, so «اليوم» means today in Riyadh. */
+const zone = () => APP_TIME_ZONE;
 
 /** The screen's own labels are keyed by the api's row keys, which are plain strings. */
 const label = (map: Record<string, string>, key: string) => map[key] ?? key;
@@ -96,7 +98,8 @@ export function SummaryPage() {
     try {
       const answer = await api<CardAnswer<unknown>>(`/overview?card=${name}&period=${next}&tz=${encodeURIComponent(zone())}`, { signal: control.signal });
       setCards((prev) => ({ ...prev, [name]: { period: next, data: answer, loading: false, failed: false } }));
-      setUpdated(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
+      // The platform's clock, not the reader's: two people opening the same summary read the same minute.
+      setUpdated(zoneTimeText(new Date()));
     } catch (error) {
       // Leaving the screen cancels the read; that is not a card that failed.
       if ((error as Error)?.name === 'AbortError') return;

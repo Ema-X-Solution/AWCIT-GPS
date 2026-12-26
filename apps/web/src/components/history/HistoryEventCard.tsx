@@ -1,12 +1,13 @@
 'use client';
 
 import { useT } from '@/lib/i18n';
+import { zoneClock, zoneDateText } from '@/lib/time-zone';
 import type { HistoryEvent } from '@/lib/history';
 import { ClockIcon } from '../ui/icons';
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+// The platform's clock, not the device's: a card reads the same everywhere.
+const clock = (ms: number) => zoneClock(new Date(ms));
+const date = (ms: number) => zoneDateText(new Date(ms));
 
 /**
  * One alert of the day, drawn the way the reference draws it: its own card in the list, a red header

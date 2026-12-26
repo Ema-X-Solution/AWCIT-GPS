@@ -1,5 +1,7 @@
 // Report helpers built from trips: stops are the gaps between trips, the daily summary groups both by day.
-// Pure functions (no browser or app imports) so they can be unit tested.
+// Pure functions (no browser or app imports) so they can be unit tested. The one import is
+// `time-zone`, which is pure too: Intl with an explicit zone, no state and no DOM.
+import { fromZone, zoneDayKey, zoneParts } from './time-zone';
 
 export interface ReportTrip {
   vehicleId: string; startedAt: string; endedAt: string | null; lastMovingAt: string | null;
@@ -10,7 +12,7 @@ export interface DaySummary { vehicleId: string; day: string; trips: number; dis
 
 const MIN = 60_000;
 const tripEnd = (t: ReportTrip): string | null => t.endedAt ?? t.lastMovingAt;
-export const dayKey = (iso: string): string => new Date(iso).toLocaleDateString('sv-SE'); // YYYY-MM-DD, local time
+export const dayKey = (iso: string): string => zoneDayKey(new Date(iso)); // YYYY-MM-DD on the platform's calendar
 
 export function tripMinutes(t: ReportTrip): number {
   const end = tripEnd(t);
@@ -47,8 +49,8 @@ export function stopsFor(trips: ReportTrip[], now: number = Date.now(), until?: 
 
 /** The next local midnight after an instant, as a timestamp. */
 function nextMidnight(ts: number): number {
-  const d = new Date(ts);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  const p = zoneParts(new Date(ts));
+  return fromZone(p.year, p.month, p.day + 1, 0, 0).getTime();
 }
 
 /**

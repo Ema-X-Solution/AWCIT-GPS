@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { zoneDayKey } from '@/lib/time-zone';
 import { dayRange, durationMinutes, km, ReplaySpeed, replayStepMs } from '@/lib/trip-format';
 import { TrackPoint, Trip, Vehicle } from '@/lib/types';
 import { vehiclesOnce } from '@/lib/use-vehicles';
 import { TripReplayControls } from './TripReplayControls';
 
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false });
-const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD in local time
+const today = () => zoneDayKey(new Date()); // YYYY-MM-DD on the platform's calendar
 /** The platform's three history templates, turned into the window the api takes. */
 function templateRange(template: string | null): { from: string; to: string } | null {
   if (!template) return null;
@@ -29,7 +30,7 @@ function templateRange(template: string | null): { from: string; to: string } | 
 /** The parameters the platform's history chart offers, in its own order. */
 const METRICS = ['speed', 'altitude', 'engine', 'weight', 'count'] as const;
 type Metric = (typeof METRICS)[number];
-const dayOf = (isoTime: string) => new Date(isoTime).toLocaleDateString('sv-SE');
+const dayOf = (isoTime: string) => zoneDayKey(new Date(isoTime));
 const field = 'rounded-lg bg-shell px-3 py-2 text-sm text-ink ring-1 ring-line outline-none focus:ring-brand';
 
 /** The line the platform draws under the history: the chosen parameter across the trip's points. */

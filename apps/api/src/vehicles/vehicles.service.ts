@@ -3,6 +3,7 @@ import { readPowerState } from '@awcit/core';
 import { Prisma, Vehicle } from '@awcit/db';
 import { apiConfig } from '../config/api.config';
 import { PrismaService } from '../common/prisma.service';
+import { platformDayKey } from '@awcit/core';
 import { MOVING_SPEED_KMH, startOfDay, simExpired, vehicleStatus } from '../common/vehicle-status';
 import { STATE_COLUMNS, StateOption, StateView, stateOption, statusLabel } from './status-options';
 import { normalizeGroupName } from '../groups/groups.service';
@@ -279,7 +280,7 @@ export class VehiclesService {
     }
     const columns = resolveColumns(query.columns);
     return {
-      filename: `vehicles-${ctx.now.toISOString().slice(0, 10)}.csv`,
+      filename: `vehicles-${platformDayKey(ctx.now)}.csv`,
       body: toCsv(rows.map((row) => this.exportRow(row, query.lang)), columns, query.lang),
     };
   }

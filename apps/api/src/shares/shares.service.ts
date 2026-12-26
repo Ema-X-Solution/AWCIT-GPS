@@ -99,7 +99,7 @@ export class SharesService {
     const trips = await this.prisma.$queryRaw<{ vehicle_id: string; distance_m: number }[]>`
       SELECT vehicle_id, coalesce(sum(distance_m), 0)::float8 AS distance_m
       FROM trips
-      WHERE vehicle_id = ANY(${ids}::uuid[]) AND started_at >= date_trunc('day', now())
+      WHERE vehicle_id = ANY(${ids}::uuid[]) AND started_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh')
       GROUP BY vehicle_id`.catch(() => []);
     const dayOf = new Map(trips.map((row) => [row.vehicle_id, { distanceM: Number(row.distance_m) || 0 }]));
     const cards: Record<string, unknown>[] = [];

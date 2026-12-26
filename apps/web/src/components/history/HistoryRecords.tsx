@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useState } from 'react';
+import { zoneClock, zoneDateText } from '@/lib/time-zone';
 import { useT } from '@/lib/i18n';
 import type { HistoryEvent, HistorySegment, SegmentKind } from '@/lib/history';
 import { EyeIcon } from '../ui/icons';
@@ -22,9 +23,9 @@ const ACCENT: Record<SegmentKind, string> = {
   end: '#0AA5CA',
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+// The platform's clock, not the device's: the same record reads the same on any machine.
+const clock = (ms: number) => zoneClock(new Date(ms));
+const date = (ms: number) => zoneDateText(new Date(ms));
 
 function duration(sec: number, t: ReturnType<typeof useT>) {
   return t.history.cardDuration(Math.floor(sec / 3600), Math.floor((sec % 3600) / 60), sec % 60);

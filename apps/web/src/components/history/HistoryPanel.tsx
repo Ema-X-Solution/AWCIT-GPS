@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n';
 import { LinesSkeleton, SkeletonBar } from '@/components/ui/Skeleton';
 import type { Vehicle } from '@/lib/types';
 import type { HistoryDay, HistoryEvent, PresetKey } from '@/lib/history';
+import { fromZone, zoneDateText, zoneParts, zoneTimeText } from '@/lib/time-zone';
 import { BellIcon, CarIcon, ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, TrashIcon } from '../ui/icons';
 import { HistoryRecords } from './HistoryRecords';
 import { HistoryDatePicker } from './HistoryDatePicker';
@@ -20,8 +21,9 @@ export const DEFAULT_STOP_SEC = 180;
 const PRESETS: PresetKey[] = ['today', 'yesterday', 'twoDays', 'threeDays', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const dateText = (d: Date) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
-const timeText = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// The panel's own field reads in the platform's zone, the same one the dialog writes in.
+const dateText = (d: Date) => zoneDateText(d);
+const timeText = (d: Date) => zoneTimeText(d);
 
 interface Props {
   vehicles: Vehicle[];
@@ -97,7 +99,9 @@ export function HistoryPanel(props: Props) {
     const [h, m] = value.split(':').map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return;
     const base = which === 'from' ? from : to;
-    const next = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m);
+    const p = zoneParts(base);
+    // The typed time is a Riyadh wall clock, not the device's.
+    const next = fromZone(p.year, p.month, p.day, h, m);
     if (which === 'from') props.onRange(next, to); else props.onRange(from, next);
   };
 

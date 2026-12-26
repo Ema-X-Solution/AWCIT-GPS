@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { zoneDayKey } from '@/lib/time-zone';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -23,7 +24,8 @@ type Draft = {
   supplier: string; buyer: string; invoiceNumber: string; notes: string;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The platform's today: between midnight and 03:00 in Riyadh, UTC's date is still yesterday's.
+const today = () => zoneDayKey(new Date());
 
 /** «نفقات»: money spent on the vehicle. Quantity and unit price are two-decimal strings from the API; the total is computed there, never here. */
 export function ExpensesTab({ vehicleId }: { vehicleId: string }) {
