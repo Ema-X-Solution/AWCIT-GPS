@@ -17,8 +17,6 @@
  * a command meant for 08:00 in Riyadh must not fire at 08:00 UTC, and the api runs on UTC.
  */
 
-import { APP_TIME_ZONE } from '@awcit/core';
-
 export const RECURRENCES = ['exact', 'hourly', 'daily', 'weekly', 'monthly'] as const;
 export type Recurrence = (typeof RECURRENCES)[number];
 
@@ -99,7 +97,7 @@ function nextDaily(after: Date, h: number, mi: number, tz: string): Date {
  *
  * Null means it never comes back: only `exact` (and the old `once` rows) end after their one run.
  */
-export function nextRunFor(rule: ScheduleRule, after: Date, fallbackTimeZone = APP_TIME_ZONE): Date | null {
+export function nextRunFor(rule: ScheduleRule, after: Date, fallbackTimeZone = 'UTC'): Date | null {
   const tz = rule.timezone || fallbackTimeZone;
   const plan = rule.plan ?? {};
   switch (rule.recurrence) {
@@ -182,7 +180,7 @@ export function repeats(recurrence: string): boolean {
  */
 export function legacyPlanFor(row: ScheduleRule & { runAt: Date }): SchedulePlan | null {
   if (!repeats(row.recurrence)) return null;
-  const tz = row.timezone || APP_TIME_ZONE;
+  const tz = row.timezone || 'UTC';
   const at = partsIn(row.runAt, tz);
   const time = `${String(at.h).padStart(2, '0')}:${String(at.mi).padStart(2, '0')}`;
   switch (row.recurrence) {

@@ -119,7 +119,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
       const lastError = 'توقف التنفيذ قبل اكتماله، ولا يُعرف إن وصل الأمر للجهاز';
       await this.prisma.scheduledCommand.updateMany({
         where: { id: row.id, status: 'running', updatedAt: { lt: cutoff } },
-        data: next ? { status: 'pending', runAt: next, lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? APP_TIME_ZONE } : {}) } : { status: 'failed', lastError },
+        data: next ? { status: 'pending', runAt: next, lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) } : { status: 'failed', lastError },
       });
       this.log.warn(`schedule ${row.id} was left running by a process that stopped; closed`);
     }
@@ -173,7 +173,7 @@ export class SchedulesService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.scheduledCommand.update({
       where: { id: row.id },
       data: next
-        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? APP_TIME_ZONE } : {}) }
+        ? { status: 'pending', runAt: next, lastRunAt: new Date(), lastError, ...(recovered ? { plan: recovered as never, timezone: row.timezone ?? 'UTC' } : {}) }
         : { status: sent > 0 ? 'sent' : 'failed', lastRunAt: new Date(), lastError },
     }).catch((error: Error) => this.log.warn(`schedule ${row.id} could not be closed: ${error.message}`));
     if (failed > 0) this.log.warn(`schedule ${row.id}: ${failed} device(s) did not take the command`);
