@@ -30,11 +30,11 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    # `timezone` is the setting that matters: it is what `now()::date`, `CURRENT_DATE` and
-    # `date_trunc('day', now())` are measured in, and a session inherits it from the server. TZ alone
-    # would only move the container's log lines, because the data directory keeps the zone it was
-    # initialised with. `log_timezone` puts the log stamps on the same clock as the rows.
-    command: ["postgres", "-c", "timezone=Asia/Riyadh", "-c", "log_timezone=Asia/Riyadh"]
+    # The session zone - what `now()::date` and `CURRENT_DATE` are measured in - is NOT set here.
+    # A changed `command` only takes effect when this container is recreated, and recreating the
+    # database container of a live client is an outage for a setting that does not need one. It is
+    # set by migration 0066 (`ALTER DATABASE ... SET timezone`), which reaches every new session.
+    # TZ below is for this container's own log lines only.
     environment:
       TZ: Asia/Riyadh
       POSTGRES_USER: awcit
