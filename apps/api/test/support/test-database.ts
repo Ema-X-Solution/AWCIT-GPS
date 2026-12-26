@@ -47,23 +47,24 @@ export function createTestPrisma(factory: () => PrismaClient = createPrisma): Pr
 /**
  * The database session's timezone, asserted rather than assumed.
  *
- * Every day the api computes is measured with an explicit `AT TIME ZONE`, so a session's own zone
- * decides nothing the reports read. Two things still do depend on it: a `date` column compared with a
- * parameter cast with `::date`, and any future SQL that forgets the explicit zone. A suite that
- * quietly ran on UTC's days and then on Riyadh's is how a test that passed at 04:00 fails at 04:05
- * with the same code, so the zone the suites run in is stated once, here, and a database that
- * disagrees stops the suite with the reason instead of producing a count nobody can explain.
+ * The zone is set where the connection is made - `createPrismaOptions()` opens every session with
+ * `-c timezone=Asia/Riyadh` - so a client built by `createPrisma()` is on the platform's clock
+ * whatever the server's default is. This asserts it, because the failure it guards against is
+ * silent: a suite that ran on UTC's days and then Riyadh's is how the same code passed at 04:00 and
+ * failed at 04:05, and a count nobody can explain is worse than a stopped suite.
  *
- * Migration 0066 sets it on the database (`ALTER DATABASE ... SET timezone`), and CI runs the
- * migrations before any suite starts, so a fresh session inherits it.
+ * It also catches the other direction: a client built some other way (a bare `new PrismaClient()`, a
+ * script, a future service) does not get that option, and migration 0066's
+ * `ALTER DATABASE ... SET timezone` is the layer that covers it.
  */
 export async function assertPlatformZone(prisma: PrismaClient): Promise<void> {
   const rows = (await prisma.$queryRaw`select current_setting('TimeZone') as zone`) as Array<{ zone: string }>;
   const zone = rows[0]?.zone;
   if (zone !== 'Asia/Riyadh') {
     throw new Error(
-      `the test database session runs in "${zone}", not Asia/Riyadh: run the migrations first ` +
-        '(0066 sets the database timezone), or the day-scoped assertions below are measuring a different calendar',
+      `the database session runs in "${zone}", not Asia/Riyadh: this client was not built by ` +
+        'createPrisma() (which opens every session with -c timezone=Asia/Riyadh), and the database default ' +
+        'was not set by migration 0066 either - so the day-scoped assertions below would be measuring another calendar',
     );
   }
 }
