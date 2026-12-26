@@ -236,7 +236,7 @@ ${doc.notice
 ${doc.summaryFirst ? '' : summary}
 ${chart}
 ${line}
-<footer><span>AWCIT GPS</span><span dir="ltr">${esc(doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19))} UTC</span></footer>
+<footer><span>AWCIT GPS</span><span dir="ltr">${esc(stamp(doc.generatedAt, doc.tz))} ${esc(doc.tz)}</span></footer>
 </body>
 </html>`;
 }

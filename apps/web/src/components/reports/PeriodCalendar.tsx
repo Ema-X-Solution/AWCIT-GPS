@@ -5,7 +5,7 @@
  * two 234x231 month boxes holding 32px cells, and the from/to row with its two time fields.
  */
 import { useMemo, useRef, useState } from 'react';
-import { zoneParts } from '@/lib/time-zone';
+import { APP_TIME_ZONE, zoneParts } from '@/lib/time-zone';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { T } from './injaz-ui';
 import { useLang, useT } from '@/lib/i18n';
@@ -81,7 +81,7 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
     ];
   }, [today, r.presets]);
 
-  const monthName = (d: Date) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long' }).format(d);
+  const monthName = (d: Date) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', timeZone: APP_TIME_ZONE }).format(d);
 
   const pick = (day: Date) => {
     setTimeList(null);

@@ -38,3 +38,44 @@ export function platformDayKey(now: Date): string {
   const p = platformDateParts(now);
   return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
+
+/** A wall-clock string the operator typed: `YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, with seconds optional. */
+const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+
+/** How far the platform's clock is from UTC at a given instant, in milliseconds. */
+function platformOffsetAt(date: Date): number {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: APP_TIME_ZONE, hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+  const parts: Record<string, string> = {};
+  for (const part of fmt.formatToParts(date)) parts[part.type] = part.value;
+  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+    Number(parts.hour) % 24, Number(parts.minute), Number(parts.second));
+  return asUtc - date.getTime();
+}
+
+/**
+ * A time the operator typed, read as the platform's clock.
+ *
+ * A string that carries a zone is taken as it is. A wall-clock string without one is the operator's
+ * own clock, which is Riyadh's - not the clock of the process that happens to parse it. Reading it
+ * with `new Date(text)` would put the same import three hours apart on a server in Cairo and a
+ * server in Riyadh, and nothing in the stored row would say which one it was.
+ *
+ * The offset is applied twice so that a zone with a daylight-saving change still lands right: the
+ * first pass finds the offset near the moment, the second at the moment itself.
+ */
+export function platformTime(text: string): Date | null {
+  const value = text.trim();
+  if (!value) return null;
+  const match = WALL_CLOCK.exec(value);
+  if (!match) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const [, year, month, day, hour = '0', minute = '0', second = '0'] = match;
+  const asUtc = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
+  const first = new Date(asUtc - platformOffsetAt(new Date(asUtc)));
+  return new Date(asUtc - platformOffsetAt(first));
+}

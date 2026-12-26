@@ -26,6 +26,13 @@ const localInput = (d: Date) => {
   const p = zoneParts(d);
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 };
+/** A value from the period input, read as the platform's wall clock and turned into an instant. */
+const instant = (value: string): string | undefined => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return undefined;
+  return fromZone(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])).toISOString();
+};
+
 /** The reference prints its period as `dd-mm-yyyy hh:mm`. */
 const printed = (value: string) => {
   if (!value) return '';
@@ -256,8 +263,8 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
     name: v.title.trim(),
     typeId: v.typeId,
     format: v.format as ReportFormat,
-    fromAt: v.from ? new Date(v.from).toISOString() : null,
-    toAt: v.to ? new Date(v.to).toISOString() : null,
+    fromAt: v.from ? instant(v.from) ?? null : null,
+    toAt: v.to ? instant(v.to) ?? null : null,
     vehicleIds: v.vehicleIds,
     speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : null,
     skipEmpty: v.skipEmpty,
@@ -282,8 +289,8 @@ export function ReportFormDialog({ open, vehicles, initial, onClose, onSaved }: 
       await generateReport({
         typeId: v.typeId,
         format: v.format as ReportFormat,
-        from: needsPeriod && v.from ? new Date(v.from).toISOString() : undefined,
-        to: needsPeriod && v.to ? new Date(v.to).toISOString() : undefined,
+        from: needsPeriod && v.from ? instant(v.from) : undefined,
+        to: needsPeriod && v.to ? instant(v.to) : undefined,
         vehicleIds: v.vehicleIds,
         speedLimit: needsSpeed && v.speedLimit ? Number(v.speedLimit) : undefined,
         skipEmpty: v.skipEmpty,

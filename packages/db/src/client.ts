@@ -6,19 +6,20 @@ import { PrismaClient } from './generated/prisma/client';
  * connection string comes from the environment, exactly as it did before.
  */
 export function createPrismaOptions(): ConstructorParameters<typeof PrismaClient>[0] {
-  // Every connection this process opens is on the platform's clock, and it is set here rather than
-  // left to the server: `ALTER DATABASE ... SET timezone` (migration 0066) only reaches a session
-  // that starts after it runs and only in the database it ran against, and this option used to pin
-  // every session to UTC - which silently beat that setting. Pinning it at the connection is what
-  // makes `now()::date`, `CURRENT_DATE` and a `::date` cast of a timestamptz mean Riyadh's day in
-  // every process, in every environment, whatever the server's default happens to be.
+  // Every connection this process opens is on UTC, and that is not a preference: it is what keeps a
+  // JS `Date` intact on its way into the database.
   //
-  // It also keeps the test suites on the same setting as the api: a suite builds its client through
-  // this function, so what a test measures is what production does, not a special case.
+  // The pg driver adapter sends a `Date` as a timestamp *without* a zone (`2026-12-01 07:00:00`), and
+  // PostgreSQL reads a bare timestamp in the session's zone. On a session three hours ahead of UTC a
+  // value written as 07:00Z lands as 04:00Z, and reading it back converts the same three hours again,
+  // so the process never sees its own mistake while every row in the table is wrong. Measured, not
+  // assumed: the same insert on `-c timezone=UTC` stores 07:00Z and on `-c timezone=Asia/Riyadh`
+  // stores 04:00Z.
   //
-  // 0066 stays as the second layer, for a session opened by something that is not this client
-  // (`psql`, a script, a future service).
-  return { adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=Asia/Riyadh' }) };
+  // So the session stays on UTC and the platform's calendar is applied where it is meant, explicitly,
+  // in the SQL that needs it (`AT TIME ZONE 'Asia/Riyadh'`). Nothing may rely on the session's zone:
+  // that dependency is what this pin used to hide.
+  return { adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL, options: '-c timezone=UTC' }) };
 }
 
 export function createPrisma(): PrismaClient {

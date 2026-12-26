@@ -110,10 +110,8 @@ export function presetRange(preset: PresetKey, now = new Date()): { from: Date; 
   // The week starts on Sunday here, the way the client's own week does.
   const weekStart = (d: { year: number; month: number; day: number }) => {
     const weekday = new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();
-    return shift(0) && (() => {
-      const back = new Date(Date.UTC(d.year, d.month - 1, d.day - weekday));
-      return { year: back.getUTCFullYear(), month: back.getUTCMonth() + 1, day: back.getUTCDate() };
-    })();
+    const back = new Date(Date.UTC(d.year, d.month - 1, d.day - weekday));
+    return { year: back.getUTCFullYear(), month: back.getUTCMonth() + 1, day: back.getUTCDate() };
   };
   switch (preset) {
     case 'today': return { from: dayStart(today), to: dayEnd(today) };
@@ -141,12 +139,4 @@ export function presetRange(preset: PresetKey, now = new Date()): { from: Date; 
     }
     default: return { from: dayStart(today), to: dayEnd(today) };
   }
-}
-
-function endOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-}
-
-function startOfWeek(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
 }

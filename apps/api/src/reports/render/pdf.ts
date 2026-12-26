@@ -506,7 +506,7 @@ export function renderReportPdf(doc: ReportDoc, landscape = false): Promise<Buff
         document.switchToPage(range.start + i);
         const fy = document.page.height - document.page.margins.bottom + 2;
         drawLine(document, 'AWCIT GPS', { x: left, y: fy, width: width / 2 }, { size: 7, color: BRAND, align: 'start' });
-        drawLine(document, `${doc.generatedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC  ·  ${i + 1}`,
+        drawLine(document, `${stamp(doc.generatedAt, doc.tz)} ${doc.tz}  ·  ${i + 1}`,
           { x: left + width / 2, y: fy, width: width / 2 }, { size: 7, color: DIM, align: 'end' });
       }
 

@@ -4,7 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
-import { assertPlatformZone, createTestPrisma } from './support/test-database';
+import { assertUtcSession, createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -41,7 +41,7 @@ run('reports summary', () => {
       data: { email: 'reports-viewer@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'viewer' },
     });
 
-    await assertPlatformZone(prisma);
+    await assertUtcSession(prisma);
     const { AppModule } = await import('../src/app.module');
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();

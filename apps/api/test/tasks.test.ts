@@ -69,7 +69,8 @@ describe('tasks: the import', () => {
       title: 'مهمة', vehicleName: 'ALBASET 1002', status: 'in_progress', priority: 'high',
       invoiceNo: 'INV-1', pickupAddress: 'الرياض، السعودية', comment: 'ملاحظة',
     });
-    expect(rows[0].pickupAt?.toISOString()).toBe(new Date('2026-12-22 09:30').toISOString());
+    // The CSV carries a wall clock with no zone: it is the platform's clock, so 09:30 Riyadh.
+    expect(rows[0].pickupAt?.toISOString()).toBe(new Date('2026-12-22T09:30:00+03:00').toISOString());
   });
 
   it('keeps commas and doubled quotes inside a quoted cell', () => {

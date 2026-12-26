@@ -132,7 +132,7 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
          AND r.enabled
          AND v.last_position_at IS NOT NULL
          AND (r.params->>'offlineMinutes')::int IS NOT NULL
-         AND v.last_position_at <= ${now}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
+         AND v.last_position_at <= ${now.toISOString()}::timestamptz - make_interval(mins => (r.params->>'offlineMinutes')::int)`;
     if (rows.length === 0) return 0;
 
     const states = await this.states.loadMany(rows.map((row) => row.vehicle_id), tx);
