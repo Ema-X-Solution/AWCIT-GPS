@@ -164,7 +164,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
           {side === 'next'
             ? <button type="button" aria-label="next month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() + 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px]" /></button>
             : <span className="size-6" />}
-          <span>{new Intl.DateTimeFormat(t.dateLocale, { month: 'long', year: 'numeric', timeZone: APP_TIME_ZONE }).format(m)}</span>
+          <span>{new Intl.DateTimeFormat(t.dateLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(m.getFullYear(), m.getMonth(), 1)))}</span>
           {side === 'prev'
             ? <button type="button" aria-label="previous month" onClick={() => setMonth(new Date(m.getFullYear(), m.getMonth() - 1, 1))} className="grid h-[28px] w-[24px] place-items-center text-ink-dim"><ChevronIcon className="size-[20px] rotate-180" /></button>
             : <span className="size-6" />}

@@ -30,11 +30,15 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
-    # The session zone - what `now()::date` and `CURRENT_DATE` are measured in - is NOT set here.
-    # A changed `command` only takes effect when this container is recreated, and recreating the
-    # database container of a live client is an outage for a setting that does not need one. It is
-    # set by migration 0066 (`ALTER DATABASE ... SET timezone`), which reaches every new session.
-    # TZ below is for this container's own log lines only.
+    # The session zone is UTC, and it has to stay UTC. The driver sends a JS `Date` as a timestamp
+    # without a zone, so a session three hours ahead of UTC stored every written time three hours in
+    # the past and read it back as if nothing had happened - every row out, and nothing in the
+    # process to show it. It is not set here: a changed `command` only takes effect when this
+    # container is recreated, and recreating the database container of a live client is an outage
+    # for a setting that does not need one. Migrations 0066 and 0067 set it by SQL (`ALTER DATABASE
+    # ... SET timezone TO 'UTC'`), which reaches every new session, and the platform's calendar is
+    # applied by the SQL that needs it (`AT TIME ZONE 'Asia/Riyadh'`). TZ below is for this
+    # container's own log lines only.
     environment:
       TZ: Asia/Riyadh
       POSTGRES_USER: awcit

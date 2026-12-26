@@ -81,7 +81,13 @@ export function PeriodCalendar({ anchor, from, to, onClose, onConfirm }: {
     ];
   }, [today, r.presets]);
 
-  const monthName = (d: Date) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', timeZone: APP_TIME_ZONE }).format(d);
+  // The month a cursor points at, as a name. The cursor holds the platform's wall-clock month in its
+  // local fields, so the label is built from those fields at UTC midnight and read back in UTC: any
+  // device zone would otherwise shift a midnight date into the month before it.
+  const monthName = (d: Date) => {
+    const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1));
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', timeZone: 'UTC' }).format(utc);
+  };
 
   const pick = (day: Date) => {
     setTimeList(null);
