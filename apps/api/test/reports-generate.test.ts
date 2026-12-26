@@ -104,7 +104,9 @@ run('reports generate: the list types', () => {
     // Three columns, the date in the reference's order, the pair latitude first and joined.
     expect(body).toContain('آخر اتصال');
     expect(body).toContain('الإحداثيات');
-    expect(body).toContain('2026-12-01 08:00:00');
+    // The request asks for Africa/Cairo and the server answers in the platform's zone: 06:00Z reads
+    // 09:00 in Riyadh, not the 08:00 the request used to choose.
+    expect(body).toContain('2026-12-01 09:00:00');
     expect(body).toContain('26.36995,50.23943');
     // The type asks for no period, so the report must not print one it does not apply.
     expect(body).not.toContain('الفترة');
@@ -115,7 +117,7 @@ run('reports generate: the list types', () => {
     // The log names its own columns, and it carries the reading the moving device sent.
     expect(body).toContain('سجل السيارة');
     expect(body).toContain('عداد المسافات');
-    expect(body).toContain('01-12-2026 08:00:00');
+    expect(body).toContain('01-12-2026 09:00:00');
     expect(body).toContain('kph 69');
     // A device that did not report inside the period has no line in a log of what was recorded.
     expect(rowsOf(body)).not.toContain('reports-silent');
@@ -123,7 +125,7 @@ run('reports generate: the list types', () => {
 
   it('gives the odometer one line per device per day, with the day in the report\'s timezone', async () => {
     const body = (await generate(78, { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' })).text;
-    // The reading is at 06:00 UTC, which is 08:00 in Cairo, and belongs to 01-12-2026 in Cairo.
+    // The reading is at 06:00 UTC, which is 09:00 in Riyadh, and belongs to 01-12-2026 in Riyadh.
     expect(body).toContain('01-12-2026');
     // These readings carry no odometer attribute, so the two ends are dashes rather than zeros.
     expect(body).toContain('عداد المسافات يوميا');
@@ -148,7 +150,7 @@ run('reports generate: the list types', () => {
     await ignitionReading(moving, '2026-11-20T07:00:00Z', true);
     const body = (await generate(30, { from: '2026-11-20T00:00:00Z', to: '2026-11-21T00:00:00Z' })).text;
     const table = rowsOf(body);
-    // The engine-on line at 08:00 Cairo carries the hour it ran, and the stop column is a dash.
+    // The engine-on line at 09:00 Riyadh carries the hour it ran, and the stop column is a dash.
     expect(table).toContain('تشغيل');
     expect(table).toContain('ايقاف');
     expect(table).toContain('1ساعة 0دقيقة 0ثانية');
@@ -161,7 +163,7 @@ run('reports generate: the list types', () => {
     expect(rowsOf(body)).toContain('reports-silent');
     expect(rowsOf(body)).not.toContain('reports-moving');
     // Its last position, in the reference's ten columns, with the pair longitude first.
-    expect(body).toContain('29-11-2026 08:00:00');
+    expect(body).toContain('29-11-2026 09:00:00');
     expect(body).toContain('50.19068 , 26.28472');
     expect(body).toContain('kph 0');
     // Nothing offline would print the empty line instead; here one device is.

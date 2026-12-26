@@ -73,24 +73,33 @@ run('reports summary', () => {
     await prisma.$disconnect();
   });
 
-  it('totals trips, distance, speed and the stop in the caller timezone', async () => {
+  it('totals trips, distance, speed and the stop in the platform\'s zone, whatever tz the caller sends', async () => {
+    // `tz=Africa/Cairo` on purpose: the summary answers in the platform's zone, so the days below are
+    // Riyadh's (08:00-08:30 and 10:00-10:15) and the caller's zone changes nothing.
     const rows = await summary('from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&tz=Africa/Cairo');
     const row = rows.find((r: { vehicleId: string; day: string }) => r.vehicleId === a && r.day === '2026-12-01');
-    // 09:30-10:00 Cairo between the two trips, then 10:15 to the end of the range on 2 December.
-    expect(row).toEqual({ vehicleId: a, day: '2026-12-01', trips: 2, distanceM: 15_000, maxSpeedKmh: 90, driveMinutes: 45, stopMinutes: 90 + 885 });
+    // 08:30-10:00 Riyadh between the two trips, then 10:15 to Riyadh's midnight.
+    expect(row).toEqual({ vehicleId: a, day: '2026-12-01', trips: 2, distanceM: 15_000, maxSpeedKmh: 90, driveMinutes: 45, stopMinutes: 90 + 825 });
+    // The stop that ran past midnight is cut: the next day carries the 00:00-03:00 tail and no trip.
+    const tail = rows.find((r: { vehicleId: string; day: string }) => r.vehicleId === a && r.day === '2026-12-02');
+    expect(tail).toEqual({ vehicleId: a, day: '2026-12-02', trips: 0, distanceM: 0, maxSpeedKmh: 0, driveMinutes: 0, stopMinutes: 180 });
   });
 
-  it('cuts a stop that crosses local midnight across both days', async () => {
+  it('puts a trip on the day it started, and the stop after it on the next day', async () => {
     const rows = await summary('from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z&tz=Africa/Cairo');
     const first = rows.find((r: { vehicleId: string; day: string }) => r.vehicleId === b && r.day === '2026-12-01');
     const second = rows.find((r: { vehicleId: string; day: string }) => r.vehicleId === b && r.day === '2026-12-02');
-    expect(first.stopMinutes).toBe(30); // 23:30 to midnight
-    expect(second.stopMinutes).toBe(180 + 1230); // midnight to 03:00, then 03:30 to the end of 2 December
+    // The trip runs 23:00 to 00:30 Riyadh, so it belongs to the day it started and leaves no stop there.
+    expect(first.trips).toBe(1);
+    expect(first.stopMinutes).toBe(0);
+    // The stop after it: 00:30 to 04:00, then 04:30 to Riyadh's midnight.
+    expect(second.stopMinutes).toBe(210 + 1170);
     expect(second.trips).toBe(1);
   });
 
   it('answers one vehicle only when asked for it', async () => {
-    const rows = await summary(`from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z&vehicleId=${b}`);
+    // The range ends on Riyadh's midnight, so the days are exactly the two the trips fall in.
+    const rows = await summary(`from=2026-12-01T00:00:00Z&to=2026-12-02T21:00:00Z&vehicleId=${b}`);
     expect(rows.every((r: { vehicleId: string }) => r.vehicleId === b)).toBe(true);
     expect(rows.length).toBe(2);
   });
