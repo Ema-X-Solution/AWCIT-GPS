@@ -1,5 +1,5 @@
 'use client';
-import { fromZone, zoneDateText, zoneParts, zoneTimeText } from '@/lib/time-zone';
+import { fromZone, zoneParts, APP_TIME_ZONE } from '@/lib/time-zone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { REPORT_FORMATS, REPORT_TYPES, reportHasField, reportTypeById, reportTypeName, type ReportFormat } from '@awcit/core/browser';
@@ -30,8 +30,11 @@ const localInput = (d: Date) => {
 /** The reference prints its period as `dd-mm-yyyy hh:mm`. */
 const printed = (value: string) => {
   if (!value) return '';
-  const d = new Date(value);
-  return `${zoneDateText(d)} ${zoneTimeText(d)}`;
+  // `value` is a wall-clock string (`2026-12-25T00:00`), not an instant: reading it back with
+  // `new Date()` would reinterpret it in the device's zone. Its own digits are already Riyadh's.
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return value;
+  return `${m[3]}-${m[2]}-${m[1]} ${m[4]}:${m[5]}`;
 };
 
 const STOPS = ['1', '2', '3', '4', '5', '10', '15', '20', '30', '45', '60', '120', '300'];

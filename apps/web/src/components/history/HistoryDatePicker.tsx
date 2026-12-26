@@ -128,7 +128,8 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props)
     setToDay(startOfDay(range.to));
     setFromTime(timeText(range.from));
     setToTime(timeText(range.to));
-    setMonth(new Date(range.from.getFullYear(), range.from.getMonth(), 1));
+    const p = zoneParts(range.from);
+    setMonth(new Date(p.year, p.month - 1, 1));
     setActive('from');
   };
 

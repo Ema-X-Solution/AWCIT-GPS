@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { platformDayKey } from '@awcit/core/browser';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -104,7 +105,8 @@ export function VehiclesTablePage() {
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = `vehicles-${new Date().toISOString().slice(0, 10)}.csv`;
+      // The server names this file on the platform's clock; the browser used to rename it to UTC's day.
+      link.download = `vehicles-${platformDayKey(new Date())}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } finally {
