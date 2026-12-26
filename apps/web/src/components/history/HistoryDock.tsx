@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { zoneClock, zoneDateText, zoneDayStamp } from '@/lib/time-zone';
 import { useT } from '@/lib/i18n';
 import type { HistoryDay } from '@/lib/history';
 import { ChevronIcon, ClockIcon, DownloadIcon, SearchIcon, SummaryIcon } from '../ui/icons';
@@ -15,11 +16,11 @@ const bearing = (a: { lat: number; lon: number }, b: { lat: number; lon: number 
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-const date = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+// The platform's clock, not the device's: the scrubber and the popup read the same everywhere.
+const clock = (ms: number) => zoneClock(new Date(ms));
+const date = (ms: number) => zoneDateText(new Date(ms));
 /** The reference's readout stamp: year-month-day first, then the clock, as its own header prints it. */
-const stamp = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock(ms)}`; };
+const stamp = (ms: number) => zoneDayStamp(new Date(ms));
 
 interface Props {
   day: HistoryDay;

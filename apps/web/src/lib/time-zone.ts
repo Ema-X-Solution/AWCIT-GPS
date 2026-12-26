@@ -57,6 +57,24 @@ export function zoneTimeText(date: Date): string {
   return `${pad(p.hour)}:${pad(p.minute)}`;
 }
 
+/**
+ * hh:mm:ss in Riyadh, the clock the history cards and the timeline print.
+ *
+ * The four history components each carried their own copy of this built on `getHours()`, so the day
+ * the panel's field was fixed the cards still read the device's clock: the same reading showed 23:08
+ * on a phone in Cairo and 00:08 in the office, next to a date that came from the same wrong clock.
+ */
+export function zoneClock(date: Date): string {
+  const p = zoneParts(date);
+  return `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+}
+
+/** yyyy-mm-dd hh:mm:ss in Riyadh, the dock's own stamp shape. */
+export function zoneDayStamp(date: Date): string {
+  const p = zoneParts(date);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+}
+
 /** dd-mm-yyyy hh:mm:ss in Riyadh, left to right in latin digits for a table column. */
 export function zoneStamp(date: Date): string {
   const p = zoneParts(date);
