@@ -97,7 +97,8 @@ export function SummaryPage() {
     try {
       const answer = await api<CardAnswer<unknown>>(`/overview?card=${name}&period=${next}&tz=${encodeURIComponent(zone())}`, { signal: control.signal });
       setCards((prev) => ({ ...prev, [name]: { period: next, data: answer, loading: false, failed: false } }));
-      setUpdated(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
+      // The platform's clock, not the reader's: two people opening the same summary read the same minute.
+      setUpdated(zoneTimeText(new Date()));
     } catch (error) {
       // Leaving the screen cancels the read; that is not a card that failed.
       if ((error as Error)?.name === 'AbortError') return;
