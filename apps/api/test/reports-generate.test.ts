@@ -3,7 +3,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
-import { createTestPrisma } from './support/test-database';
+import { assertPlatformZone, createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -69,6 +69,7 @@ run('reports generate: the list types', () => {
       data: { email: 'reports-generate@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'admin' },
     });
 
+    await assertPlatformZone(prisma);
     const { AppModule } = await import('../src/app.module');
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();

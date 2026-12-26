@@ -43,3 +43,27 @@ export function createTestPrisma(factory: () => PrismaClient = createPrisma): Pr
   assertDisposableDatabase();
   return factory();
 }
+
+/**
+ * The database session's timezone, asserted rather than assumed.
+ *
+ * Every day the api computes is measured with an explicit `AT TIME ZONE`, so a session's own zone
+ * decides nothing the reports read. Two things still do depend on it: a `date` column compared with a
+ * parameter cast with `::date`, and any future SQL that forgets the explicit zone. A suite that
+ * quietly ran on UTC's days and then on Riyadh's is how a test that passed at 04:00 fails at 04:05
+ * with the same code, so the zone the suites run in is stated once, here, and a database that
+ * disagrees stops the suite with the reason instead of producing a count nobody can explain.
+ *
+ * Migration 0066 sets it on the database (`ALTER DATABASE ... SET timezone`), and CI runs the
+ * migrations before any suite starts, so a fresh session inherits it.
+ */
+export async function assertPlatformZone(prisma: PrismaClient): Promise<void> {
+  const rows = (await prisma.$queryRaw`select current_setting('TimeZone') as zone`) as Array<{ zone: string }>;
+  const zone = rows[0]?.zone;
+  if (zone !== 'Asia/Riyadh') {
+    throw new Error(
+      `the test database session runs in "${zone}", not Asia/Riyadh: run the migrations first ` +
+        '(0066 sets the database timezone), or the day-scoped assertions below are measuring a different calendar',
+    );
+  }
+}

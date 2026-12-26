@@ -4,7 +4,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import request from 'supertest';
 import { hashPassword } from '@awcit/core';
 import { PrismaClient } from '@awcit/db';
-import { createTestPrisma } from './support/test-database';
+import { assertPlatformZone, createTestPrisma } from './support/test-database';
 
 process.env.JWT_SECRET = 'test-secret-test-secret';
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -41,6 +41,7 @@ run('reports summary', () => {
       data: { email: 'reports-viewer@awcit.test', passwordHash: await hashPassword('pw-123456'), role: 'viewer' },
     });
 
+    await assertPlatformZone(prisma);
     const { AppModule } = await import('../src/app.module');
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
@@ -130,7 +131,9 @@ run('reports summary', () => {
         startLat: 31, startLon: 30, endLat: 31, endLon: 30, distanceM: 1000, maxSpeedKmh: 70,
       })),
     });
-    const rows = await summary('from=2026-12-05T00:00:00Z&to=2026-12-06T00:00:00Z&vehicleId=' + big);
+    // The range ends on Riyadh's midnight, not UTC's: the trips run 09:00-22:53 Riyadh on the 5th, and
+    // a range that ends at 03:00 on the 6th leaves a trailing stop that lands on a second day.
+    const rows = await summary('from=2026-12-05T00:00:00Z&to=2026-12-05T21:00:00Z&vehicleId=' + big);
     expect(rows.length).toBe(1);
     expect(rows[0].trips).toBe(2500);
     const first = await get("/vehicles/" + big + "/trips?limit=2000").expect(200);
