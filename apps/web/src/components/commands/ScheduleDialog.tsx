@@ -27,14 +27,14 @@ interface Props {
  * `timezone: APP_TIME_ZONE`, so a field that showed the device's clock would send a different moment
  * from the one the operator read - three hours out on a phone in Cairo, an hour out in Dubai.
  */
-function localInput(ms: number): string {
+export function localInput(ms: number): string {
   const p = zoneParts(new Date(ms));
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /** The instant a wall-clock field names, read on the platform's clock. */
-function whenInstant(value: string): string {
+export function whenInstant(value: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
   if (!m) return new Date(value).toISOString();
   return fromZone(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])).toISOString();
