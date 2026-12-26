@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@/lib/i18n';
-import type { PresetKey } from '@/lib/history';
+import { presetRange, type PresetKey } from '@/lib/history';
 import { ChevronIcon } from '../ui/icons';
 
 const PRESETS: PresetKey[] = ['today', 'yesterday', 'twoDays', 'threeDays', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
@@ -19,13 +19,20 @@ const CalendarIcon = ({ className }: { className?: string }) => (
 const dateText = (d: Date) => `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
 const timeText = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** dd-mm-yyyy back to a date; null when the text is not a date the operator could have meant. */
+const parseDateText = (text: string): Date | null => {
+  const m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return Number.isNaN(d.getTime()) ? null : d;
+};
 
 interface Props {
   from: Date;
   to: Date;
   anchor: HTMLElement | null;
   onRange: (from: Date, to: Date) => void;
-  onPreset: (preset: PresetKey) => void;
   onClose: () => void;
 }
 
@@ -36,14 +43,24 @@ interface Props {
  * من and إلى with the date beside each, and the two buttons. It is drawn in a portal so the panel's own
  * edge cannot clip it, and it closes on a click outside or Escape.
  */
-export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose }: Props) {
+export function HistoryDatePicker({ from, to, anchor, onRange, onClose }: Props) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
-  const [day, setDay] = useState<Date>(from);
-  const [month, setMonth] = useState<Date>(new Date(from.getFullYear(), from.getMonth(), 1));
+  // A range, not a day: the two ends are kept apart, each with its own date and time, and the calendar
+  // fills whichever end is being set. Before this, both ends were built from one `day`, so every
+  // choice collapsed the range back to a single day.
+  const [fromDay, setFromDay] = useState<Date>(() => startOfDay(from));
+  const [toDay, setToDay] = useState<Date>(() => startOfDay(to));
   const [fromTime, setFromTime] = useState(timeText(from));
   const [toTime, setToTime] = useState(timeText(to));
+  /** Which end the next click on the calendar sets; it alternates, so two clicks make a range. */
+  const [active, setActive] = useState<'from' | 'to'>('from');
+  const [fromDateText, setFromDateText] = useState(() => dateText(from));
+  const [toDateText, setToDateText] = useState(() => dateText(to));
+  useEffect(() => { setFromDateText(dateText(fromDay)); }, [fromDay]);
+  useEffect(() => { setToDateText(dateText(toDay)); }, [toDay]);
+  const [month, setMonth] = useState<Date>(new Date(from.getFullYear(), from.getMonth(), 1));
 
   // Under the field, or above it when there is no room below. On a phone the dialog is as wide as the
   // screen allows, so the same 678px card would hang off the edge and clip the first field.
@@ -80,11 +97,45 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
   const commit = () => {
     const [fh, fm] = fromTime.split(':').map(Number);
     const [th, tm] = toTime.split(':').map(Number);
-    onRange(
-      new Date(day.getFullYear(), day.getMonth(), day.getDate(), fh || 0, fm || 0),
-      new Date(day.getFullYear(), day.getMonth(), day.getDate(), th || 0, tm || 0),
-    );
+    let start = new Date(fromDay.getFullYear(), fromDay.getMonth(), fromDay.getDate(), fh || 0, fm || 0);
+    let end = new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate(), th || 0, tm || 0);
+    // A range that runs backwards is the one thing this dialog must not hand on: swap the ends.
+    if (start.getTime() > end.getTime()) [start, end] = [end, start];
+    onRange(start, end);
     onClose();
+  };
+
+  /**
+   * A preset fills the two ends in the dialog, and nothing else: the range is handed on when the
+   * operator presses «حدد التاريخ», and «إلغاء» leaves the panel's range as it was.
+   */
+  const applyPreset = (preset: PresetKey) => {
+    const range = presetRange(preset);
+    setFromDay(startOfDay(range.from));
+    setToDay(startOfDay(range.to));
+    setFromTime(timeText(range.from));
+    setToTime(timeText(range.to));
+    setMonth(new Date(range.from.getFullYear(), range.from.getMonth(), 1));
+    setActive('from');
+  };
+
+  /** A click on a day fills the end being set, and the two ends can never cross. */
+  const pickDay = (d: Date) => {
+    if (active === 'from') {
+      setFromDay(d);
+      if (d.getTime() > toDay.getTime()) setToDay(d);
+      setActive('to');
+      return;
+    }
+    // A second click before the first one means the operator is drawing the range backwards: the day
+    // just clicked becomes the start and the old start becomes the end, so the pair is never one day.
+    if (d.getTime() < fromDay.getTime()) {
+      setToDay(fromDay);
+      setFromDay(d);
+    } else {
+      setToDay(d);
+    }
+    setActive('from');
   };
 
   const grid = (m: Date, side: 'prev' | 'next') => {
@@ -110,12 +161,19 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
         <div className="grid grid-cols-7 text-center text-[13px] text-[#4c4e61]">
           {cells.map((c, i) => c === null
             ? <span key={i} />
-            : (
-              <button key={i} type="button" onClick={() => setDay(c)}
-                className={`mx-auto grid size-8 place-items-center rounded-full ${sameDay(c, day) ? 'bg-[#0AA5CA] text-white' : 'text-ink hover:bg-shell-2'}`}>
-                {c.getDate()}
-              </button>
-            ))}
+            : (() => {
+              const isFrom = sameDay(c, fromDay);
+              const isTo = sameDay(c, toDay);
+              const inside = c.getTime() > fromDay.getTime() && c.getTime() < toDay.getTime();
+              const edge = isFrom || isTo;
+              return (
+                <button key={i} type="button" onClick={() => pickDay(c)}
+                  aria-pressed={edge}
+                  className={`mx-auto grid size-8 place-items-center rounded-full ${edge ? 'bg-[#0AA5CA] text-white' : inside ? 'bg-[#E6F6FB] text-ink' : 'text-ink hover:bg-shell-2'}`}>
+                  {c.getDate()}
+                </button>
+              );
+            })())}
         </div>
       </div>
     );
@@ -138,7 +196,7 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
         {/* The templates: a grey column on the left edge, 33 high on a 37px pitch. */}
         <div className="flex w-[170px] flex-none flex-col items-end gap-1 bg-[#f3f5f7] p-5 max-md:hidden">
           {PRESETS.map((p) => (
-            <button key={p} type="button" onClick={() => onPreset(p)}
+            <button key={p} type="button" onClick={() => applyPreset(p)}
               className="h-[33px] w-[130px] rounded-[10px] px-3 text-end text-[14px] text-ink hover:bg-shell-2">{t.history.presets[p]}</button>
           ))}
         </div>
@@ -159,7 +217,11 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
                     className="h-[32px] w-full bg-transparent px-3 text-[12px] text-ink" />
                 </span>
                 <span aria-hidden className="block h-px w-[8px] flex-none bg-line" />
-                <span dir="ltr" className="grid h-[32px] w-[112px] flex-none place-items-center rounded-[10px] border border-field-line bg-[#f3f5f7] text-[13px] text-ink">{dateText(day)}</span>
+                <span dir="ltr" className="flex h-[34px] w-[112px] flex-none items-center rounded-[10px] border border-field-line bg-white">
+                  <input type="text" inputMode="numeric" data-history-date="to" value={toDateText} onChange={(e) => setToDateText(e.target.value)}
+                    onBlur={() => { const d = parseDateText(toDateText); if (d) setToDay(d); }}
+                    className="h-[32px] w-full bg-transparent px-2 text-center text-[13px] text-ink" />
+                </span>
               </span>
             </label>
             <label className="flex min-w-0 flex-1 flex-col items-end gap-1 py-2 text-[12px] text-ink-dim">{t.history.from}
@@ -169,7 +231,11 @@ export function HistoryDatePicker({ from, to, anchor, onRange, onPreset, onClose
                     className="h-[32px] w-full bg-transparent px-3 text-[12px] text-ink" />
                 </span>
                 <span aria-hidden className="block h-px w-[8px] flex-none bg-line" />
-                <span dir="ltr" className="grid h-[32px] w-[112px] flex-none place-items-center rounded-[10px] border border-field-line bg-[#f3f5f7] text-[13px] text-ink">{dateText(day)}</span>
+                <span dir="ltr" className="flex h-[34px] w-[112px] flex-none items-center rounded-[10px] border border-field-line bg-white">
+                  <input type="text" inputMode="numeric" data-history-date="from" value={fromDateText} onChange={(e) => setFromDateText(e.target.value)}
+                    onBlur={() => { const d = parseDateText(fromDateText); if (d) setFromDay(d); }}
+                    className="h-[32px] w-full bg-transparent px-2 text-center text-[13px] text-ink" />
+                </span>
               </span>
             </label>
           </div>

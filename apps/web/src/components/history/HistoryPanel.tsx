@@ -93,15 +93,6 @@ export function HistoryPanel(props: Props) {
   const stopLabel = (sec: number) =>
     sec < 60 ? t.history.second(sec) : sec < 3600 ? t.history.minute(sec / 60) : t.history.hour(sec / 3600);
 
-  /** A preset moves the dates only; the times in the two fields stay where the operator left them. */
-  const applyPreset = (preset: PresetKey) => {
-    const range = presetRangeLocal(preset);
-    const nextFrom = new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate(), from.getHours(), from.getMinutes());
-    const nextTo = new Date(range.to.getFullYear(), range.to.getMonth(), range.to.getDate(), to.getHours(), to.getMinutes());
-    props.onRange(nextFrom, nextTo);
-    setDateOpen(false);
-  };
-
   const setTime = (which: 'from' | 'to', value: string) => {
     const [h, m] = value.split(':').map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return;
@@ -198,7 +189,7 @@ export function HistoryPanel(props: Props) {
 
           {dateOpen && (
             <HistoryDatePicker from={from} to={to} anchor={rangeBtn.current}
-              onRange={props.onRange} onPreset={applyPreset} onClose={() => setDateOpen(false)} />
+              onRange={props.onRange} onClose={() => setDateOpen(false)} />
           )}
         </div>
 
@@ -313,26 +304,3 @@ export function HistoryPanel(props: Props) {
 }
 
 /** The presets, in the browser's own timezone; the api takes the two instants it is given. */
-function presetRangeLocal(preset: PresetKey): { from: Date; to: Date } {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59);
-  const days = (n: number) => new Date(start.getTime() - n * 86_400_000);
-  const sunday = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay());
-  switch (preset) {
-    case 'yesterday': return { from: days(1), to: endOf(days(1)) };
-    case 'twoDays': return { from: days(2), to: endOf(days(2)) };
-    case 'threeDays': return { from: days(3), to: endOf(days(3)) };
-    case 'thisWeek': return { from: sunday(start), to: endOf(start) };
-    case 'lastWeek': {
-      const lastSunday = new Date(sunday(start).getTime() - 7 * 86_400_000);
-      return { from: lastSunday, to: endOf(new Date(lastSunday.getTime() + 6 * 86_400_000)) };
-    }
-    case 'thisMonth': return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: endOf(start) };
-    case 'lastMonth': return {
-      from: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-      to: endOf(new Date(now.getFullYear(), now.getMonth(), 0)),
-    };
-    default: return { from: start, to: endOf(start) };
-  }
-}
