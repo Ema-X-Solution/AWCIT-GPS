@@ -43,7 +43,7 @@ export function alertMessage(alert: {
     // The artwork keeps a safe area inside its own canvas, so the circle Android masks it into does
     // not cut the swoosh or the satellite. The badge is the same mark as a white silhouette: the
     // status bar tints it and expects no colour.
-    icon: '/icons/notification-192.png',
+    icon: '/icons/awcit-notification-192.png',
     badge: '/icons/badge-96.png',
   };
 }

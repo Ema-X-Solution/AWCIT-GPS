@@ -272,7 +272,7 @@ run('push send', () => {
     expect(opened.body).toBe('خرج من النطاق');
     expect(opened.url).toBe('/alerts');
     // The padded artwork, not the edge-to-edge plate: the phone masks this icon into a circle.
-    expect(opened.icon).toBe('/icons/notification-192.png');
+    expect(opened.icon).toBe('/icons/awcit-notification-192.png');
     expect(opened.badge).toBe('/icons/badge-96.png');
   });
 

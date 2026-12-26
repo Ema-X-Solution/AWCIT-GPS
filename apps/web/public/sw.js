@@ -21,7 +21,7 @@ self.addEventListener('push', (event) => {
       body: payload.body || '',
       // Both come from the payload; the defaults are the same files, so a notification sent before
       // the payload named them still draws with a safe area rather than the old edge-to-edge plate.
-      icon: payload.icon || '/icons/notification-192.png',
+      icon: payload.icon || '/icons/awcit-notification-192.png',
       badge: payload.badge || '/icons/badge-96.png',
       // One alert about one vehicle replaces the previous one instead of stacking a wall of them.
       tag: payload.tag,
