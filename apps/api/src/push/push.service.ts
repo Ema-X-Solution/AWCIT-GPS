@@ -35,7 +35,17 @@ export function alertMessage(alert: {
   vehicle: { name: string; plate: string | null };
 }): PushMessage {
   const title = alert.vehicle.plate ? `${alert.vehicle.name} · ${alert.vehicle.plate}` : alert.vehicle.name;
-  return { title, body: alert.message?.trim() || alert.type, url: '/alerts', tag: alert.id };
+  return {
+    title,
+    body: alert.message?.trim() || alert.type,
+    url: '/alerts',
+    tag: alert.id,
+    // The artwork keeps a safe area inside its own canvas, so the circle Android masks it into does
+    // not cut the swoosh or the satellite. The badge is the same mark as a white silhouette: the
+    // status bar tints it and expects no colour.
+    icon: '/icons/awcit-notification-192.png',
+    badge: '/icons/badge-96.png',
+  };
 }
 
 /**

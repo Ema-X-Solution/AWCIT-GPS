@@ -261,10 +261,19 @@ run('push send', () => {
     // VAPID: a signed JWT and the public half beside it.
     expect(delivered?.headers.Authorization).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/);
     const body = Buffer.from(delivered!.body, 'latin1');
-    const opened = JSON.parse(openPush(body, firefox)) as { title: string; body: string; url: string };
+    const opened = JSON.parse(openPush(body, firefox)) as {
+      title: string;
+      body: string;
+      url: string;
+      icon: string;
+      badge: string;
+    };
     expect(opened.title).toBe('push car');
     expect(opened.body).toBe('خرج من النطاق');
     expect(opened.url).toBe('/alerts');
+    // The padded artwork, not the edge-to-edge plate: the phone masks this icon into a circle.
+    expect(opened.icon).toBe('/icons/awcit-notification-192.png');
+    expect(opened.badge).toBe('/icons/badge-96.png');
   });
 
   it('switches a subscription off when the push service says it is gone', async () => {

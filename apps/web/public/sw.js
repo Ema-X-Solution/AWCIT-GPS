@@ -5,7 +5,7 @@
  * it usually is. Two events matter here - a push arriving, and a notification being clicked - and
  * nothing else is kept in this file, so it stays small enough to start instantly.
  *
- * The payload is the JSON the api sent: { title, body, url, tag }. Anything unreadable still shows
+ * The payload is the JSON the api sent: { title, body, url, tag, icon, badge }. Anything unreadable still shows
  * a notification rather than throwing: a worker that dies silently would leave a person with no
  * sign that anything happened.
  */
@@ -19,8 +19,10 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'AWCIT', {
       body: payload.body || '',
-      icon: '/icon.png',
-      badge: '/icon.png',
+      // Both come from the payload; the defaults are the same files, so a notification sent before
+      // the payload named them still draws with a safe area rather than the old edge-to-edge plate.
+      icon: payload.icon || '/icons/awcit-notification-192.png',
+      badge: payload.badge || '/icons/badge-96.png',
       // One alert about one vehicle replaces the previous one instead of stacking a wall of them.
       tag: payload.tag,
       data: { url: payload.url || '/' },
