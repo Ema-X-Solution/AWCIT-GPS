@@ -23,6 +23,7 @@ import { AlertPublisher } from '../alert-publisher.service';
 import { RuleStateStore } from './rule-state.store';
 import { RuleState } from './rule-engine';
 import { alertMessage } from './messages';
+import { platformDay } from '@awcit/core';
 import { expiryKey, formatDate, offlineDue, outageKey, quietMinutes, simExpiryMatches, startOfDay } from './sweep-conditions';
 
 /** The advisory lock this sweeper takes. Any constant works, as long as it is this one everywhere. */
@@ -172,7 +173,8 @@ export class AlertSweep implements OnModuleInit, OnModuleDestroy {
 
   /** «انتهاء صلاحية الجهاز»: the SIM dates the rule asks about. */
   private async sweepExpiry(tx: Prisma.TransactionClient, now: Date): Promise<number> {
-    const today = startOfDay(now).toISOString().slice(0, 10);
+    // The platform's own day, not UTC's: the SIM date is compared with the operator's calendar.
+    const today = platformDay(now);
     const rows = await tx.$queryRaw<ExpiryRow[]>`
       SELECT v.id AS vehicle_id, r.id AS rule_id, v.sim_expires_at, v.last_lat, v.last_lon,
              (r.params->>'days')::int AS days, r.params->>'expiryState' AS expiry_state,

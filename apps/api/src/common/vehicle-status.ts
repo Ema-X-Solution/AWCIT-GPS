@@ -1,3 +1,4 @@
+import { platformDay } from '@awcit/core';
 export type VehicleStatus = 'moving' | 'idle' | 'stopped' | 'offline' | 'disabled' | 'expired';
 
 /** Above this speed a vehicle counts as moving; at or below it the ignition decides idle vs stopped. */
@@ -25,9 +26,13 @@ export interface VehicleStatusInput {
   simExpiresAt?: Date | null;
 }
 
-/** Midnight UTC of the day "now" falls in, which is what a date column is compared against. */
+/**
+ * The day "now" falls on in the platform's zone, as a date at UTC midnight: what a `date` column is
+ * compared against. It used to be UTC's day, which is three hours behind Riyadh's, so an expiry dated
+ * today read as tomorrow between midnight and 03:00.
+ */
 export function startOfDay(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  return platformDay(now);
 }
 
 /** A SIM that runs out today or earlier counts as expired. */
