@@ -82,6 +82,7 @@ export const hi: Strings = {
     showOnMap: 'दिखाएं', hiddenOnMap: 'मानचित्र पर रुचि के बिंदु छिपे हैं।',
   },
   account: { title: 'खाता', admin: 'एडमिन', viewer: 'व्यूअर',
+    notificationsOff: 'ब्राउज़र सूचनाएँ चालू करें', notificationsOn: 'ब्राउज़र सूचनाएँ चालू हैं', notificationsBlocked: 'ब्राउज़र ने इस साइट के लिए सूचनाएँ रोक दी हैं',
     changePassword: 'पासवर्ड बदलें', resetPassword: 'पासवर्ड सेट करें', currentPassword: 'मौजूदा पासवर्ड', newPassword: 'नया पासवर्ड (कम से कम 8 अक्षर)', repeatPassword: 'नया पासवर्ड दोहराएँ', wrongPassword: 'मौजूदा पासवर्ड गलत है', samePassword: 'नया पासवर्ड मौजूदा जैसा ही है', mismatch: 'दोनों पासवर्ड मेल नहीं खाते', tooShort: 'कम से कम 8 अक्षर', signsOut: 'सहेजने पर खाता बाकी सभी डिवाइस से लॉग आउट हो जाएगा।', passwordChanged: 'पासवर्ड बदल गया', save: 'सहेजें', cancel: 'रद्द करें' },
   status: { moving: 'चल रहा है', idle: 'खड़ा (इंजन चालू)', stopped: 'खड़ा (इंजन बंद)', offline: 'ऑफ़लाइन', disabled: 'निष्क्रिय', expired: 'समाप्त' },
   filter: {
