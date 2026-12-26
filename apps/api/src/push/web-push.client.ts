@@ -11,12 +11,21 @@ export interface PushKeys {
   auth: string;
 }
 
-/** The words a notification carries, and the screen it opens when it is clicked. */
+/**
+ * The words a notification carries, the screen it opens when it is clicked, and the two images the
+ * phone draws beside them.
+ *
+ * `icon` is the picture on the notification itself and `badge` the small monochrome mark in the
+ * status bar. Both are paths on the dashboard's own origin: the browser resolves them against the
+ * service worker that shows the notification, so the api does not need to know the site's address.
+ */
 export interface PushMessage {
   title: string;
   body: string;
   url?: string;
   tag?: string;
+  icon?: string;
+  badge?: string;
   data?: Record<string, string>;
 }
 
