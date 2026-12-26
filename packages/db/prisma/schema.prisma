@@ -55,6 +55,7 @@ model User {
   deviceCommands DeviceCommand[]
   gprsTemplates  GprsTemplate[]
   scheduledCommands ScheduledCommand[]
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
 }
@@ -900,6 +901,40 @@ model AlertRead {
   @@id([alertId, userId])
   @@index([userId])
   @@map("alert_reads")
+}
+
+/// One browser or app installation that agreed to receive alerts.
+///
+/// A row is an installation, not a person: a phone, a laptop and a desktop are three rows, and each
+/// is switched off on its own. `endpoint` is the installation's own address at the push service and
+/// is what makes re-subscribing idempotent - the same browser hands back the same endpoint, and the
+/// row is updated instead of duplicated.
+model PushSubscription {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId   String @map("user_id") @db.Uuid
+  endpoint String @unique
+  /// The FCM registration token when the endpoint is an FCM one, kept beside it so a send never
+  /// parses a URL. Null for an endpoint that is not FCM (Firefox's own push service, for one).
+  token    String?
+  /// The two keys the browser generated for this subscription, which a standard Web Push payload is
+  /// encrypted to (RFC 8291). Null for a native app, whose transport encrypts on its own.
+  p256dh   String?
+  auth     String?
+  /// web | android | ios. Only `web` exists today; the column is here so the app that subscribes
+  /// tomorrow does not need a migration to say what it is.
+  platform String   @default("web")
+  /// What the browser said it was, for the one screen that lists a person's installations.
+  userAgent String? @map("user_agent")
+  /// False once the push service says the subscription is gone, or the person switches it off.
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([enabled])
+  @@map("push_subscriptions")
 }
 
 /// «التنبيهات»: a rule the operator writes. One row per rule; the type's own fields live in `params`,

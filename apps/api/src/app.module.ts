@@ -16,6 +16,7 @@ import { HistoryModule } from './history/history.module';
 import { MapLayersModule } from './maplayers/maplayers.module';
 import { MapModule } from './map/map.module';
 import { PositionsModule } from './positions/positions.module';
+import { PushModule } from './push/push.module';
 import { PreferencesModule } from './preferences/preferences.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReportsModule } from './reports/reports.module';
@@ -25,7 +26,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, CommandsModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule, OverviewModule],
+  imports: [PrismaModule, AuthModule, VehiclesModule, DevicesModule, CommandsModule, DriversModule, PositionsModule, AlertsModule, GeofencesModule, PreferencesModule, RealtimeModule, UsersModule, SharesModule, MapLayersModule, MapModule, ReportsModule, HistoryModule, TasksModule, OverviewModule, PushModule],
   controllers: [HealthController],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: PrismaErrorInterceptor },

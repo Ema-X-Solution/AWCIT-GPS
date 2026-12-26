@@ -111,4 +111,31 @@ export const apiConfig = {
    * can see today.
    */
   presenceSeconds: PRESENCE_SECONDS,
+  /**
+   * Notifications that reach a browser or an app: off until a key pair exists.
+   *
+   * One switch, not six. A VAPID key pair and the address that owns it are what a push is signed
+   * with, so without both halves and a subject there is nothing to send with: the feature reports
+   * itself unconfigured, the browser is never asked for permission, no request leaves the process,
+   * and every screen behaves exactly as it does today. The FCM block is the second transport, used
+   * for the apps that arrive later and for a browser whose endpoint is FCM's; it is optional, and a
+   * deployment with only the VAPID pair still reaches Chrome and Firefox.
+   *
+   * `privateKey` and `fcmPrivateKey` never leave the server and are never logged. `publicKey` is
+   * public by design: it is the value the browser subscribes with, and the only one it ever sees.
+   */
+  push: {
+    publicKey: (process.env.WEB_PUSH_VAPID_PUBLIC_KEY ?? '').trim(),
+    // A PEM pasted into a .env file keeps its newlines escaped; they are put back here, once.
+    privateKey: (process.env.WEB_PUSH_VAPID_PRIVATE_KEY ?? '').replace(/\\n/g, '\n').trim(),
+    subject: (process.env.WEB_PUSH_SUBJECT ?? '').trim(),
+    fcmProjectId: (process.env.FCM_PROJECT_ID ?? '').trim(),
+    fcmClientEmail: (process.env.FCM_CLIENT_EMAIL ?? '').trim(),
+    fcmPrivateKey: (process.env.FCM_PRIVATE_KEY ?? '').replace(/\\n/g, '\n').trim(),
+    /** The two addresses a push is delivered through, named here so a test can point them at itself. */
+    fcmUrl: (process.env.FCM_URL ?? 'https://fcm.googleapis.com').trim().replace(/\/$/, ''),
+    oauthUrl: (process.env.FCM_OAUTH_URL ?? 'https://oauth2.googleapis.com/token').trim(),
+    /** How long a push service may hold a notification nobody has received yet. */
+    ttlSeconds: Number(process.env.WEB_PUSH_TTL_SECONDS ?? 3600) || 3600,
+  },
 };
